@@ -1,154 +1,248 @@
 /* ==========================================================================
-   DB.JS — EDUQUEST v1.26.0 (Édition Hybride LocalStorage + API PHP 8 / MySQL)
-   Couche d'abstraction Base de Données (LocalStorage / API REST PHP PDO SQL).
+   DB.JS — EDUQUEST v1.29.1
+   Couche d'abstraction Base de Données (LocalStorage / API REST MySQL).
 
    RÔLE :
-   Ce fichier est le pont entre le front-end (app.js, admin.js) et la base de
-   données SQL (schema.sql via api/index.php). Il expose l'objet global "DB".
+   Ce fichier est le pont entre le site web (frontend) et la base de données
+   SQL (backend). Il expose un objet global "DB" avec des fonctions simples
+   pour lire et écrire les données du jeu.
 
    FONCTIONNEMENT EN DEUX MODES :
    ┌─────────────────────────────────────────────────────────────────────────┐
-   │  MODE LOCAL (par défaut hors serveur ou tests unitaires)                │
-   │  → Toutes les données sont stockées dans le localStorage du navigateur  │
-   │    avec isolation stricte par compte (_userScope).                      │
+   │  MODE LOCAL (par défaut, aucun serveur requis)                          │
+   │  → Toutes les données sont stockées dans le localStorage du navigateur. │
+   │  → Fonctionne immédiatement, sans configuration.                        │
    ├─────────────────────────────────────────────────────────────────────────┤
-   │  MODE API PHP/SQL (activable dynamiquement via DB.setApiUrl('./api'))   │
-   │  → Cache optimiste local + synchronisation REST vers api/index.php      │
-   │  → Supporte MySQL / MariaDB (schema.sql) et repli PDO SQLite.           │
+   │  MODE API SQL (pour connecter la vraie base de données)                 │
+   │  → Décommentez la ligne API_URL ci-dessous.                             │
+   │  → Renseignez l'adresse de votre serveur backend (PHP, Node.js…).       │
+   │  → Les fonctions basculeront automatiquement vers des requêtes fetch().  │
+   │  → Le reste du code (app.js, HTML) ne change pas.                       │
    └─────────────────────────────────────────────────────────────────────────┘
+
+   STRUCTURE DE L'API ATTENDUE (quand API_URL est activé) :
+     POST   /auth/login           → { token, username }
+     POST   /auth/register        → { token, username }
+     POST   /auth/logout          → { ok: true }
+     GET    /options              → [ { cle, valeur }, … ]
+     GET    /options/:cle         → { cle, valeur }
+     POST   /options              → { cle, valeur }
+     GET    /progression/:matiere/:niveau  → { levels: { 1: {unlocked, stars}, … } }
+     POST   /progression          → { matiere, niveau, data }
+
+   FICHIERS LIÉS :
+     - creation_tables.txt : commandes SQL de création des tables (phpMyAdmin)
+     - app.js      : Utilise DB.* pour toutes les lectures/écritures de données
    ========================================================================== */
 
 const DB = (() => {
 
     /* -----------------------------------------------------------------------
-       CONFIGURATION DYNAMIQUE DE L'API PHP / SQL
+       CONFIGURATION
+       -----------------------------------------------------------------------
+       API_URL : adresse de base de votre serveur backend.
+         - Si null  → mode localStorage (aucun serveur, tout en local).
+         - Si défini → mode API REST (toutes les fonctions envoient des requêtes
+                       HTTP vers votre serveur qui lit/écrit dans la base SQL).
+
+       Exemple pour activer :
+         const API_URL = 'http://localhost/eduquest/api';
+         const API_URL = 'https://mon-serveur.com/api';
     ----------------------------------------------------------------------- */
-    let _runtimeApiUrl = null; // Par défaut null (mode local) ; modifiable via DB.setApiUrl()
+    // const API_URL = 'http://localhost/eduquest/api'; // ← Décommentez pour activer le mode SQL
+    const API_URL = null; // null = mode localStorage uniquement
 
-    const KEYS = {
-        OPTIONS: 'eduquest_options',
-        NIVEAU: 'eduquest_niveau',
-        TRACK: 'eduquest_current_track',
-        MUSIC_TIME: 'eduquest_music_time',
-        SESSION: 'eduquest_session',
-        QUESTS: 'eduquest_daily_quests',
-        API_URL: 'eduquest_api_url',
-        DEVOIRS: 'eduquest_devoirs',
-        DEVOIRS_RESULTS: 'eduquest_devoirs_results',
-    };
+    // Booléen pratique : vrai si une API est configurée, faux sinon
+    const USE_API = API_URL !== null;
 
-    function getApiUrl() {
-        if (_runtimeApiUrl !== null) return _runtimeApiUrl || null;
+    /* -----------------------------------------------------------------------
+       MODE SERVEUR PHP / MySQL (v2.0.0)
+       -----------------------------------------------------------------------
+       Quand la page est servie par PHP (index.php, dashboard.php…), le serveur
+       injecte window.EDUQUEST_SERVER et js/server-sync.js recopie les données
+       de la base dans le localStorage puis renvoie chaque modification vers
+       api/sync.php. Les fonctions de lecture/écriture ci-dessous restent donc
+       identiques ; seules l'authentification et la gestion des membres
+       passent par l'API PHP (api/auth.php, api/members.php).
+    ----------------------------------------------------------------------- */
+    const SERVER = (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.apiBase)
+        ? window.EDUQUEST_SERVER
+        : null;
+    let _membersCache = [];
+
+    async function serverRequest(file, body = {}) {
+        const csrf = (typeof window !== 'undefined' && window.EduSync) ? window.EduSync.csrf : SERVER.csrf;
         try {
-            const stored = localStorage.getItem(KEYS.API_URL);
-            if (stored && stored.trim() !== '') return stored.trim();
-        } catch { }
-        return null;
+            const res = await fetch(SERVER.apiBase + file, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+                body: JSON.stringify(body),
+            });
+            let data = null;
+            try { data = await res.json(); } catch { data = null; }
+            if (res.ok && data && data.ok !== false) return { ok: true, data, error: null };
+            return { ok: false, data, error: (data && data.error) || ('Erreur serveur (HTTP ' + res.status + ')') };
+        } catch {
+            return { ok: false, data: null, error: 'Impossible de joindre le serveur.' };
+        }
     }
 
-    function setApiUrl(url) {
-        const clean = url ? String(url).trim().replace(/\/+$/, '') : null;
-        _runtimeApiUrl = clean || '';
-        try {
-            if (clean) localStorage.setItem(KEYS.API_URL, clean);
-            else localStorage.removeItem(KEYS.API_URL);
-        } catch { }
-        return clean;
-    }
-
-    function _useApi() {
-        const u = getApiUrl();
-        return Boolean(u && u.length > 0);
+    /** Ouvre la session locale à partir de la réponse de api/auth.php et applique l'état SQL. */
+    function _applyServerLogin(d) {
+        const u = d.user;
+        const role = _normalizeRole(u.role);
+        _setSession({ token: 'php-session', server: true, username: u.username, email: u.email, role });
+        if (typeof window !== 'undefined' && window.EduSync) window.EduSync.setUser(u, d.state, d.generatedAt);
+        return { ok: true, username: u.username, role };
     }
 
     /* -----------------------------------------------------------------------
-       UTILITAIRE — Requêtes HTTP vers l'API REST PHP (api/index.php)
+       CLÉS DE STOCKAGE localStorage
+       -----------------------------------------------------------------------
+       Toutes les clés utilisées dans le localStorage sont centralisées ici
+       pour éviter les fautes de frappe et faciliter les modifications futures.
     ----------------------------------------------------------------------- */
-    function _buildEndpointUrl(baseUrl, endpoint) {
-        const base = String(baseUrl || '').replace(/\/+$/, '');
-        const ep = String(endpoint || '/');
-        // Si l'URL pointe vers un dossier local './api' ou '/api', on passe par index.php?route=...
-        // pour garantir la compatibilité même si mod_rewrite Apache est désactivé.
-        if (base.endsWith('/api') || base === './api' || base === 'api' || base.endsWith('index.php')) {
-            const scriptUrl = base.endsWith('index.php') ? base : (base + '/index.php');
-            const qPos = ep.indexOf('?');
-            if (qPos !== -1) {
-                const routePart = ep.slice(0, qPos);
-                const queryPart = ep.slice(qPos + 1);
-                return scriptUrl + '?route=' + encodeURIComponent(routePart) + '&' + queryPart;
-            }
-            return scriptUrl + '?route=' + encodeURIComponent(ep);
-        }
-        return base + ep;
-    }
+    const KEYS = {
+        OPTIONS: 'eduquest_options',        // Objet JSON de toutes les options du jeu
+        NIVEAU: 'eduquest_niveau',          // Niveau scolaire sélectionné (ex: "6eme")
+        FILIERE: 'eduquest_filiere',        // Filière / voie sélectionnée (ex: "generale", "stmg", "sti2d", "ciel", "nsi_spe", "st2s")
+        TRACK: 'eduquest_current_track',   // Index de la piste audio en cours
+        MUSIC_TIME: 'eduquest_music_time',      // Position (secondes) dans la piste en cours
+        SESSION: 'eduquest_session',         // Session utilisateur connecté (token + username)
+        QUESTS: 'eduquest_daily_quests',    // Quêtes journalières
+    };
 
+    /* -----------------------------------------------------------------------
+       UTILITAIRE — Requêtes HTTP vers l'API REST
+       -----------------------------------------------------------------------
+       Cette fonction centralise tous les appels réseau vers le serveur backend.
+       Elle ajoute automatiquement le token d'authentification dans les headers
+       si l'utilisateur est connecté.
+
+       Paramètres :
+         method   (string) : méthode HTTP — 'GET', 'POST', 'PUT', 'DELETE'
+         endpoint (string) : chemin relatif à API_URL — ex: '/auth/login'
+         body     (object) : données à envoyer en JSON (optionnel, pour POST/PUT)
+
+       Retourne toujours un objet :
+         { ok: boolean, data: any, error: string|null }
+         - ok    : true si la réponse HTTP est 2xx, false sinon
+         - data  : contenu JSON de la réponse du serveur
+         - error : message d'erreur si ok est false, ou si le serveur est inaccessible
+    ----------------------------------------------------------------------- */
     async function apiRequest(method, endpoint, body = null) {
-        const currentApiUrl = getApiUrl();
-        if (!currentApiUrl) {
-            return { ok: false, data: null, error: 'Mode API non activé.' };
-        }
-        const session = _getSession();
+        const session = _getSession(); // Récupère la session locale (token JWT)
         const headers = { 'Content-Type': 'application/json' };
 
+        // Si l'utilisateur est connecté, on envoie son token dans le header Authorization
+        // Le serveur backend utilisera ce token pour identifier le joueur
         if (session && session.token) {
             headers['Authorization'] = 'Bearer ' + session.token;
         }
 
         try {
-            const targetUrl = _buildEndpointUrl(currentApiUrl, endpoint);
-            const res = await fetch(targetUrl, {
+            const res = await fetch(API_URL + endpoint, {
                 method,
                 headers,
-                body: body ? JSON.stringify(body) : undefined,
+                body: body ? JSON.stringify(body) : undefined, // body uniquement si fourni
             });
-            const data = await res.json();
+            let data = null;
+            try {
+                if (res.status !== 204) data = await res.json();
+            } catch {
+                data = null;
+            }
             return {
-                ok: res.ok && data && data.ok !== false,
-                data,
-                error: (res.ok && (!data || data.ok !== false)) ? null : ((data && (data.message || data.error)) || 'Erreur serveur')
+                ok: res.ok,                                          // true si HTTP 200-299
+                data,                                                // réponse JSON du serveur
+                error: res.ok ? null : ((data && data.message) || ('Erreur serveur (HTTP ' + res.status + ')'))
             };
         } catch (e) {
-            return { ok: false, data: null, error: 'Impossible de joindre le serveur PHP/SQL.' };
-        }
-    }
-
-    /**
-     * Vérifie la santé du backend PHP/SQL (utilisé par l'admin et l'auto-détection).
-     */
-    async function checkServerHealth(customUrl = null) {
-        const base = customUrl ? String(customUrl).trim().replace(/\/+$/, '') : (getApiUrl() || './api');
-        try {
-            const url = _buildEndpointUrl(base, '/health');
-            const res = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
-            const data = await res.json();
-            if (res.ok && data && data.ok) {
-                return { ok: true, data, apiUrl: base };
-            }
-            return { ok: false, error: (data && data.message) || 'Réponse invalide du serveur.' };
-        } catch (err) {
-            return { ok: false, error: 'Serveur PHP injoignable sur ' + base };
+            // Erreur réseau : serveur inaccessible ou pas de connexion internet
+            return { ok: false, data: null, error: 'Impossible de joindre le serveur.' };
         }
     }
 
     /* -----------------------------------------------------------------------
-       GESTION DE SESSION
+       GESTION DE SESSION (connexion locale)
+       -----------------------------------------------------------------------
+       La session est un petit objet JSON stocké dans localStorage contenant :
+         { token: "...", username: "...", email: "..." }
+
+       En mode API : le token est le JWT renvoyé par le serveur à la connexion.
+       En mode local : le token est une chaîne factice (ex: "local_1719999999").
+
+       _getSession()        → retourne l'objet session ou null si non connecté
+       _setSession(session) → sauvegarde la session (null = déconnexion)
     ----------------------------------------------------------------------- */
+    let _sessionCacheRaw = undefined;
+    let _sessionCacheVal = null;
+
     function _getSession() {
         try {
-            return JSON.parse(localStorage.getItem(KEYS.SESSION) || 'null');
-        } catch { return null; }
+            const raw = localStorage.getItem(KEYS.SESSION);
+            if (raw === _sessionCacheRaw) {
+                return _sessionCacheVal ? { ..._sessionCacheVal } : null;
+            }
+            _sessionCacheRaw = raw;
+            _sessionCacheVal = raw ? JSON.parse(raw) : null;
+            return _sessionCacheVal ? { ..._sessionCacheVal } : null;
+        } catch {
+            _sessionCacheRaw = undefined;
+            _sessionCacheVal = null;
+            return null;
+        }
     }
 
     function _setSession(session) {
-        try {
-            if (session) {
-                localStorage.setItem(KEYS.SESSION, JSON.stringify(session));
-            } else {
-                localStorage.removeItem(KEYS.SESSION);
-            }
-        } catch { }
+        if (session) {
+            // Connexion : on sauvegarde le token et les infos du joueur
+            const serialized = JSON.stringify(session);
+            try { localStorage.setItem(KEYS.SESSION, serialized); } catch { }
+            _sessionCacheRaw = serialized;
+            _sessionCacheVal = { ...session };
+        } else {
+            // Déconnexion : on supprime la session du localStorage
+            try { localStorage.removeItem(KEYS.SESSION); } catch { }
+            _sessionCacheRaw = null;
+            _sessionCacheVal = null;
+        }
     }
 
+    /* -----------------------------------------------------------------------
+       OPTIONS DU JEU
+       -----------------------------------------------------------------------
+       Les options sont les préférences de l'utilisateur : volume, particules,
+       apparence, mode chrono, etc. Elles sont stockées en tant que paires clé/valeur.
+
+       Correspondance avec la base SQL :
+         Table "parametres" → colonnes : joueur_id, cle, valeur
+
+       En mode local, toutes les options sont dans un seul objet JSON sous
+       la clé localStorage "eduquest_options".
+
+       En mode API, les fonctions async (getOptionAsync, saveOptionAsync)
+       synchronisent avec le serveur. Les fonctions synchrones (getOption,
+       saveOption) utilisent un cache localStorage pour ne pas bloquer l'UI.
+    ----------------------------------------------------------------------- */
+
+    /**
+     * Récupère une option par son nom (version synchrone — utilise le cache local).
+     *
+     * @param {string} name - Nom de l'option (ex: 'volumeMusique', 'modeChrono')
+     * @returns {string|null} La valeur de l'option (toujours une chaîne), ou null si non définie
+     *
+     * Exemples de noms d'options et valeurs :
+     *   'volumeMusique' → '75'      (nombre entre 0 et 100, sous forme de string)
+     *   'modeChrono'    → 'true'    (booléen sous forme de string)
+     *   'particules'    → 'false'
+     *   'sonsActifs'    → 'true'
+     *   'musiqueActive' → 'true'
+     *   'effetsActifs'  → 'true'
+     *   'ecoMode'       → 'false'
+     *   'volumeEffets'  → '80'
+     */
     function _userScope() {
         const session = _getSession();
         if (session && session.email) {
@@ -161,203 +255,252 @@ const DB = (() => {
         return 'eduquest_opts_' + _userScope();
     }
 
-    /* -----------------------------------------------------------------------
-       OPTIONS DU JEU
-    ----------------------------------------------------------------------- */
+    let _optsCacheKey = null;
+    let _optsCacheRaw = undefined;
+    let _optsCacheObj = null;
+
+    function _readLocalOptions(key) {
+        let raw = localStorage.getItem(key);
+        if (!raw && _userScope() === 'guest') {
+            const legacy = localStorage.getItem(KEYS.OPTIONS);
+            if (legacy) {
+                try { localStorage.setItem(key, legacy); } catch { }
+                raw = legacy;
+            }
+        }
+        if (key === _optsCacheKey && raw === _optsCacheRaw && _optsCacheObj) {
+            return _optsCacheObj;
+        }
+        const parsed = JSON.parse(raw || '{}') || {};
+        _optsCacheKey = key;
+        _optsCacheRaw = raw;
+        _optsCacheObj = parsed;
+        return parsed;
+    }
+
     function getOption(name) {
+        if (USE_API) {
+            const cache = _getOptionsCache();
+            return (cache && Object.prototype.hasOwnProperty.call(cache, name)) ? cache[name] : null;
+        }
         try {
-            const key = _optionsKey();
-            let raw = localStorage.getItem(key);
-            if (!raw) {
-                const legacy = localStorage.getItem(KEYS.OPTIONS);
-                if (legacy) {
-                    try { localStorage.setItem(key, legacy); } catch { }
-                    raw = legacy;
-                }
-            }
-            const options = JSON.parse(raw || '{}');
-            if (Object.prototype.hasOwnProperty.call(options, name)) {
-                return options[name];
-            }
-            if (_useApi()) {
-                const cache = _getOptionsCache();
-                return (cache && Object.prototype.hasOwnProperty.call(cache, name)) ? cache[name] : null;
-            }
-            return null;
+            const options = _readLocalOptions(_optionsKey());
+            return Object.prototype.hasOwnProperty.call(options, name) ? options[name] : null;
         } catch { return null; }
     }
 
+    /**
+     * Sauvegarde une option (version synchrone).
+     * En mode API : mise à jour immédiate du cache local, puis sync async vers le serveur.
+     * En mode local : écriture directe dans le localStorage isolé par utilisateur.
+     */
     function saveOption(name, value) {
-        const strVal = value !== null && value !== undefined ? String(value) : '';
+        if (USE_API) {
+            const cache = _getOptionsCache();
+            cache[name] = value;
+            _setOptionsCache(cache);
+            saveOptionAsync(name, value).catch(() => { });
+            return;
+        }
         try {
             const key = _optionsKey();
-            const options = JSON.parse(localStorage.getItem(key) || '{}');
-            options[name] = strVal;
-            localStorage.setItem(key, JSON.stringify(options));
+            const options = { ..._readLocalOptions(key) };
+            options[name] = value;
+            const serialized = JSON.stringify(options);
+            localStorage.setItem(key, serialized);
+            _optsCacheKey = key;
+            _optsCacheRaw = serialized;
+            _optsCacheObj = options;
         } catch { }
-
-        if (_useApi()) {
-            const cache = _getOptionsCache();
-            cache[name] = strVal;
-            _setOptionsCache(cache);
-            saveOptionAsync(name, strVal).catch(() => { });
-        }
-    }
-
-    async function saveOptionAsync(name, value) {
-        if (!_useApi()) {
-            saveOption(name, value);
-            return { ok: true };
-        }
-        return await apiRequest('POST', '/options', { cle: name, valeur: String(value) });
-    }
-
-    async function getOptionAsync(name) {
-        if (!_useApi()) return getOption(name);
-        const res = await apiRequest('GET', '/options/' + encodeURIComponent(name));
-        if (res.ok && res.data && res.data.valeur !== null && res.data.valeur !== undefined) {
-            const val = String(res.data.valeur);
-            const cache = _getOptionsCache();
-            cache[name] = val;
-            _setOptionsCache(cache);
-            try {
-                const key = _optionsKey();
-                const options = JSON.parse(localStorage.getItem(key) || '{}');
-                options[name] = val;
-                localStorage.setItem(key, JSON.stringify(options));
-            } catch { }
-            return val;
-        }
-        return getOption(name);
-    }
-
-    async function syncOptionsFromServer() {
-        if (!_useApi()) return;
-        const res = await apiRequest('GET', '/options');
-        if (res.ok && Array.isArray(res.data)) {
-            const newCache = {};
-            const key = _optionsKey();
-            let scoped = {};
-            try { scoped = JSON.parse(localStorage.getItem(key) || '{}'); } catch { scoped = {}; }
-            res.data.forEach(opt => {
-                if (opt && opt.cle) {
-                    newCache[opt.cle] = String(opt.valeur);
-                    scoped[opt.cle] = String(opt.valeur);
-                }
-            });
-            _setOptionsCache(newCache);
-            try { localStorage.setItem(key, JSON.stringify(scoped)); } catch { }
-        }
     }
 
     /**
-     * Synchronise les données locales (options, boosters, badges) avec le serveur SQL après connexion.
+     * Sauvegarde plusieurs options en une seule lecture/écriture localStorage.
+     * @param {Record<string, string>} patch
      */
-    async function syncLocalToServer() {
-        if (!_useApi() || !isLoggedIn()) return { ok: false };
-        let localOpts = {};
-        try { localOpts = JSON.parse(localStorage.getItem(_optionsKey()) || '{}'); } catch { }
-        const boosters = getBoosters();
-        const badges = getBadges();
-
-        const res = await apiRequest('POST', '/player/sync', {
-            options: localOpts,
-            boosters,
-            badges,
-        });
-
-        if (res.ok && res.data) {
-            if (res.data.options && typeof res.data.options === 'object') {
-                const merged = { ...localOpts, ...res.data.options };
-                try { localStorage.setItem(_optionsKey(), JSON.stringify(merged)); } catch { }
-                _setOptionsCache(merged);
-            }
-            if (res.data.boosters && typeof res.data.boosters === 'object') {
-                try { localStorage.setItem(_boostersKey(), JSON.stringify(res.data.boosters)); } catch { }
-            }
-            if (Array.isArray(res.data.badges)) {
-                try {
-                    const opts = JSON.parse(localStorage.getItem(_optionsKey()) || '{}');
-                    opts.dash_badges = JSON.stringify(res.data.badges);
-                    localStorage.setItem(_optionsKey(), JSON.stringify(opts));
-                } catch { }
-            }
+    function saveOptions(patch) {
+        if (!patch || typeof patch !== 'object') return;
+        const entries = Object.entries(patch);
+        if (entries.length === 0) return;
+        if (USE_API) {
+            const cache = _getOptionsCache();
+            entries.forEach(([k, v]) => {
+                cache[k] = v;
+                saveOptionAsync(k, v).catch(() => { });
+            });
+            _setOptionsCache(cache);
+            return;
         }
-        return res;
+        try {
+            const key = _optionsKey();
+            const options = { ..._readLocalOptions(key) };
+            entries.forEach(([k, v]) => { options[k] = v; });
+            const serialized = JSON.stringify(options);
+            localStorage.setItem(key, serialized);
+            _optsCacheKey = key;
+            _optsCacheRaw = serialized;
+            _optsCacheObj = options;
+        } catch { }
     }
 
+    /**
+     * Sauvegarde une option côté serveur (version asynchrone, utilisable avec await).
+     * Utile si vous voulez attendre la confirmation du serveur avant de continuer.
+     *
+     * @param {string} name  - Nom de l'option
+     * @param {string} value - Valeur à sauvegarder
+     * @returns {Promise<{ok: boolean}>}
+     */
+    async function saveOptionAsync(name, value) {
+        if (!USE_API) {
+            // Si pas d'API, on appelle la version synchrone et on retourne un succès
+            saveOption(name, value);
+            return { ok: true };
+        }
+        // Appel API : POST /options avec { cle: name, valeur: value }
+        return await apiRequest('POST', '/options', { cle: name, valeur: value });
+    }
+
+    /**
+     * Récupère une option fraîche depuis le serveur (version asynchrone).
+     * Met à jour le cache local au passage.
+     *
+     * @param {string} name - Nom de l'option
+     * @returns {Promise<string|null>} La valeur de l'option, ou null si non trouvée
+     */
+    async function getOptionAsync(name) {
+        if (!USE_API) return getOption(name); // Pas d'API → lecture locale
+        const res = await apiRequest('GET', '/options/' + name);
+        if (res.ok && res.data) {
+            // Mise à jour du cache local pour les prochains getOption() synchrones
+            const cache = _getOptionsCache();
+            cache[name] = res.data.valeur;
+            _setOptionsCache(cache);
+            return res.data.valeur;
+        }
+        return null;
+    }
+
+    /**
+     * Télécharge TOUTES les options depuis le serveur et met à jour le cache local.
+     * À appeler une fois après la connexion d'un utilisateur pour avoir ses préférences.
+     * N'a aucun effet en mode local.
+     */
+    async function syncOptionsFromServer() {
+        if (!USE_API) return; // Rien à faire en mode local
+        const res = await apiRequest('GET', '/options');
+        if (res.ok && res.data) {
+            // On reconstruit le cache avec les données du serveur
+            const newCache = {};
+            res.data.forEach(opt => { newCache[opt.cle] = opt.valeur; });
+            _setOptionsCache(newCache);
+        }
+    }
+
+    // --- Helpers internes pour le cache des options ---
+
+    /** Lit l'objet options depuis le localStorage (cache en mode API) */
     function _getOptionsCache() {
         try { return JSON.parse(localStorage.getItem(KEYS.OPTIONS) || '{}'); } catch { return {}; }
     }
 
+    /** Écrit l'objet options dans le localStorage (cache en mode API) */
     function _setOptionsCache(cache) {
         try { localStorage.setItem(KEYS.OPTIONS, JSON.stringify(cache)); } catch { }
     }
 
     /* -----------------------------------------------------------------------
        PROGRESSION DES NIVEAUX
-    ----------------------------------------------------------------------- */
-    function _normalizeSubjectSlug(matiere) {
-        const clean = String(matiere || '').toLowerCase().trim();
-        const map = {
-            'mathematiques': 'maths',
-            'mathématiques': 'maths',
-            'technologie': 'techno',
-            'français': 'francais',
-            'géographie': 'geo',
-            'geographie': 'geo',
-        };
-        return map[clean] || clean;
-    }
+       -----------------------------------------------------------------------
+       La progression représente l'avancement d'un joueur dans une matière
+       pour un niveau scolaire donné.
 
+       Format de l'objet "progress" :
+       {
+         levels: {
+           1: { unlocked: true,  stars: 3 },  // Niveau 1 terminé avec 3 étoiles
+           2: { unlocked: true,  stars: 1 },  // Niveau 2 terminé avec 1 étoile
+           3: { unlocked: true,  stars: 0 },  // Niveau 3 débloqué mais pas encore fait
+           4: { unlocked: false, stars: 0 },  // Niveaux 4-6 verrouillés
+           5: { unlocked: false, stars: 0 },
+           6: { unlocked: false, stars: 0 },
+         }
+       }
+
+       En mode local : stocké en localStorage sous la clé
+         "eduquest_<matiere>_<niveauScolaire>_progress"
+         Exemple : "eduquest_mathématiques_6eme_progress"
+
+       En mode API : chargé et sauvegardé via le serveur.
+         La sauvegarde locale reste TOUJOURS active (en parallèle de l'API)
+         comme cache et sécurité en cas de panne réseau.
+
+       Correspondance SQL : table "progression"
+    ----------------------------------------------------------------------- */
+
+    /**
+     * Génère la clé localStorage pour une matière et un niveau donnés.
+     * Utilisé en mode local pour trouver la progression sauvegardée.
+     *
+     * @param {string} matiere - Nom de la matière (ex: 'Mathématiques')
+     * @param {string} niveau  - Niveau scolaire (ex: '6eme', '5eme')
+     * @returns {string} Clé localStorage (ex: 'eduquest_mathématiques_6eme_progress')
+     */
     function _progressKey(matiere, niveau) {
-        const mat = _normalizeSubjectSlug(matiere);
+        const mat = String(matiere || '').toLowerCase().trim();
         const niv = String(niveau || '6eme').toLowerCase().trim();
         return 'eduquest_prog_' + _userScope() + '_' + mat + '_' + niv;
     }
 
+    /**
+     * Charge la progression d'un joueur pour une matière et un niveau scolaire.
+     */
     async function loadProgress(matiere, niveau) {
-        const mat = _normalizeSubjectSlug(matiere);
-        const niv = String(niveau || '6eme').toLowerCase().trim();
-        if (_useApi() && isLoggedIn()) {
+        if (USE_API) {
             const res = await apiRequest('GET',
-                '/progression/' + encodeURIComponent(mat) + '/' + encodeURIComponent(niv)
+                '/progression/' + encodeURIComponent(matiere) + '/' + encodeURIComponent(niveau)
             );
-            if (res.ok && res.data && res.data.levels) {
-                try {
-                    localStorage.setItem(_progressKey(mat, niv), JSON.stringify(res.data));
-                } catch { }
-                return res.data;
-            }
+            if (res.ok && res.data) return res.data;
         }
-        return getProgressSync(mat, niv);
+        try {
+            const key = _progressKey(matiere, niveau);
+            let saved = localStorage.getItem(key);
+            if (!saved && _userScope() === 'guest') {
+                // Migration / repli depuis l'ancienne clé globale uniquement pour le profil invité
+                const legacyKey = 'eduquest_' + String(matiere || '').toLowerCase() + '_' + niveau + '_progress';
+                saved = localStorage.getItem(legacyKey);
+                if (saved) {
+                    try { localStorage.setItem(key, saved); } catch { }
+                }
+            }
+            if (saved) return JSON.parse(saved);
+        } catch { }
+        return null;
     }
 
+    /**
+     * Sauvegarde la progression d'un joueur.
+     */
     async function saveProgress(matiere, niveau, data) {
-        const mat = _normalizeSubjectSlug(matiere);
-        const niv = String(niveau || '6eme').toLowerCase().trim();
         try {
-            localStorage.setItem(_progressKey(mat, niv), JSON.stringify(data));
+            localStorage.setItem(_progressKey(matiere, niveau), JSON.stringify(data));
         } catch { }
 
-        if (_useApi() && isLoggedIn()) {
-            return await apiRequest('POST', '/progression', { matiere: mat, niveau: niv, data });
+        if (USE_API) {
+            return await apiRequest('POST', '/progression', { matiere, niveau, data });
         }
         return { ok: true };
     }
 
+    /**
+     * Lecture synchrone de la progression (utilisé par le dashboard pour l'état des matières).
+     */
     function getProgressSync(matiere, niveau) {
         try {
-            const mat = _normalizeSubjectSlug(matiere);
-            const niv = String(niveau || '6eme').toLowerCase().trim();
-            const key = _progressKey(mat, niv);
+            const key = _progressKey(matiere, niveau);
             let saved = localStorage.getItem(key);
-            if (!saved) {
-                const rawKey = 'eduquest_prog_' + _userScope() + '_' + String(matiere || '').toLowerCase().trim() + '_' + niv;
-                saved = localStorage.getItem(rawKey);
-            }
-            if (!saved) {
-                const legacyKey = 'eduquest_' + String(matiere || '').toLowerCase() + '_' + niv + '_progress';
+            if (!saved && _userScope() === 'guest') {
+                const legacyKey = 'eduquest_' + String(matiere || '').toLowerCase() + '_' + (niveau || '6eme') + '_progress';
                 saved = localStorage.getItem(legacyKey);
                 if (saved) {
                     try { localStorage.setItem(key, saved); } catch { }
@@ -369,17 +512,35 @@ const DB = (() => {
 
     /* -----------------------------------------------------------------------
        NIVEAU SCOLAIRE SÉLECTIONNÉ
+       -----------------------------------------------------------------------
+       Détermine quel contenu est affiché (6ème → Terminale, BTS 1 & 2).
+       Sélectionné sur le tableau de bord (dashboard.php) ou dans les options.
+       Valeurs : '6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2'
     ----------------------------------------------------------------------- */
+
     function _niveauKey() {
         return 'eduquest_niveau_' + _userScope();
     }
 
+    /**
+     * Retourne le niveau scolaire actuellement sélectionné pour l'utilisateur courant.
+     * @returns {string|null} Ex: '6eme', ou null si aucun niveau sélectionné
+     */
     function getNiveau() {
         try {
-            return localStorage.getItem(_niveauKey()) || localStorage.getItem(KEYS.NIVEAU) || null;
+            const scoped = localStorage.getItem(_niveauKey());
+            if (scoped) return scoped;
+            if (_userScope() === 'guest') return localStorage.getItem(KEYS.NIVEAU) || null;
+            return null;
         } catch { return null; }
     }
 
+    /**
+     * Sauvegarde le niveau scolaire sélectionné (isolé par utilisateur).
+     * En mode API, synchronise aussi l'option 'niveau_actuel' vers le serveur.
+     *
+     * @param {string} niveau - Ex: '6eme', '5eme'
+     */
     function setNiveau(niveau) {
         try {
             localStorage.setItem(_niveauKey(), niveau);
@@ -387,163 +548,275 @@ const DB = (() => {
                 localStorage.setItem(KEYS.NIVEAU, niveau);
             }
         } catch { }
-        if (_useApi() && isLoggedIn()) {
+        if (USE_API) {
+            // Synchronisation optionnelle vers le serveur
             saveOptionAsync('niveau_actuel', niveau).catch(() => { });
         }
     }
 
     /* -----------------------------------------------------------------------
-       AUTHENTIFICATION (Connexion / Inscription / Déconnexion / Rôle Admin)
+       FILIÈRE / VOIE D'ÉTUDES SÉLECTIONNÉE (Lycée & BTS — 18 filières officielles)
+       Ex : 'generale', 'nsi_spe', 'stmg', 'sti2d', 'ciel', 'st2s', 'stl', 'std2a',
+            'sthr', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe', 'bts_sio',
+            'bts_mco', 'bts_cg', 'bac_pro_melec', 'bac_pro_assp'
     ----------------------------------------------------------------------- */
+
+    function _filiereKey() {
+        return 'eduquest_filiere_' + _userScope();
+    }
+
+    /**
+     * Retourne la filière actuellement sélectionnée pour l'utilisateur courant.
+     * @returns {string} Ex: 'generale', 'stmg', 'sti2d', 'ciel', 'nsi_spe', 'st2s'
+     */
+    function getFiliere() {
+        try {
+            const scoped = localStorage.getItem(_filiereKey());
+            if (scoped) return scoped;
+            if (_userScope() === 'guest') {
+                return localStorage.getItem(KEYS.FILIERE) || 'generale';
+            }
+            return 'generale';
+        } catch { return 'generale'; }
+    }
+
+    /**
+     * Sauvegarde la filière / voie d'études sélectionnée (isolée par utilisateur).
+     * @param {string} filiere
+     */
+    function setFiliere(filiere) {
+        const clean = String(filiere || 'generale').toLowerCase().trim() || 'generale';
+        try {
+            localStorage.setItem(_filiereKey(), clean);
+            if (_userScope() === 'guest') {
+                localStorage.setItem(KEYS.FILIERE, clean);
+            }
+        } catch { }
+        if (USE_API) {
+            saveOptionAsync('filiere_actuelle', clean).catch(() => { });
+        }
+    }
+
+    /* -----------------------------------------------------------------------
+       AUTHENTIFICATION (Connexion / Inscription / Déconnexion)
+       -----------------------------------------------------------------------
+       Gère les comptes utilisateurs du jeu.
+
+       En mode API :
+         - Le serveur valide les identifiants contre la table "joueurs"
+         - Le serveur retourne un token JWT sécurisé
+         - Toutes les données sont ensuite associées au compte du joueur
+
+       En mode local (démonstration) :
+         - Les comptes sont stockés dans le localStorage (NON sécurisé)
+         - Le "hash" du mot de passe est une simple obfuscation (usage démo)
+         - ⚠ En production, utilisez TOUJOURS le mode API avec bcrypt côté serveur
+
+       Correspondance SQL : table "joueurs"
+    ----------------------------------------------------------------------- */
+
+    /**
+     * Connecte un utilisateur avec son email et son mot de passe.
+     *
+     * En mode API :
+     *   → POST /auth/login avec { email, password }
+     *   → Le serveur vérifie le hash bcrypt du mot de passe
+     *   → Retourne un token JWT qui sera envoyé dans tous les prochains appels
+     *
+     * En mode local :
+     *   → Cherche l'utilisateur dans le localStorage
+     *   → Vérifie avec un hash simplifié (non sécurisé — démo uniquement)
+     *
+     * @param {string} email    - Email de l'utilisateur
+     * @param {string} password - Mot de passe en clair (chiffré côté serveur en mode API)
+     * @returns {Promise<{ok: boolean, username?: string, error?: string}>}
+     *
+     * Exemple de gestion du retour dans app.js :
+     *   const result = await DB.login('test@mail.com', 'monmdp');
+     *   if (result.ok) {
+     *     console.log('Bonjour', result.username);
+     *   } else {
+     *     afficherErreur(result.error);
+     *   }
+     */
     async function login(email, password) {
         const cleanEmail = String(email || '').trim().toLowerCase();
-        if (_useApi()) {
+        if (SERVER) {
+            const res = await serverRequest('auth.php', { action: 'login', email: cleanEmail, password });
+            return res.ok ? _applyServerLogin(res.data) : { ok: false, error: res.error };
+        }
+        if (USE_API) {
             const res = await apiRequest('POST', '/auth/login', { email: cleanEmail, password });
             if (res.ok && res.data && res.data.token) {
-                const userRole = _normalizeRole(res.data.role || 'eleve');
-                _setSession({
-                    id: res.data.id || null,
-                    token: res.data.token,
-                    username: res.data.username,
-                    email: res.data.email || cleanEmail,
-                    role: userRole,
-                });
-                if (typeof res.data.xp === 'number') {
-                    saveOption('dash_xp', String(res.data.xp));
-                }
-                if (typeof res.data.coins === 'number') {
-                    saveOption('dash_coins', String(res.data.coins));
-                }
-                await syncLocalToServer().catch(() => { });
+                // Sauvegarde de la session : token + infos du joueur (avec rôle serveur)
+                _setSession({ token: res.data.token, username: res.data.username, email: cleanEmail, role: _normalizeRole(res.data.role) });
+                // Chargement des options personnalisées depuis le serveur
+                await syncOptionsFromServer();
             }
             return res.ok
-                ? { ok: true, username: res.data.username, role: _normalizeRole(res.data.role || 'eleve') }
-                : { ok: false, error: res.error || 'Email ou mot de passe incorrect.' };
+                ? { ok: true, username: res.data && res.data.username }
+                : { ok: false, error: res.error };
         }
 
-        // Mode local : vérification dans le localStorage (avec sel email + migration transparente)
+        // Mode local : vérification dans le localStorage (insensible à la casse sur l'email, PBKDF2-SHA256 + migration auto)
         const users = _getLocalUsers();
-        const saltedHash = await _secureHash(password, cleanEmail);
-        const unsaltedHash = await _secureHash(password);
+        const matchEmail = (u) => String(u && u.email || '').trim().toLowerCase() === cleanEmail;
+        const candidate = users.find(matchEmail);
+        let user = null;
 
-        let user = users.find(u => String(u.email || '').toLowerCase() === cleanEmail && (u.password === saltedHash || u.password === unsaltedHash));
-
-        if (!user) {
-            const legacyCandidate = users.find(u => String(u.email || '').toLowerCase() === cleanEmail && u.password === _legacyHash(password));
-            if (legacyCandidate) {
-                user = legacyCandidate;
+        if (candidate && candidate.password) {
+            const check = await _verifyPassword(password, candidate.password);
+            if (check.ok) {
+                if (check.needsUpgrade) {
+                    candidate.password = await _secureHash(password);
+                    _setLocalUsers(users);
+                }
+                user = candidate;
             }
         }
 
         if (user) {
-            // Mise à niveau automatique vers le hash salé SHA-256
-            if (user.password !== saltedHash) {
-                user.password = saltedHash;
-                _setLocalUsers(users);
-            }
-            const role = _normalizeRole(user.role || 'eleve');
-            _setSession({
-                token: 'local_' + Date.now(),
+            const role = _normalizeRole(user.role);
+            const sess = {
+                token: 'local_' + _randomHex(16),
                 username: user.username,
                 email: user.email,
                 role,
-            });
+            };
+            if (role === 'admin') {
+                sess.adminProof = _computeAdminProof(user.email, user.password);
+            }
+            _setSession(sess);
             return { ok: true, username: user.username, role };
         }
         return { ok: false, error: 'Email ou mot de passe incorrect.' };
     }
 
+    /**
+     * Crée un nouveau compte joueur.
+     *
+     * En mode API :
+     *   → POST /auth/register avec { email, username, password }
+     *   → Le serveur crée la ligne dans la table "joueurs" avec password hashé (bcrypt)
+     *   → Retourne un token de session pour connexion automatique après inscription
+     *
+     * En mode local :
+     *   → Vérifie que l'email n'est pas déjà pris (dans le localStorage)
+     *   → Ajoute l'utilisateur à la liste locale
+     *
+     * @param {string} email    - Email du nouveau joueur (doit être unique)
+     * @param {string} username - Pseudo affiché dans le jeu
+     * @param {string} password - Mot de passe en clair (minimum 6 caractères — validé dans app.js)
+     * @returns {Promise<{ok: boolean, username?: string, error?: string}>}
+     */
     async function register(email, username, password) {
         const cleanEmail = String(email || '').trim().toLowerCase();
         const cleanUser = String(username || '').trim();
-
-        // Vérifie si l'administrateur a désactivé les inscriptions
-        if (typeof AdminStore !== 'undefined' && typeof AdminStore.getSiteConfig === 'function') {
-            const cfg = AdminStore.getSiteConfig();
-            if (cfg && cfg.allowRegistration === false) {
-                return { ok: false, error: "Les inscriptions sont actuellement fermées par l'administrateur." };
-            }
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
+            return { ok: false, error: 'Adresse e-mail invalide.' };
         }
-
-        if (_useApi()) {
+        if (!cleanUser) {
+            return { ok: false, error: 'Le pseudo ne peut pas être vide.' };
+        }
+        if (String(password || '').length < 6) {
+            return { ok: false, error: 'Le mot de passe doit contenir au moins 6 caractères.' };
+        }
+        if (SERVER) {
+            const res = await serverRequest('auth.php', { action: 'register', email: cleanEmail, username: cleanUser, password });
+            return res.ok ? _applyServerLogin(res.data) : { ok: false, error: res.error };
+        }
+        if (USE_API) {
             const res = await apiRequest('POST', '/auth/register', { email: cleanEmail, username: cleanUser, password });
             if (res.ok && res.data && res.data.token) {
-                const role = _normalizeRole(res.data.role || 'eleve');
-                _setSession({
-                    id: res.data.id || null,
-                    token: res.data.token,
-                    username: res.data.username || cleanUser,
-                    email: cleanEmail,
-                    role,
-                });
-                await syncLocalToServer().catch(() => { });
+                // Connexion automatique après inscription réussie
+                _setSession({ token: res.data.token, username: cleanUser, email: cleanEmail, role: _normalizeRole(res.data.role) });
             }
             return res.ok
-                ? { ok: true, username: cleanUser, role: 'eleve' }
-                : { ok: false, error: res.error || 'Inscription impossible.' };
+                ? { ok: true, username: cleanUser }
+                : { ok: false, error: res.error };
         }
 
+        // Mode local : création simplifiée dans le localStorage (email normalisé insensible à la casse)
         const users = _getLocalUsers();
-        if (users.find(u => String(u.email || '').toLowerCase() === cleanEmail)) {
+        if (users.some(u => String(u && u.email || '').trim().toLowerCase() === cleanEmail)) {
             return { ok: false, error: 'Cet email est déjà utilisé.' };
         }
-        const hashedPassword = await _secureHash(password, cleanEmail);
-        // Si c'est le tout premier compte créé en local et qu'aucun admin n'existe, rôle eleve par défaut (sauf email admin@eduquest.fr)
-        const role = cleanEmail === 'admin@eduquest.fr' ? 'admin' : 'eleve';
-        users.push({
-            email: cleanEmail,
-            username: cleanUser,
-            password: hashedPassword,
-            role,
-            created: new Date().toISOString(),
-        });
+        users.push({ email: cleanEmail, username: cleanUser, password: await _secureHash(password), role: 'eleve', created: new Date().toISOString() });
         _setLocalUsers(users);
-        _setSession({ token: 'local_' + Date.now(), username: cleanUser, email: cleanEmail, role });
-        return { ok: true, username: cleanUser, role };
+        _setSession({ token: 'local_' + Date.now(), username: cleanUser, email: cleanEmail, role: 'eleve' });
+        return { ok: true, username: cleanUser };
     }
 
+    /**
+     * Déconnecte l'utilisateur courant.
+     * Supprime la session locale et invalide le token côté serveur (si API active).
+     *
+     * @returns {Promise<void>}
+     *
+     * Après un logout, getCurrentUser() retourne null et isLoggedIn() retourne false.
+     */
     async function logout() {
-        if (_useApi()) {
+        if (SERVER) {
+            // Envoie d'abord les dernières modifications, puis ferme la session PHP
+            if (typeof window !== 'undefined' && window.EduSync) {
+                try { await window.EduSync.flush(); } catch { }
+            }
+            await serverRequest('auth.php', { action: 'logout' });
+            lockAdminPanelSession();
+            _setSession(null);
+            if (typeof window !== 'undefined' && window.EduSync) window.EduSync.setUser(null);
+            return;
+        }
+        if (USE_API) {
+            // Invalidation du token côté serveur (ignore les erreurs réseau)
             await apiRequest('POST', '/auth/logout').catch(() => { });
         }
-        _setSession(null);
+        lockAdminPanelSession();
+        _setSession(null); // Suppression de la session locale
     }
 
+    /**
+     * Retourne les informations de l'utilisateur actuellement connecté.
+     *
+     * @returns {{ username: string, email: string } | null}
+     *   - null si personne n'est connecté
+     *   - Un objet avec username et email si connecté
+     *
+     * Utilisation typique dans app.js (affichage du pseudo) :
+     *   const user = DB.getCurrentUser();
+     *   if (user) afficherPseudo(user.username);
+     */
     function getCurrentUser() {
         const session = _getSession();
         if (!session) return null;
-        return {
-            id: session.id || null,
-            username: session.username,
-            email: session.email,
-            role: _normalizeRole(session.role || 'eleve'),
-        };
+        return { username: session.username, email: session.email, role: session.role || 'eleve' };
     }
 
+    /**
+     * Vérifie rapidement si un utilisateur est connecté.
+     * @returns {boolean} true si une session est active, false sinon
+     */
     function isLoggedIn() {
         return _getSession() !== null;
     }
 
-    /**
-     * Vérifie si l'utilisateur courant dispose réellement des droits administrateur.
-     * En mode local, revalide la concordance avec la base d'utilisateurs locale.
-     */
-    function isAdmin() {
-        const session = _getSession();
-        if (!session || session.role !== 'admin') return false;
-        if (!_useApi()) {
-            const users = _getLocalUsers();
-            if (users.length > 0) {
-                const found = users.find(u => String(u.email || '').toLowerCase() === String(session.email || '').toLowerCase());
-                if (found) return _normalizeRole(found.role) === 'admin';
-            }
-        }
-        return true;
-    }
-
     /* -----------------------------------------------------------------------
-       BADGES (SUCCÈS)
+       BADGES (SUCCÈS) — v2.1
+       -----------------------------------------------------------------------
+       Stockage simple : un tableau d'identifiants de badges débloqués,
+       persisté comme une option de plus (clé 'dash_badges'). La logique de
+       DÉBLOCAGE (à quel moment un badge est gagné) vit dans app.js
+       (initDashboard → checkBadges) ; db.js ne fait que stocker le résultat.
+
+       Ce découpage est volontairement le même que pour la progression/XP :
+       le jour où l'API sera branchée, seule la ligne `if (USE_API)` d'un
+       futur endpoint POST /badges/unlock changera, pas l'appelant.
     ----------------------------------------------------------------------- */
+
+    /**
+     * Liste des identifiants de badges déjà débloqués par le joueur.
+     * @returns {string[]}
+     */
     function getBadges() {
         try { return JSON.parse(getOption('dash_badges') || '[]'); }
         catch { return []; }
@@ -554,41 +827,28 @@ const DB = (() => {
         if (badges.includes(badgeId)) return false;
         badges.push(badgeId);
         saveOption('dash_badges', JSON.stringify(badges));
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/badges', { action: 'unlock', badgeId }).catch(() => { });
-        }
         return true;
     }
 
     function lockBadge(badgeId) {
         const badges = getBadges().filter(b => b !== badgeId);
         saveOption('dash_badges', JSON.stringify(badges));
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/badges', { action: 'lock', badgeId }).catch(() => { });
-        }
         return true;
     }
 
     function resetBadges() {
         saveOption('dash_badges', JSON.stringify([]));
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/badges', { action: 'reset' }).catch(() => { });
-        }
         return true;
     }
 
     function setBadges(list) {
-        const clean = Array.isArray(list) ? list : [];
-        saveOption('dash_badges', JSON.stringify(clean));
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/badges', { action: 'set', badges: clean }).catch(() => { });
-        }
+        saveOption('dash_badges', JSON.stringify(Array.isArray(list) ? list : []));
         return true;
     }
 
     /* -----------------------------------------------------------------------
        POTIONS ET BOOSTERS (Consommables)
-    ----------------------------------------------------------------------- */
+       ----------------------------------------------------------------------- */
     function _boostersKey() {
         return 'eduquest_boosters_' + _userScope();
     }
@@ -615,10 +875,11 @@ const DB = (() => {
 
     function _recordBoosterHistory(type, id, count = 1) {
         try {
+            const num = parseInt(count, 10);
+            if (!Number.isFinite(num) || num <= 0) return;
             const h = getBoostersHistory();
             if (!h.acquired) h.acquired = {};
             if (!h.used) h.used = {};
-            const num = parseInt(count, 10) || 1;
             if (type === 'acquired') {
                 h.acquired[id] = (h.acquired[id] || 0) + num;
             } else if (type === 'used') {
@@ -633,14 +894,12 @@ const DB = (() => {
     }
 
     function addBooster(id, count = 1) {
-        const delta = parseInt(count, 10) || 1;
         const b = getBoosters();
+        const delta = parseInt(count, 10);
+        if (!Number.isFinite(delta) || delta <= 0) return b[id] || 0;
         b[id] = Math.max(0, (b[id] || 0) + delta);
         try { localStorage.setItem(_boostersKey(), JSON.stringify(b)); } catch { }
         _recordBoosterHistory('acquired', id, delta);
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/inventory/booster', { item_id: id, delta, quantite: b[id] }).catch(() => { });
-        }
         return b[id];
     }
 
@@ -650,9 +909,6 @@ const DB = (() => {
             b[id] -= 1;
             try { localStorage.setItem(_boostersKey(), JSON.stringify(b)); } catch { }
             _recordBoosterHistory('used', id, 1);
-            if (_useApi() && isLoggedIn()) {
-                apiRequest('POST', '/inventory/booster', { item_id: id, delta: -1, quantite: b[id] }).catch(() => { });
-            }
             return true;
         }
         return false;
@@ -660,7 +916,7 @@ const DB = (() => {
 
     /* -----------------------------------------------------------------------
        SYSTÈME DE STREAK & COMBOS (Multiplicateurs de Score & XP)
-    ----------------------------------------------------------------------- */
+       ----------------------------------------------------------------------- */
     function _streakKey() {
         return 'eduquest_streak_' + _userScope();
     }
@@ -675,9 +931,6 @@ const DB = (() => {
 
     function _saveStreakData(data) {
         try { localStorage.setItem(_streakKey(), JSON.stringify(data)); } catch { }
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/player/streak', data).catch(() => { });
-        }
     }
 
     function getStreak() {
@@ -714,14 +967,14 @@ const DB = (() => {
         const s = getStreakData();
         if (protectedByShield) {
             return {
-                combo: s.combo || 1,
+                combo: s.combo || 0,
                 streak: s.count || 0,
-                multiplier: getMultiplier(s.combo || 1),
+                multiplier: getMultiplier(s.combo || 0),
                 shieldSaved: true
             };
         }
         s.combo = 0;
-        s.count = 0;
+        s.count = 0; // Remise à zéro de la série de victoires en cas d'erreur
         _saveStreakData(s);
         return {
             combo: 0,
@@ -754,36 +1007,163 @@ const DB = (() => {
         return s;
     }
 
-    /* -----------------------------------------------------------------------
-       COMPTES LOCAUX & HASH SÉCURISÉ SALÉ
-    ----------------------------------------------------------------------- */
+    /* --- Helpers internes pour les comptes locaux (mode sans API) --- */
+
+    /**
+     * Récupère la liste des comptes stockés localement (mode démo uniquement).
+     * Format : [ { email, username, password (hashé) }, … ]
+     */
     function _getLocalUsers() {
         try { return JSON.parse(localStorage.getItem('eduquest_local_users') || '[]'); } catch { return []; }
     }
 
+    /** Sauvegarde la liste des comptes locaux. */
     function _setLocalUsers(users) {
         try { localStorage.setItem('eduquest_local_users', JSON.stringify(users)); } catch { }
     }
 
-    async function _secureHash(str, salt = '') {
-        const payload = salt ? (String(salt).trim().toLowerCase() + ':' + String(str || '')) : String(str || '');
+    function _randomHex(byteLen = 16) {
+        const bytes = new Uint8Array(byteLen);
+        if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+            crypto.getRandomValues(bytes);
+        } else {
+            for (let i = 0; i < byteLen; i++) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function _hexToBytes(hex) {
+        const clean = String(hex || '');
+        const out = new Uint8Array(Math.floor(clean.length / 2));
+        for (let i = 0; i < out.length; i++) {
+            out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
+        }
+        return out;
+    }
+
+    function _constantTimeEqual(a, b) {
+        const sa = String(a || '');
+        const sb = String(b || '');
+        let diff = sa.length ^ sb.length;
+        const len = Math.max(sa.length, sb.length);
+        for (let i = 0; i < len; i++) {
+            diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0);
+        }
+        return diff === 0;
+    }
+
+    async function _sha256Hex(str) {
         if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
             try {
-                const encoded = new TextEncoder().encode(payload);
+                const encoded = new TextEncoder().encode(String(str || ''));
                 const buf = await crypto.subtle.digest('SHA-256', encoded);
-                const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-                return 'sh_' + hex;
+                return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
             } catch { }
         }
+        return null;
+    }
+
+    function _fallbackHash(str) {
         let h1 = 0x811c9dc5, h2 = 0x6c62272e;
-        for (let i = 0; i < payload.length; i++) {
-            const ch = payload.charCodeAt(i);
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) {
+            const ch = s.charCodeAt(i);
             h1 = Math.imul(h1 ^ ch, 0x01000193);
             h2 = Math.imul(h2 ^ (ch + i), 0x5bd1e995);
         }
         return 'sh_fb_' + (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
     }
 
+    /**
+     * Hash sécurisé PBKDF2-SHA256 avec sel aléatoire par utilisateur (100 000 itérations).
+     * Repli propre vers SHA-256 salé / fallback en contexte HTTP non sécurisé.
+     *
+     * @param {string} str - Secret / mot de passe en clair
+     * @param {string} [explicitSaltHex] - Sel hex optionnel (pour vérification)
+     * @returns {Promise<string>} Ex: 'pbkdf2_<salt>_<derivedHex>'
+     */
+    async function _secureHash(str, explicitSaltHex = null) {
+        const saltHex = explicitSaltHex || _randomHex(16);
+        if (typeof crypto !== 'undefined' && crypto.subtle
+            && typeof crypto.subtle.importKey === 'function'
+            && typeof crypto.subtle.deriveBits === 'function') {
+            try {
+                const enc = new TextEncoder();
+                const keyMaterial = await crypto.subtle.importKey(
+                    'raw',
+                    enc.encode(String(str || '')),
+                    { name: 'PBKDF2' },
+                    false,
+                    ['deriveBits']
+                );
+                const bits = await crypto.subtle.deriveBits(
+                    { name: 'PBKDF2', salt: _hexToBytes(saltHex), iterations: 100000, hash: 'SHA-256' },
+                    keyMaterial,
+                    256
+                );
+                const hex = Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
+                return 'pbkdf2_' + saltHex + '_' + hex;
+            } catch { }
+        }
+        const sha = await _sha256Hex(saltHex + ':' + String(str || ''));
+        if (sha) return 'sh2_' + saltHex + '_' + sha;
+        return _fallbackHash(saltHex + ':' + String(str || '')).replace('sh_fb_', 'shfb2_' + saltHex + '_');
+    }
+
+    /**
+     * Vérifie un secret contre un hash stocké (PBKDF2, SHA-256 salé, SHA-256 legacy ou hash 32-bit legacy).
+     * Indique `needsUpgrade: true` si le hash provient d'un ancien format à migrer vers PBKDF2.
+     */
+    async function _verifyPassword(password, storedHash) {
+        const stored = String(storedHash || '');
+        if (!stored) return { ok: false, needsUpgrade: false };
+
+        if (stored.startsWith('pbkdf2_')) {
+            const parts = stored.split('_');
+            if (parts.length !== 3) return { ok: false, needsUpgrade: false };
+            const derived = await _secureHash(password, parts[1]);
+            return { ok: _constantTimeEqual(derived, stored), needsUpgrade: false };
+        }
+        if (stored.startsWith('sh2_')) {
+            const parts = stored.split('_');
+            if (parts.length !== 3) return { ok: false, needsUpgrade: false };
+            const sha = await _sha256Hex(parts[1] + ':' + String(password || ''));
+            return { ok: Boolean(sha && _constantTimeEqual('sh2_' + parts[1] + '_' + sha, stored)), needsUpgrade: true };
+        }
+        if (stored.startsWith('shfb2_')) {
+            const parts = stored.split('_');
+            if (parts.length !== 3) return { ok: false, needsUpgrade: false };
+            const fb = _fallbackHash(parts[1] + ':' + String(password || '')).replace('sh_fb_', 'shfb2_' + parts[1] + '_');
+            return { ok: _constantTimeEqual(fb, stored), needsUpgrade: true };
+        }
+        if (stored.startsWith('sh_fb_')) {
+            return { ok: _constantTimeEqual(_fallbackHash(password), stored), needsUpgrade: true };
+        }
+        if (stored.startsWith('sh_')) {
+            const sha = await _sha256Hex(password);
+            return { ok: Boolean(sha && _constantTimeEqual('sh_' + sha, stored)), needsUpgrade: true };
+        }
+        if (stored.startsWith('lh_')) {
+            return { ok: _constantTimeEqual(_legacyHash(password), stored), needsUpgrade: true };
+        }
+        return { ok: false, needsUpgrade: false };
+    }
+
+    /**
+     * Empreinte d'intégrité de session admin liée à l'e-mail et au hash de mot de passe stocké.
+     * Empêche l'usurpation simple de `eduquest_session` par modification de `role: "admin"` en console.
+     */
+    function _computeAdminProof(email, storedPasswordHash) {
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        return _fallbackHash('eq-adm-proof::' + cleanEmail + '::' + String(storedPasswordHash || ''));
+    }
+
+    /**
+     * Hash legacy (32 bits) — conservé UNIQUEMENT pour la migration transparente.
+     * Ne jamais l'utiliser pour de nouveaux comptes.
+     * @param {string} str
+     * @returns {string} Ex: 'lh_1a2b3c'
+     */
     function _legacyHash(str) {
         let hash = 0;
         for (let i = 0; i < str.length; i++) {
@@ -794,8 +1174,303 @@ const DB = (() => {
     }
 
     /* -----------------------------------------------------------------------
-       MEMBRES — Gestion des comptes (Mode Local ET Mode API PHP/SQL)
+       SÉCURITÉ DU PANNEAU D'ADMINISTRATION (v1.30.1)
+       - Politique de mot de passe robuste pour les comptes admin (≥ 8 car., lettre + chiffre)
+       - Vérification croisée de la session admin (anti-usurpation localStorage)
+       - Session panneau isolée à l'onglet (sessionStorage) + verrouillage auto par inactivité
+       - Limitation anti-force brute avec blocage progressif (5 échecs → 60s / 5min / 15min)
+       - Code PIN secondaire d'administration optionnel (hashé PBKDF2, hors export AdminStore)
+       - Journal d'audit des connexions et opérations sensibles
+       ----------------------------------------------------------------------- */
+    const ADMIN_SEC_KEYS = {
+        PANEL_LOCK: 'eduquest_admin_panel_lock', // sessionStorage uniquement (verrouillé à la fermeture de l'onglet)
+        LOCKOUT: 'eduquest_admin_lockout',       // localStorage (persiste contre F5)
+        SECURITY: 'eduquest_admin_security',     // localStorage (PIN hashé + délai d'inactivité)
+        AUDIT: 'eduquest_admin_audit',           // localStorage (50 derniers événements)
+    };
+    const ADMIN_MAX_ATTEMPTS = 5;
+    let _memPanelLock = null;
+
+    function _getSessionStore() {
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage) return sessionStorage;
+        } catch { }
+        return null;
+    }
+
+    function validateAdminPassword(password) {
+        const pw = String(password || '');
+        if (pw.length < 8) {
+            return { ok: false, error: 'Mot de passe administrateur trop court (8 caractères minimum).' };
+        }
+        if (!/[A-Za-zÀ-ÿ]/.test(pw) || !/[0-9]/.test(pw)) {
+            return { ok: false, error: 'Le mot de passe administrateur doit contenir au moins une lettre et un chiffre.' };
+        }
+        const weak = ['password1', 'admin123', 'admin1234', '12345678', 'azerty12', 'azerty123', 'qwerty12', 'eduquest1'];
+        if (weak.includes(pw.toLowerCase())) {
+            return { ok: false, error: 'Ce mot de passe est trop courant. Choisissez un mot de passe plus robuste.' };
+        }
+        return { ok: true };
+    }
+
+    function _readAdminSecurityRaw() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(ADMIN_SEC_KEYS.SECURITY) || '{}') || {};
+            return {
+                pinEnabled: Boolean(parsed.pinEnabled && parsed.pinHash),
+                pinHash: typeof parsed.pinHash === 'string' ? parsed.pinHash : '',
+                inactivityMinutes: Math.min(120, Math.max(1, parseInt(parsed.inactivityMinutes, 10) || 15)),
+            };
+        } catch {
+            return { pinEnabled: false, pinHash: '', inactivityMinutes: 15 };
+        }
+    }
+
+    function _writeAdminSecurityRaw(obj) {
+        try { localStorage.setItem(ADMIN_SEC_KEYS.SECURITY, JSON.stringify(obj)); } catch { }
+    }
+
+    function getAdminSecurityConfig() {
+        const raw = _readAdminSecurityRaw();
+        return {
+            pinEnabled: raw.pinEnabled,
+            inactivityMinutes: raw.inactivityMinutes,
+        };
+    }
+
+    async function setAdminPin(pin) {
+        const clean = String(pin || '').trim();
+        if (clean.length < 4 || clean.length > 32) {
+            return { ok: false, error: 'Le code PIN d’accès doit contenir entre 4 et 32 caractères.' };
+        }
+        const raw = _readAdminSecurityRaw();
+        raw.pinHash = await _secureHash(clean);
+        raw.pinEnabled = true;
+        _writeAdminSecurityRaw(raw);
+        appendAdminAudit('pin_enabled', 'Code PIN administrateur activé/mis à jour');
+        return { ok: true };
+    }
+
+    function disableAdminPin() {
+        const raw = _readAdminSecurityRaw();
+        raw.pinHash = '';
+        raw.pinEnabled = false;
+        _writeAdminSecurityRaw(raw);
+        appendAdminAudit('pin_disabled', 'Code PIN administrateur désactivé');
+        return { ok: true };
+    }
+
+    async function verifyAdminPin(pin) {
+        if (SERVER) {
+            const res = await serverRequest('auth.php', { action: 'verify_pin', pin: String(pin || '').trim() });
+            if (res.ok && res.data && res.data.state && typeof window !== 'undefined' && window.EduSync) {
+                window.EduSync.applyState(res.data.state, res.data.generatedAt);
+            }
+            return { ok: res.ok, error: res.error };
+        }
+        const raw = _readAdminSecurityRaw();
+        if (!raw.pinEnabled || !raw.pinHash) return { ok: true };
+        const res = await _verifyPassword(String(pin || '').trim(), raw.pinHash);
+        return { ok: res.ok };
+    }
+
+    function setAdminInactivityMinutes(mins) {
+        const n = Math.min(120, Math.max(1, parseInt(mins, 10) || 15));
+        const raw = _readAdminSecurityRaw();
+        raw.inactivityMinutes = n;
+        _writeAdminSecurityRaw(raw);
+        appendAdminAudit('timeout_updated', `Verrouillage automatique réglé sur ${n} min`);
+        return { ok: true, inactivityMinutes: n };
+    }
+
+    /** Vérifie de manière croisée que la session courante appartient réellement à un admin existant. */
+    function verifyAdminSession() {
+        const session = _getSession();
+        if (!session || session.role !== 'admin') {
+            return { ok: false, reason: 'not_admin' };
+        }
+        if (USE_API) {
+            if (!session.token) return { ok: false, reason: 'missing_token' };
+            return { ok: true, user: { username: session.username, email: session.email, role: 'admin' } };
+        }
+        if (SERVER) {
+            // Le rôle est fourni par la session PHP ; chaque route admin le revérifie côté serveur.
+            if (!session.server) return { ok: false, reason: 'invalid_account' };
+            return { ok: true, user: { username: session.username, email: session.email, role: 'admin' }, proof: 'server' };
+        }
+        const cleanEmail = String(session.email || '').trim().toLowerCase();
+        const users = _getLocalUsers();
+        const realUser = users.find(u => String(u && u.email || '').trim().toLowerCase() === cleanEmail);
+        if (!realUser || _normalizeRole(realUser.role) !== 'admin') {
+            return { ok: false, reason: 'invalid_account' };
+        }
+        const expectedProof = _computeAdminProof(realUser.email, realUser.password);
+        if (!session.adminProof || !_constantTimeEqual(session.adminProof, expectedProof)) {
+            return { ok: false, reason: 'invalid_proof' };
+        }
+        return { ok: true, user: { username: realUser.username, email: realUser.email, role: 'admin' }, proof: expectedProof };
+    }
+
+    function _readPanelLock() {
+        const store = _getSessionStore();
+        try {
+            const raw = store ? store.getItem(ADMIN_SEC_KEYS.PANEL_LOCK) : _memPanelLock;
+            return raw ? JSON.parse(raw) : null;
+        } catch { return null; }
+    }
+
+    function _writePanelLock(obj) {
+        const serialized = obj ? JSON.stringify(obj) : null;
+        const store = _getSessionStore();
+        _memPanelLock = serialized;
+        try {
+            if (store) {
+                if (serialized) store.setItem(ADMIN_SEC_KEYS.PANEL_LOCK, serialized);
+                else store.removeItem(ADMIN_SEC_KEYS.PANEL_LOCK);
+            }
+        } catch { }
+    }
+
+    function openAdminPanelSession() {
+        const verified = verifyAdminSession();
+        if (!verified.ok) return { ok: false, reason: verified.reason };
+        const now = Date.now();
+        _writePanelLock({
+            email: verified.user.email,
+            proof: verified.proof || 'api',
+            token: _randomHex(16),
+            openedAt: now,
+            lastActivityAt: now,
+        });
+        return { ok: true, user: verified.user };
+    }
+
+    function lockAdminPanelSession() {
+        _writePanelLock(null);
+    }
+
+    function touchAdminPanelSession() {
+        const lock = _readPanelLock();
+        if (!lock) return false;
+        lock.lastActivityAt = Date.now();
+        _writePanelLock(lock);
+        return true;
+    }
+
+    function checkAdminPanelSession() {
+        const verified = verifyAdminSession();
+        if (!verified.ok) {
+            lockAdminPanelSession();
+            return { ok: false, reason: verified.reason };
+        }
+        const lock = _readPanelLock();
+        if (!lock || String(lock.email || '').toLowerCase() !== String(verified.user.email || '').toLowerCase()) {
+            return { ok: false, reason: 'locked' };
+        }
+        if (!USE_API && (!lock.proof || !_constantTimeEqual(lock.proof, verified.proof))) {
+            lockAdminPanelSession();
+            return { ok: false, reason: 'invalid_proof' };
+        }
+        const timeoutMs = _readAdminSecurityRaw().inactivityMinutes * 60 * 1000;
+        if (Date.now() - (Number(lock.lastActivityAt) || 0) > timeoutMs) {
+            lockAdminPanelSession();
+            appendAdminAudit('lock_auto', 'Session admin verrouillée après inactivité');
+            return { ok: false, reason: 'expired' };
+        }
+        return { ok: true, user: verified.user };
+    }
+
+    function _readLockout() {
+        try {
+            const p = JSON.parse(localStorage.getItem(ADMIN_SEC_KEYS.LOCKOUT) || '{}') || {};
+            return {
+                attempts: Math.max(0, parseInt(p.attempts, 10) || 0),
+                strikes: Math.max(0, parseInt(p.strikes, 10) || 0),
+                lockedUntil: Math.max(0, parseInt(p.lockedUntil, 10) || 0),
+            };
+        } catch {
+            return { attempts: 0, strikes: 0, lockedUntil: 0 };
+        }
+    }
+
+    function _writeLockout(obj) {
+        try { localStorage.setItem(ADMIN_SEC_KEYS.LOCKOUT, JSON.stringify(obj)); } catch { }
+    }
+
+    function getAdminLockoutStatus() {
+        const st = _readLockout();
+        const now = Date.now();
+        const remainingMs = st.lockedUntil > now ? (st.lockedUntil - now) : 0;
+        return {
+            locked: remainingMs > 0,
+            remainingMs,
+            attempts: st.attempts,
+            maxAttempts: ADMIN_MAX_ATTEMPTS,
+            strikes: st.strikes,
+        };
+    }
+
+    function recordAdminLoginFailure(email = '') {
+        const st = _readLockout();
+        const now = Date.now();
+        if (st.lockedUntil > now) {
+            return getAdminLockoutStatus();
+        }
+        st.attempts += 1;
+        if (st.attempts >= ADMIN_MAX_ATTEMPTS) {
+            st.strikes += 1;
+            const durationSec = st.strikes === 1 ? 60 : (st.strikes === 2 ? 300 : 900);
+            st.lockedUntil = now + durationSec * 1000;
+            st.attempts = 0;
+            appendAdminAudit('lockout', `Blocage anti-force brute (${durationSec}s) après 5 échecs${email ? ' (' + String(email).slice(0, 60) + ')' : ''}`);
+        } else {
+            appendAdminAudit('login_fail', `Échec de connexion admin (${st.attempts}/${ADMIN_MAX_ATTEMPTS})${email ? ' — ' + String(email).slice(0, 60) : ''}`);
+        }
+        _writeLockout(st);
+        return getAdminLockoutStatus();
+    }
+
+    function clearAdminLoginFailures() {
+        try { localStorage.removeItem(ADMIN_SEC_KEYS.LOCKOUT); } catch { }
+    }
+
+    function getAdminAuditLog() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(ADMIN_SEC_KEYS.AUDIT) || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch { return []; }
+    }
+
+    function appendAdminAudit(action, detail = '') {
+        try {
+            const log = getAdminAuditLog();
+            const cur = _getSession();
+            log.unshift({
+                ts: new Date().toISOString(),
+                actor: (cur && cur.email) ? String(cur.email).slice(0, 80) : 'anonyme',
+                action: String(action || 'event').slice(0, 40),
+                detail: String(detail || '').slice(0, 200),
+            });
+            if (log.length > 50) log.length = 50;
+            localStorage.setItem(ADMIN_SEC_KEYS.AUDIT, JSON.stringify(log));
+        } catch { }
+    }
+
+    function clearAdminAuditLog() {
+        try { localStorage.removeItem(ADMIN_SEC_KEYS.AUDIT); } catch { }
+    }
+
+    /* -----------------------------------------------------------------------
+       MEMBRES — Gestion des comptes locaux (panneau d'administration)
+       -----------------------------------------------------------------------
+       Ces fonctions sont utilisées par admin.php (mode local uniquement).
+       En mode API (USE_API = true), la gestion des comptes se fait côté
+       backend SQL : ces fonctions retournent une erreur explicite.
+
+       Rôles : 'eleve' (par défaut) ou 'admin' (accès au panneau).
+       Une protection empêche de supprimer ou rétrograder le DERNIER admin.
     ----------------------------------------------------------------------- */
+
     function _normalizeRole(role) {
         return role === 'admin' ? 'admin' : 'eleve';
     }
@@ -804,89 +1479,169 @@ const DB = (() => {
         return users.filter(u => (u.role || 'eleve') === 'admin').length;
     }
 
-    function _readLocalMemberStats(email) {
-        const scope = 'u_' + String(email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
-        let xp = 0, coins = 30, streak = 0, stars = 0;
-        try {
-            const opts = JSON.parse(localStorage.getItem('eduquest_opts_' + scope) || '{}');
-            xp = parseInt(opts.dash_xp || '0', 10) || 0;
-            coins = parseInt(opts.dash_coins !== undefined ? opts.dash_coins : '30', 10) || 0;
-            const st = JSON.parse(localStorage.getItem('eduquest_streak_' + scope) || '{}');
-            streak = parseInt(st.count || '0', 10) || 0;
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (k && k.startsWith('eduquest_prog_' + scope + '_')) {
-                    const p = JSON.parse(localStorage.getItem(k) || '{}');
-                    if (p && p.levels) {
-                        Object.values(p.levels).forEach(lv => { stars += (parseInt(lv.stars, 10) || 0); });
-                    }
-                }
-            }
-        } catch { }
-        return { xp, coins, streak, stars };
+    function _scopeForEmail(email) {
+        return 'u_' + String(email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
     }
 
-    async function listLocalMembers() {
-        if (_useApi()) {
-            const res = await apiRequest('GET', '/admin/members');
-            if (res.ok && res.data && Array.isArray(res.data.data)) {
-                return { ok: true, data: res.data.data };
-            }
-            return { ok: false, error: res.error || 'Impossible de récupérer les membres SQL.' };
+    /** Lit les statistiques locales (classe, filière, XP, pièces, badges) d'un compte donné. */
+    function getLocalMemberStats(email) {
+        if (SERVER) {
+            const mail = String(email || '').trim().toLowerCase();
+            const m = _membersCache.find(x => String(x.email || '').toLowerCase() === mail) || {};
+            return {
+                niveau: m.niveau || '6eme',
+                filiere: m.filiere || 'generale',
+                xp: m.xp || 0,
+                coins: m.coins ?? 30,
+                badgesCount: m.badgesCount || 0,
+            };
         }
+        const scope = _scopeForEmail(email);
+        let opts = {};
+        try { opts = JSON.parse(localStorage.getItem('eduquest_opts_' + scope) || '{}'); } catch { }
+        const niveau = (function () {
+            try { return localStorage.getItem('eduquest_niveau_' + scope) || '6eme'; } catch { return '6eme'; }
+        })();
+        const filiere = (function () {
+            try { return localStorage.getItem('eduquest_filiere_' + scope) || 'generale'; } catch { return 'generale'; }
+        })();
+        let badges = [];
+        try { badges = JSON.parse(opts.dash_badges || '[]'); } catch { }
+        return {
+            niveau,
+            filiere,
+            xp: parseInt(opts.dash_xp || '0', 10) || 0,
+            coins: parseInt(opts.dash_coins || '30', 10) || 0,
+            badgesCount: Array.isArray(badges) ? badges.length : 0,
+        };
+    }
+
+    function _purgeLocalScope(scope, includeOptions = true) {
+        try {
+            const remove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k) continue;
+                const isProgressOrData =
+                    k.startsWith('eduquest_prog_' + scope) ||
+                    k.startsWith('eduquest_attempts_' + scope) ||
+                    k.startsWith('eduquest_adaptive_' + scope) ||
+                    k === 'eduquest_streak_' + scope ||
+                    k === 'eduquest_quests_' + scope ||
+                    k === 'eduquest_boosters_' + scope ||
+                    k === 'eduquest_boosters_history_' + scope;
+                const isAccountMeta = includeOptions && (
+                    k === 'eduquest_opts_' + scope ||
+                    k === 'eduquest_niveau_' + scope ||
+                    k === 'eduquest_filiere_' + scope
+                );
+                if (isProgressOrData || isAccountMeta) remove.push(k);
+            }
+            remove.forEach(k => localStorage.removeItem(k));
+        } catch { }
+    }
+
+    /** Met à jour la classe, la filière, l'XP ou les pièces d'un compte local (panneau admin). */
+    function updateLocalMemberData(email, patch = {}) {
+        if (SERVER) {
+            // Version asynchrone (Promise) : admin.js l'attend avec await
+            return serverRequest('members.php', { action: 'update_data', email, patch })
+                .then(r => r.ok ? { ok: true, stats: r.data.stats } : { ok: false, error: r.error });
+        }
+        if (USE_API) return { ok: false, error: 'Mode API SQL : gérez les données depuis votre backend.' };
+        const cleanMail = String(email || '').trim().toLowerCase();
+        const users = _getLocalUsers();
+        const target = users.find(u => String(u && u.email || '').trim().toLowerCase() === cleanMail);
+        if (!target) return { ok: false, error: 'Compte introuvable.' };
+        const scope = _scopeForEmail(target.email);
+        try {
+            if (typeof patch.niveau === 'string' && patch.niveau.trim()) {
+                localStorage.setItem('eduquest_niveau_' + scope, patch.niveau.trim());
+            }
+            if (typeof patch.filiere === 'string' && patch.filiere.trim()) {
+                localStorage.setItem('eduquest_filiere_' + scope, patch.filiere.trim().toLowerCase());
+            }
+            if (patch.xp !== undefined || patch.coins !== undefined || patch.resetProgress) {
+                const optKey = 'eduquest_opts_' + scope;
+                let opts = {};
+                try { opts = JSON.parse(localStorage.getItem(optKey) || '{}'); } catch { }
+                if (patch.resetProgress) {
+                    opts.dash_xp = '0';
+                    opts.dash_coins = '30';
+                    opts.dash_badges = '[]';
+                    _purgeLocalScope(scope, false);
+                } else {
+                    if (patch.xp !== undefined) opts.dash_xp = String(Math.max(0, parseInt(patch.xp, 10) || 0));
+                    if (patch.coins !== undefined) opts.dash_coins = String(Math.max(0, parseInt(patch.coins, 10) || 0));
+                }
+                localStorage.setItem(optKey, JSON.stringify(opts));
+            }
+        } catch {
+            return { ok: false, error: 'Impossible de modifier le stockage local.' };
+        }
+        return { ok: true, stats: getLocalMemberStats(target.email) };
+    }
+
+    /** Liste des comptes locaux (sans le mot de passe, avec rôle, création et statistiques). */
+    async function listLocalMembers() {
+        if (SERVER) {
+            const r = await serverRequest('members.php', { action: 'list' });
+            if (!r.ok) return { ok: false, error: r.error };
+            let data = Array.isArray(r.data.data) ? r.data.data : [];
+            if (!data.length && r.data.adminCount > 0) {
+                // Visiteur non admin : le serveur indique seulement qu'un administrateur existe
+                data = Array.from({ length: r.data.adminCount }, () => ({ email: '', username: '', role: 'admin', placeholder: true }));
+            }
+            _membersCache = data;
+            return { ok: true, data };
+        }
+        if (USE_API) return { ok: false, error: 'Mode API SQL : gérez les membres depuis votre backend.' };
         const data = _getLocalUsers().map(u => {
-            const stats = _readLocalMemberStats(u.email);
+            const stats = getLocalMemberStats(u.email);
             return {
                 email: u.email,
                 username: u.username,
                 role: u.role || 'eleve',
                 created: u.created || null,
+                niveau: stats.niveau,
+                filiere: stats.filiere,
                 xp: stats.xp,
                 coins: stats.coins,
-                streak: stats.streak,
-                stars: stats.stars,
+                badgesCount: stats.badgesCount,
             };
         });
         return { ok: true, data };
     }
 
+    /** Crée un compte local (email unique, mot de passe ≥ 6 caractères). */
     async function createLocalMember(email, username, password, role = 'eleve') {
+        if (SERVER) {
+            const r = await serverRequest('members.php', { action: 'create', email, username, password, role: _normalizeRole(role) });
+            return r.ok ? { ok: true, data: r.data.data } : { ok: false, error: r.error };
+        }
+        if (USE_API) return { ok: false, error: 'Mode API SQL : gérez les membres depuis votre backend.' };
         const mail = String(email || '').trim().toLowerCase();
         const pseudo = String(username || '').trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return { ok: false, error: 'Adresse e-mail invalide.' };
         if (!pseudo) return { ok: false, error: 'Le pseudo ne peut pas être vide.' };
         if (String(password || '').length < 6) return { ok: false, error: 'Mot de passe trop court (6 caractères minimum).' };
-
-        if (_useApi()) {
-            const res = await apiRequest('POST', '/admin/members', {
-                email: mail,
-                username: pseudo,
-                password,
-                role: _normalizeRole(role),
-            });
-            return res.ok ? { ok: true, data: res.data.data } : { ok: false, error: res.error };
-        }
-
         const users = _getLocalUsers();
         if (users.some(u => u.email.toLowerCase() === mail)) return { ok: false, error: 'Cet e-mail est déjà utilisé.' };
-        users.push({
-            email: mail,
-            username: pseudo,
-            password: await _secureHash(password, mail),
-            role: _normalizeRole(role),
-            created: new Date().toISOString()
-        });
+        users.push({ email: mail, username: pseudo, password: await _secureHash(password), role: _normalizeRole(role), created: new Date().toISOString() });
         _setLocalUsers(users);
         return { ok: true, data: { email: mail, username: pseudo, role: _normalizeRole(role) } };
     }
 
+    /** Modifie un compte local (pseudo, mot de passe, rôle). email = identifiant. */
     async function updateLocalMember(email, patch = {}) {
-        if (_useApi()) {
-            const res = await apiRequest('PUT', '/admin/members', { email, patch });
-            return res.ok ? { ok: true, data: res.data.data } : { ok: false, error: res.error };
+        if (SERVER) {
+            const r = await serverRequest('members.php', { action: 'update', email, patch });
+            return r.ok ? { ok: true, data: r.data.data } : { ok: false, error: r.error };
         }
+        if (USE_API) return { ok: false, error: 'Mode API SQL : gérez les membres depuis votre backend.' };
+        const cleanMail = String(email || '').trim().toLowerCase();
         const users = _getLocalUsers();
-        const idx = users.findIndex(u => u.email === email);
+        const idx = users.findIndex(u => String(u && u.email || '').trim().toLowerCase() === cleanMail);
         if (idx === -1) return { ok: false, error: 'Compte introuvable.' };
         const user = users[idx];
         if (patch.username !== undefined) {
@@ -897,7 +1652,7 @@ const DB = (() => {
         if (patch.password !== undefined) {
             const pw = String(patch.password || '');
             if (pw && pw.length < 6) return { ok: false, error: 'Mot de passe trop court (6 caractères minimum).' };
-            if (pw) user.password = await _secureHash(pw, user.email);
+            if (pw) user.password = await _secureHash(pw);
         }
         if (patch.role !== undefined) {
             const newRole = _normalizeRole(patch.role);
@@ -911,48 +1666,49 @@ const DB = (() => {
         return { ok: true, data: { email: user.email, username: user.username, role: user.role || 'eleve' } };
     }
 
+    /** Supprime un compte local et purge ses données locales (RGPD — droit à l'effacement). */
     async function deleteLocalMember(email) {
-        if (_useApi()) {
-            const res = await apiRequest('DELETE', '/admin/members', { email });
-            if (res.ok) {
-                const session = _getSession();
-                if (session && session.email === email) _setSession(null);
+        if (SERVER) {
+            const r = await serverRequest('members.php', { action: 'delete', email });
+            if (!r.ok) return { ok: false, error: r.error };
+            if (r.data.self) {
+                lockAdminPanelSession();
+                _setSession(null);
+                if (typeof window !== 'undefined' && window.EduSync) window.EduSync.setUser(null);
             }
-            return res.ok ? { ok: true } : { ok: false, error: res.error };
+            return { ok: true };
         }
+        if (USE_API) return { ok: false, error: 'Mode API SQL : gérez les membres depuis votre backend.' };
+        const cleanMail = String(email || '').trim().toLowerCase();
         const users = _getLocalUsers();
-        const idx = users.findIndex(u => u.email === email);
+        const idx = users.findIndex(u => String(u && u.email || '').trim().toLowerCase() === cleanMail);
         if (idx === -1) return { ok: false, error: 'Compte introuvable.' };
         if ((users[idx].role || 'eleve') === 'admin' && _countAdmins(users) <= 1) {
             return { ok: false, error: 'Impossible de supprimer le dernier administrateur.' };
         }
+        const removedEmail = users[idx].email;
         users.splice(idx, 1);
         _setLocalUsers(users);
+        // Effacement RGPD complet des données locales du compte supprimé
+        _purgeLocalScope(_scopeForEmail(removedEmail), true);
+        // Si le compte supprimé était celui connecté sur cet appareil, on coupe la session
         const session = _getSession();
-        if (session && session.email === email) _setSession(null);
+        if (session && String(session.email || '').trim().toLowerCase() === cleanMail) _setSession(null);
         return { ok: true };
     }
 
+    /** Met à jour le profil du membre connecté (pseudo / mot de passe). */
     async function updateProfile(patch = {}) {
+        if (SERVER) {
+            const r = await serverRequest('auth.php', { action: 'profile', patch });
+            if (!r.ok) return { ok: false, error: r.error };
+            const session = _getSession();
+            if (session && r.data.data) _setSession({ ...session, username: r.data.data.username });
+            return { ok: true, data: r.data.data };
+        }
+        if (USE_API) return { ok: false, error: 'Mode API SQL : non disponible localement.' };
         const session = _getSession();
         if (!session) return { ok: false, error: 'Aucune session active.' };
-
-        if (_useApi()) {
-            const res = await apiRequest('PUT', '/auth/profile', patch);
-            if (res.ok && res.data) {
-                _setSession({ ...session, username: res.data.username || session.username });
-                return {
-                    ok: true,
-                    data: {
-                        username: res.data.username || session.username,
-                        email: session.email,
-                        role: session.role || 'eleve'
-                    }
-                };
-            }
-            return { ok: false, error: res.error || 'Mise à jour impossible.' };
-        }
-
         const users = _getLocalUsers();
         const idx = users.findIndex(u => u.email === session.email);
         if (idx === -1) return { ok: false, error: 'Compte introuvable.' };
@@ -965,32 +1721,69 @@ const DB = (() => {
         if (patch.password !== undefined) {
             const pw = String(patch.password || '');
             if (pw && pw.length < 6) return { ok: false, error: 'Mot de passe trop court (6 caractères minimum).' };
-            if (pw) user.password = await _secureHash(pw, user.email);
+            if (pw) user.password = await _secureHash(pw);
         }
         _setLocalUsers(users);
-        _setSession({ ...session, username: user.username });
+        // Actualise la session (le token reste valide, le pseudo et la preuve admin sont mis à jour)
+        const nextSess = { ...session, username: user.username };
+        if (_normalizeRole(user.role) === 'admin') {
+            nextSess.adminProof = _computeAdminProof(user.email, user.password);
+        }
+        _setSession(nextSess);
+        if (_normalizeRole(user.role) === 'admin' && _readPanelLock()) {
+            openAdminPanelSession();
+        }
         return { ok: true, data: { username: user.username, email: user.email, role: user.role || 'eleve' } };
     }
 
     /* -----------------------------------------------------------------------
-       ÉTAT AUDIO
+       ÉTAT AUDIO — Persistance de la musique entre les pages
+       -----------------------------------------------------------------------
+       Quand l'utilisateur navigue d'une page à l'autre, le navigateur recharge
+       la page et la musique s'arrête. On sauvegarde la piste et la position
+       pour reprendre exactement où on s'était arrêté.
+
+       Stockage : deux entrées dans localStorage (KEYS.TRACK et KEYS.MUSIC_TIME)
     ----------------------------------------------------------------------- */
+
+    /**
+     * Récupère l'état de la musique sauvegardé (piste et position).
+     *
+     * @returns {{ track: number, time: number }}
+     *   - track : index de la piste dans la playlist (0 à 5)
+     *   - time  : position en secondes dans la piste
+     */
     function getMusicState() {
-        return {
-            track: parseInt(localStorage.getItem(KEYS.TRACK) || '0', 10),
-            time: parseFloat(localStorage.getItem(KEYS.MUSIC_TIME) || '0'),
-        };
+        try {
+            return {
+                track: parseInt(localStorage.getItem(KEYS.TRACK) || '0', 10) || 0,
+                time: parseFloat(localStorage.getItem(KEYS.MUSIC_TIME) || '0') || 0,
+            };
+        } catch {
+            return { track: 0, time: 0 };
+        }
     }
 
+    /**
+     * Sauvegarde l'état actuel de la musique (appelé lors de chaque changement
+     * de piste et avant de quitter la page via l'événement 'beforeunload').
+     *
+     * @param {number} track - Index de la piste courante dans la playlist
+     * @param {number} time  - Position en secondes dans la piste courante
+     */
     function setMusicState(track, time) {
         try {
-            localStorage.setItem(KEYS.TRACK, track);
-            localStorage.setItem(KEYS.MUSIC_TIME, time);
+            localStorage.setItem(KEYS.TRACK, String(track));
+            localStorage.setItem(KEYS.MUSIC_TIME, String(time));
         } catch { }
     }
 
     /* -----------------------------------------------------------------------
-       QUÊTES JOURNALIÈRES
+       EXPORT PUBLIC — Interface de DB accessible depuis app.js et les pages HTML
+       -----------------------------------------------------------------------
+       Seules les fonctions listées ci-dessous sont accessibles depuis l'extérieur.
+       Les fonctions préfixées par _ (ex: _getSession, _simpleHash) sont privées
+       et ne doivent pas être appelées directement depuis app.js.
     ----------------------------------------------------------------------- */
     function _questsKey() {
         return 'eduquest_quests_' + _userScope();
@@ -1017,331 +1810,221 @@ const DB = (() => {
                 localStorage.setItem(KEYS.QUESTS, JSON.stringify(questsObj));
             }
         } catch { }
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/quests/daily', { quests: questsObj }).catch(() => { });
-        }
     }
 
     /* -----------------------------------------------------------------------
-       CLASSEMENT TEMPS RÉEL (SQL v_classement_general + Repli Local)
-    ----------------------------------------------------------------------- */
-    const DEFAULT_RIVALS = [
-        { pseudo: 'Léa_Astro', name: 'Léa_Astro', username: 'Léa_Astro', niveau_scolaire: '5eme', niveau_joueur: 9, xp: 850, coins: 210, total_etoiles: 42, stars: 42, meilleure_serie: 9, streak: 9, avatar: 'marie-curie' },
-        { pseudo: 'Lucas_Code', name: 'Lucas_Code', username: 'Lucas_Code', niveau_scolaire: '4eme', niveau_joueur: 7, xp: 620, coins: 145, total_etoiles: 31, stars: 31, meilleure_serie: 6, streak: 6, avatar: 'einstein' },
-        { pseudo: 'Yasmine_Philo', name: 'Yasmine_Philo', username: 'Yasmine_Philo', niveau_scolaire: 'terminale', niveau_joueur: 13, xp: 1240, coins: 380, total_etoiles: 64, stars: 64, meilleure_serie: 14, streak: 14, avatar: 'lovelace' },
-        { pseudo: 'Hugo_Quête', name: 'Hugo_Quête', username: 'Hugo_Quête', niveau_scolaire: '6eme', niveau_joueur: 4, xp: 310, coins: 90, total_etoiles: 16, stars: 16, meilleure_serie: 4, streak: 4, avatar: 'hugo' }
-    ];
+       SUIVI ANTI-TRICHE DES TENTATIVES PAR NIVEAU (v1.27.0)
+       Persiste les erreurs et le sel de réinitialisation des questions par
+       niveau pour empêcher de récupérer 3 étoiles via retour de page / F5.
+       ----------------------------------------------------------------------- */
+    function _attemptsKey() {
+        return 'eduquest_attempts_' + _userScope();
+    }
 
-    async function getLeaderboard(sortOrLimit = 'xp') {
-        const me = getCurrentUser();
-        if (_useApi()) {
-            const res = await apiRequest('GET', '/leaderboard?sort=' + encodeURIComponent(String(sortOrLimit)));
-            const rows = (res.ok && res.data && (res.data.leaderboard || res.data.players)) || null;
-            if (Array.isArray(rows)) {
-                const mapped = rows.map((p, idx) => ({
-                    ...p,
-                    rang: p.rang || (idx + 1),
-                    pseudo: p.pseudo || p.username || p.name || 'Aventurier',
-                    name: p.pseudo || p.username || p.name || 'Aventurier',
-                    xp: Number(p.xp || 0),
-                    niveau_joueur: Number(p.niveau_joueur || Math.floor(Number(p.xp || 0) / 100) + 1),
-                    total_etoiles: Number(p.total_etoiles ?? p.stars ?? 0),
-                    meilleure_serie: Number(p.meilleure_serie ?? p.streak ?? 0),
-                    isCurrentUser: Boolean(me && (p.email === me.email || p.pseudo === me.username || p.username === me.username))
-                }));
-                return Object.assign(mapped, { ok: true, source: 'sql', driver: (res.data && res.data.driver) || 'sql', leaderboard: mapped, players: mapped });
-            }
+    function _attemptSlot(subjectKey, niveau, levelNum) {
+        const s = String(subjectKey || '').toLowerCase().trim();
+        const n = String(niveau || '6eme').toLowerCase().trim();
+        const l = Number(levelNum) || 0;
+        return s + '::' + n + '::' + l;
+    }
+
+    function _readAttemptsMap() {
+        try { return JSON.parse(localStorage.getItem(_attemptsKey()) || '{}') || {}; }
+        catch { return {}; }
+    }
+
+    function _writeAttemptsMap(map) {
+        try { localStorage.setItem(_attemptsKey(), JSON.stringify(map || {})); } catch { }
+    }
+
+    function _parseAttemptEntry(entry) {
+        if (!entry || typeof entry !== 'object') {
+            return { fails: 0, usedShield: false, questionSalt: 0, failedSignatures: [], lastFailedSig: null, lastProviderId: null };
         }
-        // Repli local : construit le classement à partir des comptes locaux + rivaux de démo
-        const localUsers = _getLocalUsers().filter(u => (u.role || 'eleve') !== 'admin');
-        const players = localUsers.map(u => {
-            const st = _readLocalMemberStats(u.email);
-            return {
-                pseudo: u.username,
-                name: u.username,
-                username: u.username,
-                email: u.email,
-                niveau_scolaire: '6eme',
-                niveau_joueur: Math.floor(st.xp / 100) + 1,
-                xp: st.xp,
-                coins: st.coins,
-                streak: st.streak,
-                meilleure_serie: st.streak,
-                stars: st.stars,
-                total_etoiles: st.stars,
-                avatar: 'robot',
-                isCurrentUser: Boolean(me && u.email === me.email)
-            };
-        });
-        DEFAULT_RIVALS.forEach(r => {
-            if (!players.some(p => p.pseudo.toLowerCase() === r.pseudo.toLowerCase())) {
-                players.push({ ...r, isCurrentUser: false });
-            }
-        });
-        players.sort((a, b) => (b.xp - a.xp) || (b.total_etoiles - a.total_etoiles));
-        players.forEach((p, idx) => { p.rang = idx + 1; });
-        return Object.assign(players, { ok: true, source: 'local', leaderboard: players, players });
-    }
-
-    /* -----------------------------------------------------------------------
-       GRIMOIRE DES ERREURS — Répétition Espacée Leitner (SRS)
-    ----------------------------------------------------------------------- */
-    function _grimoireKey() {
-        return 'eduquest_grimoire_' + _userScope();
-    }
-
-    function getLocalGrimoire(includeMastered = false) {
-        try {
-            const raw = JSON.parse(localStorage.getItem(_grimoireKey()) || '[]');
-            return includeMastered ? raw : raw.filter(item => !item.mastered);
-        } catch { return []; }
-    }
-
-    async function getGrimoire(includeMastered = false) {
-        if (_useApi() && isLoggedIn()) {
-            const res = await apiRequest('GET', '/grimoire');
-            if (res.ok && res.data && Array.isArray(res.data.items)) {
-                return res.data.items;
-            }
-        }
-        return getLocalGrimoire(includeMastered);
-    }
-
-    function recordGrimoireError(matiere, niveau, lessonOrIdx, maybeLesson) {
-        const lesson = (maybeLesson && typeof maybeLesson === 'object') ? maybeLesson : lessonOrIdx;
-        if (!lesson || !lesson.q) return null;
-        const mat = _normalizeSubjectSlug(matiere || 'maths');
-        const niv = String(niveau || '6eme').toLowerCase().trim();
-        const qText = String(lesson.q).trim();
-        const hash = mat + '_' + niv + '_' + qText.slice(0, 40).replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
-        const today = new Date().toISOString().slice(0, 10);
-
-        const list = getLocalGrimoire(true);
-        const existingIdx = list.findIndex(item => item.hash === hash || item.id === hash);
-        let card;
-        if (existingIdx !== -1) {
-            card = list[existingIdx];
-            card.id = hash;
-            card.hash = hash;
-            card.box = 1;
-            card.boite = 1;
-            card.errors = (card.errors || card.nb_erreurs || 1) + 1;
-            card.nb_erreurs = card.errors;
-            card.nextReview = today;
-            card.mastered = false;
-            card.lesson = lesson;
-        } else {
-            card = {
-                id: hash,
-                hash,
-                matiere: mat,
-                niveau: niv,
-                niveau_scolaire: niv,
-                lesson,
-                box: 1,
-                boite: 1,
-                errors: 1,
-                nb_erreurs: 1,
-                nextReview: today,
-                mastered: false,
-            };
-            list.unshift(card);
-        }
-        try { localStorage.setItem(_grimoireKey(), JSON.stringify(list.slice(0, 60))); } catch { }
-
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('POST', '/grimoire', { matiere: mat, niveau: niv, lesson }).catch(() => { });
-        }
-        return card;
-    }
-
-    function reviewGrimoireItem(hashOrId, isCorrect) {
-        const list = getLocalGrimoire(true);
-        const idx = list.findIndex(item => String(item.hash) === String(hashOrId) || String(item.id) === String(hashOrId));
-        if (idx === -1) return null;
-        const item = list[idx];
-        const now = new Date();
-        if (isCorrect) {
-            item.box = (item.box || item.boite || 1) + 1;
-            item.boite = item.box;
-            if (item.box > 3) {
-                item.mastered = true;
-            }
-            const addDays = item.box === 2 ? 3 : 7;
-            now.setDate(now.getDate() + addDays);
-        } else {
-            item.box = 1;
-            item.boite = 1;
-            item.errors = (item.errors || item.nb_erreurs || 1) + 1;
-            item.nb_erreurs = item.errors;
-            now.setDate(now.getDate() + 1);
-        }
-        item.nextReview = now.toISOString().slice(0, 10);
-        try { localStorage.setItem(_grimoireKey(), JSON.stringify(list)); } catch { }
-
-        if (_useApi() && isLoggedIn()) {
-            apiRequest('PUT', '/grimoire/review', { id: hashOrId, hash: hashOrId, correct: Boolean(isCorrect) }).catch(() => { });
-        }
-        return item;
-    }
-
-    /* -----------------------------------------------------------------------
-       DEVOIRS SUR MESURE (Enseignants & Élèves — Local + SQL)
-    ----------------------------------------------------------------------- */
-    const DEFAULT_DEVOIRS = [
-        { code: 'MATHS-6E', titre: 'Défi Calcul Mental 6e', matiere: 'maths', matiere_id: 'maths', niveau: '6eme', niveau_scolaire: '6eme', niveau_debut: 1, niveau_fin: 5 },
-        { code: 'FR-5E', titre: 'Conjugaison & Récit 5e', matiere: 'francais', matiere_id: 'francais', niveau: '5eme', niveau_scolaire: '5eme', niveau_debut: 1, niveau_fin: 5 },
-        { code: 'HIST-3E', titre: 'Révisions Brevet Histoire', matiere: 'histoire', matiere_id: 'histoire', niveau: '3eme', niveau_scolaire: '3eme', niveau_debut: 1, niveau_fin: 5 }
-    ];
-
-    function getLocalDevoirs() {
-        try {
-            const stored = JSON.parse(localStorage.getItem(KEYS.DEVOIRS) || '[]');
-            if (!Array.isArray(stored) || stored.length === 0) return DEFAULT_DEVOIRS.slice();
-            return stored;
-        } catch { return DEFAULT_DEVOIRS.slice(); }
-    }
-
-    async function createDevoir(devoirObj) {
-        const rawMat = devoirObj.matiere || devoirObj.matiere_id || 'maths';
-        const mat = _normalizeSubjectSlug(rawMat);
-        const niv = String(devoirObj.niveau || devoirObj.niveau_scolaire || '6eme').toLowerCase();
-        const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-        const code = String(devoirObj.code || (mat.slice(0, 4) + '-' + niv.slice(0, 2) + '-' + rand)).trim().toUpperCase();
-        const entry = {
-            code,
-            titre: devoirObj.titre || devoirObj.title || ('Devoir ' + mat.toUpperCase()),
-            matiere: mat,
-            matiere_id: mat,
-            niveau: niv,
-            niveau_scolaire: niv,
-            niveau_debut: parseInt(devoirObj.niveau_debut || 1, 10) || 1,
-            niveau_fin: parseInt(devoirObj.niveau_fin || 5, 10) || 5,
-            questions: Array.isArray(devoirObj.questions) ? devoirObj.questions : [],
-            date_limite: devoirObj.date_limite || null,
-            created: new Date().toISOString().slice(0, 10),
+        const sigs = Array.isArray(entry.failedSignatures)
+            ? entry.failedSignatures.filter(Boolean)
+            : (entry.lastFailedSig ? [entry.lastFailedSig] : []);
+        return {
+            fails: Math.max(0, parseInt(entry.fails, 10) || 0),
+            usedShield: Boolean(entry.usedShield),
+            questionSalt: Math.max(0, parseInt(entry.questionSalt, 10) || 0),
+            failedSignatures: sigs,
+            lastFailedSig: sigs[sigs.length - 1] || entry.lastFailedSig || null,
+            lastProviderId: entry.lastProviderId || null,
         };
-        const list = getLocalDevoirs().filter(d => String(d.code).toUpperCase() !== code);
-        list.unshift(entry);
-        try { localStorage.setItem(KEYS.DEVOIRS, JSON.stringify(list)); } catch { }
-
-        if (_useApi() && isLoggedIn()) {
-            const res = await apiRequest('POST', '/admin/devoirs', entry);
-            if (res.ok && res.data && res.data.code) {
-                entry.code = res.data.code;
-            }
-        }
-        return { ok: true, devoir: entry };
     }
 
-    async function getDevoirByCode(code) {
-        const clean = String(code || '').trim().toUpperCase();
-        if (_useApi()) {
-            const res = await apiRequest('GET', '/devoirs/' + encodeURIComponent(clean));
-            if (res.ok && res.data) {
-                const d = res.data.devoir || res.data;
-                return { ok: true, devoir: { ...d, matiere: d.matiere || d.matiere_id, matiere_id: d.matiere_id || d.matiere } };
-            }
-        }
-        const local = getLocalDevoirs().find(d => String(d.code).toUpperCase() === clean);
-        if (local) return { ok: true, devoir: local };
-        return { ok: false, error: 'Aucun devoir trouvé pour le code ' + clean };
+    function getLevelAttempt(subjectKey, niveau, levelNum) {
+        const map = _readAttemptsMap();
+        return _parseAttemptEntry(map[_attemptSlot(subjectKey, niveau, levelNum)]);
     }
 
-    async function submitDevoirResult(code, score = 100, stars = 3) {
-        const clean = String(code || '').trim().toUpperCase();
-        if (_useApi() && isLoggedIn()) {
-            await apiRequest('POST', '/devoirs/' + encodeURIComponent(clean) + '/submit', { score, etoiles: stars }).catch(() => { });
+    function recordLevelFailure(subjectKey, niveau, levelNum, opts = {}) {
+        const map = _readAttemptsMap();
+        const slot = _attemptSlot(subjectKey, niveau, levelNum);
+        const cur = _parseAttemptEntry(map[slot]);
+        const newSig = opts.failedSignature || opts.questionSig || '';
+        const sigs = cur.failedSignatures.slice();
+        if (newSig && !sigs.includes(newSig)) {
+            sigs.push(newSig);
+            if (sigs.length > 20) sigs.splice(0, sigs.length - 20);
         }
-        return { ok: true, code: clean, score, stars };
+        const updated = {
+            fails: cur.fails + 1,
+            usedShield: Boolean(cur.usedShield || opts.usedShield || opts.shieldAbsorbed),
+            questionSalt: cur.questionSalt + 1,
+            failedSignatures: sigs,
+            lastFailedSig: newSig || cur.lastFailedSig || null,
+            lastProviderId: opts.providerId || cur.lastProviderId || null,
+            updatedAt: Date.now(),
+        };
+        map[slot] = updated;
+        _writeAttemptsMap(map);
+        return updated;
+    }
+
+    function clearLevelAttempt(subjectKey, niveau, levelNum) {
+        const map = _readAttemptsMap();
+        const slot = _attemptSlot(subjectKey, niveau, levelNum);
+        if (Object.prototype.hasOwnProperty.call(map, slot)) {
+            delete map[slot];
+            _writeAttemptsMap(map);
+        }
+    }
+
+    function clearSubjectAttempts(subjectKey, niveau) {
+        const map = _readAttemptsMap();
+        const prefix = String(subjectKey || '').toLowerCase().trim() + '::' + String(niveau || '6eme').toLowerCase().trim() + '::';
+        let changed = false;
+        Object.keys(map).forEach(k => {
+            if (k.startsWith(prefix)) {
+                delete map[k];
+                changed = true;
+            }
+        });
+        if (changed) _writeAttemptsMap(map);
     }
 
     /* -----------------------------------------------------------------------
-       EXPORT PUBLIC
-    ----------------------------------------------------------------------- */
+       PROFIL ADAPTATIF & HISTORIQUE ANTI-RÉPÉTITION (v1.27.0)
+       ----------------------------------------------------------------------- */
+    function _adaptiveKey() {
+        return 'eduquest_adaptive_' + _userScope();
+    }
+
+    function getAdaptiveState() {
+        try { return JSON.parse(localStorage.getItem(_adaptiveKey()) || '{}') || {}; }
+        catch { return {}; }
+    }
+
+    function saveAdaptiveState(data) {
+        try { localStorage.setItem(_adaptiveKey(), JSON.stringify(data || {})); } catch { }
+    }
+
+    /* -----------------------------------------------------------------------
+       EXPORT PUBLIC — Interface de DB accessible depuis app.js et les pages HTML
+       ----------------------------------------------------------------------- */
     return {
         // --- Options du jeu ---
-        getOption,
-        saveOption,
-        getOptionAsync,
-        saveOptionAsync,
-        syncOptionsFromServer,
-        syncLocalToServer,
+        getOption,              // Lecture synchrone (utilise le cache)
+        saveOption,             // Écriture synchrone (+ sync API en arrière-plan)
+        saveOptions,            // Écriture groupée en un seul cycle localStorage
+        getOptionAsync,         // Lecture asynchrone (depuis le serveur)
+        saveOptionAsync,        // Écriture asynchrone (attend la confirmation serveur)
+        syncOptionsFromServer,  // Télécharge toutes les options depuis le serveur
 
         // --- Progression par matière ---
-        loadProgress,
-        saveProgress,
-        getProgressSync,
+        loadProgress,           // Charge la progression (async, API ou local)
+        saveProgress,           // Sauvegarde la progression (async, toujours local + API si activé)
+        getProgressSync,        // Lecture synchrone de la progression isolée par utilisateur
 
-        // --- Niveau scolaire ---
-        getNiveau,
-        setNiveau,
+        // --- Niveau scolaire & Filière ---
+        getNiveau,              // Lecture du niveau scolaire actuel
+        setNiveau,              // Changement du niveau scolaire actuel
+        getFiliere,             // Lecture de la filière / voie actuelle (Générale, STMG, STI2D, CIEL, NSI, ST2S)
+        setFiliere,             // Changement de la filière / voie actuelle
 
-        // --- Authentification & Sécurité ---
-        login,
-        register,
-        logout,
-        getCurrentUser,
-        isLoggedIn,
-        isAdmin,
+        // --- Authentification ---
+        login,                  // Connexion par email/mot de passe
+        register,               // Création d'un compte
+        logout,                 // Déconnexion
+        getCurrentUser,         // Infos du joueur connecté (ou null)
+        isLoggedIn,             // Vérifie si connecté (boolean)
 
         // --- Musique ---
-        getMusicState,
-        setMusicState,
+        getMusicState,          // Lit la piste et position sauvegardée
+        setMusicState,          // Sauvegarde la piste et position courante
 
         // --- Badges (succès) ---
-        getBadges,
-        unlockBadge,
-        lockBadge,
-        resetBadges,
-        setBadges,
+        getBadges,              // Liste des identifiants de badges débloqués
+        unlockBadge,            // Débloque un badge (idempotent)
+        lockBadge,              // Retire un badge (panneau admin)
+        resetBadges,            // Réinitialise tous les badges
+        setBadges,              // Définit la liste exacte
 
         // --- Potions et Boosters consommables ---
-        getBoosters,
-        getBoostersHistory,
-        hasBooster,
-        addBooster,
-        useBooster,
+        getBoosters,            // Inventaire des potions : { 'pot-boost': 2, 'pot-shield': 1 }
+        getBoostersHistory,     // Historique cumulé des potions acquises et consommées
+        hasBooster,             // Vérifie si au moins 1 potion est possédée
+        addBooster,             // Ajoute une ou plusieurs potions
+        useBooster,             // Consomme 1 potion (retourne true si consommée)
 
-        // --- Système de Streak & Combos ---
-        getStreakData,
-        getStreak,
-        getCombo,
-        getMultiplier,
-        recordCorrectAnswer,
-        recordWrongAnswer,
-        recordLevelVictory,
-        resetStreak,
+        // --- Système de Streak & Combos (Multiplicateurs de Score & XP) ---
+        getStreakData,          // Données complètes de série et de combo
+        getStreak,              // Nombre de victoires consécutives actuelles
+        getCombo,               // Nombre de bonnes réponses consécutives actuelles
+        getMultiplier,          // Multiplicateur de score et d'XP en fonction du combo (ex: 1.5)
+        recordCorrectAnswer,    // Enregistre une bonne réponse (+1 combo)
+        recordWrongAnswer,      // Enregistre une erreur (reset combo sauf si protégé)
+        recordLevelVictory,     // Enregistre un niveau réussi (+1 streak)
+        resetStreak,            // Réinitialise série et combo
 
-        // --- Quêtes journalières ---
+        // --- Quêtes (isolées par compte) ---
         getDailyQuests,
         saveDailyQuests,
 
-        // --- Classement, Grimoire SRS & Devoirs ---
-        getLeaderboard,
-        getGrimoire,
-        getLocalGrimoire,
-        recordGrimoireError,
-        reviewGrimoireItem,
-        getLocalDevoirs,
-        createDevoir,
-        getDevoirByCode,
-        submitDevoirResult,
+        // --- Anti-triche tentatives & réinitialisation questions (v1.27.0) ---
+        getLevelAttempt,
+        recordLevelFailure,
+        clearLevelAttempt,
+        clearSubjectAttempts,
 
-        // --- Membres / comptes (Local + API SQL) ---
-        listLocalMembers,
-        createLocalMember,
-        updateLocalMember,
-        deleteLocalMember,
-        updateProfile,
+        // --- Profil adaptatif & anti-répétition (v1.27.0) ---
+        getAdaptiveState,
+        saveAdaptiveState,
 
-        // --- Configuration API SQL dynamique ---
-        apiRequest,
-        getApiUrl,
-        setApiUrl,
-        checkServerHealth,
-        get useApi() { return _useApi(); },
-        get apiUrl() { return getApiUrl(); },
+        // --- Membres / comptes locaux (panneau d'administration) ---
+        listLocalMembers,       // Liste des comptes locaux (email, pseudo, rôle, date, classe, filière, XP, pièces)
+        getLocalMemberStats,    // Lit classe, filière, XP, pièces et badges d'un compte local
+        updateLocalMemberData,  // Modifie classe, filière, XP, pièces ou réinitialise la progression d'un compte local
+        createLocalMember,      // Crée un compte local
+        updateLocalMember,      // Modifie pseudo / mot de passe / rôle d'un compte
+        deleteLocalMember,      // Supprime un compte (protège le dernier admin)
+        updateProfile,          // Modifie le profil du membre connecté
+
+        // --- Sécurité du panneau d'administration (v1.30.1) ---
+        validateAdminPassword,
+        verifyAdminSession,
+        openAdminPanelSession,
+        lockAdminPanelSession,
+        touchAdminPanelSession,
+        checkAdminPanelSession,
+        getAdminLockoutStatus,
+        recordAdminLoginFailure,
+        clearAdminLoginFailures,
+        getAdminSecurityConfig,
+        setAdminPin,
+        disableAdminPin,
+        verifyAdminPin,
+        setAdminInactivityMinutes,
+        getAdminAuditLog,
+        appendAdminAudit,
+        clearAdminAuditLog,
+
+        // --- Informations de configuration (lecture seule) ---
+        get useApi() { return USE_API; },   // true si le mode API est activé
+        get serverMode() { return Boolean(SERVER); }, // true si la page est servie par PHP / MySQL
+        get apiUrl() { return API_URL; },   // URL de l'API (ou null)
     };
 
 })();
@@ -1349,3 +2032,5 @@ const DB = (() => {
 if (typeof window !== 'undefined') window.DB = DB;
 if (typeof globalThis !== 'undefined') globalThis.DB = DB;
 if (typeof module !== 'undefined' && module.exports) module.exports = DB;
+
+

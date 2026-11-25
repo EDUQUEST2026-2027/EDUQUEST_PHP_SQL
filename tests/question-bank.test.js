@@ -31,8 +31,8 @@ test('QuestionBank - Déterminisme du PRNG et Bandes Scolaires', async (t) => {
     });
 
     await t.test('Génération de 100 niveaux sans crash pour diverses matières', () => {
-        const subjects = ['maths', 'francais', 'histoire', 'anglais', 'svt'];
-        const grades = ['6eme', '3eme', 'terminale'];
+        const subjects = ['maths', 'francais', 'histoire', 'anglais', 'allemand', 'svt'];
+        const grades = ['6eme', '3eme', 'terminale', 'bts1'];
 
         for (const sub of subjects) {
             for (const gr of grades) {
@@ -40,7 +40,7 @@ test('QuestionBank - Déterminisme du PRNG et Bandes Scolaires', async (t) => {
                     const lesson = QuestionBank.generateOne(sub, i, gr, 0);
                     assert.ok(lesson, `La leçon ${sub} niveau ${i} pour ${gr} doit être définie`);
                     assert.ok(typeof lesson.q === 'string' && lesson.q.length > 0, 'La question ne doit pas être vide');
-                    
+
                     if (lesson.opts) {
                         assert.ok(Array.isArray(lesson.opts), 'opts doit être un tableau');
                         assert.ok(lesson.opts.length >= 2, 'Il doit y avoir au moins 2 choix');
@@ -67,17 +67,33 @@ test('QuestionBank - Déterminisme du PRNG et Bandes Scolaires', async (t) => {
         assert.ok(extended.lessons[99].variants.length >= 3);
     });
 
-    await t.test('Générateurs NSI, SES et Associations (drag_and_drop) aux paliers 10', () => {
-        const nsiQ = QuestionBank.generateOne('nsi', 0, '2nde', 0);
-        assert.ok(nsiQ && nsiQ.q.length > 0, 'Le générateur NSI doit produire une question valide');
+    await t.test('Anti-répétition inter-niveaux dans extend(), variantes dynamiques > 3 et alias technologie', () => {
+        for (const grade of ['6eme', '3eme', '2nde', '1ere']) {
+            const ext = QuestionBank.extend({ id: 'maths', name: 'Mathématiques', lessons: [] }, 100, grade);
+            const uniqueQs = new Set(ext.lessons.map(l => l.q));
+            assert.ok(uniqueQs.size >= 95, `Attendu >= 95 questions uniques en maths ${grade}, obtenu ${uniqueQs.size}`);
+            // Variantes 0, 1, 2 distinctes sur un échantillon
+            const v0 = ext.lessons[5].variants[0];
+            const v1 = ext.lessons[5].variants[1];
+            const v2 = ext.lessons[5].variants[2];
+            assert.notEqual(v0.q, v1.q);
+            assert.notEqual(v1.q, v2.q);
+        }
 
-        const sesQ = QuestionBank.generateOne('ses', 0, '1ere', 0);
-        assert.ok(sesQ && sesQ.q.length > 0, 'Le générateur SES doit produire une question valide');
+        // getLesson avec variant >= 3 génère dynamiquement au lieu de boucler modulo 3
+        const extMaths = QuestionBank.extend({ id: 'maths', name: 'Mathématiques', lessons: [] }, 10, '6eme');
+        const v0 = QuestionBank.getLesson(extMaths, 2, '6eme', 0);
+        const v3 = QuestionBank.getLesson(extMaths, 2, '6eme', 3);
+        assert.notEqual(v3.q, v0.q, 'variant=3 ne doit pas reboucler sur variant=0');
 
-        // Niveau 10 (index 9) doit générer un exercice drag_and_drop
-        const dndMath = QuestionBank.generateOne('maths', 9, '6eme', 0);
-        assert.equal(dndMath.type, 'drag_and_drop');
-        assert.ok(Array.isArray(dndMath.items) && dndMath.items.length >= 3);
-        assert.ok(Array.isArray(dndMath.targets) && dndMath.targets.length === dndMath.items.length);
+        // Alias 'technologie' supporté au même titre que 'techno'
+        const technoQ = QuestionBank.generateOne('technologie', 1, '4eme', 0);
+        assert.ok(technoQ && technoQ.q && technoQ.q.length > 5);
+
+        // Philosophie strictement réservée au lycée (aucune question collège)
+        const philoBank = QuestionBank.getQuestionsForNiveau('philo', '6eme');
+        philoBank.forEach(q => {
+            assert.ok(!q.levels.includes('6eme') && !q.levels.includes('5eme') && !q.levels.includes('4eme') && !q.levels.includes('3eme'));
+        });
     });
 });

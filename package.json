@@ -1,10 +1,11 @@
 {
   "name": "eduquest-advanced",
-  "version": "1.26.0",
-  "description": "EDUQUEST — application française de révision gamifiée (6e → Terminale)",
+  "version": "1.30.0",
+  "description": "EDUQUEST — application française de révision gamifiée (Collège, Lycée & BTS · 18 filières · 43 matières officielles dont Allemand)",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check js/app.js js/db.js js/quiz-engine.js js/question-bank.js js/admin.js js/admin-store.js js/ai-provider.js js/cookies.js js/core/game-rules.js js/core/quiz-session.js js/features/daily-quests.js"
+    "check": "node --check js/core/icons.js js/app.js js/db.js js/quiz-engine.js js/question-bank.js js/admin.js js/admin-store.js js/ai-provider.js js/cookies.js js/core/audio-manager.js js/core/quiz-timer.js js/core/adaptive-engine.js js/core/game-rules.js js/core/quiz-session.js js/features/daily-quests.js js/server-sync.js service-worker.js"
   }
 }

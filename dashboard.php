@@ -1,0 +1,69 @@
+<?php
+/* Page « dashboard » — servie par PHP : la session et les données du joueur sont lues dans MySQL (voir includes/). */
+require __DIR__ . '/includes/bootstrap.php';
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<!--
+  DASHBOARD.PHP — EDUQUEST v2.0.0 (PHP + MySQL)
+  Tableau de bord : sélecteurs classe & 18 filières cohérentes, missions repliables, 43 matières (dont Allemand), boutique (98 articles), 79 succès et quiz adaptatif.
+-->
+<head>
+    <meta charset="UTF-8">
+    <?php eq_head_bridge(true); ?>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon tableau de bord — EDUQUEST</title>
+    <meta name="description" content="EDUQUEST — Explore les matières, réponds aux quiz et personnalise ton avatar.">
+    <meta name="theme-color" content="#0d1330">
+    <meta name="robots" content="index, follow">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="EDUQUEST">
+    <meta property="og:title" content="Mon tableau de bord — EDUQUEST">
+    <meta property="og:description" content="Progression, badges et avatars : tout ton avancement EDUQUEST au même endroit.">
+    <meta property="og:image" content="Image/logo.svg">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="css/global.css">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/quests.css">
+    <link rel="manifest" href="manifest.webmanifest">
+</head>
+
+<body>
+    <div class="background"></div>
+    <div class="stars" id="stars"></div>
+    <div class="clouds" id="clouds"></div>
+
+    <!-- Accès direct aux options (modale sur place, sans quitter le tableau de bord) -->
+    <button type="button" class="options-wheel floating" id="openOptionsBtn" onclick="window._openOptionsModal && window._openOptionsModal()" title="Options" aria-label="Options"><svg class="eq-icon eq-icon--gold" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.22"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+
+    <main class="container" id="dashboardPage" style="justify-content: flex-start; padding-top: 30px;">
+        <div id="siteAnnouncement" class="site-announcement-banner" hidden></div>
+        <div id="dashboard-app" style="width: 100%; max-width: 960px;"></div>
+        <a class="dash-back-btn" href="index.php"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> RETOUR AU MENU</a>
+    </main>
+
+    <footer>
+        <div class="footer">Version 1.30.0</div>
+        <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies" onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
+    </footer>
+
+    <script src="js/core/icons.js"></script>
+    <script src="js/db.js"></script>
+    <script src="js/admin-store.js"></script>
+    <script src="js/quiz-engine.js"></script>
+    <script src="js/question-bank.js"></script>
+    <script src="js/core/audio-manager.js"></script>
+    <script src="js/core/quiz-timer.js"></script>
+    <script src="js/core/adaptive-engine.js"></script>
+    <script src="js/ai-provider.js"></script>
+    <script src="js/core/game-rules.js"></script>
+    <script src="js/core/quiz-session.js"></script>
+    <script src="js/features/daily-quests.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/cookies.js"></script>
+</body>
+</html>

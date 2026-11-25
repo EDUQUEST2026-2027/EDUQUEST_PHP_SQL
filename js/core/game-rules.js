@@ -1,7 +1,7 @@
 /* =============================================================================
-   GAME-RULES.JS — EDUQUEST v1.26
+   GAME-RULES.JS — EDUQUEST v1.29.1
    Règles de jeu PURES (aucun DOM, aucun stockage) partagées par la carte
-   (map.html) et le tableau de bord (dashboard.html).
+   (map.php) et le tableau de bord (dashboard.php).
 
    POURQUOI CE FICHIER :
    Avant la v1.26, le calcul des étoiles, du Bouclier d'Étoile et des
@@ -12,7 +12,7 @@
    Toutes les règles vivent désormais ici, une seule fois, et sont testées
    (voir tests/game-rules-and-session.test.js).
 
-   CHARGEMENT : script classique (double-clic sur index.html OK) ou
+   CHARGEMENT : script classique (double-clic sur index.php OK) ou
    require() Node pour les tests. Expose window.GameRules / globalThis.GameRules.
    ============================================================================= */
 (function (root, factory) {
@@ -40,6 +40,10 @@
 
     const SHIELD_ID = 'boost-shield';
     const DOUBLE_XP_ID = 'boost-xp';
+    const DOUBLE_COINS_ID = 'boost-coins';
+    const EXTRA_TIME_ID = 'boost-time';
+    const COMBO_GUARD_ID = 'boost-combo';
+    const EXTRA_TIME_BONUS_S = 15;
 
     /** Multiplicateur combo → x1.0 … x2.5 (même table que DB.getMultiplier). */
     function getMultiplier(combo) {
@@ -79,12 +83,13 @@
     }
 
     /** Bonus XP chrono proportionnel au temps restant. */
-    function chronoBonus(rewards, chronoEnabled, timeRemaining) {
+    function chronoBonus(rewards, chronoEnabled, timeRemaining, totalDuration) {
         if (!chronoEnabled) return 0;
-        const t = Math.max(0, Math.min(QUIZ_DURATION_S, Number(timeRemaining) || 0));
+        const duration = Number(totalDuration) > 0 ? Number(totalDuration) : QUIZ_DURATION_S;
+        const t = Math.max(0, Math.min(duration, Number(timeRemaining) || 0));
         if (t <= 0) return 0;
         const max = Number((rewards || DEFAULT_REWARDS).chronoBonusMaxXp) || 0;
-        return Math.floor(max * (t / QUIZ_DURATION_S));
+        return Math.floor(max * (t / duration));
     }
 
     /** Fusionne un barème partiel (admin) avec les valeurs par défaut. */
@@ -101,37 +106,33 @@
      * Calcule les gains d'un niveau réussi (1re réussite uniquement : c'est
      * à l'appelant de décider s'il crédite).
      * @param {object} p
-     * @param {number} p.stars            1..3
-     * @param {number} [p.multiplier=1]   multiplicateur combo
+     * @param {number} p.stars              1..3
+     * @param {number} [p.multiplier=1]     multiplicateur combo
      * @param {boolean} [p.chronoEnabled]
      * @param {number} [p.timeRemaining]
-     * @param {boolean} [p.doubleXp]      potion Double XP consommée
-     * @param {object} [p.rewards]        barème admin
+     * @param {number} [p.chronoDuration]   durée configurée du chrono (s)
+     * @param {boolean} [p.doubleXp]        potion Double XP consommée
+     * @param {object} [p.rewards]          barème admin
+     * @param {number} [p.siteXpMultiplier=1]   multiplicateur global XP (admin siteConfig)
+     * @param {number} [p.siteCoinMultiplier=1] multiplicateur global pièces (admin siteConfig)
      */
-    function getQuizDuration(siteConfig) {
-        const cfg = siteConfig || (typeof AdminStore !== 'undefined' && typeof AdminStore.getSiteConfig === 'function' ? AdminStore.getSiteConfig() : null);
-        if (cfg && Number(cfg.quizTimerSeconds) > 0) {
-            return Number(cfg.quizTimerSeconds);
-        }
-        return QUIZ_DURATION_S;
-    }
-
     function computeLevelRewards(p) {
         const params = p || {};
         const rewards = normalizeRewards(params.rewards);
         const stars = Math.max(1, Math.min(3, Number(params.stars) || 1));
         const mult = Number(params.multiplier) > 0 ? Number(params.multiplier) : 1;
-        const siteCfg = params.siteConfig || (typeof AdminStore !== 'undefined' && typeof AdminStore.getSiteConfig === 'function' ? AdminStore.getSiteConfig() : null);
-        const siteXpMult = Number(params.xpMultiplier) > 0 ? Number(params.xpMultiplier) : (siteCfg && Number(siteCfg.xpMultiplier) > 0 ? Number(siteCfg.xpMultiplier) : 1.0);
-        const siteCoinMult = Number(params.coinMultiplier) > 0 ? Number(params.coinMultiplier) : (siteCfg && Number(siteCfg.coinMultiplier) > 0 ? Number(siteCfg.coinMultiplier) : 1.0);
-        const chrono = chronoBonus(rewards, params.chronoEnabled, params.timeRemaining);
+        const siteXpMult = Number(params.siteXpMultiplier) > 0 ? Number(params.siteXpMultiplier) : 1;
+        const siteCoinMult = Number(params.siteCoinMultiplier) > 0 ? Number(params.siteCoinMultiplier) : 1;
+        const chrono = chronoBonus(rewards, params.chronoEnabled, params.timeRemaining, params.chronoDuration);
         const perfectBonus = stars === 3 ? rewards.firstTryBonusXp : 0;
         let baseXp = rewards.xpBase + chrono + perfectBonus;
         if (params.doubleXp) baseXp *= 2;
+        let baseCoins = rewards.coinsBase;
+        if (params.doubleCoins) baseCoins *= 2;
         return {
             stars,
             xp: Math.round(baseXp * mult * siteXpMult),
-            coins: Math.round(rewards.coinsBase * siteCoinMult),
+            coins: Math.round(baseCoins * siteCoinMult),
             score: Math.round(100 * stars * mult),
             chronoBonus: chrono,
             perfectBonus,
@@ -158,6 +159,10 @@
         DEFAULT_REWARDS,
         SHIELD_ID,
         DOUBLE_XP_ID,
+        DOUBLE_COINS_ID,
+        EXTRA_TIME_ID,
+        COMBO_GUARD_ID,
+        EXTRA_TIME_BONUS_S,
         getMultiplier,
         shouldShieldAbsorb,
         effectiveAttempts,
@@ -165,7 +170,6 @@
         chronoBonus,
         normalizeRewards,
         computeLevelRewards,
-        getQuizDuration,
         questDelta,
     });
 });

@@ -1,5 +1,5 @@
 /* =============================================================================
-   COOKIES.JS — EDUQUEST v1.26.0
+   COOKIES.JS — EDUQUEST v1.29.1
    Bandeau de consentement aux cookies (RGPD / CNIL) + mémorisation du choix (12 mois).
 
    RÔLE :
@@ -52,14 +52,18 @@ const EduCookies = (() => {
 .eqck-root{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;
   justify-content:center;padding:12px 14px calc(12px + env(safe-area-inset-bottom));
   pointer-events:none;}
-.eqck-card{pointer-events:auto;width:min(680px,100%);background:rgba(13,19,48,.96);
+.eqck-card{position:relative;pointer-events:auto;width:min(680px,100%);background:rgba(13,19,48,.96);
   border:1px solid rgba(200,168,75,.45);border-radius:16px;
   box-shadow:0 18px 50px rgba(0,0,0,.55);padding:18px 20px;color:#e9edff;
   font-family:'Rajdhani','Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5;
   backdrop-filter:blur(8px);max-height:85vh;max-height:85dvh;overflow-y:auto;
   overscroll-behavior:contain;}
+.eqck-close{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;
+  border:1px solid rgba(154,167,216,.35);background:rgba(255,255,255,.06);color:#e9edff;
+  font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.eqck-close:hover{border-color:#e6cf8a;color:#e6cf8a;background:rgba(200,168,75,.15);}
 .eqck-title{font-family:Cinzel,Georgia,serif;font-weight:700;letter-spacing:1px;
-  color:#e6cf8a;font-size:16px;margin-bottom:6px;}
+  color:#e6cf8a;font-size:16px;margin-bottom:6px;padding-right:34px;}
 .eqck-text{margin:0 0 12px;color:#c9d3f5;}
 .eqck-text a{color:#5fd4e6;}
 .eqck-text b{color:#e9edff;}
@@ -80,7 +84,12 @@ const EduCookies = (() => {
 .eqck-toggle b{display:block;font-size:14px;}
 .eqck-toggle span{font-size:13px;color:#9aa7d8;}
 .eqck-toggle.locked{opacity:.75;}
-@media (max-width:520px){.eqck-actions .eqck-btn{flex:1 1 auto;text-align:center;}}
+@media (max-width:520px){
+  .eqck-card{padding:16px 14px;font-size:14px;border-radius:14px;}
+  .eqck-close{width:38px;height:38px;top:8px;right:8px;font-size:15px;}
+  .eqck-title{padding-right:42px;font-size:15px;}
+  .eqck-actions .eqck-btn{flex:1 1 auto;text-align:center;min-height:44px;padding:10px 14px;}
+}
 `;
 
     function injectStyles() {
@@ -109,7 +118,7 @@ const EduCookies = (() => {
             // Règle CNIL : vérification de péremption du consentement (12 mois)
             if (c.ts) {
                 const ageMs = Date.now() - new Date(c.ts).getTime();
-                if (ageMs > 365 * 24 * 3600 * 1000) {
+                if (!Number.isFinite(ageMs) || ageMs < 0 || ageMs > 365 * 24 * 3600 * 1000) {
                     try { localStorage.removeItem(LS_KEY); } catch {}
                     _memoryConsent = null;
                     return null;
@@ -163,16 +172,19 @@ const EduCookies = (() => {
 
     let els = null; // racine actuellement affichée
 
+    const SVG_COOKIE = '<svg class="eq-icon eq-icon--gold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px;"><path d="M12 3a9 9 0 1 0 9 9 3 3 0 0 1-3-3 3 3 0 0 1-3-3 3 3 0 0 1-3-3z" fill="currentColor" fill-opacity="0.18"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor"/><circle cx="11.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15" cy="13" r="1" fill="currentColor"/><circle cx="8.5" cy="15" r="0.8" fill="currentColor"/></svg>';
+    const SVG_CLOSE = '<svg class="eq-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
     function mainHtml() {
         return `
-            <div class="eqck-title">🍪 Cookies &amp; confidentialité</div>
+            <div class="eqck-title">${SVG_COOKIE}Cookies &amp; confidentialité</div>
             <p class="eqck-text">
                 Ce site fonctionne <b>sans cookie publicitaire</b> : seules des données
                 <b>strictement nécessaires</b> sont enregistrées sur votre appareil
                 (session de connexion, préférences, progression), et <b>rien n'est envoyé
                 à un serveur</b>. Vous pouvez accepter les cookies optionnels
                 (mesure d'audience), les refuser, ou choisir catégorie par catégorie.
-                <a href="legal.html" target="_blank" rel="noopener">Politique de confidentialité</a>
+                <a href="legal.php" target="_blank" rel="noopener noreferrer">Politique de confidentialité</a>
             </p>
             <div class="eqck-actions">
                 <button type="button" class="eqck-btn" id="eqckAccept">Tout accepter</button>
@@ -185,7 +197,7 @@ const EduCookies = (() => {
         const analytics = Boolean(saved && saved.analytics);
         const marketing = Boolean(saved && saved.marketing);
         return `
-            <div class="eqck-title">🍪 Vos préférences cookies</div>
+            <div class="eqck-title">${SVG_COOKIE}Vos préférences cookies</div>
             <div class="eqck-toggles">
                 <label class="eqck-toggle locked">
                     <input type="checkbox" checked disabled>
@@ -249,7 +261,9 @@ const EduCookies = (() => {
         // est pointer-events:none pour ne pas bloquer la page). Sans ce
         // wrapper, les boutons héritent de pointer-events:none et deviennent
         // inclicables → le bandeau semble « bloqué » sur la page.
-        root.innerHTML = '<div class="eqck-card">' + (view === 'custom' ? customizeHtml(saved) : mainHtml()) + '</div>';
+        root.innerHTML = '<div class="eqck-card"><button type="button" class="eqck-close" id="eqckCloseBtn" aria-label="Fermer et continuer sans cookies optionnels" title="Fermer">' + SVG_CLOSE + '</button>' + (view === 'custom' ? customizeHtml(saved) : mainHtml()) + '</div>';
+        const closeX = root.querySelector('#eqckCloseBtn');
+        if (closeX) closeX.addEventListener('click', () => { writeConsent('refused', { analytics: false, marketing: false }); closeBanner(); });
         bindBanner(root, view);
 
         els = { root, view };
@@ -280,7 +294,7 @@ const EduCookies = (() => {
 
     function init() {
         if (typeof document === 'undefined') return;
-        if (!readConsent()) setTimeout(() => openBanner(null), 600);
+        if (!readConsent()) setTimeout(() => { if (!readConsent()) openBanner(null); }, 600);
     }
     if (typeof document !== 'undefined') {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

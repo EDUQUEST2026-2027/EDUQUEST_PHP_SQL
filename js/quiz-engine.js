@@ -1,26 +1,26 @@
 /* =============================================================================
-   QUIZ-ENGINE.JS — EDUQUEST v1.26.0
-   Moteur de rendu et de correction pour les questions du dashboard.
+   QUIZ-ENGINE.JS — EDUQUEST v1.29.1
+   Moteur de rendu et de correction pour les questions (dashboard & carte).
 
    RÔLE :
-   Ce fichier isole tout ce qui dépend du TYPE de question (QCM, Vrai/Faux,
-   Réponse courte, Texte à trous, Association) du reste du dashboard
-   (app.js → initDashboard). Ajouter un nouveau type de question ne demande
-   de toucher qu'à ce fichier : enregistrer un nouveau moteur dans
-   QUESTION_ENGINES, rien d'autre à changer côté dashboard.
+   Ce fichier isole tout ce qui dépend du TYPE de question (6 formats : QCM,
+   Vrai/Faux, Réponse courte, Texte à trous, Texte à choix, Association) du
+   reste de l'application. Ajouter un nouveau type de question ne demande de
+   toucher qu'à ce fichier : enregistrer un moteur dans QUESTION_ENGINES.
 
    TYPES SUPPORTÉS (valeur du champ `type` d'une leçon) :
      'qcm'            → question.opts (array), question.correct (index)
      'vrai_faux'      → question.correct (booléen : true = Vrai, false = Faux)
      'reponse_courte' → question.accepted (array de réponses acceptées)
-     'texte_a_trous'  → question.textWithBlanks (string, "___" = un trou),
+     'texte_a_trous'  → question.textWithBlanks (string, "___" ou "[___]" = un trou),
                          question.blanks (array de tableaux de réponses acceptées, un par trou)
+     'texte_a_choix'  → question.textWithBlanks + question.choices (listes déroulantes)
+                         + question.blanks (réponses attendues)
      'drag_and_drop'  → question.items (array), question.targets (array),
                          question.pairs (objet { item: target })
-                         Implémenté en "cliquer pour associer" plutôt qu'en
-                         glisser-déposer natif : plus fiable au clavier/tactile
-                         (tablette de classe), sans perdre le principe pédagogique
-                         d'association.
+                         Implémenté en "cliquer pour associer" sans collision de
+                         cibles : plus fiable au clavier/tactile (tablette de classe),
+                         sans perdre le principe pédagogique d'association.
 
    Une leçon sans champ `type` est traitée comme 'qcm' (rétrocompatibilité
    avec les leçons déjà écrites dans DASH_SUBJECTS).
@@ -110,11 +110,18 @@ const QuizEngine = (() => {
         return question._renderedChoices;
     }
 
+    function iconHtml(name, fallback, tone) {
+        if (typeof window !== 'undefined' && window.EduIcons && typeof window.EduIcons.svg === 'function') {
+            return window.EduIcons.svg(name, { size: 15, tone: tone || '' });
+        }
+        return fallback;
+    }
+
     function renderQCM(question) {
         // Ordre stable pendant toute la tentative (ne change plus au clic ni à la correction)
         const choices = getShuffledChoices(question);
         return choices.map(c =>
-            `<button class="dash-option-btn" data-choice="${c.origIndex}">${esc(c.opt)}</button>`
+            `<button type="button" class="dash-option-btn" data-choice="${c.origIndex}">${esc(c.opt)}</button>`
         ).join('');
     }
     function bindQCM(container, question, quizState, onSubmit) {
@@ -151,8 +158,8 @@ const QuizEngine = (() => {
 
     function renderVraiFaux() {
         return `
-            <button class="dash-option-btn dash-vf-btn" data-choice="true">✓ Vrai</button>
-            <button class="dash-option-btn dash-vf-btn" data-choice="false">✗ Faux</button>`;
+            <button type="button" class="dash-option-btn dash-vf-btn" data-choice="true">${iconHtml('check', '✓', 'emerald')} Vrai</button>
+            <button type="button" class="dash-option-btn dash-vf-btn" data-choice="false">${iconHtml('close', '✗', 'danger')} Faux</button>`;
     }
     function bindVraiFaux(container, question, quizState, onSubmit) {
         container.querySelectorAll('[data-choice]').forEach(btn => {
@@ -189,14 +196,22 @@ const QuizEngine = (() => {
             <input type="text" class="dash-short-input" placeholder="Ta réponse…" autocomplete="off">
             <button class="dash-btn-primary dash-short-submit" type="button">Valider</button>`;
     }
+    function isCoarseTouchDevice() {
+        return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            && window.matchMedia('(pointer: coarse)').matches;
+    }
+
     function bindReponseCourte(container, question, quizState, onSubmit) {
         const input = container.querySelector('.dash-short-input');
+        const submitBtn = container.querySelector('.dash-short-submit');
+        if (!input || !submitBtn) return;
         const submit = () => { if (input.value.trim()) onSubmit(input.value.trim()); };
-        container.querySelector('.dash-short-submit').addEventListener('click', submit);
+        submitBtn.addEventListener('click', submit);
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-        input.focus();
+        if (!isCoarseTouchDevice()) input.focus();
     }
     function gradeReponseCourte(question, submitted) {
+        if (!question || !Array.isArray(question.accepted) || question.accepted.length === 0) return false;
         return question.accepted.some(a => isFuzzyMatch(a, submitted));
     }
     function freezeReponseCourte(container, question, submitted) {
@@ -225,13 +240,14 @@ const QuizEngine = (() => {
     function renderTexteATrous(question) {
         let blankIndex = 0;
         const isDropdown = question.type === 'texte_a_choix' || question.type === 'texte_menu_deroulant' || Boolean(question.useSelect || question.choices);
+        const cacheKey = String(question.q || '') + '|' + String(question.textWithBlanks || '');
 
-        if (!question._cachedDropdowns || question._cachedDropdownsKey !== question.q) {
+        if (!question._cachedDropdowns || question._cachedDropdownsKey !== cacheKey) {
             question._cachedDropdowns = {};
-            question._cachedDropdownsKey = question.q;
+            question._cachedDropdownsKey = cacheKey;
         }
 
-        const sentence = esc(question.textWithBlanks).replace(/___/g, () => {
+        const sentence = esc(question.textWithBlanks).replace(/\[_{3,}\]|_{3,}/g, () => {
             const bIdx = blankIndex++;
             if (isDropdown) {
                 if (!question._cachedDropdowns[bIdx]) {
@@ -250,18 +266,18 @@ const QuizEngine = (() => {
         // Boîte de mots proposés pour le texte à trous textuel
         let wordBankHtml = '';
         if (!isDropdown && question.blanks) {
-            if (!question._cachedWordBank || question._cachedWordBankKey !== question.q) {
+            if (!question._cachedWordBank || question._cachedWordBankKey !== cacheKey) {
                 const rawWords = Array.from(new Set(
                     question.blanks.flat().concat(question.distractors || [])
                 )).filter(Boolean);
                 question._cachedWordBank = rawWords.length > 0 ? shuffleArray(rawWords) : [];
-                question._cachedWordBankKey = question.q;
+                question._cachedWordBankKey = cacheKey;
             }
             const shuffledWords = question._cachedWordBank;
             if (shuffledWords.length > 0) {
                 wordBankHtml = `
                     <div class="dash-wordbank-container">
-                        <span class="dash-wordbank-label">💡 Mots proposés (clique pour insérer) :</span>
+                        <span class="dash-wordbank-label">${iconHtml('bulb', '💡', 'gold')} Mots proposés (clique pour insérer) :</span>
                         <div class="dash-wordbank-chips">
                             ${shuffledWords.map(w => `<button type="button" class="dash-word-chip" data-word="${esc(w)}">${esc(w)}</button>`).join('')}
                         </div>
@@ -305,13 +321,14 @@ const QuizEngine = (() => {
         const submit = () => onSubmit(inputs.map(i => i.value.trim()));
         container.querySelector('.dash-blanks-submit').addEventListener('click', submit);
         inputs.forEach(i => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); }));
-        if (inputs[0]) inputs[0].focus();
+        if (inputs[0] && !isCoarseTouchDevice()) inputs[0].focus();
     }
 
     function gradeTexteATrous(question, submitted) {
+        if (!question || !Array.isArray(question.blanks) || question.blanks.length === 0) return false;
         const given = Array.isArray(submitted) ? submitted : [];
         return question.blanks.every((accepted, i) =>
-            accepted.some(a => isFuzzyMatch(a, given[i]))
+            Array.isArray(accepted) && accepted.some(a => isFuzzyMatch(a, given[i]))
         );
     }
 
@@ -345,10 +362,12 @@ const QuizEngine = (() => {
        laquelle on veut l'associer. Un badge affiche les paires déjà faites. */
 
     function renderDragAndDrop(question) {
-        const items = question.items.map((it, i) =>
-            `<button class="dash-dd-chip" data-item="${i}">${esc(it)}</button>`).join('');
-        const targets = question.targets.map((t, i) =>
-            `<button class="dash-dd-target" data-target="${i}">${esc(t)}<span class="dash-dd-drop"></span></button>`).join('');
+        const rawItems = Array.isArray(question && question.items) ? question.items : [];
+        const rawTargets = Array.isArray(question && question.targets) ? question.targets : [];
+        const items = rawItems.map((it, i) =>
+            `<button type="button" class="dash-dd-chip" data-item="${i}">${esc(it)}</button>`).join('');
+        const targets = rawTargets.map((t, i) =>
+            `<button type="button" class="dash-dd-target" data-target="${i}">${esc(t)}<span class="dash-dd-drop"></span></button>`).join('');
         return `
             <div class="dash-dd-hint">Clique un élément, puis la case à laquelle il correspond.</div>
             <div class="dash-dd-row">${items}</div>
@@ -356,6 +375,7 @@ const QuizEngine = (() => {
             <button class="dash-btn-primary dash-dd-submit" type="button" disabled>Valider</button>`;
     }
     function bindDragAndDrop(container, question, quizState, onSubmit) {
+        const rawItems = Array.isArray(question && question.items) ? question.items : [];
         const pairs = {}; // { itemIndex: targetIndex }
         let selectedItem = null;
         const submitBtn = container.querySelector('.dash-dd-submit');
@@ -366,32 +386,56 @@ const QuizEngine = (() => {
                 chip.classList.toggle('selected', selectedItem === i);
                 chip.classList.toggle('placed', i in pairs);
             });
-            submitBtn.disabled = Object.keys(pairs).length < question.items.length;
+            container.querySelectorAll('.dash-dd-target').forEach(target => {
+                const tIdx = target.dataset.target;
+                const assignedItem = Object.keys(pairs).find(k => pairs[k] === tIdx);
+                const dropZone = target.querySelector('.dash-dd-drop');
+                if (dropZone) {
+                    dropZone.textContent = assignedItem !== undefined ? (rawItems[assignedItem] || '') : '';
+                }
+            });
+            if (submitBtn) submitBtn.disabled = rawItems.length === 0 || Object.keys(pairs).length < rawItems.length;
         }
 
         container.querySelectorAll('.dash-dd-chip').forEach(chip => {
             chip.addEventListener('click', () => {
-                selectedItem = chip.dataset.item;
+                selectedItem = (selectedItem === chip.dataset.item) ? null : chip.dataset.item;
                 refresh();
             });
         });
         container.querySelectorAll('.dash-dd-target').forEach(target => {
             target.addEventListener('click', () => {
-                if (selectedItem === null) return;
-                pairs[selectedItem] = target.dataset.target;
-                const dropZone = target.querySelector('.dash-dd-drop');
-                if (dropZone) dropZone.textContent = question.items[selectedItem]; // textContent → pas d'échappement nécessaire
+                const targetIdx = target.dataset.target;
+                if (selectedItem === null) {
+                    // Permet de retirer une association en cliquant directement sur une cible déjà remplie
+                    let removed = false;
+                    Object.keys(pairs).forEach(k => {
+                        if (pairs[k] === targetIdx) { delete pairs[k]; removed = true; }
+                    });
+                    if (removed) refresh();
+                    return;
+                }
+                // Évite qu'un même emplacement cible soit associé à deux éléments différents
+                Object.keys(pairs).forEach(k => {
+                    if (pairs[k] === targetIdx) delete pairs[k];
+                });
+                pairs[selectedItem] = targetIdx;
                 selectedItem = null;
                 refresh();
             });
         });
-        submitBtn.addEventListener('click', () => onSubmit(pairs));
+        if (submitBtn) submitBtn.addEventListener('click', () => onSubmit(pairs));
     }
     function gradeDragAndDrop(question, submitted) {
+        if (!question || !Array.isArray(question.items) || question.items.length === 0 || !Array.isArray(question.targets) || !question.pairs) {
+            return false;
+        }
         const given = submitted && typeof submitted === 'object' ? submitted : {};
         return question.items.every((item, i) => {
+            const rawVal = given[i];
+            if (rawVal === undefined || rawVal === null || rawVal === '') return false;
             const expectedTargetIndex = question.targets.indexOf(question.pairs[item]);
-            return Number(given[i]) === expectedTargetIndex;
+            return expectedTargetIndex >= 0 && Number(rawVal) === expectedTargetIndex;
         });
     }
     function freezeDragAndDrop(container, question, submitted) {
@@ -410,10 +454,11 @@ const QuizEngine = (() => {
     }
     function revealDragAndDrop(container, question, submitted) {
         freezeDragAndDrop(container, question, submitted);
+        if (!question || !Array.isArray(question.items) || !Array.isArray(question.targets) || !question.pairs) return;
         const given = submitted && typeof submitted === 'object' ? submitted : {};
         container.querySelectorAll('.dash-dd-target').forEach(targetEl => {
             const targetIdx = Number(targetEl.dataset.target);
-            const itemIdx = Object.keys(given).find(i => Number(given[i]) === targetIdx);
+            const itemIdx = Object.keys(given).find(i => given[i] !== '' && given[i] != null && Number(given[i]) === targetIdx);
             if (itemIdx !== undefined) {
                 const itemName = question.items[itemIdx];
                 const expectedTargetIndex = question.targets.indexOf(question.pairs[itemName]);

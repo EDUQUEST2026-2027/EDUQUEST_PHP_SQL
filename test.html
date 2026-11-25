@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EDUQUEST — Banc de Tests Automatisés & Outil QA (v1.26.0)</title>
-    <link rel="icon" href="Image/logo.png" type="image/png">
+    <title>EDUQUEST — Banc de Tests Automatisés &amp; Outil QA (v1.30.0)</title>
+    <link rel="icon" href="Image/logo.svg" type="image/svg+xml">
     <link rel="stylesheet" href="css/global.css">
     <style>
         :root {
@@ -471,15 +471,15 @@
         <header class="qa-header">
             <div class="title-group">
                 <h1>🛡️ EDUQUEST — Suite QA & Banc de Tests</h1>
-                <p>Outil d'automatisation, validation unitaire, régression & stress tests (v1.26.0 - Zero Dependency)</p>
+                <p>Outil d'automatisation, validation unitaire, régression & stress tests (v1.30.0 - Zero Dependency)</p>
             </div>
             <div class="header-actions">
-                <a href="index.html" class="btn">← Menu Principal</a>
-                <button id="btn-run-all" class="btn btn-primary">▶ Tout Relancer</button>
-                <button id="btn-run-failed" class="btn" style="display:none;">🔁 Rejouer Échecs</button>
-                <button id="btn-benchmark" class="btn btn-secondary">⚡ Benchmark Performance</button>
-                <button id="btn-copy-report" class="btn">📋 Copier Rapport</button>
-                <button id="btn-export-json" class="btn">💾 Exporter JSON</button>
+                <a href="index.php" class="btn">← Menu Principal</a>
+                <button type="button" id="btn-run-all" class="btn btn-primary">▶ Tout Relancer</button>
+                <button type="button" id="btn-run-failed" class="btn" style="display:none;">🔁 Rejouer Échecs</button>
+                <button type="button" id="btn-benchmark" class="btn btn-secondary">⚡ Benchmark Performance</button>
+                <button type="button" id="btn-copy-report" class="btn">📋 Copier Rapport</button>
+                <button type="button" id="btn-export-json" class="btn">💾 Exporter JSON</button>
             </div>
         </header>
 
@@ -527,7 +527,7 @@
         <main id="suites-container"></main>
 
         <footer class="test-runner-footer">
-            EDUQUEST v1.26.0 • Banc de validation Vanilla ES6+ 100% hors-ligne & compatible double-clic <code>file:///</code><br>
+            EDUQUEST v1.30.0 • Banc de validation Vanilla ES6+ 100% hors-ligne & compatible double-clic <code>file:///</code><br>
             Les tests s'exécutent dans une mémoire isolée : vos données de joueur et comptes enregistrés sur cet appareil ne sont jamais altérés.
         </footer>
     </div>
@@ -535,10 +535,14 @@
     <div id="qa-toast" class="qa-toast"></div>
 
     <!-- Chargement de l'ensemble des modules EDUQUEST -->
+    <script src="js/core/icons.js"></script>
     <script src="js/db.js"></script>
     <script src="js/quiz-engine.js"></script>
     <script src="js/question-bank.js"></script>
     <script src="js/admin-store.js"></script>
+    <script src="js/core/audio-manager.js"></script>
+    <script src="js/core/quiz-timer.js"></script>
+    <script src="js/core/adaptive-engine.js"></script>
     <script src="js/ai-provider.js"></script>
     <script src="js/cookies.js"></script>
     <script src="js/core/game-rules.js"></script>
@@ -1052,13 +1056,22 @@
             });
         });
 
-        // --- SUITE 9 : RÉSILIENCE IA (AiProvider) ---
-        describe('AiProvider — Tolérance Hors-Ligne & Fallback', function (it) {
-            it('Repli automatique sur QuestionBank quand non configuré', async function () {
+        // --- SUITE 9 : RÉSILIENCE IA & LOT MULTI-IA ADAPTATIF (AiProvider) ---
+        describe('AiProvider — Tolérance Hors-Ligne, Personas Locales & Fallback', function (it) {
+            it('Repli automatique sur AdaptiveEngine / QuestionBank avec persona locale active', async function () {
                 assert.strictEqual(AiProvider.isConfigured(), false);
                 const q = await AiProvider.fetchQuestion('maths', 1, '6eme');
                 assert.strictEqual(q.source, 'local');
                 assert.ok(q.lesson && q.lesson.q);
+                assert.ok(q.aiAgent && q.aiAgent.id, 'Une persona IA locale du lot doit être attribuée par défaut');
+            });
+
+            it('Lot de personas locales : tirage aléatoire et rotation après échec', async function () {
+                const pool = AiProvider.getAiPool();
+                assert.ok(Array.isArray(pool) && pool.length >= 5, 'Le lot doit contenir les 5 personas par défaut');
+                const firstAi = AiProvider.pickRandomAi();
+                const resetRes = AiProvider.resetLevelQuestions('maths', 2, '5eme');
+                assert.ok(resetRes.aiAgent && resetRes.aiAgent.id !== firstAi.id, 'Une autre persona doit être sélectionnée après échec');
             });
 
             it('Soumission avec correction locale de secours', async function () {
@@ -1115,6 +1128,146 @@
                 }
                 const dt = performance.now() - t0;
                 assert.ok(dt < 40, `Levenshtein optimisé (${dt.toFixed(1)} ms)`);
+            });
+        });
+
+        // --- SUITE 12 : AUDIO GLOBAL, CHRONO, ADAPTATIF, ANTI-TRICHE & CURRICULUM (v1.27.0) ---
+        describe('Correctifs v1.27.0 — Audio, Chrono, Anti-triche, Adaptatif & Cycles', function (it) {
+            it('AudioManager : respecte la coupure manuelle et stopAll()', function () {
+                AudioManager._resetForTests();
+                DB.saveOption('sonsActifs', 'true');
+                DB.saveOption('musiqueActive', 'true');
+                assert.strictEqual(AudioManager.canPlayMusic(), true);
+                AudioManager.setManualMute(true);
+                assert.strictEqual(AudioManager.canPlayMusic(), false);
+                AudioManager.setManualMute(false);
+                AudioManager.stopAll();
+                assert.strictEqual(AudioManager.canPlayMusic(), false);
+                AudioManager._resetForTests();
+            });
+
+            it('QuizTimer : démarre et redémarre proprement sur plusieurs exercices successifs', function () {
+                const t = QuizTimer.create({ containerId: 'qa-chrono-container' });
+                t.start(45);
+                assert.strictEqual(t.isRunning(), true);
+                t.stop();
+                t.start(30);
+                assert.strictEqual(t.isRunning(), true);
+                t.stop();
+                assert.strictEqual(t.isRunning(), false);
+            });
+
+            it('Anti-triche étoiles : erreur persistée limite la récompense à 2 étoiles max', function () {
+                DB.clearLevelAttempt('maths', '6eme', 0);
+                DB.recordLevelFailure('maths', '6eme', 0, { failedSignature: 'sig-1' });
+                const p = DB.getLevelAttempt('maths', '6eme', 0);
+                assert.strictEqual(p.fails, 1);
+                assert.strictEqual(GameRules.starsFor(p.fails + 1, p.usedShield), 2);
+                DB.clearLevelAttempt('maths', '6eme', 0);
+            });
+
+            it('AdaptiveEngine : non-répétition sur 10 niveaux consécutifs et reset sur échec', function () {
+                AdaptiveEngine.resetAll();
+                const seen = new Set();
+                for (let i = 0; i < 10; i++) {
+                    const q = AdaptiveEngine.pickLocalQuestion({ subjectId: 'histoire', levelIndex: i, niveau: '3eme' });
+                    assert.strictEqual(seen.has(q.signature), false);
+                    seen.add(q.signature);
+                }
+                const first = AdaptiveEngine.pickLocalQuestion({ subjectId: 'maths', levelIndex: 0, niveau: '6eme', salt: 0 });
+                const retry = AdaptiveEngine.pickLocalQuestion({ subjectId: 'maths', levelIndex: 0, niveau: '6eme', salt: 1, excludeSignatures: [first.signature] });
+                assert.notStrictEqual(retry.signature, first.signature);
+            });
+
+            it('Curriculum strict : SES, Philosophie et NSI exclus du Collège (6e→3e) ; Philo réservée à la Terminale', function () {
+                AdminStore.resetAll();
+                const subs = AdminStore.applyOverrides([
+                    { id: 'techno', name: 'Technologie' },
+                    { id: 'ses', name: 'SES (Économie)' },
+                    { id: 'philo', name: 'Philosophie' },
+                    { id: 'nsi', name: 'NSI & Numérique' },
+                ]);
+                ['6eme', '5eme', '4eme', '3eme'].forEach(g => {
+                    assert.strictEqual(AdminStore.isSubjectAllowedForNiveau(subs.find(s => s.id === 'ses'), g), false);
+                    assert.strictEqual(AdminStore.isSubjectAllowedForNiveau(subs.find(s => s.id === 'philo'), g), false);
+                    assert.strictEqual(AdminStore.isSubjectAllowedForNiveau(subs.find(s => s.id === 'nsi'), g), false);
+                    assert.strictEqual(AdminStore.isSubjectAllowedForNiveau(subs.find(s => s.id === 'techno'), g), true);
+                });
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau(subs.find(s => s.id === 'philo'), '2nde'), false);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau(subs.find(s => s.id === 'philo'), 'terminale'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau(subs.find(s => s.id === 'ses'), '2nde'), true);
+            });
+        });
+
+        // --- SUITE 13 : 18 FILIÈRES COHÉRENTES, BTS 1/2, 43 MATIÈRES (DONT ALLEMAND), 98 ARTICLES, 79 SUCCÈS & SVG ASTRAL (v1.30.0) ---
+        describe('18 Filières cohérentes, BTS 1/2, 43 Matières (dont Allemand), Boutique, 79 Succès & SVG Astral (v1.30.0)', function (it) {
+            it('DB.getFiliere / setFiliere persiste la filière choisie', function () {
+                DB.setFiliere('ciel');
+                assert.strictEqual(DB.getFiliere(), 'ciel');
+                DB.setFiliere('stmg');
+                assert.strictEqual(DB.getFiliere(), 'stmg');
+                DB.setFiliere('generale');
+            });
+
+            it('18 filières cohérentes par niveau (2nde: 6, 1ère/Tle: 15, BTS: 4, Collège: 0)', function () {
+                assert.strictEqual(AdminStore.getFilieres().length, 18);
+                assert.strictEqual(AdminStore.isFiliereApplicable('3eme'), false);
+                assert.strictEqual(AdminStore.getFilieresForNiveau('6eme').length, 0);
+                assert.strictEqual(AdminStore.getFilieresForNiveau('2nde').length, 6);
+                assert.strictEqual(AdminStore.getFilieresForNiveau('1ere').length, 15);
+                assert.strictEqual(AdminStore.getFilieresForNiveau('terminale').length, 15);
+                assert.strictEqual(AdminStore.getFilieresForNiveau('bts1').length, 4);
+                assert.strictEqual(AdminStore.getFilieresForNiveau('bts2').length, 4);
+                assert.strictEqual(AdminStore.isFiliereAllowedForNiveau('bts_sio', '2nde'), false);
+                assert.strictEqual(AdminStore.isFiliereAllowedForNiveau('generale', 'bts1'), false);
+                assert.strictEqual(AdminStore.resolveFiliereForNiveau('stmg', 'bts1'), 'bts_mco');
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'allemand' }, '6eme'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'allemand' }, 'bts2', 'bts_sio'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'cybersecurite' }, 'bts1', 'ciel'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'cybersecurite' }, 'terminale', 'stmg'), false);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'msgn' }, 'terminale', 'stmg'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'i2d' }, '1ere', 'sti2d'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'stss' }, '1ere', 'st2s'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'biotech' }, 'terminale', 'stl'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'dev_bdd' }, 'bts1', 'bts_sio'), true);
+                assert.strictEqual(AdminStore.isSubjectAllowedForNiveau({ id: 'electrotech' }, 'terminale', 'bac_pro_melec'), true);
+            });
+
+            it('QuestionBank génère sans doublon d\'options pour Allemand et les 29 matières de filières', function () {
+                const newSubs = [
+                    ['allemand', '6eme'], ['allemand', 'bts1'],
+                    ['espagnol', '4eme'], ['arts', '5eme'], ['hggsp', '1ere'], ['si', '1ere'],
+                    ['msgn', '1ere'], ['droit_eco', 'terminale'], ['mercatique', 'terminale'],
+                    ['i2d', '1ere'], ['sin', 'terminale'], ['cybersecurite', 'bts1'],
+                    ['reseaux', 'bts2'], ['electronique', 'bts1'], ['stss', '1ere'],
+                    ['biotech', 'terminale'], ['design', '1ere'], ['hotellerie', 'terminale'],
+                    ['agronomie', '1ere'], ['spectacle', 'terminale'], ['hlp', 'terminale'],
+                    ['dev_bdd', 'bts1'], ['commerce', 'bts2'], ['comptabilite', 'bts1'],
+                    ['electrotech', 'terminale'], ['biopathologie', '1ere'], ['spcl', 'terminale'],
+                    ['rh_comm', 'terminale'], ['architecture_habitat', '1ere'], ['llce', '1ere'],
+                    ['pse', 'terminale'],
+                ];
+                newSubs.forEach(([id, niv]) => {
+                    const q = QuestionBank.generateOne(id, 0, niv, 0);
+                    assert.ok(q && typeof q.q === 'string' && q.q.length > 5, `${id} énoncé valide`);
+                    assert.ok(Array.isArray(q.opts) && q.opts.length >= 2, `${id} options valides`);
+                    assert.ok(q.correct >= 0 && q.correct < q.opts.length, `${id} index correct`);
+                });
+            });
+
+            it('Boutique (98 articles dont thème Rubis) et Succès (79 badges dont Germanophone) cohérents', function () {
+                assert.strictEqual(AdminStore.DEFAULT_SHOP_ITEMS.length, 98);
+                assert.strictEqual(AdminStore.DEFAULT_BADGES.length, 79);
+                assert.ok(AdminStore.DEFAULT_BADGES.some(b => b.id === 'germanophone'));
+            });
+
+            it('EduIcons : bibliothèque SVG Astral & Or chargée, 100 % vectorielle et sécurisée', function () {
+                assert.ok(window.EduIcons && typeof EduIcons.svg === 'function');
+                assert.includes(EduIcons.svg('trophy'), '<svg');
+                assert.includes(EduIcons.fromEmoji('🏆'), '<svg');
+                assert.includes(EduIcons.stars(2, 3), 'eq-stars-row');
+                assert.strictEqual(EduIcons.stripLeadingEmoji('🏆 Champion'), 'Champion');
+                assert.strictEqual(AdminStore.DEFAULT_SHOP_ITEMS.filter(i => i.img && i.img.endsWith('.webp')).length, 0);
             });
         });
 
@@ -1334,7 +1487,7 @@
             const pass = lastResults.filter(r => r.passed).length;
             const fail = total - pass;
             const md = [
-                `# 🛡️ EDUQUEST — Rapport QA v1.26.0`,
+                `# 🛡️ EDUQUEST — Rapport QA v1.30.0`,
                 `- **Date :** ${new Date().toISOString()}`,
                 `- **Total :** ${total} | **Succès :** ${pass} | **Échecs :** ${fail}`,
                 `- **Statut :** ${fail === 0 ? '✅ 100% PASSANT' : '⚠️ ' + fail + ' ÉCHECS'}`,
@@ -1353,7 +1506,7 @@
 
         document.getElementById('btn-export-json').addEventListener('click', () => {
             const report = {
-                version: '1.26.0',
+                version: '1.30.0',
                 timestamp: new Date().toISOString(),
                 summary: {
                     total: lastResults.length,

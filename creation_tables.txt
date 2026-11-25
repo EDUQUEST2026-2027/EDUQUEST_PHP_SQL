@@ -1,0 +1,287 @@
+-- =============================================================================
+-- CREATION_TABLES.TXT — EDUQUEST : commandes SQL de création des tables du site
+-- =============================================================================
+--
+-- COMMENT FAIRE (phpMyAdmin AlwaysData) :
+--   1. Ouvrir phpMyAdmin et cliquer sur ta base dans la colonne de gauche
+--      (celle qui contient déjà les tables n8n : profils, questions_bank…).
+--   2. Onglet « SQL » → coller TOUT ce fichier → bouton « Exécuter ».
+--   3. Créer ensuite le premier administrateur (commande en commentaire tout en bas).
+--
+-- Sans risque : « IF NOT EXISTS » / « INSERT IGNORE » → peut être relancé,
+-- ne modifie pas les tables existantes (dont les 6 tables n8n, non listées ici).
+-- =============================================================================
+
+SET NAMES utf8mb4;
+
+-- =============================================================================
+-- TABLES DU SITE
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- A1. joueurs : comptes élèves et administrateurs
+--     password_hash : mot de passe haché (bcrypt via password_hash PHP), jamais en clair.
+--     Premier admin créé à la main : mettre le mot de passe en clair dans password_hash,
+--     il est haché automatiquement à la première connexion (voir includes/accounts.php).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS joueurs (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    email         VARCHAR(191)  NOT NULL UNIQUE,
+    username      VARCHAR(100)  NOT NULL,
+    password_hash VARCHAR(255)  NOT NULL,
+    role          VARCHAR(20)   NOT NULL DEFAULT 'eleve', -- 'eleve' ou 'admin'
+    niveau        VARCHAR(50)   DEFAULT NULL,             -- classe choisie : 6eme … terminale, bts1, bts2
+    filiere       VARCHAR(50)   DEFAULT NULL,             -- filière choisie (generale, stmg, ciel…)
+    xp            INT           NOT NULL DEFAULT 0,
+    coins         INT           NOT NULL DEFAULT 30,
+    streak        INT           NOT NULL DEFAULT 0,
+    max_streak    INT           NOT NULL DEFAULT 0,
+    cree_le       DATETIME      DEFAULT CURRENT_TIMESTAMP,
+    derniere_cnx  DATETIME      DEFAULT NULL,
+    INDEX idx_joueurs_role (role)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A2. parametres : options de jeu par joueur (une ligne par option)
+--     type_valeur = 'string' (valeur brute) ou 'json' (nombre, booléen, objet…)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS parametres (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    joueur_id   INT          NOT NULL,
+    cle         VARCHAR(100) COLLATE utf8mb4_bin NOT NULL,
+    valeur      MEDIUMTEXT   NOT NULL,
+    type_valeur VARCHAR(10)  NOT NULL DEFAULT 'string',
+    modifie_le  DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_joueur_cle (joueur_id, cle)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A3. progression : niveaux débloqués et étoiles (43 matières × 100 niveaux)
+--     Seuls les niveaux débloqués ou réussis sont enregistrés.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS progression (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    joueur_id    INT          NOT NULL,
+    matiere      VARCHAR(100) COLLATE utf8mb4_bin NOT NULL,
+    niveau       VARCHAR(50)  COLLATE utf8mb4_bin NOT NULL, -- classe : '6eme' → 'bts2'
+    niveau_num   INT          NOT NULL,             -- 1 à 100
+    etoiles      TINYINT      NOT NULL DEFAULT 0,   -- 0 à 3
+    debloque     TINYINT(1)   NOT NULL DEFAULT 0,
+    termine_le   DATETIME     DEFAULT NULL,
+    modifie_le   DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_progression (joueur_id, matiere, niveau, niveau_num),
+    INDEX idx_progression_mat_niv (joueur_id, matiere, niveau)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A4. quetes_journalieres : missions du jour (état complet en JSON)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS quetes_journalieres (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    joueur_id     INT        NOT NULL,
+    date_quete    DATE       NOT NULL,
+    quetes_json   MEDIUMTEXT NOT NULL,
+    bonus_reclame TINYINT(1) NOT NULL DEFAULT 0,
+    modifie_le    DATETIME   DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_joueur_date (joueur_id, date_quete)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A5. inventaire : potions (categorie 'booster') et articles achetés ('article')
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS inventaire (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    joueur_id  INT          NOT NULL,
+    item_id    VARCHAR(100) COLLATE utf8mb4_bin NOT NULL,
+    categorie  VARCHAR(50)  NOT NULL DEFAULT 'booster',
+    quantite   INT          NOT NULL DEFAULT 1,
+    equipe     TINYINT(1)   NOT NULL DEFAULT 0,
+    obtenu_le  DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_joueur_item (joueur_id, item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A6. donnees_joueur : données de jeu structurées en JSON
+--     cle = 'streak' | 'boosters_history' | 'attempts' | 'adaptive'
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS donnees_joueur (
+    joueur_id  INT          NOT NULL,
+    cle        VARCHAR(50)  NOT NULL,
+    valeur     LONGTEXT     NOT NULL,
+    modifie_le DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (joueur_id, cle),
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A7. configuration_globale : configuration du panneau admin (JSON complet)
+--     cle = 'admin_data' | 'admin_security' | 'admin_audit'
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS configuration_globale (
+    cle        VARCHAR(50) PRIMARY KEY,
+    valeur     LONGTEXT    NOT NULL,
+    modifie_le DATETIME    DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A8. configuration_site : copie lisible de siteConfig (mise à jour par l'admin)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS configuration_site (
+    cle         VARCHAR(100) PRIMARY KEY,
+    valeur      TEXT         NOT NULL,
+    description VARCHAR(255) DEFAULT NULL,
+    modifie_le  DATETIME     DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A9. configuration_ia : copie lisible de aiConfig (webhooks Make / n8n, Multi-IA)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS configuration_ia (
+    cle         VARCHAR(100) PRIMARY KEY,
+    valeur      TEXT         NOT NULL,
+    description VARCHAR(255) DEFAULT NULL,
+    modifie_le  DATETIME     DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A10. matieres_config : référentiel des 43 matières officielles
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS matieres_config (
+    id            VARCHAR(50)  PRIMARY KEY,
+    nom           VARCHAR(100) NOT NULL,
+    icone         VARCHAR(100) NOT NULL,
+    bande         VARCHAR(50)  NOT NULL DEFAULT 'all',
+    classes_json  TEXT         NOT NULL,
+    filieres_json TEXT         NOT NULL,
+    active        TINYINT(1)   NOT NULL DEFAULT 1,
+    est_custom    TINYINT(1)   NOT NULL DEFAULT 0,
+    description   TEXT         DEFAULT NULL,
+    modifie_le    DATETIME     DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A11. lecons_manuelles : questions saisies par l'enseignant
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lecons_manuelles (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    matiere_id      VARCHAR(50)  NOT NULL,
+    niveau_scolaire VARCHAR(50)  DEFAULT NULL,
+    ordre           INT          NOT NULL DEFAULT 1,
+    type            VARCHAR(50)  NOT NULL DEFAULT 'qcm',
+    titre           VARCHAR(255) NOT NULL,
+    contenu_json    MEDIUMTEXT   NOT NULL,
+    cree_le         DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    modifie_le      DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (matiere_id) REFERENCES matieres_config(id) ON DELETE CASCADE,
+    INDEX idx_lecons_matiere (matiere_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =============================================================================
+-- VUES ANALYTIQUES
+-- =============================================================================
+
+CREATE OR REPLACE VIEW v_progression_joueur AS
+SELECT j.id AS joueur_id, j.username, j.email, p.matiere, p.niveau, p.niveau_num,
+       p.etoiles, p.debloque, p.termine_le
+FROM progression p
+JOIN joueurs j ON j.id = p.joueur_id;
+
+CREATE OR REPLACE VIEW v_resume_joueur AS
+SELECT j.id AS joueur_id, j.username, p.matiere, p.niveau,
+       COUNT(p.id) AS niveaux_total, SUM(p.etoiles) AS etoiles_total, SUM(p.debloque) AS niveaux_debloques
+FROM progression p
+JOIN joueurs j ON j.id = p.joueur_id
+GROUP BY j.id, j.username, p.matiere, p.niveau;
+
+CREATE OR REPLACE VIEW v_classement_general AS
+SELECT j.id AS joueur_id, j.username, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak,
+       COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
+       COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS total_parfaits
+FROM joueurs j
+LEFT JOIN progression p ON p.joueur_id = j.id
+WHERE j.role = 'eleve'
+GROUP BY j.id, j.username, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak;
+
+-- =============================================================================
+-- DONNÉES D'AMORÇAGE
+-- (aucun compte n'est créé : le premier administrateur s'ajoute à la main dans phpMyAdmin)
+-- =============================================================================
+
+INSERT IGNORE INTO configuration_site (cle, valeur, description) VALUES
+    ('title',             'EDUQUEST', 'Titre principal affiché dans l''en-tête'),
+    ('defaultNiveau',     '6eme',     'Classe scolaire par défaut'),
+    ('defaultFiliere',    'generale', 'Filière par défaut au lycée / BTS'),
+    ('quizTimerSeconds',  '45',       'Durée en secondes du défi chronométré'),
+    ('allowRegistration', 'true',     'Autoriser l''auto-inscription des élèves'),
+    ('maintenanceMode',   'false',    'Mode maintenance / examen');
+
+INSERT IGNORE INTO configuration_ia (cle, valeur, description) VALUES
+    ('generateWebhookUrl', '',       'Webhook (Make / n8n) de génération de questions'),
+    ('validateWebhookUrl', '',       'Webhook (Make / n8n) de validation des réponses ouvertes'),
+    ('fetchTimeoutMs',     '8000',   'Délai d''attente réseau maximal en millisecondes'),
+    ('adaptiveMode',       'true',   'Moteur adaptatif et non-répétition'),
+    ('selectionStrategy',  'random', 'Stratégie de sélection Multi-IA'),
+    ('providers',          '[]',     'Pool JSON de fournisseurs IA'),
+    ('fallbackToOffline',  'true',   'Repli automatique sur la banque locale');
+
+INSERT IGNORE INTO matieres_config (id, nom, icone, bande, classes_json, filieres_json, active, est_custom, description) VALUES
+    ('maths',                'Mathématiques',                    'Image/ile/maths.svg',                'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale","bts1","bts2"]', '["all"]',                                                                                                        TRUE, FALSE, 'Algèbre, géométrie, analyse, probabilités et maths appliquées BTS'),
+    ('francais',             'Français',                         'Image/ile/francais.svg',             'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale","bts1","bts2"]', '["all"]',                                                                                                        TRUE, FALSE, 'Grammaire, littérature, orthographe et culture générale (CGE BTS)'),
+    ('histoire',             'Histoire',                         'Image/ile/histoire.svg',             'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]',               '["all"]',                                                                                                        TRUE, FALSE, 'Grandes époques et repères historiques'),
+    ('geo',                  'Géographie',                       'Image/ile/geo.svg',                  'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]',               '["all"]',                                                                                                        TRUE, FALSE, 'Territoires, mondialisation, climat et cartes'),
+    ('emc',                  'EMC',                              'Image/ile/emc.svg',                  'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]',               '["all"]',                                                                                                        TRUE, FALSE, 'Enseignement Moral et Civique, institutions et valeurs'),
+    ('anglais',              'Anglais',                          'Image/ile/anglais.svg',              'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale","bts1","bts2"]', '["all"]',                                                                                                        TRUE, FALSE, 'Vocabulaire, temps verbaux, grammaire et anglais technique'),
+    ('allemand',             'Allemand',                         'Image/ile/allemand.svg',             'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale","bts1","bts2"]', '["all"]',                                                                                                        TRUE, FALSE, 'Langue vivante (LV1/bilangue/LV2/BTS) : déclinaisons, syntaxe, lexique et culture D-A-CH'),
+    ('espagnol',             'Espagnol',                         'Image/ile/espagnol.svg',             'all',     '["5eme","4eme","3eme","2nde","1ere","terminale","bts1","bts2"]',        '["all"]',                                                                                                        TRUE, FALSE, 'Langue vivante 2 dès la 5ème : grammaire, lexique et culture hispanique'),
+    ('svt',                  'SVT',                              'Image/ile/svt.svg',                  'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]',               '["generale","st2s","stl","sthr","stav","s2tmd","hlp_llce","sciences_spe","bac_pro_assp"]',                       TRUE, FALSE, 'Sciences de la Vie et de la Terre'),
+    ('physique',             'Physique',                         'Image/ile/physique.svg',             'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale","bts1","bts2"]', '["generale","nsi_spe","sti2d","ciel","st2s","stl","std2a","stav","s2tmd","hlp_llce","sciences_spe","bac_pro_melec","bac_pro_assp"]', TRUE, FALSE, 'Électricité, mécanique, énergie, optique et physique appliquée BTS CIEL'),
+    ('chimie',               'Chimie',                           'Image/ile/chimie.svg',               'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]',               '["generale","nsi_spe","sti2d","ciel","st2s","stl","std2a","sthr","stav","hlp_llce","sciences_spe","bac_pro_melec","bac_pro_assp"]', TRUE, FALSE, 'Atomes, molécules, pH et réactions chimiques'),
+    ('techno',               'Technologie',                      'Image/ile/technologie.svg',          'college', '["6eme","5eme","4eme","3eme"]',                                         '["all"]',                                                                                                        TRUE, FALSE, 'Algorithmique, capteurs, matériaux et réseaux du collège'),
+    ('arts',                 'Arts & Musique',                   'Image/ile/arts.svg',                 'all',     '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]',               '["generale","ciel","std2a","s2tmd","hlp_llce","bac_pro_melec","bac_pro_assp"]',                                  TRUE, FALSE, 'Histoire des arts, perspective, couleurs et culture musicale'),
+    ('philo',                'Philosophie',                      'Image/ile/philo.svg',                'lycee',   '["terminale"]',                                                         '["generale","nsi_spe","stmg","sti2d","st2s","stl","std2a","sthr","stav","s2tmd","hlp_llce","sciences_spe"]',     TRUE, FALSE, 'Concepts, auteurs et grandes notions de Terminale'),
+    ('nsi',                  'NSI & Numérique',                  'Image/ile/nsi.svg',                  'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["generale","nsi_spe","sti2d","ciel","sciences_spe","bts_sio"]',                                                 TRUE, FALSE, 'Informatique, Python, algorithmique, Web, SQL et architectures'),
+    ('ses',                  'SES (Économie)',                   'Image/ile/ses.svg',                  'lycee',   '["2nde","1ere","terminale"]',                                           '["generale","hlp_llce"]',                                                                                        TRUE, FALSE, 'Économie, sociologie et sciences politiques (Lycée Général)'),
+    ('hggsp',                'HGGSP (Géopolitique)',             'Image/ile/hggsp.svg',                'lycee',   '["1ere","terminale"]',                                                  '["generale","hlp_llce","s2tmd"]',                                                                                TRUE, FALSE, 'Histoire-géographie, géopolitique et sciences politiques (1ère / Terminale)'),
+    ('si',                   'Sciences de l''Ingénieur',         'Image/ile/si.svg',                   'lycee',   '["2nde","1ere","terminale"]',                                           '["generale","nsi_spe","sti2d","sciences_spe","bac_pro_melec"]',                                                  TRUE, FALSE, 'SysML, chaînes d''énergie et d''information, mécanique'),
+    ('msgn',                 'Management & Gestion',             'Image/ile/msgn.svg',                 'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["stmg","sthr","stav","bts_sio","bts_mco","bts_cg"]',                                                            TRUE, FALSE, 'Management, sciences de gestion et numérique (STMG / STHR / BTS)'),
+    ('droit_eco',            'Droit & Économie',                 'Image/ile/droit_eco.svg',            'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["stmg","ciel","sthr","stav","bts_sio","bts_mco","bts_cg","bac_pro_melec","bac_pro_assp"]',                      TRUE, FALSE, 'Droit des contrats, travail, RGPD, CEJM et macroéconomie'),
+    ('mercatique',           'Mercatique (Marketing)',           'Image/ile/mercatique.svg',           'lycee',   '["1ere","terminale","bts1","bts2"]',                                    '["stmg","sthr","bts_mco","bts_cg"]',                                                                             TRUE, FALSE, 'Marketing mix (4P), segmentation, gestion et analyse financière'),
+    ('i2d',                  'I2D (Innovation & Éco)',           'Image/ile/i2d.svg',                  'lycee',   '["2nde","1ere","terminale"]',                                           '["sti2d","std2a","stav","bac_pro_melec"]',                                                                       TRUE, FALSE, 'Éco-conception, ACV, matériaux, thermique et développement durable'),
+    ('sin',                  'SIN (Info & Numérique)',           'Image/ile/sin.svg',                  'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["sti2d","nsi_spe","ciel","bts_sio","bac_pro_melec"]',                                                           TRUE, FALSE, 'Signaux numériques, CAN, PWM, logique booléenne et IoT'),
+    ('cybersecurite',        'Cybersécurité',                    'Image/ile/cybersecurite.svg',        'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["ciel","nsi_spe","bts_sio"]',                                                                                   TRUE, FALSE, 'Triade CIA, OWASP, cryptographie, RGPD/ANSSI et défense réseau'),
+    ('reseaux',              'Réseaux & Systèmes',               'Image/ile/reseaux.svg',              'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["ciel","nsi_spe","bts_sio","bac_pro_melec"]',                                                                   TRUE, FALSE, 'Modèle OSI, TCP/IP, CIDR, routage, ports et administration Linux'),
+    ('electronique',         'Électronique & Systèmes',          'Image/ile/electronique.svg',         'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["ciel","sti2d","nsi_spe","bac_pro_melec"]',                                                                     TRUE, FALSE, 'Loi d''Ohm, Kirchhoff, diodes, transistors, PCB et embarqué'),
+    ('stss',                 'STSS (Santé & Social)',            'Image/ile/stss.svg',                 'lycee',   '["2nde","1ere","terminale"]',                                           '["st2s","bac_pro_assp"]',                                                                                        TRUE, FALSE, 'Santé publique, épidémiologie, prévention et protection sociale'),
+    ('biotech',              'Biotechnologies & Labo',           'Image/ile/biotech.svg',              'lycee',   '["2nde","1ere","terminale"]',                                           '["stl","st2s","sthr","stav","sciences_spe","bac_pro_assp"]',                                                     TRUE, FALSE, 'Microbiologie, biochimie, PCR, spectrophotométrie et hygiène de laboratoire'),
+    ('design',               'Design & Arts Appliqués',          'Image/ile/design.svg',               'lycee',   '["2nde","1ere","terminale"]',                                           '["std2a","s2tmd"]',                                                                                              TRUE, FALSE, 'Design produit, espace, graphisme, ergonomie, typographie et matériaux'),
+    ('hotellerie',           'Hôtellerie & Gastronomie',         'Image/ile/hotellerie.svg',           'lycee',   '["2nde","1ere","terminale"]',                                           '["sthr"]',                                                                                                       TRUE, FALSE, 'Sciences culinaires, hygiène HACCP, service, œnologie et hébergement'),
+    ('agronomie',            'Agronomie & Écologie',             'Image/ile/agronomie.svg',            'lycee',   '["1ere","terminale"]',                                                  '["stav"]',                                                                                                       TRUE, FALSE, 'Pédologie, agroécologie, biodiversité, gestion de l''eau et territoires'),
+    ('spectacle',            'Arts de la Scène & Culture',       'Image/ile/spectacle.svg',            'lycee',   '["2nde","1ere","terminale"]',                                           '["s2tmd","std2a","hlp_llce"]',                                                                                   TRUE, FALSE, 'Dramaturgie, histoire du théâtre, musicologie, chorégraphie et scénographie'),
+    ('hlp',                  'Humanités & Littérature (HLP)',    'Image/ile/hlp.svg',                  'lycee',   '["1ere","terminale"]',                                                  '["hlp_llce","generale","s2tmd","std2a"]',                                                                        TRUE, FALSE, 'Pouvoirs de la parole, représentations du monde, recherche de soi et humanité'),
+    ('dev_bdd',              'Développement & BDD',              'Image/ile/dev_bdd.svg',              'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["bts_sio","nsi_spe","ciel","stmg","bts_cg"]',                                                                   TRUE, FALSE, 'SQL avancé, modélisation Merise/UML, POO, API REST, Git et tests logiciels'),
+    ('commerce',             'Relation Client & Commerce',       'Image/ile/commerce.svg',             'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["bts_mco","stmg","sthr","bts_cg"]',                                                                             TRUE, FALSE, 'Merchandising, négociation, fidélisation omnicanale et pilotage d''unité commerciale'),
+    ('comptabilite',         'Comptabilité & Finance',           'Image/ile/comptabilite.svg',         'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["bts_cg","stmg","bts_mco","sthr"]',                                                                             TRUE, FALSE, 'Plan comptable général, partie double, TVA, SIG, amortissements et bilan'),
+    ('electrotech',          'Électrotechnique & Énergie',       'Image/ile/electrotech.svg',          'lycee',   '["2nde","1ere","terminale"]',                                           '["bac_pro_melec","sti2d"]',                                                                                      TRUE, FALSE, 'Norme NF C 15-100, habilitation électrique, régimes de neutre, triphasé et moteurs'),
+    ('biopathologie',        'Biologie & Physiopathologie',      'Image/ile/biopathologie.svg',        'lycee',   '["2nde","1ere","terminale"]',                                           '["st2s","bac_pro_assp","stl","sciences_spe"]',                                                                   TRUE, FALSE, 'Anatomie, physiopathologie humaine, imagerie médicale, terminologie et soins'),
+    ('spcl',                 'Sciences & Chimie de Labo',        'Image/ile/spcl.svg',                 'lycee',   '["1ere","terminale"]',                                                  '["stl","sciences_spe","st2s","stav","sti2d"]',                                                                   TRUE, FALSE, 'Titrages, chromatographie, synthèse organique, optique et métrologie de laboratoire'),
+    ('rh_comm',              'RH & Communication',               'Image/ile/rh_comm.svg',              'lycee',   '["2nde","1ere","terminale","bts1","bts2"]',                             '["stmg","bts_mco","bts_cg","sthr","bts_sio"]',                                                                   TRUE, FALSE, 'Recrutement, GEPP, motivation, QVCT, dialogue social CSE et communication'),
+    ('architecture_habitat', 'Architecture & Habitat Durable',   'Image/ile/architecture_habitat.svg', 'lycee',   '["2nde","1ere","terminale"]',                                           '["sti2d","std2a","bac_pro_melec","stav","sciences_spe"]',                                                        TRUE, FALSE, 'Thermique du bâtiment, RE2020, BIM, structures béton armé et habitat bioclimatique'),
+    ('llce',                 'Langues & Cultures (LLCE)',        'Image/ile/llce.svg',                 'lycee',   '["1ere","terminale"]',                                                  '["hlp_llce","generale","s2tmd","std2a","sthr"]',                                                                 TRUE, FALSE, 'Littératures et civilisations des mondes anglophone, germanophone et hispanophone'),
+    ('pse',                  'Prévention, Santé & Environnement','Image/ile/pse.svg',                  'lycee',   '["2nde","1ere","terminale"]',                                           '["bac_pro_assp","bac_pro_melec","ciel","sthr","stav","st2s","stl"]',                                             TRUE, FALSE, 'Secourisme SST, DUERP, prévention des risques professionnels, santé et environnement');
+
+-- =============================================================================
+-- PREMIER ADMINISTRATEUR — à exécuter À PART, une seule fois
+-- 1. Copier les 2 lignes ci-dessous SANS les « -- » du début
+-- 2. Remplacer l'e-mail, le pseudo et le mot de passe par les tiens
+-- 3. Les coller dans l'onglet SQL de phpMyAdmin → Exécuter
+-- Le mot de passe écrit en clair est accepté UNE fois : il est automatiquement
+-- remplacé par sa version hachée (bcrypt) à la première connexion sur admin.php.
+-- Connecte-toi donc juste après, puis crée les autres comptes depuis l'onglet Membres.
+-- =============================================================================
+
+-- INSERT INTO joueurs (email, username, password_hash, role)
+-- VALUES ('toi@exemple.fr', 'Admin', 'MotDePasseProvisoire1', 'admin');

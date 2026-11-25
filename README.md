@@ -1,192 +1,179 @@
-# EDUQUEST — Révision gamifiée (6e → Terminale)
+# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v2.0.0 — PHP & MySQL)
 
-Application web française d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa classe, sa matière, explore les îles du savoir, répond à des quiz interactifs variés (6 types de questions : QCM avec choix mélangés, Vrai/Faux, Réponse courte, Texte à trous avec banque de mots, Texte à choix avec menu déroulant, Association), accomplit des quêtes journalières, gagne de l'XP, des pièces et des succès, et personnalise son avatar dans une boutique riche en récompenses.
+Application web française d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa **classe** (6e → Terminale, BTS 1 & 2) et, dès le lycée, sa **filière** parmi **18 voies officielles filtrées par niveau d'études** (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), explore les **43 îles du savoir** conformes au programme officiel (dont **Allemand** dès la 6e jusqu'au BTS 2), répond à des quiz variés (6 types interactifs), accomplit des missions quotidiennes, gagne de l'XP, des pièces et **79 succès**, et personnalise son avatar dans une boutique de **98 articles** (100 % icônes & illustrations **SVG** sur thème unifié *Astral & Or*).
 
-100 % front-end (HTML5 / CSS3 / JavaScript Vanilla), sans dépendance externe obligatoire, hautement performante et fonctionnelle 100 % hors-ligne en mode PWA/local.
-
----
-
-## 🚀 Démarrage rapide
-
-**Option 1 — Double-clic direct :** ouvrez `index.html` dans un navigateur moderne.
-Tout fonctionne immédiatement (les comptes, la progression, les quêtes, les articles de la boutique, les récompenses et les options sont stockés dans le `localStorage` du navigateur).
-
-**Option 2 — Serveur local (recommandé pour tester le service worker et le mode PWA) :**
-
-```bash
-npx serve .          # ou : python -m http.server 8080
-```
-
-Puis ouvrez l'URL affichée (ex. `http://localhost:8080`).
+**Version 2.0 : site PHP 8 + MySQL.** Les comptes, la progression, les options, les quêtes, l'inventaire et la configuration administrateur sont enregistrés dans une base MySQL (hébergée sur AlwaysData, administrable avec phpMyAdmin). Le jeu lit aussi la table `questions_bank` du workflow n8n pour ajouter ses questions aux quiz.
 
 ---
 
-## ✨ Fonctionnalités clés
+## 🚀 Mise en ligne (GitHub → AlwaysData)
 
-- **🔥 Système de Séries (Streaks) & Combos dynamiques :**
-  - **Séries de victoires (`streak`) :** Suivi des victoires consécutives avec badge animé dans le HUD du tableau de bord et l'en-tête de carte. Réinitialisation à zéro en cas d'erreur non protégée par un bouclier.
-  - **Combos en chaîne (`combo`) :** Enchaînement de bonnes réponses consécutives avec 6 paliers visuels (Standard, En rythme, En feu, Surtension, Inarrêtable, Légendaire).
-  - **Multiplicateur de score & XP :** Bonus progressif de **x1.0** à **x2.5** appliqué au score total et aux points d'expérience.
-- **🎲 3 variantes de questions par niveau & renouvellement en cas d'échec :**
-  - Chaque niveau dispose de 3 variantes de questions distinctes choisies aléatoirement.
-  - En cas d'erreur, le bouton **Réessayer** génère et charge une nouvelle question aléatoire parmi les variantes.
-  - L'ordre des choix des QCM est réorganisé aléatoirement entre chaque essai.
-- **📝 Nouveaux formats de questions & saisie assistée :**
-  - **Texte à choix avec menu déroulant (`texte_a_choix`) :** Menus `<select>` intégrés directement dans le texte.
-  - **Banque de mots proposés (`texte_a_trous`) :** Mots suggérés sous forme de badges cliquables pour insérer facilement les réponses.
-  - **Tolérance aux fautes d'orthographe :** Algorithme de distance de Levenshtein acceptant les fautes de frappe légères dans les réponses textuelles et textes à trous.
-- **🎨 Thème de base dans la boutique & Thèmes personnalisables :** Ré-équipement direct du thème Astral d'origine (offert) à tout moment dans la boutique.
-- **📜 Ergonomie & Affichage responsive :** Hauteur maximale et barre de défilement dorée intégrée dans les modales pour éviter tout débordement d'affichage sur smartphone et questions longues.
-- **🔄 Navigation fluide :** Navigation entre onglets et retour de carte sans rechargement complet de la page via l'API History (`popstate`) et synchronisation `pageshow`.
-- **🧪 Potions & Boosters consommables (Boutique) :**
-  - **Potion Double XP :** Multiplie par 2 l'XP gagnée au prochain niveau réussi.
-  - **Bouclier d'Étoile :** Préserve le score 3 étoiles ainsi que la série de combos en cas de première erreur.
-  - Réachats illimités et historique d'inventaire complet par utilisateur.
-- **🏛️ 13 Matières adaptées au cycle & filtrage par niveau d'étude :**
-  - **Rattachement par cycle scolaire :** Chaque matière est associée à un cycle (`band` : Collège, Lycée, Primaire, Supérieur ou Tous) et à des classes autorisées spécifiques (`allowedNiveaux`).
-  - **Filtrage automatique :** La carte de l'aventure (`map.html`) et le tableau de bord vérifient l'admissibilité de l'élève et masquent/avertissent si la matière n'est pas au programme de son niveau d'étude actuel.
-  - **Technologie :** Réservée aux niveaux collège (6e, 5e, 4e, 3e).
-  - **NSI & Numérique :** Dédiée aux niveaux lycée (2nde, 1ère, Terminale) avec son îlot vectoriel cybernétique (`nsi.svg`).
-  - **SES (Sciences Économiques & Sociales) :** Marché, création monétaire, PIB et socialisation avec son îlot vectoriel doré (`ses.svg`).
-  - **Philosophie & EMC :** Îlots dédiés (`philo.svg`, `emc.svg`) et questions de réflexion éthique, citoyenne et républicaine.
-  - **Chimie dédiée :** Scission définitive avec questions et banque propres.
-- **🏝️ Îles flottantes & personnalisation graphique :** Remplacement des symboles textuels par de véritables îles flottantes animées, support d'upload d'illustrations locales (avec compression Canvas automatique) et choix d'icônes dans le panneau d'administration.
-- **💡 Bouton Indice & Explications pédagogiques enrichies :** Bouton 💡 dans les quiz révélant une aide de cours contextualisée, et explications détaillées de la règle pour chaque question.
-- **📱 Ergonomie smartphone & Bottom Navigation :** Barre de navigation basse (Bottom Nav) sur mobile (Matières, Boutique, Succès, Options, Accueil), zones tactiles confortables (≥48px) et suppression de tout chevauchement d'éléments.
-- **🎨 Contrôle des animations :** Option dédiée permettant de désactiver les ondulations, pulsations et mouvements d'interface pour le confort visuel ou l'accessibilité.
-- **🐙 Projet Open-Source & Crédits GitHub :** Lien direct et éditable vers le dépôt officiel GitHub intégré au pied de page, à la modale d'options, aux crédits et aux mentions légales.
-- **🗺️ Carte des îles & progression dynamique :** Chaque matière propose un parcours d'îles avec niveaux interactifs (de 1 à 100), hitbox étendue pour un confort tactile optimal, étoiles de maîtrise et déplacement animé du personnage.
-- **🎓 Sélecteur de niveau d'étude intégré :** Choix direct et persistant de la classe (6ème, 5ème, 4ème, 3ème, 2nde, 1ère, Terminale ou classes personnalisées) dans l'en-tête du tableau de bord (`dashboard.html`).
-- **🎯 Types de questions interactives :** QCM classique, Vrai/Faux, Réponse courte, Texte à trous, Texte à choix déroulant et Association de paires (propulsé par `quiz-engine.js`).
-- **⏱️ Mode Défi Chronométré :** Compte à rebours dynamique réglable dans les options de jeu avec multiplicateur d'XP bonus récompensant la vivacité d'esprit.
-- **📜 Quêtes journalières & Coffre mystère quotidien :**
-  - Renouvellement automatique chaque jour à minuit (heure locale).
-  - Présentation moderne sous forme de cartes en verre avec anneaux de progression SVG circulaires.
-  - Boutons de réclamation interactifs avec récompenses immédiates (XP + pièces).
-  - Coffre bonus quotidien (+50 pièces) débloqué une fois toutes les quêtes accomplies.
-- **🛍️ Boutique étendue & Personnalisation (25+ articles) :**
-  - **Auras & Halos lumineux :** Aurore Boréale, Comète Dorée, Nova Améthyste, Étoile Rose, Braise Cosmique, Éclair Néon.
-  - **Personnages & Avatars historiques :** Ada Lovelace, Pythagore, Léonard de Vinci, Victor Hugo, Astronaute Cosmique, Archimage des Étoiles.
-  - **Titres honorifiques exclusifs :** Apprenti des Étoiles, Explorateur Céleste, Maître du Savoir, Érudit Cosmique, Titan de la Connaissance.
-  - **Thèmes cosmiques & Potions magiques.**
-- **🏆 Succès & Badges déblocables :** Système de trophées récompensant chaque grand palier (premier quiz, sans faute, score parfait, séries de victoires, maître du combo, maître des îles...).
-- **🎉 Célébrations & Confettis natifs :** Moteur de confettis Canvas autonome (`Celebrate`), 100 % hors-ligne sans CDN, célébrant les 3 étoiles, les montées de niveau, la réussite des quêtes et l'ouverture du coffre.
-- **🤖 Mode IA configurable :** Génération et correction dynamique des questions via scénarios Make (`ai-provider.js`), paramétrables dans le panneau d'administration, avec repli local transparent.
-- **🔒 Respect de la vie privée & RGPD :** Zéro publicité, zéro traceur tiers intrusif, bandeau de cookies conforme CNIL (`cookies.js`) et mentions légales complètes (`legal.html`).
+1. **Secrets GitHub** (*Settings → Secrets and variables → Actions*) : en plus des secrets SSH existants (`ALWAYSDATA_HOST`, `ALWAYSDATA_USER`, `ALWAYSDATA_SSH_KEY`, `DEPLOY_PATH`), ajouter `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (et `DB_PORT` si différent de 3306). `DB_HOST`, `DB_NAME` et `DB_USER` peuvent aussi être des Variables.
+2. **Push sur `main`** : le workflow `.github/workflows/deploy.yml` se connecte en SSH, met à jour le clone (`git reset --hard origin/main`) puis écrit `includes/config.local.json` à partir des secrets (fichier ignoré par git, jamais versionné).
+3. **Créer les tables du site** : dans phpMyAdmin, sélectionner la base → onglet **SQL** → coller le contenu de `creation_tables.txt` → Exécuter. Les tables n8n déjà présentes ne sont pas modifiées.
+4. **Premier administrateur, à la main dans phpMyAdmin** (le site n'a pas d'écran de création d'admin) :
+   ```sql
+   INSERT INTO joueurs (email, username, password_hash, role)
+   VALUES ('vous@exemple.fr', 'Admin', 'MotDePasseProvisoire1', 'admin');
+   ```
+   Le mot de passe saisi en clair n'est accepté qu'une fois : il est haché en bcrypt dès la première connexion sur `admin.php`. Connectez-vous donc tout de suite, puis créez les autres comptes (élèves ou admins) depuis l'onglet **Membres**.
+
+> 🔒 Les mots de passe sont stockés hachés (bcrypt, `password_hash`) : ils ne sont jamais lisibles, même dans phpMyAdmin. E-mails et pseudos restent visibles dans la base et dans le panneau admin.
+
+**En local** (XAMPP / WAMP / MAMP) : copier `includes/config.local.example.php` en `includes/config.local.php`, y mettre vos identifiants MySQL, puis coller `creation_tables.txt` dans l'onglet SQL de phpMyAdmin.
+
+> Sans base de données joignable, le jeu reste jouable en mode local (localStorage), comme avant.
+
+---
+
+## ✨ Fonctionnalités clés (v1.30.0)
+
+- **🧭 18 Filières officielles strictement cohérentes par niveau & 9 Classes (6e → BTS 2) :**
+  - **Collège (6e → 3e — tronc commun, sans filière) :** Mathématiques, Français, Histoire, Géographie, EMC, Anglais, **Allemand (LV1 / bilangue / LV2 dès la 6e)**, **Espagnol LV2** (dès la 5e), SVT, Physique, Chimie, Technologie, **Arts & Musique**.
+  - **2nde (6 voies accessibles dès la Seconde) :** **Voie Générale**, **STHR**, **S2TMD**, **CIEL**, **Bac Pro MELEC**, **Bac Pro ASSP**. *(Les spécialités strictement de 1ère/Terminale comme HGGSP, HLP, LLCE, Agronomie, SPCL, Mercatique et les filières BTS pures sont masquées en 2nde.)*
+  - **1ère & Terminale (15 voies Lycée Général, Technologique & Pro — zéro filière BTS pure) :**
+    - **Voie Générale :** Tronc commun + SES, NSI & Numérique, **HGGSP** (1ère/Tle), **Sciences de l'Ingénieur**, **HLP** (1ère/Tle), **LLCE** (1ère/Tle), Philosophie (Tle).
+    - **Spécialité NSI (1ère/Tle) :** NSI & Numérique, **Développement & BDD**, **Cybersécurité**, **Réseaux & Systèmes**, SIN, Sciences de l'Ingénieur + tronc commun scientifique.
+    - **HLP / LLCE (1ère/Tle) :** **Humanités & Littérature (HLP)**, **LLCE**, **HGGSP**, Philosophie (Tle), Arts & Musique, langues vivantes (Anglais, **Allemand**, Espagnol).
+    - **Spécialités Maths & Sciences (1ère/Tle) :** Mathématiques, Physique, Chimie, SVT, Sciences de l'Ingénieur, **SPCL**, **Biopathologie**, NSI.
+    - **STMG (1ère/Tle) :** **Management & Gestion (MSGN)**, **Droit & Économie**, **Mercatique**, **Comptabilité**, **Commerce**, **RH & Comm** + tronc commun.
+    - **STI2D (1ère/Tle) :** **I2D (Innovation & Dév. Durable)**, **SIN (Info & Numérique)**, **Architecture & Habitat**, **Électrotechnique**, **Électronique & Systèmes**, Sciences de l'Ingénieur + tronc commun.
+    - **ST2S (1ère/Tle) :** **STSS (Santé & Social)**, **Biologie & Physiopathologie (BPH)**, **Biotechnologies**, SVT, Chimie, **PSE** + tronc commun.
+    - **STL (1ère/Tle) :** **Biotechnologies & Labo**, **SPCL (Sciences & Chimie de Labo)**, **Biopathologie**, Physique, Chimie, SVT + tronc commun.
+    - **STD2A (1ère/Tle) :** **Design & Arts Appliqués**, **Architecture & Habitat**, Arts & Musique, **I2D**, **Arts de la Scène** + tronc commun.
+    - **STHR (2nde → Tle) :** **Hôtellerie & Gastronomie**, Management (MSGN), Droit & Économie, Mercatique (1ère/Tle), Commerce, Comptabilité, RH & Comm, PSE + langues vivantes.
+    - **STAV (1ère/Tle) :** **Agronomie & Écologie**, SVT, Biotechnologies, Chimie, I2D, Architecture & Habitat, PSE + tronc commun.
+    - **S2TMD (2nde → Tle) :** **Arts de la Scène & Culture (Théâtre, Musique & Danse)**, Arts & Musique, Design, HLP/LLCE/HGGSP (1ère/Tle) + tronc commun.
+    - **Bac Pro MELEC (2nde → Tle) :** **Électrotechnique & Énergie**, **Électronique & Systèmes**, SIN, Réseaux, Architecture & Habitat, I2D, PSE + tronc commun.
+    - **Bac Pro ASSP (2nde → Tle) :** **STSS (Santé & Social)**, **Biologie & Physiopathologie**, **Biotechnologies & Labo**, PSE, SVT, Chimie + tronc commun.
+  - **BTS 1 & BTS 2 (4 voies Post-Bac — zéro matière strictement lycée comme Philo, SES, HGGSP, SVT, Chimie ou PSE) :**
+    - **CIEL (Bac Pro 2nde→Tle & BTS 1/2) :** **Cybersécurité**, **Réseaux & Systèmes**, **Électronique & Systèmes**, **Développement & BDD**, SIN, NSI, Physique appliquée, Droit & Économie (CEJM) + Maths BTS / Français (CGE) / Anglais / **Allemand** / Espagnol.
+    - **BTS SIO (SLAM / SISR) :** **Développement & BDD**, **Cybersécurité**, **Réseaux & Systèmes**, NSI, SIN, Management (CEJM), Droit & Économie (CEJM), RH & Comm + tronc commun BTS.
+    - **BTS MCO :** **Relation Client & Commerce**, **Mercatique**, Management (MSGN), Droit & Économie (CEJM), Comptabilité, RH & Comm + tronc commun BTS.
+    - **BTS CG :** **Comptabilité & Finance**, Management (MSGN), Droit & Économie (CEJM), Mercatique, SI Comptable & SQL (**Dév/BDD**), Commerce, RH & Comm + tronc commun BTS.
+  - **Filtrage intelligent & cohérence automatique :** Sélecteurs Classe & Filière filtrés dynamiquement dans le tableau de bord, les Options et le panneau admin (`AdminStore.getFilieresForNiveau` & `resolveFiliereForNiveau`), onglets rapides (*Toutes / ★ Spécialités / Tronc commun*) et mise en avant automatique des spécialités phares.
+- **🏝️ 43 Îles flottantes illustrées 100 % SVG (100 niveaux chacune) :**
+  - Chaque matière (dont la nouvelle île **Allemand** — Porte de Brandebourg & bannière dorée `Image/ile/allemand.svg`) dispose de son île **100 % SVG** (*Astral & Or*) pré-cachée hors-ligne dans `service-worker.js`, de leçons socles variées et d'un générateur procédural déterministe jusqu'à 100 niveaux (conjugaison, déclinaisons Accusatif/Datif/Génitif, Perfekt `haben`/`sein`, syntaxe et allemand professionnel BTS pour l'Allemand).
+- **🛍️ Boutique riche (98 articles), 27 Avatars SVG, 16 Thèmes débloqués dans Options & 5 Boosters fonctionnels :**
+  - **24 Auras & Halos**, **27 Personnages 100 % SVG**, **26 Titres honorifiques** (équipables et retirables en un clic), **16 Thèmes visuels CSS** (`default` Astral offert par défaut + 15 thèmes Boutique qui se **débloquent automatiquement dans les Options** dès leur achat) et **5 Potions / Boosters** actifs en jeu :
+    - 🧪 **Potion Double XP** (`boost-xp`) : double l'XP du prochain niveau réussi.
+    - 🛡️ **Bouclier d'Étoile** (`boost-shield`) : absorbe la 1re erreur et préserve série + 3 étoiles.
+    - 🪙 **Élixir de Fortune** (`boost-coins`) : double les pièces du prochain niveau réussi.
+    - ⏳ **Sablier Temporel** (`boost-time`) : ajoute **+15 s** au chronomètre dès le démarrage d'un quiz.
+    - 🔥 **Flamme Éternelle** (`boost-combo`) : protège la série et le combo actifs en cas d'erreur (jamais gaspillée à 0).
+- **🏆 79 Succès (Badges) filtrés et triés par filière :**
+  - Inclut le succès **Germanophone** (niveau 5 en Allemand) ainsi que les badges universels et par filière, avec bouton *« Tout voir »* et filtres par statut/tri.
+- **🔥 Série vs ⚡ Énergie Combo (zéro ambiguïté) :**
+  - **🔥 Série (pastille feu) :** nombre de niveaux réussis consécutivement.
+  - **⚡ Énergie Combo (pastille électrique) :** enchaînement de bonnes réponses et multiplicateur dynamique d'XP et de score (**x1.0** à **x2.5**).
+- **🤖 Moteur adaptatif local anti-répétition & Pool Multi-IA :**
+  - **Anti-répétition renforcée (`js/core/adaptive-engine.js` & `js/question-bank.js`) :** mémoire de **240 questions vues** par matière/classe, rotation FIFO par ancienneté, vivier minimal par cycle (sans jamais mélanger collège et lycée), génération paresseuse (*lazy*) des variantes et reset vers une question différente après chaque échec.
+  - **Pool Multi-IA (`js/ai-provider.js`) :** prise en charge optionnelle de plusieurs fournisseurs IA (Make.com, API compatibles OpenAI/Mistral/Groq/Ollama, Google Gemini) avec bascule en cascade et repli local 100 % hors-ligne.
+- **📱 Expérience PC & mobile soignée, épurée et accessible :**
+  - **Modale Options sur place** sur toutes les pages (`index.php`, `dashboard.php`, `map.php`) : ouvrir et fermer les Options ne renvoie plus vers l'accueil et synchronise les réglages (classe, filière, audio, thèmes débloqués) en direct.
+  - Interface sans bouton plein écran ni réinitialisation accidentelle de progression côté élève (la réinitialisation d'un compte reste exclusivement réservée à la modération dans `admin.php`).
+  - Hitboxes de boutons fiabilisées (`pointer-events: none` sur tous les décors), cases Options accessibles au clavier (`Tab` + `Espace`), **bandeau du bas fermable**, **missions quotidiennes repliables**, **confettis calibrés** et croix `✕` sur toutes les modales.
+- **🌟 Page dédiée Crédits & Équipe (`credits.php`) :** présente les 7 créateurs d'EDUQUEST (dont photo de Clément Amisse dans `Image/team/clement-amisse.jpg`), avec rôles, bios, liens et photos entièrement pilotables (URL ou import local `📁 Fichier`) depuis l'onglet Crédits de `admin.php`.
+- **📝 6 Types de questions & Indice pédagogique 💡 :** QCM (choix mélangés), Vrai/Faux, Réponse courte (tolérance orthographique Levenshtein), Texte à trous (`___` ou `[___]`, banque de mots cliquables), Texte à choix déroulant (`<select>`) et Association (Drag & Drop en 2 clics avec désélection et retrait de paire).
+- **🔊 Gestionnaire audio global (`js/core/audio-manager.js`) :** musique continue inter-pages (6 pistes locales), coupure manuelle strictement persistée, intégration sans chevauchement dans l'en-tête (`map.php`, `legal.php`) et bruitages Web Audio synthétisés.
+- **⏱️ Chronomètre unifié (`js/core/quiz-timer.js`) & Anti-triche étoiles :** compte à rebours à horloge réelle (`Date.now`) avec cache DOM optimisé sur tous les exercices et réessais ; erreurs persistées par niveau.
+- **🛡️ Pilotage intégral & Accès Admin sécurisé (`admin.php`) :**
+  - **Sécurité renforcée :** hachage **PBKDF2-SHA256 salé** (100 000 itérations + migration auto des anciens comptes), politique de mot de passe robuste (≥ 8 car., lettre + chiffre), vérification croisée anti-usurpation (`DB.verifyAdminSession`), session panneau isolée à l'onglet (`sessionStorage` + bouton 🔒 Verrouiller + verrouillage auto par inactivité), limitation anti-force brute progressive après 5 échecs, **Code PIN administrateur** optionnel, protection anti-iframe (clickjacking), masquage des liens Admin aux élèves connectés et **journal d'audit**.
+  - **Pilotage complet :** membres (filtrage classe↔filière), 9 niveaux, 18 filières (niveaux autorisés éditables), 43 matières, boutique (98 articles), 79 succès, pool de 9 quêtes, feature flags, Multi-IA, export/import JSON sécurisé et équipe des 7 créateurs.
+- **🔒 Respect de la vie privée & RGPD :** zéro publicité, zéro traceur tiers, bandeau cookies conforme CNIL (`js/cookies.js`, réouverture en place sans quitter la page), purge intégrale à la suppression de compte et mentions légales complètes (`legal.php`).
 
 ---
 
 ## 🗂️ Architecture & Organisation des fichiers
 
 ```text
-├── index.html, dashboard.html, map.html, admin.html, legal.html, test.html
-├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt, schema.sql
-├── css/   → global.css, style.css, quests.css, admin.css
-├── js/    → app.js, db.js, quiz-engine.js, question-bank.js, admin.js, admin-store.js, ai-provider.js, cookies.js
-│   ├── core/     → game-rules.js, quiz-session.js
+├── index.php, dashboard.php, map.php, credits.php, admin.php, legal.php, test.html
+├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt, creation_tables.txt, package.json
+├── css/    → global.css, style.css, quests.css, admin.css
+├── fonts/  → Silkscreen (.woff2 / .ttf)
+├── Image/  → logo.svg, ile/ (43 îles 100 % SVG dont allemand.svg), personnages/ (27 avatars 100 % SVG), team/ (photos créateurs)
+├── Musique/→ music1.mp3 … music6.mp3
+├── js/     → app.js, db.js, quiz-engine.js, question-bank.js, admin.js, admin-store.js, ai-provider.js, cookies.js
+│   ├── core/     → icons.js, audio-manager.js, quiz-timer.js, adaptive-engine.js, game-rules.js, quiz-session.js
 │   └── features/ → daily-quests.js
-├── docs/  → ARCHITECTURE.md, GUIDE_CONTRIBUTION.md, API_PERSISTENCE.md
-└── tests/ → admin-store, cookies, daily-quests, db, game-rules-and-session, question-bank, quiz-engine (.test.js), test-helper.js
+├── docs/   → ARCHITECTURE.md, GUIDE_CONTRIBUTION.md, API_PERSISTENCE.md
+└── tests/  → Suite complète de tests unitaires Node.js sur 14 fichiers
 ```
 
 | Fichier / Dossier | Rôle |
 |---|---|
-| `index.html` | Page d'accueil : menu principal, modales Options & Connexion, univers spatial |
-| `dashboard.html` | Tableau de bord élève : sélection de classe, missions quotidiennes, sélection des 13 matières, boutique, succès |
-| `map.html` | Carte interactive d'une matière : parcours des îles, niveaux jouables (1 à 100), modale de quiz avec combo et timer chrono |
-| `admin.html` | **Panneau d'administration unifié** : interface d'administration avec navigation par onglets |
-| `legal.html` | Mentions légales, politique de confidentialité RGPD et gestion des cookies |
-| `test.html` | **Banc de tests navigateur autonome** : interface d'évaluation complète avec retour visuel immédiat, benchmark et banc interactif |
-| `css/` | Feuilles de style modulaires : `global.css`, `style.css`, `quests.css` et `admin.css` |
-| `js/app.js` | Contrôleur principal de jeu : gestionnaire de vues, audio, HUD, boutique, confettis Canvas |
-| `js/db.js` | Couche d'accès aux données : persistance locale isolée par utilisateur (`localStorage`) ou API SQL optionnelle |
-| `js/quiz-engine.js` | Moteur de rendu et de validation des 6 types de questions avec tolérance orthographique Levenshtein |
-| `js/question-bank.js` | Banque de questions et générateur procédural déterministe (PRNG mulberry32) pour les niveaux 6 à 100 par matière |
-| `js/core/game-rules.js` | Règles de jeu pures partagées (calcul d'étoiles, règles du bouclier, combos, barèmes) |
-| `js/core/quiz-session.js` | Pipeline unifié de soumission des quiz et consommation sécurisée des boosters |
-| `js/features/daily-quests.js` | Moteur de quêtes journalières déterministes (tirage Fisher-Yates, renouvellement minuit) |
-| `js/ai-provider.js` | Adaptateur IA : communication avec Make/webhooks pour génération/correction à la volée avec repli local |
-| `js/admin-store.js` | Configuration centrale du panneau d'administration (niveaux, leçons, configuration site & IA, boutique, récompenses) |
-| `js/admin.js` | Moteur et interface utilisateur du panneau d'administration |
-| `js/cookies.js` | Bandeau de consentement RGPD conforme CNIL (mémorisation du choix 12 mois) |
-| `service-worker.js` | PWA et mise en cache hors-ligne intégrale de l'application (v1.26.0) |
-| `schema.sql` | Schéma relationnel complet pour le déploiement avec serveur backend optionnel |
-| `docs/` | Guides techniques approfondis : [Architecture](docs/ARCHITECTURE.md), [Guide de contribution](docs/GUIDE_CONTRIBUTION.md), [Persistance des données](docs/API_PERSISTENCE.md) |
-
----
-
-## 🛡️ Panneau d'administration
-
-Accessible depuis le lien « 🔐 Administration » en bas de page ou directement via `admin.html` :
-
-- **⚙️ Réglages Généraux & IA :**
-  - **Configuration du site :** Titre, slogan, durée par défaut du défi chronométré, multiplicateurs d'XP et de pièces, volumes sonores par défaut et bascule d'autorisation des inscriptions directes.
-  - **Configuration de l'IA :** Paramétrage direct des Webhooks Make.com pour la génération de quiz et la correction de réponses libres, délai d'expiration (timeout) réseau et bascule de repli hors-ligne.
-- **👥 Membres :** Création, modification de mot de passe, attribution des rôles (`eleve` / `admin`) ou suppression de comptes locaux avec sessions isolées.
-- **🎓 Niveaux scolaires :** Ajout, modification, réorganisation et suppression des niveaux/classes (6ème, 5ème, 4ème, 3ème, 2nde, 1ère, Terminale, classes personnalisées).
-- **📚 Matières & Leçons :**
-  - Rattachement du cycle d'étude (`Collège`, `Lycée`, `Primaire`, `Supérieur` ou `Tous`) et sélection fine des classes autorisées.
-  - Détection automatique et avertissement en cas d'incohérence avec le niveau de l'élève.
-  - **🎲 Aperçu procédural & questions aléatoires :** Visualisation immédiate des questions générées dynamiquement selon le niveau d'étude choisi, avec tirage de nouvelles variantes aléatoires.
-  - **📋 Importer en leçon :** Clonage et importation instantanée d'une question aléatoire directement dans la liste des leçons éditables par l'enseignant.
-  - **🧪 Tester en direct :** Modale de test interactive permettant d'essayer la question exactement telle que l'élève la verra, avec saisie et validation immédiate.
-- **🛍️ Boutique :** Création et gestion complète des articles (halos, personnages, titres, thèmes, boosters), prix en pièces, visuels et descriptions.
-- **🏆 Succès & Badges :** Édition, activation et attribution/retrait manuel des badges et succès élèves.
-- **🎁 Récompenses :** Configuration des barèmes de gains (XP et pièces pour leçons réussies, 3 étoiles, quêtes quotidiennes, coffre bonus, premier sans faute, multiplicateur chrono).
-- **✨ Crédits :** Personnalisation des mentions de l'éditeur, coordonnées et crédits affichés en pied de page et sur `legal.html`.
-- **💾 Sauvegarde & Export :** Export et import complet de la configuration au format JSON avec validation d'intégrité, et réinitialisation ciblée des données de jeu.
-
----
-
-## 🤖 Activer le mode IA (Questions à la demande)
-
-Par défaut, les questions proviennent de la banque intégrée déterministe (`js/question-bank.js`).
-
-Pour connecter un agent IA génératif (ex. via Make ou webhook direct) :
-1. Rendez-vous dans le panneau d'administration (`admin.html`), onglet **⚙️ Réglages**.
-2. Renseignez directement les URL de vos scénarios Make dans la section **Génération & Validation IA** :
-   - Webhook de génération : `https://hook.eu2.make.com/xxxxxxxx`
-   - Webhook de validation : `https://hook.eu2.make.com/yyyyyyyy`
-3. En cas de perte de connexion ou d'erreur réseau, l'application bascule automatiquement et de manière transparente sur la banque locale déterministe.
-
----
-
-## 🗃️ Persistance SQL (Mode Serveur)
-
-Par défaut, l'application fonctionne intégralement dans le navigateur (`localStorage`).
-Pour activer la sauvegarde centralisée sur une base de données MySQL :
-1. Déployez le script [schema.sql](file:///schema.sql) sur votre serveur MySQL.
-2. Décommentez et configurez la variable `API_URL` dans [js/db.js](file:///js/db.js) vers votre API backend (voir [Guide de Persistance](docs/API_PERSISTENCE.md)).
+| `index.php` | Accueil : menu principal, modales Options (classe, 18 filières, audio, thèmes débloqués, boutons), Connexion & Quitter |
+| `dashboard.php` | Tableau de bord élève : sélecteurs classe & filière cohérents, Options sur place, HUD Série/Combo, missions repliables, 43 matières, boutique (98 articles), 79 succès |
+| `map.php` | Carte interactive d'une matière : parcours 1 → 100, Options sur place, sélecteur d'avatar, badge classe/filière, expulsion hors programme, quiz |
+| `credits.php` | Page dédiée aux **7 créateurs d'EDUQUEST** (cartes Astral & Or dynamiques synchronisées avec `AdminStore`) |
+| `admin.php` | **Panneau d'administration sécurisé** : auth PBKDF2 + PIN optionnel + verrouillage inactivité + journal d'audit, pilotage intégral des contenus et équipe créateurs |
+| `legal.php` | Mentions légales, politique de confidentialité RGPD et gestion des cookies |
+| `test.html` | **Banc de tests navigateur autonome** : 13 suites QA, benchmark et test interactif |
+| `js/core/icons.js` | Bibliothèque unifiée de 70+ icônes SVG duotone (*Astral & Or*, `window.EduIcons`) |
+| `js/app.js` | Contrôleur principal, modale Options sur place (`ensureOptionsModal`), thèmes Boutique→Options, HUD Série/Combo, boutique, 79 succès, confettis Canvas |
+| `includes/`, `api/` | Backend PHP : connexion MySQL (`db.php`, `config.php`), comptes et mots de passe (`accounts.php`), correspondance jeu ⇄ tables (`state.php`), lecture de `questions_bank` (`questions.php`), routes `auth.php` / `members.php` / `sync.php` |
+| `js/server-sync.js` | Pont localStorage ⇄ MySQL : hydrate les données du joueur au chargement et envoie chaque modification à `api/sync.php` |
+| `js/db.js` | Persistance isolée par compte + sécurité admin (PBKDF2-SHA256, `verifyAdminSession`, verrouillage d'onglet `sessionStorage`, anti-force brute, PIN, journal d'audit) |
+| `js/quiz-engine.js` | Rendu et validation des 6 types de questions (`___`/`[___]`, Levenshtein, drag & drop réversible sans collision) |
+| `js/question-bank.js` | Banque officielle des 43 matières (dont Allemand complet) + générateurs procéduraux déterministes (Collège, Lycée & BTS) |
+| `js/core/audio-manager.js` | Audio global continu inter-pages, respect de coupure manuelle, placement adaptatif en en-tête et bruitages SFX Web Audio |
+| `js/core/quiz-timer.js` | Chronomètre unifié à horloge réelle (`Date.now`) avec cache DOM optimisé sur tous les exercices et réessais |
+| `js/core/adaptive-engine.js` | Moteur adaptatif local : mémoire de 240 questions, rotation FIFO, reset sur échec, paliers de difficulté |
+| `js/core/game-rules.js` | Règles de jeu pures partagées (étoiles, 5 boosters, combos, barèmes, multiplicateurs) |
+| `js/core/quiz-session.js` | Pipeline unifié de soumission des quiz, anti-triche et consommation sécurisée des boosters |
+| `js/features/daily-quests.js` | Quêtes journalières déterministes (PRNG Mulberry32, tirage Fisher-Yates, renouvellement minuit, pool pilotable admin) |
+| `js/ai-provider.js` | Orchestrateur Multi-IA (Make, OpenAI-compatible, Gemini) avec bascule en cascade et repli local |
+| `js/admin-store.js` | Catalogue central : 9 niveaux, 18 filières + `allowedNiveaux`, règles officielles des 43 matières, 98 articles boutique, 79 badges, 9 quêtes, 7 créateurs |
+| `js/admin.js` | Interface du panneau d'administration sécurisé (pilotage intégral, éditeur photos créateurs, gestion PIN & journal d'audit) |
+| `js/cookies.js` | Bandeau de consentement RGPD/CNIL avec fermeture rapide (mémorisation 12 mois) |
+| `service-worker.js` | PWA `eduquest-cache-v1.30.2` (**96 ressources pré-cachées**, 100 % hors-ligne dont `credits.php` et `Image/team/clement-amisse.jpg`) |
+| `creation_tables.txt` | Commandes SQL de création des tables du site, à coller dans l'onglet SQL de phpMyAdmin (non accessible depuis le web) |
+| `docs/` | Guides techniques : [Backend PHP & MySQL](docs/BACKEND_PHP_MYSQL.md), [Architecture](docs/ARCHITECTURE.md), [Guide de contribution](docs/GUIDE_CONTRIBUTION.md), [Persistance](docs/API_PERSISTENCE.md) |
 
 ---
 
 ## 🧪 Validation & Tests Automatisés
 
-Le projet dispose d'une couverture de tests complète (**68 tests unitaires**) sans dépendance externe :
-
-### 1. Tests unitaires Node.js (CLI)
 ```bash
+# Exécuter la suite complète de tests unitaires Node.js
 node --test tests/*.test.js
-```
-*Ou via npm :*
-```bash
-npm test
-```
-*Vérifie le déterminisme du PRNG, les bandes scolaires 6e-Terminale, les paliers de combo, la protection du bouclier, les quêtes journalières, les algorithmes de correction Levenshtein, les 6 types de questions et la configuration globale/IA d'AdminStore.*
 
-### 2. Contrôle de syntaxe JavaScript
-```bash
+# Contrôle statique de syntaxe des 16 modules JS
 npm run check
 ```
 
-### 3. Banc de tests visuel en navigateur
-Ouvrez simplement [test.html](file:///test.html) dans un navigateur moderne pour exécuter la suite de tests en environnement web réel, exécuter des benchmarks de vitesse ou tester interactivement des questions.
+*(Les commandes `npm test` et `npm run check` sont également définies dans `package.json`.)*
 
 ---
 
-## 📱 Compatibilité & Responsive
+## 🗃️ Base de données MySQL
 
-- Optimisé pour écrans d'ordinateurs, tablettes et smartphones (responsive jusqu'à 360px de largeur).
-- Support du mode plein écran via l'API Fullscreen du navigateur.
-- Prise en charge des préférences d'accessibilité (`prefers-reduced-motion` pour neutraliser les animations et confettis si demandé par l'utilisateur).
-- Mode économie d'énergie disponible dans les options de jeu.
+| Table | Contenu |
+|---|---|
+| `joueurs` | Comptes : e-mail, pseudo, mot de passe haché (bcrypt), rôle, classe, filière, XP, pièces, série |
+| `parametres` | Options de jeu du joueur (une ligne par option) |
+| `progression` | Niveaux débloqués et étoiles par matière / classe |
+| `quetes_journalieres` | Missions du jour |
+| `inventaire` | Potions (`booster`) et articles de boutique achetés (`article`) |
+| `donnees_joueur` | Série/combo, historique des potions, anti-triche, moteur adaptatif (JSON) |
+| `configuration_globale` | Configuration complète du panneau admin (JSON), sécurité admin, journal d'audit |
+| `configuration_site`, `configuration_ia` | Copies lisibles de la configuration du site et de l'IA |
+| `matieres_config`, `lecons_manuelles` | Référentiel des 43 matières |
+| `profils`, `questions_bank`, `questions_historique`, `session_logs`, `kv_counters`, `kv_cache` | Tables du workflow n8n (`profils.user_id` = `joueurs.id`, `kv_counters` sert aussi à limiter les tentatives de connexion) |
+
+📘 Documentation complète du backend : [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md).
+
+**Fonctionnement :** chaque page PHP lit les données du joueur connecté dans MySQL et les transmet au jeu (`window.EDUQUEST_SERVER`). `js/server-sync.js` renvoie chaque modification à `api/sync.php`, qui l'enregistre dans les tables ci-dessus (correspondance détaillée dans `includes/state.php`). Connexion, inscription et gestion des membres passent par `api/auth.php` et `api/members.php`.
+
+---
+
+## 📜 Licence
+
+EDUQUEST est un logiciel libre distribué sous licence **GNU GPL v3 ou ultérieure** (`GPL-3.0-or-later`) — texte complet dans [LICENSE](LICENSE).
+
+Vous pouvez utiliser, étudier, modifier et redistribuer ce code, à condition que toute version modifiée et redistribuée reste sous la même licence, avec son code source.
+
+Les ressources tierces conservent leur propre licence :
+- polices **Silkscreen** et **Press Start 2P** : SIL Open Font License (`fonts/OFL-*.txt`) ;
+- musiques (`Musique/`) et photos de l'équipe (`Image/team/`) : propriété de leurs auteurs respectifs.
+
