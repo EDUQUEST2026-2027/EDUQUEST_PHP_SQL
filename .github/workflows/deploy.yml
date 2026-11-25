@@ -1,5 +1,9 @@
 name: Synchro Github vers AlwaysData
 
+# Déploiement : mise à jour du clone git sur AlwaysData + écriture de la
+# configuration MySQL (includes/config.local.json) à partir des secrets.
+# Les valeurs des secrets sont masquées (***) dans les logs par GitHub.
+
 on:
   workflow_dispatch:
   push:
@@ -10,13 +14,52 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy over SSH
+      - name: Vérifier les secrets
+        env:
+          ALWAYSDATA_HOST: ${{ secrets.ALWAYSDATA_HOST }}
+          ALWAYSDATA_USER: ${{ secrets.ALWAYSDATA_USER }}
+          ALWAYSDATA_SSH_KEY: ${{ secrets.ALWAYSDATA_SSH_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          missing=0
+          for name in ALWAYSDATA_HOST ALWAYSDATA_USER ALWAYSDATA_SSH_KEY DEPLOY_PATH DB_HOST DB_NAME DB_USER DB_PASSWORD; do
+            if [ -n "${!name}" ]; then
+              echo "✔ secret $name défini"
+            else
+              echo "::error::Secret $name manquant (Settings > Secrets and variables > Actions > Secrets)"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Déployer sur AlwaysData et écrire la configuration MySQL
         uses: appleboy/ssh-action@v1.1.0
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         with:
           host: ${{ secrets.ALWAYSDATA_HOST }}
           username: ${{ secrets.ALWAYSDATA_USER }}
           key: ${{ secrets.ALWAYSDATA_SSH_KEY }}
+          envs: DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD
           script: |
+            set -e
             cd ${{ secrets.DEPLOY_PATH }}
             git fetch origin main
             git reset --hard origin/main
+            echo "Code mis à jour : $(git log -1 --format='%h %s')"
+
+            # includes/config.local.json est ignoré par git : le reset ne l'efface pas
+            umask 077
+            php -r 'file_put_contents("includes/config.local.json", json_encode(["host" => getenv("DB_HOST"), "port" => (int)(getenv("DB_PORT") ?: 3306), "database" => getenv("DB_NAME"), "username" => getenv("DB_USER"), "password" => getenv("DB_PASSWORD"), "debug" => false])) or exit(1);'
+            echo "Configuration MySQL écrite dans includes/config.local.json"
+
+            # Vérification de la liaison à la base (le mot de passe n'est jamais affiché)
+            php outils/diagnostic.php || echo "::warning::La liaison à la base a échoué : voir le diagnostic ci-dessus."
