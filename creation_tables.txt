@@ -180,6 +180,21 @@ CREATE TABLE IF NOT EXISTS lecons_manuelles (
     INDEX idx_lecons_matiere (matiere_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -----------------------------------------------------------------------------
+-- A12. medias : images envoyées depuis le panneau admin (photos des crédits…)
+--      Servies par media.php?id=<id> ; PNG, JPEG, GIF ou WebP, 2 Mo maximum.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS medias (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    nom        VARCHAR(255) NOT NULL,
+    type_mime  VARCHAR(50)  NOT NULL,
+    taille     INT          NOT NULL,
+    donnees    MEDIUMBLOB   NOT NULL,
+    joueur_id  INT          DEFAULT NULL,           -- administrateur qui a envoyé l'image
+    cree_le    DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =============================================================================
 -- VUES ANALYTIQUES
 -- =============================================================================

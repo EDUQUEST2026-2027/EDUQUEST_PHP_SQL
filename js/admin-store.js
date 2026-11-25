@@ -777,7 +777,7 @@ const AdminStore = (() => {
         creatorName: 'Clément Amisse, Raphaël Grados, Sacha Siegel, François Lucas, Lucas Delferriere, Théo Piou & Aimane Toure',
         contactEmail: '',
         website: '',
-        githubUrl: 'https://github.com/EDUQUEST2026-2027/EDUQUEST',
+        githubUrl: 'https://github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL',
         extraNote: 'Site conçu et développé avec passion pour la réussite scolaire de la 6e au BTS.',
         team: DEFAULT_TEAM_MEMBERS,
     };

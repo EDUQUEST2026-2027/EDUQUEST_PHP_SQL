@@ -65,7 +65,9 @@ Le moteur du jeu (`js/app.js`, `js/db.js`, …) a été conçu pour lire et écr
 ├── api/
 │   ├── auth.php                            # Connexion, inscription, déconnexion, profil, code PIN admin
 │   ├── members.php                         # Gestion des comptes (panneau admin)
-│   └── sync.php                            # Enregistrement des données modifiées par le jeu
+│   ├── sync.php                            # Enregistrement des données modifiées par le jeu
+│   └── upload.php                          # Envoi d'une image (admin) → table medias
+├── media.php                               # Affiche une image de la table medias
 └── js/
     ├── server-sync.js                      # Pont localStorage ⇄ MySQL (chargé avant les scripts du jeu)
     └── db.js                               # Bascule auth / membres / PIN vers l'API PHP quand le serveur est présent
@@ -113,6 +115,7 @@ Les tables du site se créent en collant [`creation_tables.txt`](../creation_tab
 | `configuration_globale` | Configuration complète du panneau admin (`admin_data`), sécurité admin (`admin_security`), journal d'audit (`admin_audit`) |
 | `configuration_site` / `configuration_ia` | Copies lisibles de `siteConfig` / `aiConfig`, mises à jour à chaque enregistrement admin |
 | `matieres_config` / `lecons_manuelles` | Référentiel des 43 matières officielles |
+| `medias` | Images envoyées depuis le panneau admin (photos des crédits), servies par `media.php?id=…` |
 | Vues `v_progression_joueur`, `v_resume_joueur`, `v_classement_general` | Requêtes prêtes à l'emploi pour phpMyAdmin |
 
 Les colonnes de clé (`parametres.cle`, `progression.matiere/niveau`, `inventaire.item_id`) sont en `utf8mb4_bin` (sensibles à la casse) pour éviter les collisions entre clés du jeu.
@@ -169,6 +172,10 @@ Toutes les routes sont en **POST JSON** et exigent le jeton CSRF (en-tête `X-CS
 | `update` | `{ email, patch: { username?, password?, role? } }` | Impossible de rétrograder le dernier admin |
 | `update_data` | `{ email, patch: { niveau?, filiere?, xp?, coins?, resetProgress? } }` | `resetProgress` vide progression, quêtes, potions et données de jeu |
 | `delete` | `{ email }` | Supprime le compte (cascade) + ses lignes `profils` / `questions_historique` |
+
+### `api/upload.php` (administrateur)
+
+`POST multipart/form-data`, champ `image` (PNG, JPEG, GIF ou WebP, 2 Mo max, type vérifié dans le contenu du fichier) → `{ ok: true, url: "media.php?id=12" }`. Utilisé par l'onglet Crédits : seule l'adresse de l'image est enregistrée dans la configuration, ce qui évite de saturer le stockage du navigateur (environ 5 Mo).
 
 ### `api/sync.php` (joueur connecté)
 

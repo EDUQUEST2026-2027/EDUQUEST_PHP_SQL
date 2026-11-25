@@ -40,7 +40,8 @@
             return /^data:image\/(png|webp|jpeg|jpg|gif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(s);
         }
         return s.startsWith('https://') || s.startsWith('http://') || s.startsWith('Image/') || s.startsWith('/Image/')
-            || /^[a-z0-9_-]+\.(png|webp|svg|jpg|jpeg)$/i.test(s);
+            || /^[a-z0-9_-]+\.(png|webp|svg|jpg|jpeg)$/i.test(s)
+            || /^media\.php\?id=\d+$/i.test(s); // image stockée en base (api/upload.php)
     };
 
     const ico = (name, size = 16, tone = '') => (window.EduIcons ? window.EduIcons.svg(name, { size, tone }) : '');
@@ -550,6 +551,14 @@
     }
 
     function renderSubjects() {
+        // Après un rafraîchissement : rouvre la dernière matière consultée
+        if (!S._subjectRestored) {
+            S._subjectRestored = true;
+            try {
+                const saved = sessionStorage.getItem('eduquest_admin_subject');
+                if (saved && !S.subjectId) S.subjectId = saved;
+            } catch { }
+        }
         const list = subjectList();
         const search = String(S.subjectSearch || '').trim().toLowerCase();
         const filteredList = search
@@ -558,32 +567,37 @@
         const open = list.find(x => x.id === S.subjectId) || null;
         const allFilieres = (typeof AdminStore !== 'undefined' && AdminStore.getFilieres) ? AdminStore.getFilieres() : [];
 
+        // Menu déroulant groupé par cycle (au lieu d'afficher les 43 matières)
+        const bandGroups = [
+            { band: 'all', label: '🌐 Tous cycles' },
+            { band: 'college', label: '🏫 Collège' },
+            { band: 'lycee', label: '🏛️ Lycée & BTS' },
+        ];
+        const subjectOption = x => `<option value="${esc(x.id)}"${S.subjectId === x.id ? ' selected' : ''}>${esc(x.name || x.id)} — ${x.lessons.length} leçon(s)${x.enabled === false ? ' · masquée' : ''}</option>`;
+        const subjectOptions = bandGroups.map(g => {
+            const items = filteredList.filter(x => (x.band === 'college' || x.band === 'lycee' ? x.band : 'all') === g.band);
+            return items.length ? `<optgroup label="${esc(g.label)} (${items.length})">${items.map(subjectOption).join('')}</optgroup>` : '';
+        }).join('');
+
         return `
-            <div class="adm-split">
-                <div>
+            <div>
                     <div class="adm-card">
                         <h2>Matières <small>${list.length}</small></h2>
-                        <input class="adm-input adm-search-bar" id="admSubjectSearch" value="${esc(S.subjectSearch || '')}" placeholder="🔍 Filtrer les matières (ex: CIEL, maths, cyber…)" oninput="ADM.setSubjectSearch(this.value)">
-                        <div class="adm-subject-list">
-                            ${filteredList.map(x => {
-                                const bandLabel = x.band === 'college' ? 'Collège' : x.band === 'lycee' ? 'Lycée/BTS' : 'Tous';
-                                const af = Array.isArray(x.allowedFilieres) && x.allowedFilieres.length ? x.allowedFilieres : ['all'];
-                                const filTag = af.includes('all') ? '' : `<span class="adm-badge adm-badge-system" style="padding:1px 6px; font-size:0.7rem;">${esc(af.slice(0, 2).join(', ').toUpperCase())}${af.length > 2 ? '+' : ''}</span>`;
-                                return `
-                                <button type="button" class="adm-subject-item${S.subjectId === x.id ? ' active' : ''}" data-id="${esc(x.id)}" onclick="ADM.openSubject(this.dataset.id)">
-                                    <span class="icon">${renderSubjectIcon(x.island || x.icon, x.name)}</span>
-                                    <span class="name">
-                                        <span style="display:block; font-weight:600;">${esc(x.name || x.id)}</span>
-                                        <span style="display:inline-flex; gap:4px; margin-top:2px; font-size:0.75rem; flex-wrap:wrap;">
-                                            <span class="adm-badge adm-badge-type" style="padding:1px 6px; font-size:0.72rem;">${bandLabel}</span>
-                                            ${filTag}
-                                            ${x.enabled === false ? '<span class="adm-badge danger" style="padding:1px 6px; font-size:0.72rem;">Masquée</span>' : ''}
-                                        </span>
-                                    </span>
-                                    <span class="count" title="${x.lessons.length} leçon(s) écrite(s)">${x.lessons.length}</span>
-                                </button>`;
-                            }).join('') || '<div class="adm-empty">Aucune matière ne correspond à cette recherche.</div>'}
+                        <div class="adm-form-row" style="gap:10px; flex-wrap:wrap; align-items:flex-end;">
+                            <div class="adm-field" style="flex:2; min-width:240px;">
+                                <label for="admSubjectSelect">Choisir une matière à modifier</label>
+                                <select class="adm-select" id="admSubjectSelect" onchange="ADM.openSubject(this.value)">
+                                    <option value="">— Sélectionner une matière (${filteredList.length}) —</option>
+                                    ${subjectOptions}
+                                </select>
+                            </div>
+                            <div class="adm-field" style="flex:1; min-width:180px;">
+                                <label for="admSubjectSearch">Filtrer la liste</label>
+                                <input class="adm-input" id="admSubjectSearch" value="${esc(S.subjectSearch || '')}" placeholder="🔍 ex: CIEL, maths, cyber…" oninput="ADM.setSubjectSearch(this.value)">
+                            </div>
                         </div>
+                        <details class="adm-collapsible"${S.newSubjectOpen ? ' open' : ''} ontoggle="ADM.toggleNewSubject(this.open)">
+                            <summary>➕ Créer une nouvelle matière</summary>
                         <div style="margin-top:14px; border-top:1px dashed rgba(154,167,216,.2); padding-top:12px;">
                             <div class="adm-form" style="display:flex; flex-direction:column; gap:8px;">
                                 <div class="adm-field">
@@ -628,11 +642,11 @@
                             </div>
                             <p class="adm-hint" style="margin-top:8px;">Les matières personnalisées créées apparaissent immédiatement dans le jeu selon leur cycle et leurs classes autorisées.</p>
                         </div>
+                        </details>
                     </div>
-                </div>
-                <div>
+                <div style="margin-top:18px;">
                     ${open ? renderSubjectDetail(open) : `
-                        <div class="adm-card"><div class="adm-empty">Sélectionnez une matière pour éditer ses leçons et son niveau d'étude.</div></div>`}
+                        <div class="adm-card"><div class="adm-empty">Sélectionnez une matière dans le menu déroulant pour éditer ses leçons et son niveau d'étude.</div></div>`}
                 </div>
             </div>`;
     }
@@ -655,7 +669,7 @@
         const subTab = S.subjectSubTab || 'manual';
 
         // Lignes de leçons manuelles avec bouton de test
-        const lessonRows = lessons.map((l, i) => `
+        const lessonRowList = lessons.map((l, i) => `
             <div class="adm-lesson-row">
                 <div class="head">
                     <span class="num" style="color:var(--gold); font-weight:700;">${i + 1}</span>
@@ -670,7 +684,21 @@
                         <button type="button" class="adm-ico-btn danger" title="Supprimer" onclick="ADM.deleteLesson(${i})">${ico('close', 15, 'danger')}</button>
                     </div>
                 </div>
-            </div>`).join('');
+            </div>`);
+        const lessonRows = lessonRowList.join('');
+        const lessonPick = Number.isInteger(S.lessonPick) && S.lessonPick >= 0 && S.lessonPick < lessons.length ? S.lessonPick : 0;
+        const lessonPicker = lessons.length ? `
+            <div class="adm-field" style="margin-top:10px;">
+                <label for="admLessonSelect">Choisir une leçon</label>
+                <select class="adm-select" id="admLessonSelect" onchange="ADM.pickLesson(this.value)">
+                    ${lessons.map((l, i) => `<option value="${i}"${i === lessonPick ? ' selected' : ''}>${i + 1}. ${esc(l.title || ('Niveau ' + (i + 1)))} — ${esc(typeLabel(l.type))}</option>`).join('')}
+                </select>
+            </div>
+            ${lessonRowList[lessonPick]}
+            <details class="adm-collapsible">
+                <summary>Afficher toutes les leçons (${lessons.length})</summary>
+                ${lessonRows}
+            </details>` : '';
 
         const editor = S.editingLesson !== null && S.editingLesson !== undefined && S.editingLesson >= -1
             && S.subjectId === sub.id ? renderLessonEditor(lessons) : '';
@@ -879,10 +907,10 @@
                     ${editor}
                     <div class="adm-toolbar" style="margin-top:10px;">
                         <button type="button" class="adm-btn" onclick="ADM.newLesson()">+ Ajouter une leçon (niveau ${lessons.length + 1})</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSubject('')">‹ Retour à la liste</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSubject('')">✕ Fermer la matière</button>
                     </div>
-                    ${lessons.length ? `<div class="adm-lesson-preview">${lessons.length} leçon(s) manuelle(s) — cliquez sur ✏️ pour éditer ou 🧪 pour tester.</div>` : '<div class="adm-empty">Aucune leçon manuelle écrite pour l\'instant.</div>'}
-                    ${lessonRows}
+                    ${lessons.length ? `<div class="adm-lesson-preview">${lessons.length} leçon(s) manuelle(s) — choisissez-en une dans le menu, puis ✏️ pour éditer ou 🧪 pour tester.</div>` : '<div class="adm-empty">Aucune leçon manuelle écrite pour l\'instant.</div>'}
+                    ${lessonPicker}
                 ` : `
                     <!-- VUE 2 : QUESTIONS PAR NIVEAU & GÉNÉRATEUR ALÉATOIRE -->
                     <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(95,212,230,0.25); border-radius:10px; padding:14px; margin-top:10px;">
@@ -1472,6 +1500,38 @@
             </div>`;
     }
 
+    /** Libellé du champ couleur selon la catégorie de l'article. */
+    function shopColorLabel(category) {
+        return ({
+            aura: 'Couleur du halo / aura (Hex)',
+            avatar: 'Couleur d\'accent du personnage (Hex)',
+            title: 'Couleur du titre (Hex)',
+            theme: 'Couleur principale du thème : accent, fond et boutons (Hex)',
+            booster: 'Couleur du booster (Hex)',
+        })[category] || 'Couleur (Hex)';
+    }
+
+    /** Aperçu visuel d'un article, identique à sa carte dans la boutique du jeu. */
+    function shopPreviewVisual(category, color, img, name) {
+        const c = safeHex(color, '#c8a84b');
+        if (isSafeImgUrl(img)) {
+            return `<div class="adm-shop-orb" style="--sc:${c}; width:50px; height:50px; margin:0;"><img src="${esc(String(img).trim())}" alt="" loading="lazy" decoding="async"></div>`;
+        }
+        if (category === 'title') {
+            return `<div style="color:${c}; border:1px dashed ${c}88; background:rgba(0,0,0,0.3); border-radius:4px; padding:8px 10px; font-weight:700; font-size:13px;">${esc(name || 'Titre')}</div>`;
+        }
+        if (category === 'theme') {
+            return `<div style="display:flex; gap:6px; padding:10px; background:rgba(0,0,0,0.3); border-radius:6px;">
+                <span style="width:16px; height:16px; border-radius:50%; background:${c}; box-shadow:0 0 6px ${c};"></span>
+                <span style="width:16px; height:16px; border-radius:50%; background:${c}55;"></span>
+                <span style="width:16px; height:16px; border-radius:50%; background:#000;"></span></div>`;
+        }
+        if (category === 'booster') {
+            return `<div style="width:48px; height:48px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:${c}; background:radial-gradient(circle, ${c}44, rgba(0,0,0,0.5)); border:1px solid ${c};">${ico('bolt', 22)}</div>`;
+        }
+        return `<div class="adm-shop-orb" style="--sc:${c}; width:50px; height:50px; margin:0;"><span>${ico('sparkle', 20, 'gold')}</span></div>`;
+    }
+
     function renderShopItemEditor(item) {
         const isNew = Boolean(item._isNew);
         return `
@@ -1508,7 +1568,7 @@
 
                     <div class="adm-grid-2">
                         <div class="adm-field">
-                            <label>Couleur du Halo / Aura (Hex)</label>
+                            <label id="admShopColorLabel">${esc(shopColorLabel(item.category))}</label>
                             <div style="display:flex; gap:8px;">
                                 <input class="adm-input" type="color" id="admShopColorPicker" value="${safeHex(item.color, '#c8a84b')}" style="width:50px; padding:2px; height:38px; cursor:pointer;" onchange="document.getElementById('admShopColor').value = this.value; ADM.updateShopPreview();">
                                 <input class="adm-input" id="admShopColor" value="${esc(safeHex(item.color, '#c8a84b'))}" placeholder="#4fd8c4" oninput="if(/^#[0-9a-f]{6}$/i.test(this.value.trim()))document.getElementById('admShopColorPicker').value = this.value.trim(); ADM.updateShopPreview();">
@@ -1536,9 +1596,7 @@
                     <div style="margin: 10px 0; padding: 12px; background: rgba(7,11,26,0.5); border-radius: 10px; border: 1px dashed rgba(200,168,75,0.3);">
                         <div style="font-size:12px; color:var(--muted); margin-bottom:6px; text-transform:uppercase;">Aperçu dans la boutique :</div>
                         <div id="admShopLivePreview" style="display:inline-flex; align-items:center; gap:14px; background: rgba(13,19,48,0.9); padding:12px 18px; border-radius:12px; border:1px solid rgba(200,168,75,0.4);">
-                            <div class="adm-shop-orb" id="admPreviewOrb" style="--sc:${safeHex(item.color, '#c8a84b')}; width:50px; height:50px; margin:0;">
-                                ${isSafeImgUrl(item.img) ? `<img id="admPreviewImg" src="${esc(item.img.trim())}" alt="" loading="lazy" decoding="async">` : `<span id="admPreviewIcon">${ico('sparkle', 20, 'gold')}</span>`}
-                            </div>
+                            <div id="admPreviewVisual">${shopPreviewVisual(item.category, item.color, item.img, item.name)}</div>
                             <div>
                                 <div id="admPreviewTitle" style="font-weight:700; color:#fff;">${esc(item.name || 'Nom de l\'article')}</div>
                                 <div id="admPreviewCost" style="font-size:12px; color:var(--gold);">${ico('coin', 13, 'gold')} ${(Number(item.cost) || 0) === 0 ? 'Offert' : (Number(item.cost) || 50) + ' pièces'}</div>
@@ -2332,7 +2390,7 @@
                     <div class="adm-field"><label>Site web (optionnel)</label>
                         <input class="adm-input" id="admCrWebsite" maxlength="200" value="${esc(c.website)}" placeholder="mon-site.fr"></div>
                     <div class="adm-field"><label>Dépôt GitHub du projet (optionnel)</label>
-                        <input class="adm-input" id="admCrGithub" maxlength="200" value="${esc(c.githubUrl || '')}" placeholder="https://github.com/EDUQUEST2026-2027/EDUQUEST"></div>
+                        <input class="adm-input" id="admCrGithub" maxlength="200" value="${esc(c.githubUrl || '')}" placeholder="https://github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL"></div>
                     <div class="adm-field"><label>E-mail de contact (optionnel)</label>
                         <input class="adm-input" id="admCrEmail" type="email" maxlength="200" value="${esc(c.contactEmail)}" placeholder="contact@mon-site.fr"></div>
                     <div class="adm-field"><label>Note complémentaire (optionnelle, infobulle du pied de page)</label>
@@ -2376,6 +2434,8 @@
     const ADM = {
         async tab(id) {
             S.tab = id;
+            // Mémorise l'onglet dans l'adresse (#onglet) : un rafraîchissement rouvre le même onglet
+            try { history.replaceState(null, '', '#' + id); } catch { }
             if (id === 'members') {
                 try { await refreshMembers(); } catch { }
             }
@@ -2556,6 +2616,12 @@
         /* ----- Matières ----- */
         openSubject(id) {
             S.subjectId = id || null;
+            S.lessonPick = 0;
+            // Mémorise la matière ouverte pour la retrouver après un rafraîchissement
+            try {
+                if (S.subjectId) sessionStorage.setItem('eduquest_admin_subject', S.subjectId);
+                else sessionStorage.removeItem('eduquest_admin_subject');
+            } catch { }
             S.editingLesson = null;
             S.lessonDraft = null;
             S.subjectList = [];
@@ -2720,6 +2786,13 @@
             toast('Filières officielles rétablies.', 'ok');
         },
 
+        pickLesson(i) {
+            S.lessonPick = Math.max(0, parseInt(i, 10) || 0);
+            renderTabContent();
+        },
+        toggleNewSubject(isOpen) {
+            S.newSubjectOpen = Boolean(isOpen);
+        },
         setSubjectSearch(val) {
             S.subjectSearch = String(val || '');
             const focusPos = (document.getElementById('admSubjectSearch') || {}).selectionStart;
@@ -3154,15 +3227,16 @@
             const color = safeHex((document.getElementById('admShopColor') || {}).value, '#c8a84b');
             const img = ((document.getElementById('admShopImg') || {}).value || '').trim();
 
+            const category = (document.getElementById('admShopCategory') || {}).value || 'aura';
+
             const t = document.getElementById('admPreviewTitle');
             const c = document.getElementById('admPreviewCost');
-            const orb = document.getElementById('admPreviewOrb');
+            const visual = document.getElementById('admPreviewVisual');
+            const label = document.getElementById('admShopColorLabel');
             if (t) t.textContent = name;
             if (c) c.innerHTML = `${ico('coin', 13, 'gold')} ` + (cost === 0 ? 'Offert' : cost + ' pièces');
-            if (orb) {
-                orb.style.setProperty('--sc', color);
-                orb.innerHTML = isSafeImgUrl(img) ? `<img src="${esc(img)}" alt="">` : `<span>${ico('sparkle', 20, 'gold')}</span>`;
-            }
+            if (visual) visual.innerHTML = shopPreviewVisual(category, color, img, name);
+            if (label) label.textContent = shopColorLabel(category);
         },
         saveShopItem() {
             const id = (document.getElementById('admShopId') || {}).value || '';
@@ -3737,6 +3811,36 @@
             }
             if (file.size > 2 * 1024 * 1024) {
                 toast('L\'image est trop lourde (max 2 Mo). Privilégiez une image compressée.', 'err');
+                return;
+            }
+            const applyUrl = (url) => {
+                const input = document.getElementById('admTeamAvatar_' + idx);
+                if (input) {
+                    input.value = url;
+                    ADM.updateTeamAvatarPreview(idx, url);
+                }
+            };
+            // Site PHP/MySQL : l'image est envoyée au serveur (table medias), seule son adresse est enregistrée
+            if (typeof DB !== 'undefined' && DB.serverMode && window.EduSync) {
+                const form = new FormData();
+                form.append('image', file);
+                toast('Envoi de l\'image…', 'ok');
+                fetch(window.EduSync.apiBase + 'upload.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'X-CSRF-Token': window.EduSync.csrf },
+                    body: form,
+                })
+                    .then(res => res.json().catch(() => ({ ok: false, error: 'Réponse invalide du serveur (HTTP ' + res.status + ').' })))
+                    .then(data => {
+                        if (!data || !data.ok || !isSafeImgUrl(data.url)) {
+                            toast((data && data.error) || 'Envoi de l\'image impossible.', 'err');
+                            return;
+                        }
+                        applyUrl(data.url);
+                        toast('Image enregistrée sur le serveur ✔ N\'oubliez pas d\'enregistrer les crédits.', 'ok');
+                    })
+                    .catch(() => toast('Impossible de joindre le serveur pour envoyer l\'image.', 'err'));
                 return;
             }
             const reader = new FileReader();

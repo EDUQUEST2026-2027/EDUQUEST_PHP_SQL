@@ -828,6 +828,13 @@ button::after,
 /* --------------------------------------------------------------------------
    THÈMES VISUELS DE LA BOUTIQUE (data-theme)
    -------------------------------------------------------------------------- */
+/* Thème de boutique créé ou recoloré depuis l'administration (v2.0.0) :
+   palette dérivée de la couleur de l'article (voir applyShopThemeColor dans js/app.js) */
+html[data-theme-custom] .background {
+    background: radial-gradient(circle at 50% 20%, var(--theme-glow, rgba(200, 168, 75, 0.2)), transparent 60%),
+                linear-gradient(135deg, var(--c-night) 0%, var(--c-deep) 50%, #000000 100%) !important;
+}
+
 [data-theme="theme-cyber"] {
     --c-night: #050814;
     --c-deep: #081126;

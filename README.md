@@ -171,6 +171,8 @@ npm run check
 
 ## 📜 Licence
 
+Code source : **https://github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL**
+
 EDUQUEST est un logiciel libre distribué sous licence **GNU GPL v3 ou ultérieure** (`GPL-3.0-or-later`) — texte complet dans [LICENSE](LICENSE).
 
 Vous pouvez utiliser, étudier, modifier et redistribuer ce code, à condition que toute version modifiée et redistribuée reste sous la même licence, avec son code source.

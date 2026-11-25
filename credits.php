@@ -467,6 +467,7 @@ require __DIR__ . '/includes/bootstrap.php';
                     return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(s) ? s : '';
                 }
                 if (/^(\/?Image\/|https?:\/\/)/i.test(s)) return s;
+                if (/^media\.php\?id=\d+$/i.test(s)) return s; // image stockée en base
                 return '';
             }
 

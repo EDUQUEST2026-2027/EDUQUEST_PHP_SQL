@@ -256,6 +256,52 @@ function triggerClassChangeExpulsion(newNiveauLabel, reasonText = '', targetUrl 
  * de l'interface, couleur des boutons, luminosité des boutons) sur TOUTES
  * les pages du site. Respecte les valeurs par défaut et verrouillages admin.
  */
+/* ---------------------------------------------------------------------------
+ * COULEUR DES THÈMES DE LA BOUTIQUE (v2.0.0)
+ * Les thèmes intégrés ont une palette CSS fixe ([data-theme="…"] dans global.css).
+ * Quand l'administrateur crée un thème ou change la couleur d'un thème existant,
+ * une palette complète est dérivée de cette couleur et appliquée par variables CSS
+ * (attribut data-theme-custom sur <html>). Déclenché à chaque changement de data-theme.
+ * --------------------------------------------------------------------------- */
+const SHOP_THEME_VARS = ['--c-gold', '--dash-skin', '--c-blue', '--c-ocean', '--c-deep', '--c-night', '--theme-glow'];
+
+function mixHexColor(hex, targetHex, ratio) {
+    const parse = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const a = parse(hex), b = parse(targetHex);
+    return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * ratio).toString(16).padStart(2, '0')).join('');
+}
+
+function applyShopThemeColor() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const root = document.documentElement;
+    const id = root.getAttribute('data-theme') || 'default';
+    const item = getShopCatalogSafe().find(it => it && it.category === 'theme' && it.id === id && !it.disabled);
+    const color = item && /^#[0-9a-f]{6}$/i.test(String(item.color || '')) ? String(item.color).toLowerCase() : '';
+    const defaults = (typeof AdminStore !== 'undefined' && Array.isArray(AdminStore.DEFAULT_SHOP_ITEMS)) ? AdminStore.DEFAULT_SHOP_ITEMS : [];
+    const def = defaults.find(d => d.id === id);
+    // Palette CSS d'origine si thème intégré non modifié ; palette dérivée sinon
+    const useCustom = Boolean(color) && (!def || String(def.color || '').toLowerCase() !== color);
+    if (!useCustom) {
+        SHOP_THEME_VARS.forEach(v => root.style.removeProperty(v));
+        root.removeAttribute('data-theme-custom');
+        return;
+    }
+    const r = parseInt(color.slice(1, 3), 16), g = parseInt(color.slice(3, 5), 16), b = parseInt(color.slice(5, 7), 16);
+    root.style.setProperty('--c-gold', color);
+    root.style.setProperty('--dash-skin', color);
+    root.style.setProperty('--c-blue', mixHexColor(color, '#000000', 0.45));
+    root.style.setProperty('--c-ocean', mixHexColor(color, '#000000', 0.72));
+    root.style.setProperty('--c-deep', mixHexColor(color, '#000000', 0.86));
+    root.style.setProperty('--c-night', mixHexColor(color, '#000000', 0.93));
+    root.style.setProperty('--theme-glow', `rgba(${r}, ${g}, ${b}, 0.22)`);
+    root.setAttribute('data-theme-custom', '');
+}
+
+if (typeof document !== 'undefined' && document.documentElement && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(applyShopThemeColor)
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
+
 function applyAppearanceSettings() {
     if (typeof document === 'undefined' || !document.documentElement) return;
     const root = document.documentElement;
@@ -1235,7 +1281,7 @@ function ensureOptionsModal() {
             <div class="options-project-info" style="margin-top: 10px; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); text-align: center; font-size: 13px; color: var(--muted, #94a3b8); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px;">
                 <span>${eqIcon('sparkle', 14, 'gold')} Projet EDUQUEST</span> ·
                 <a href="credits.php" style="color: var(--gold-soft, #f3cf7a); text-decoration: none; font-weight: 700;">✨ Les Créateurs</a> ·
-                <a href="https://github.com/EDUQUEST2026-2027/EDUQUEST" target="_blank" rel="noopener noreferrer" id="optionsGithubLink" style="color: var(--cyan, #38bdf8); text-decoration: none; font-weight: 600;">${eqIcon('github', 14, 'cyan')} Dépôt GitHub</a>
+                <a href="https://github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL" target="_blank" rel="noopener noreferrer" id="optionsGithubLink" style="color: var(--cyan, #38bdf8); text-decoration: none; font-weight: 600;">${eqIcon('github', 14, 'cyan')} Dépôt GitHub</a>
             </div>
 
             <div class="options-buttons">
@@ -2448,7 +2494,7 @@ function isSafeAvatarImgSrc(src) {
     if (/^data:/i.test(clean)) {
         return /^data:image\/(png|webp|jpeg|jpg|gif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(clean);
     }
-    return /^(\/?Image\/|https?:\/\/)/i.test(clean);
+    return /^(\/?Image\/|https?:\/\/)/i.test(clean) || /^media\.php\?id=\d+$/i.test(clean);
 }
 
 function initMap() {
