@@ -24,6 +24,8 @@ Application web française d'apprentissage et de révision sous forme d'aventure
 
 > Sans base de données joignable, le jeu reste jouable en mode local (localStorage), comme avant.
 
+**Problème de connexion à la base ?** En SSH, dans le dossier du site : `php outils/diagnostic.php` (affiche l'erreur exacte et la cause).
+
 ---
 
 ## ✨ Fonctionnalités clés (v1.30.0)

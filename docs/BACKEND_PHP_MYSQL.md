@@ -53,6 +53,7 @@ Le moteur du jeu (`js/app.js`, `js/db.js`, …) a été conçu pour lire et écr
 ├── creation_tables.txt                     # Commandes SQL de création des tables (phpMyAdmin)
 ├── .htaccess                               # index.php par défaut, fichiers sensibles interdits, redirections .html → .php
 ├── .github/workflows/deploy.yml            # Déploiement automatique sur AlwaysData
+├── outils/diagnostic.php                   # Vérification de la liaison à la base (SSH uniquement)
 ├── includes/                               # Code PHP non accessible depuis le web (includes/.htaccess)
 │   ├── config.php                          # Lecture de la configuration (aucun mot de passe dedans)
 │   ├── config.local.example.php            # Modèle de configuration locale
@@ -275,6 +276,12 @@ Conversion des questions (`eq_bank_to_lesson`) :
 ---
 
 ## 12. Dépannage
+
+**Premier réflexe :** en SSH sur le serveur, depuis le dossier du site :
+```bash
+php outils/diagnostic.php
+```
+Le script (utilisable uniquement en ligne de commande, `outils/` est interdit depuis le web) vérifie PHP, la présence de `includes/config.local.json`, les valeurs de connexion utilisées (sans afficher le mot de passe), la connexion MySQL avec le message d'erreur exact et l'explication, puis les tables et les comptes admin.
 
 | Symptôme | Cause probable |
 |---|---|

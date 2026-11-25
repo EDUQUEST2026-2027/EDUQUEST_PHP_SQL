@@ -1,0 +1,118 @@
+<?php
+/* =============================================================================
+   OUTILS/DIAGNOSTIC.PHP — Vérifie la liaison entre le site et la base MySQL
+   -----------------------------------------------------------------------------
+   À lancer en SSH, depuis le dossier du site :
+       php outils/diagnostic.php
+   Utilisable uniquement en ligne de commande (bloqué depuis le web).
+   Le mot de passe n'est jamais affiché.
+   ============================================================================= */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$root = dirname(__DIR__);
+$ok = true;
+
+function ligne(bool $good, string $label, string $detail = ''): void
+{
+    echo ($good ? "  [OK]     " : "  [ERREUR] ") . $label . ($detail !== '' ? "\n           → " . $detail : '') . "\n";
+}
+
+echo "\n=== EDUQUEST — diagnostic de la base de données ===\n\n";
+
+/* 1. PHP */
+echo "1. PHP\n";
+ligne(version_compare(PHP_VERSION, '8.0.0', '>='), 'Version PHP ' . PHP_VERSION, 'PHP 8.0 minimum requis');
+ligne(extension_loaded('pdo_mysql'), 'Extension pdo_mysql', 'Extension absente : activez pdo_mysql');
+ligne(extension_loaded('mbstring'), 'Extension mbstring', 'Extension absente : activez mbstring');
+
+/* 2. Fichiers de configuration */
+echo "\n2. Configuration\n";
+$json = $root . '/includes/config.local.json';
+$php = $root . '/includes/config.local.php';
+if (is_file($json)) {
+    $decoded = json_decode((string)file_get_contents($json), true);
+    ligne(is_array($decoded), 'includes/config.local.json présent', 'Fichier illisible (JSON invalide)');
+    if (!is_array($decoded)) {
+        $ok = false;
+    }
+} else {
+    ligne(false, 'includes/config.local.json absent',
+        "Il est créé par le workflow GitHub : vérifiez que .github/workflows/deploy.yml (version du repo) est bien celui qui tourne,\n"
+        . "             que les secrets DB_HOST, DB_NAME, DB_USER, DB_PASSWORD existent, et lisez le log du dernier déploiement (onglet Actions).");
+}
+if (is_file($php)) {
+    ligne(true, 'includes/config.local.php présent (prioritaire sur le .json)');
+}
+
+$cfg = require $root . '/includes/config.php';
+echo "\n   Valeurs utilisées :\n";
+echo "     hôte         : " . $cfg['host'] . "\n";
+echo "     port         : " . $cfg['port'] . "\n";
+echo "     base         : " . $cfg['database'] . "\n";
+echo "     utilisateur  : " . $cfg['username'] . "\n";
+echo "     mot de passe : " . ($cfg['password'] === '' ? '(vide)' : str_repeat('*', 8) . ' (' . strlen((string)$cfg['password']) . ' caractères)') . "\n";
+if ($cfg['host'] === '127.0.0.1' && $cfg['username'] === 'root') {
+    ligne(false, 'Ce sont les valeurs par défaut (XAMPP)', 'Aucune configuration AlwaysData n\'a été chargée (voir ci-dessus).');
+    $ok = false;
+}
+
+/* 3. Connexion */
+echo "\n3. Connexion MySQL\n";
+$pdo = null;
+try {
+    $pdo = new PDO(
+        'mysql:host=' . $cfg['host'] . ';port=' . (int)$cfg['port'] . ';dbname=' . $cfg['database'] . ';charset=utf8mb4',
+        $cfg['username'],
+        $cfg['password'],
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]
+    );
+    ligne(true, 'Connexion réussie (MySQL ' . $pdo->getAttribute(PDO::ATTR_SERVER_VERSION) . ')');
+} catch (Throwable $e) {
+    $ok = false;
+    $msg = $e->getMessage();
+    $aide = 'Erreur inconnue';
+    if (stripos($msg, 'could not find driver') !== false) {
+        $aide = 'Extension pdo_mysql manquante.';
+    } elseif (strpos($msg, '[2002]') !== false || strpos($msg, '[2005]') !== false) {
+        $aide = 'Hôte introuvable ou injoignable : vérifiez DB_HOST (ex. mysql-moncompte.alwaysdata.net).';
+    } elseif (strpos($msg, '[1045]') !== false) {
+        $aide = 'Accès refusé : DB_USER ou DB_PASSWORD incorrect.';
+    } elseif (strpos($msg, '[1044]') !== false || strpos($msg, '[1049]') !== false) {
+        $aide = 'Base inconnue ou non autorisée : vérifiez DB_NAME (ex. moncompte_eduquest) et les droits de l\'utilisateur.';
+    }
+    ligne(false, 'Connexion impossible', $aide . "\n           → Message MySQL : " . $msg);
+}
+
+/* 4. Tables */
+if ($pdo) {
+    echo "\n4. Tables\n";
+    $present = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+    $site = ['joueurs', 'parametres', 'progression', 'quetes_journalieres', 'inventaire', 'donnees_joueur',
+        'configuration_globale', 'configuration_site', 'configuration_ia', 'matieres_config', 'lecons_manuelles'];
+    $n8n = ['profils', 'questions_bank', 'questions_historique', 'session_logs', 'kv_counters', 'kv_cache'];
+    $missingSite = array_diff($site, $present);
+    $missingN8n = array_diff($n8n, $present);
+    ligne(!$missingSite, 'Tables du site (' . (count($site) - count($missingSite)) . '/' . count($site) . ')',
+        'Manquantes : ' . implode(', ', $missingSite) . ' → collez creation_tables.txt dans l\'onglet SQL de phpMyAdmin');
+    ligne(!$missingN8n, 'Tables n8n (' . (count($n8n) - count($missingN8n)) . '/' . count($n8n) . ')',
+        'Manquantes : ' . implode(', ', $missingN8n));
+    if ($missingSite) {
+        $ok = false;
+    }
+    if (in_array('joueurs', $present, true)) {
+        try {
+            $admins = (int)$pdo->query("SELECT COUNT(*) FROM joueurs WHERE role = 'admin'")->fetchColumn();
+            ligne($admins > 0, 'Comptes administrateurs : ' . $admins, 'Aucun admin : requête en commentaire à la fin de creation_tables.txt');
+        } catch (Throwable $e) {
+            ligne(false, 'Lecture de la table joueurs', $e->getMessage());
+            $ok = false;
+        }
+    }
+}
+
+echo "\n" . ($ok ? "✔ Tout est en ordre : le site est relié à la base.\n\n" : "✘ Corrigez les erreurs ci-dessus puis relancez : php outils/diagnostic.php\n\n");
+exit($ok ? 0 : 1);
