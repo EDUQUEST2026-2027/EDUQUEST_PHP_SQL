@@ -1,6 +1,7 @@
 name: Synchro Github vers AlwaysData
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
