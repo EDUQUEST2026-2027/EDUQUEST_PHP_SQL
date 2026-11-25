@@ -18,7 +18,7 @@ $ok = true;
 
 function ligne(bool $good, string $label, string $detail = ''): void
 {
-    echo ($good ? "  [OK]     " : "  [ERREUR] ") . $label . ($detail !== '' ? "\n           → " . $detail : '') . "\n";
+    echo ($good ? "  [OK]     " : "  [ERREUR] ") . $label . (!$good && $detail !== '' ? "\n           → " . $detail : '') . "\n";
 }
 
 echo "\n=== EDUQUEST — diagnostic de la base de données ===\n\n";
