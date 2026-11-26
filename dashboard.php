@@ -1,12 +1,18 @@
 <?php
-/* Page « dashboard » — servie par PHP : la session et les données du joueur sont lues dans MySQL (voir includes/). */
+/* =============================================================================
+   DASHBOARD.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   Tableau de bord élève : sélecteurs classe & 18 filières, Bilan & Compétences
+   (radar SVG via skills-summary.js), missions quotidiennes, 43 matières,
+   boutique (98 articles), 79 succès et quiz adaptatif avec correction serveur.
+   eq_head_bridge(true) injecte aussi les questions publiques de questions_bank.
+   ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  DASHBOARD.PHP — EDUQUEST v2.0.0 (PHP + MySQL)
-  Tableau de bord : sélecteurs classe & 18 filières cohérentes, missions repliables, 43 matières (dont Allemand), boutique (98 articles), 79 succès et quiz adaptatif.
+  DASHBOARD.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
+  Tableau de bord : sélecteurs classe & 18 filières cohérentes, bilan de niveau & compétences, missions repliables, 43 matières (dont Allemand), boutique (98 articles), 79 succès et quiz adaptatif.
 -->
 <head>
     <meta charset="UTF-8">
@@ -23,6 +29,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <meta property="og:image" content="Image/logo.svg">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
@@ -47,7 +54,7 @@ require __DIR__ . '/includes/bootstrap.php';
     </main>
 
     <footer>
-        <div class="footer">Version 1.30.0</div>
+        <div class="footer">Version 2.1.2</div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies" onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
     </footer>
 
@@ -62,6 +69,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/ai-provider.js"></script>
     <script src="js/core/game-rules.js"></script>
     <script src="js/core/quiz-session.js"></script>
+    <script src="js/core/skills-summary.js"></script>
     <script src="js/features/daily-quests.js"></script>
     <script src="js/app.js"></script>
     <script src="js/cookies.js"></script>

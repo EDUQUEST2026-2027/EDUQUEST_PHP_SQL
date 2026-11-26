@@ -1,3 +1,21 @@
+/* =============================================================================
+   TESTS/QUIZ-ENGINE.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : normalisation, distance de Levenshtein, tolérance fuzzy,
+   échappement XSS et notation des formats de question.
+
+   MODULE TESTÉ :
+   - js/quiz-engine.js (QuizEngine)
+
+   CAS COUVERTS :
+   1. Normalisation de chaînes (accents, casse, espaces multiples).
+   2. Distance de Levenshtein et seuils de tolérance selon la longueur (`isFuzzyMatch`).
+   3. Protection anti-XSS via `esc()` sur balises et guillemets.
+   4. Notation `grade()` pour QCM, Vrai/Faux, Réponse courte tolérante,
+      Texte à trous et Association (drag & drop).
+
+   EXÉCUTION : node --test tests/quiz-engine.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const QuizEngine = require('../js/quiz-engine.js');

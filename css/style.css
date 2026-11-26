@@ -1,10 +1,47 @@
 /* ==========================================================================
-   STYLE.CSS — EDUQUEST v1.30.0
-   Design system des pages, modales, animations et composants interactifs.
+   STYLE.CSS — EDUQUEST v2.1.2
+   Design system principal des pages applicatives, modales, animations,
+   avatars CSS, moteur multi-types de quiz et synthèse de compétences.
 
-   DÉPENDANCE :
-   Ce fichier utilise les variables CSS définies dans global.css (ex: var(--c-night)).
-   global.css doit toujours être chargé AVANT style.css dans le HTML.
+   DÉPENDANCES :
+   - Utilise les tokens CSS définis dans css/global.css (ex. var(--c-night),
+     var(--ui-accent), var(--btn-brightness)). global.css doit TOUJOURS être
+     chargé AVANT style.css dans le HTML.
+   - Polices : Silkscreen hébergée localement dans /fonts (@font-face),
+     Cinzel & Rajdhani chargées via <link> dans le HTML.
+   - Complété par css/quests.css pour le tableau des quêtes journalières.
+
+   SOMMAIRE DES SECTIONS :
+   0.  Polices pixel locales (Silkscreen) & Utilitaire .pixel-corners
+   1.  Accueil (index.php) : logo, menu, écran de sortie, @media max-height ≤ 600px
+   2.  Options (#modalOptions) : panneau, sliders, checkboxes, @media max-height ≤ 700px
+   3.  Connexion & Inscription (#modalLogin) : onglets, formulaires, @media max-height ≤ 600px
+   5.  Carte des niveaux (map.php) : en-tête, piste, chemin SVG, sélecteur
+       rapide & 27 skins de personnage, points de niveau, modale de complétion
+   6.  Tableau de bord (dashboard.php) : HUD, onglets, grilles & îles matières,
+       vue carte, modale de quiz, boutique de skins, bouton retour
+   7.  Multi-types de question (quiz-engine.js) : grille Vrai/Faux 2 colonnes
+       (.dash-vf-row), réponse courte, texte à trous / banque de mots,
+       association cliquer-associer, badges (onglet Succès) & portraits de skins
+   8.  Polish & Accessibilité : :focus-visible WCAG, ::selection, scrollbar,
+       rendu pixel-art/SVG, prefers-reduced-motion, @media print,
+       mode économie d'énergie (body.eco-mode-active), sélecteur de classe
+   9.  Streak, Combos, Multiplicateur, Indice pédagogique & Explications enrichies
+   10. Barre de navigation basse mobile (.dash-bottom-nav),
+       désactivation des animations (body.no-animations) & crédits GitHub
+   11. Personnalisation d'apparence (#modalOptions), modale Quitter,
+       badge classe carte, transition d'expulsion, chronomètre & bandeau IA
+   12. Harmonisation PC/Mobile : fermeture rapide, rythme vertical,
+       sélecteurs Classe + Filière, séparation Série 🔥 / Combo ⚡, filtres
+   13. Succès / Achievements : filtrage & tri par filière
+   14. Responsive téléphone unifié (≤ 768px → ≤ 640px → ≤ 600px → ≤ 400px → ≤ 350px)
+       incluant .map-header .audio-toggle-fab.in-header & zoom anti-iOS
+   15. Protection globale anti-débordement & Tablettes (769px → 1100px)
+   16. Synthèse de niveau & Compétences (Bilan / Compétences : bouton HUD,
+       carte Rang & Coach, radar SVG 5 piliers, KPIs, points forts / axes,
+       matrice des matières, responsive ≤ 900px & ≤ 768px)
+   17. Adaptation ultra-compacte (smartphones 320px → ≤ 420px : barre basse
+       7 onglets, en-tête carte & .audio-toggle-fab.in-header, Bilan & Compétences)
    ========================================================================== */
 
 /* ==========================================================================
@@ -13,16 +50,14 @@
    ========================================================================== */
 @font-face {
     font-family: 'Silkscreen';
-    src: url('../fonts/Silkscreen-Regular.woff2') format('woff2'),
-        url('../fonts/Silkscreen-Regular.ttf') format('truetype');
+    src: url('../fonts/Silkscreen-Regular.woff2') format('woff2');
     font-weight: 400;
     font-display: swap;
 }
 
 @font-face {
     font-family: 'Silkscreen';
-    src: url('../fonts/Silkscreen-Bold.woff2') format('woff2'),
-        url('../fonts/Silkscreen-Bold.ttf') format('truetype');
+    src: url('../fonts/Silkscreen-Bold.woff2') format('woff2');
     font-weight: 700;
     font-display: swap;
 }
@@ -43,7 +78,7 @@
 }
 
 /* ==========================================================================
-   1. ACCUEIL (index.html)
+   1. ACCUEIL (index.php)
    ========================================================================== */
 
 /* --- Conteneur principal de la page d'accueil --- */
@@ -55,7 +90,8 @@
     justify-content: center;
     /* Centre verticalement */
     min-height: 100vh;
-    /* Occupe toute la hauteur de l'écran */
+    min-height: 100dvh;
+    /* Occupe toute la hauteur de l'écran (barres mobiles incluses) */
     padding: 20px;
     padding-bottom: 120px;
     /* Laisse la place pour le footer + bouton */
@@ -71,7 +107,7 @@
     animation: logoEntrance 1s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Logo officiel vectoriel (Image/logo.svg) — affiché dans .logo sur index.html. */
+/* Logo officiel vectoriel (Image/logo.svg) — affiché dans .logo sur index.php. */
 .logo-image {
     display: block;
     width: clamp(200px, 34vw, 320px);
@@ -878,7 +914,7 @@
 
 
 /* ==========================================================================
-   5. MAP (map.html)
+   5. MAP (map.php)
    ========================================================================== */
 
 /* --- Conteneur global, fixe la page à 100vh sans défilement --- */
@@ -916,8 +952,10 @@
 .map-header-left {
     display: flex;
     align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
+    gap: 12px;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
 }
 
 .map-header-actions {
@@ -925,23 +963,34 @@
     align-items: center;
     gap: 12px;
     pointer-events: auto;
+    flex-shrink: 0;
 }
 
 .subject-icon {
-    font-size: clamp(2.3rem, 6vw, 4.4rem);
+    font-size: clamp(2rem, 4.2vw, 3.3rem);
+    flex-shrink: 0;
     filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35));
 }
 
 .map-header h1 {
     font-family: 'Cinzel', serif;
-    font-size: clamp(1.5rem, 5vw, 3rem);
+    font-size: clamp(1.15rem, 2.5vw, 2.25rem);
+    line-height: 1.16;
     color: #fff;
     text-shadow:
         0 0 12px rgba(200, 168, 75, 0.7),
         0 0 30px rgba(200, 168, 75, 0.3),
         3px 3px 0 rgba(85, 40, 0, 0.6),
         0 6px 16px rgba(0, 0, 0, 0.7);
-    letter-spacing: 2px;
+    letter-spacing: 1px;
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 /* Bouton Retour (plus petit que celui de l'accueil) */
@@ -1062,7 +1111,7 @@
     stroke-width: 22px;
 }
 
-/* --- Sélecteur rapide de personnage sur la carte (map.html) --- */
+/* --- Sélecteur rapide de personnage sur la carte (map.php) --- */
 .map-skin-btn {
     width: 44px;
     height: 44px;
@@ -2529,7 +2578,7 @@
 
 
 /* ==========================================================================
-   6. DASHBOARD (dashboard.html)
+   6. DASHBOARD (dashboard.php)
    Tableau de bord avec matières, carte de progression, quiz et boutique.
    Adapté d'edu_maj.html vers la charte graphique du projet.
    ========================================================================== */
@@ -2542,7 +2591,7 @@
     background: rgba(8, 14, 24, 0.7);
     border: 1px solid rgba(200, 168, 75, 0.18);
     border-top-color: rgba(255, 255, 255, 0.15);
-    border-radius: 999px;
+    border-radius: 28px;
     padding: 10px 18px 10px 10px;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -2578,6 +2627,11 @@
 }
 
 .dash-hud-level {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    min-width: 0;
     font-family: var(--font-pixel-ui);
     font-size: 11px;
     color: rgba(255, 255, 255, 0.6);
@@ -2636,6 +2690,7 @@
 /* --- Onglets de navigation (Matières | Boutique) --- */
 .dash-tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin: 22px 0 24px;
 }
@@ -2696,6 +2751,9 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     animation: logoEntrance 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -2705,6 +2763,10 @@
     letter-spacing: 0.02em;
     color: #fff;
     text-shadow: 0 0 8px rgba(200, 168, 75, 0.5);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .dash-brand span {
@@ -3007,6 +3069,8 @@
 
 .dash-modal .dash-eyebrow {
     margin-bottom: 8px;
+    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
 .dash-modal h3 {
@@ -3016,6 +3080,8 @@
     margin-bottom: 18px;
     color: #fff;
     text-shadow: 0 0 8px rgba(200, 168, 75, 0.3), 1px 1px 4px rgba(0, 0, 0, 0.7);
+    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
 .dash-option-btn {
@@ -3037,6 +3103,8 @@
     letter-spacing: 0.5px;
     position: relative;
     overflow: hidden;
+    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
 .dash-option-btn::before {
@@ -3225,6 +3293,49 @@
     margin-bottom: 4px;
     color: #fff;
     text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6);
+    width: 100%;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    hyphens: auto;
+    line-height: 1.28;
+}
+
+.dash-skin-desc {
+    width: 100%;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-shop-title-preview {
+    color: var(--title-color, #ffd166);
+    border: 1px dashed color-mix(in srgb, var(--title-color, #ffd166) 55%, transparent);
+    background: rgba(0, 0, 0, 0.34);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin: 0 auto 12px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    font-weight: 700;
+    font-size: 12.5px;
+    line-height: 1.25;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    overflow: hidden;
+}
+
+.dash-shop-title-text {
+    min-width: 0;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .dash-skin-cost {
@@ -3237,11 +3348,14 @@
 
 .dash-skin-btn {
     width: 100%;
-    padding: 10px 0;
+    padding: 10px 8px;
     border-radius: 0;
     font-family: var(--font-pixel-ui);
     font-weight: 700;
     font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: break-word;
     cursor: pointer;
     border: 2px solid #000;
     letter-spacing: 0.5px;
@@ -3357,12 +3471,31 @@
 }
 
 .dash-hud-title-badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     vertical-align: middle;
+    max-width: min(260px, 100%);
+    min-width: 0;
+    padding: 2px 8px;
+    border-radius: 6px;
     font-family: 'Rajdhani', monospace;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
+    text-transform: none;
+    color: var(--title-color, #ffd166);
+    border: 1px solid color-mix(in srgb, var(--title-color, #ffd166) 35%, transparent);
+    background: rgba(0, 0, 0, 0.34);
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+}
+
+.dash-hud-title-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 #chrono-bar-container,
@@ -3447,27 +3580,50 @@
 }
 
 /* =============================================================================
-   AJOUTS v2.1 — Multi-types de question (quiz-engine.js) + badges
+   7. MULTI-TYPES DE QUESTION (quiz-engine.js) & BADGES (onglet Succès)
+   Inclut : grille Vrai/Faux 2 colonnes (.dash-vf-row), réponse courte,
+   texte à trous / texte à choix avec banque de mots, association cliquer-associer
+   et cartes de succès débloqués/verrouillés.
    ============================================================================= */
 
 /* Pseudo affiché dans le header du dashboard quand un compte est connecté */
 .dash-user-greeting {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: min(280px, 100%);
+    min-width: 0;
     font-size: 13px;
     color: var(--c-gold);
     font-weight: 600;
 }
 
-/* --- Vrai / Faux : mêmes boutons que le QCM, disposés en 2 colonnes --- */
-.dash-vf-btn {
-    display: inline-block;
-    width: calc(50% - 6px);
-    text-align: center;
-    font-weight: 700;
+.dash-user-greeting-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.dash-vf-btn:first-child {
-    margin-right: 6px;
+/* --- Grille Vrai / Faux (.dash-vf-row / .dash-vf-btn) ---
+   Disposition CSS Grid 2 colonnes égales sans espace résiduel entre boutons. */
+.dash-vf-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 4px;
+}
+
+.dash-vf-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    margin-bottom: 0;
+    text-align: center;
+    font-weight: 700;
 }
 
 /* --- Réponse courte --- */
@@ -3712,6 +3868,10 @@
     color: rgba(255, 255, 255, 0.65);
     line-height: 1.4;
     margin-top: 4px;
+    width: 100%;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
 /* =============================================================================
@@ -3727,15 +3887,13 @@
 }
 
 /* =============================================================================
-   9. POLISH v1.17 — RAFFINEMENTS VISUELS (couche appliquée en dernier)
+   8. POLISH, ACCESSIBILITÉ & PRÉFÉRENCES SYSTÈME (couche transversale)
    -----------------------------------------------------------------------------
-   Objectifs de cette couche (sans changer l'identité du jeu, ni le logo) :
-   - Accessibilité : anneau de focus clavier visible sur TOUT élément interactif
-   - Confort de lecture : sélection de texte, scrollbar et footer plus lisibles
-   - Cohérence : les icônes emoji (Géographie, Chimie) reçoivent un socle lumineux
-     qui les intègre au même langage visuel que les îlots PNG
-   - Fidélité pixel-art : rendu net des illustrations (image-rendering)
-   - Corriger la collision footer / bouton "Retour au menu" sur le dashboard
+   - Accessibilité : anneau :focus-visible doré WCAG sur tout élément interactif
+   - Confort de lecture : ::selection, scrollbar thématique et footer lisible
+   - Fidélité visuelle : image-rendering pixelated (PNG) vs auto (SVG)
+   - Préférences système : @media (prefers-reduced-motion: reduce), @media print
+     et mode économie d'énergie (body.eco-mode-active)
    ============================================================================= */
 
 /* --- Focus clavier (navigation au tabulateur) ---
@@ -3879,6 +4037,8 @@ body.eco-mode-active .clouds {
     border: 1px solid rgba(200, 168, 75, 0.45);
     border-radius: 8px;
     padding: 6px 14px;
+    max-width: 100%;
+    text-overflow: ellipsis;
     font-family: 'Rajdhani', sans-serif;
     font-size: 1.05rem;
     font-weight: 700;
@@ -3902,7 +4062,7 @@ body.eco-mode-active .clouds {
 
 
 /* =============================================================================
-   SYSTÈME DE STREAK, COMBOS ET MULTIPLICATEUR DE SCORE
+   9. SYSTÈME DE STREAK, COMBOS & MULTIPLICATEUR DE SCORE
    ============================================================================= */
 
 .dash-streak-pill {
@@ -4185,7 +4345,7 @@ body.eco-mode-active .clouds {
 }
 
 /* =========================================================================
-   BOTTOM NAVIGATION BAR & ADAPTATION MENUS POUR MOBILE (Étape 9)
+   10. BARRE DE NAVIGATION BASSE MOBILE & DÉSACTIVATION DES ANIMATIONS
    ========================================================================= */
 
 /* Par défaut sur grand écran / bureau : la barre basse est masquée */
@@ -4270,7 +4430,7 @@ body.no-animations *::after {
 }
 
 /* =========================================================================
-   v1.27.0 — PERSONNALISATION APPARENCE, QUITTER, CHRONO, BADGE CLASSE & IA
+   11. PERSONNALISATION D'APPARENCE, QUITTER, CHRONO, BADGE CLASSE & IA
    ========================================================================= */
 
 /* Cohérence de luminosité sur tous les boutons interactifs */
@@ -4563,7 +4723,7 @@ body.no-animations *::after {
     gap: 12px;
 }
 
-/* --- Badge classe en lecture seule sur map.html (remplace #mapGradeSelect) --- */
+/* --- Badge classe en lecture seule sur map.php (remplace #mapGradeSelect) --- */
 .map-grade-badge {
     display: inline-flex;
     align-items: center;
@@ -4583,9 +4743,19 @@ body.no-animations *::after {
     pointer-events: auto;
     user-select: none;
     white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-/* --- Transition dynamique d'expulsion vers le tableau de bord (map.html) --- */
+.map-grade-badge > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --- Transition dynamique d'expulsion vers le tableau de bord (map.php) --- */
 .map-expel-overlay {
     position: fixed;
     inset: 0;
@@ -4664,7 +4834,7 @@ body.no-animations *::after {
     width: 100%;
 }
 
-/* --- Chronomètre unifié & lisible (map.html & dashboard.html) --- */
+/* --- Chronomètre unifié & lisible (map.php & dashboard.php) --- */
 .quiz-chrono-container {
     margin: 0 0 14px;
     padding: 8px 12px 10px;
@@ -4807,7 +4977,7 @@ body.no-animations *::after {
 /* (Les ajustements mobile de .map-grade-badge et .quit-modal-actions sont unifiés en fin de feuille.) */
 
 /* =========================================================================
-   v1.28.0 — HARMONISATION MOBILE & PC : MARGES, ALIGNEMENTS, FILIÈRES,
+   12. HARMONISATION MOBILE & PC : MARGES, ALIGNEMENTS, FILIÈRES,
    SÉRIE (🔥) vs COMBO (⚡) ET BANDEAU DU BAS REPLIABLE
    ========================================================================= */
 
@@ -5118,14 +5288,24 @@ body.no-animations *::after {
     text-align: center;
     padding: 30px 14px 14px;
     height: 100%;
+    min-width: 0;
 }
 
 .dash-subject-card h3 {
     width: 100%;
+    max-width: 100%;
     text-align: center;
     margin-top: 6px;
     margin-bottom: 10px;
     line-height: 1.25;
+    min-height: 2.5em;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    hyphens: auto;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .dash-subject-card .dash-progress-track {
@@ -5166,6 +5346,8 @@ body.no-animations *::after {
     flex-direction: column;
     align-items: center;
     height: 100%;
+    min-width: 0;
+    overflow: hidden;
 }
 
 .dash-skin-card .dash-skin-btn {
@@ -5180,7 +5362,7 @@ body.no-animations *::after {
 /* (Les règles responsive mobile sont regroupées dans le bloc unifié en fin de fichier ci-dessous.) */
 
 /* ==========================================================================
-   SUCCÈS / ACHIEVEMENTS — FILTRAGE & TRI PAR FILIÈRE (v1.29.0)
+   13. SUCCÈS / ACHIEVEMENTS — FILTRAGE & TRI PAR FILIÈRE
    ========================================================================== */
 .dash-badges-head {
     display: flex;
@@ -5278,6 +5460,10 @@ body.no-animations *::after {
     font-weight: 700;
     letter-spacing: 0.2px;
     margin-bottom: 8px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     background: rgba(95, 212, 230, 0.14);
     border: 1px solid rgba(95, 212, 230, 0.35);
     color: #9ae4f0;
@@ -5305,8 +5491,9 @@ body.no-animations *::after {
 }
 
 /* ==========================================================================
-   RESPONSIVE TÉLÉPHONE UNIFIÉ (≤ 768px → 640px → 600px → 350px)
+   14. RESPONSIVE TÉLÉPHONE UNIFIÉ (≤ 768px → ≤ 640px → ≤ 600px → ≤ 400px → ≤ 350px)
    Strictement limité au mobile : AUCUN impact sur l'affichage PC (> 768px).
+   Inclut le dimensionnement de .audio-toggle-fab.in-header sur map.php.
    ========================================================================== */
 @media (max-width: 768px) {
 
@@ -5442,7 +5629,7 @@ body.no-animations *::after {
         font-size: 16px;
     }
 
-    /* --- 5. Tableau de bord (dashboard.html) --- */
+    /* --- 5. Tableau de bord (dashboard.php) --- */
     .dash-tabs,
     .dash-back-btn,
     .options-wheel.floating {
@@ -5597,7 +5784,9 @@ body.no-animations *::after {
     }
 
     .dash-subject-card h3 {
-        font-size: 14px;
+        font-size: clamp(12px, 3.4vw, 14px);
+        -webkit-line-clamp: 3;
+        min-height: 0;
     }
 
     .dash-subject-card .dash-pct {
@@ -5610,7 +5799,7 @@ body.no-animations *::after {
         top: 8px;
         left: 8px;
         font-size: 10px;
-        max-width: calc(100% - 62px);
+        max-width: calc(100% - 70px);
     }
 
     .dash-subject-island-wrap {
@@ -5651,7 +5840,8 @@ body.no-animations *::after {
     /* Barre de navigation inférieure (z-index 900 < modales 10050) */
     .dash-bottom-nav {
         display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         align-items: center;
         gap: 2px;
         position: fixed;
@@ -5845,12 +6035,8 @@ body.no-animations *::after {
         align-items: center;
         justify-content: center;
         min-height: 48px;
-        width: calc(50% - 5px);
-        vertical-align: top;
-    }
-
-    .dash-vf-btn:first-child {
-        margin-right: 10px;
+        width: 100%;
+        margin: 0;
     }
 
     .dash-blank-input {
@@ -5912,7 +6098,7 @@ body.no-animations *::after {
         justify-content: center;
     }
 
-    /* --- 7. Carte des niveaux (map.html) — En-tête unifié 2 lignes plein bord --- */
+    /* --- 7. Carte des niveaux (map.php) — En-tête unifié 2 lignes plein bord --- */
     .subject-page {
         width: 100%;
         height: 100dvh;
@@ -5957,6 +6143,8 @@ body.no-animations *::after {
     }
 
     .map-header h1 {
+        display: block;
+        -webkit-line-clamp: unset;
         font-size: clamp(1.02rem, 4.2vw, 1.3rem);
         letter-spacing: 0.4px;
         margin: 0;
@@ -6003,6 +6191,7 @@ body.no-animations *::after {
         gap: 4px;
     }
 
+    /* Boutons circulaires d'en-tête carte (audio rapide, options, sélecteur de skin) */
     .map-header .audio-toggle-fab.in-header,
     .map-header .options-wheel,
     .map-header .map-skin-btn {
@@ -6042,6 +6231,7 @@ body.no-animations *::after {
     }
 }
 
+/* --- Breakpoint ≤ 640px : barre d'outils des Succès empilée --- */
 @media (max-width: 640px) {
     .dash-badges-head {
         align-items: stretch;
@@ -6079,18 +6269,21 @@ body.no-animations *::after {
     }
 }
 
+/* --- Breakpoint ≤ 600px : actions de la modale Quitter en colonne --- */
 @media (max-width: 600px) {
     .quit-modal-actions {
         flex-direction: column;
     }
 }
 
+/* --- Breakpoint ≤ 400px : masquage des libellés textuels Série / Combo --- */
 @media (max-width: 400px) {
     .dash-pill-label {
         display: none !important;
     }
 }
 
+/* --- Breakpoint ≤ 350px : grilles Matières et Boutique en 1 colonne --- */
 @media (max-width: 350px) {
 
     .dash-subjects-grid,
@@ -6098,3 +6291,823 @@ body.no-animations *::after {
         grid-template-columns: 1fr;
     }
 }
+
+/* ==========================================================================
+   15. PROTECTION GLOBALE ANTI-DÉBORDEMENT & TABLETTES (769px → 1100px)
+   Empêche les titres longs ou chaînes sans espaces de provoquer un scroll
+   horizontal sur tous les composants de dashboard.php, map.php et index.php.
+   ========================================================================== */
+.dash-section-title,
+.dash-curriculum-bar,
+.dash-eyebrow,
+.dash-map-title h2,
+.dash-badges-subtitle,
+.dash-feedback,
+.dash-feedback-exp-content,
+.dash-hint-text,
+.dash-dd-chip,
+.dash-dd-target,
+.dash-word-chip,
+.modal h2,
+.modal-subtitle,
+.options-header,
+.user-info-text,
+.exit-title,
+.exit-subtitle,
+.map-expel-title,
+.map-expel-text {
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-subjects-head > div,
+.dash-badges-head > div,
+.dash-map-title {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dash-dd-chip,
+.dash-dd-target,
+.dash-word-chip {
+    white-space: normal;
+}
+
+/* Tablettes / laptops étroits : en-tête de carte aéré sur 2 lignes si le titre est long */
+@media (max-width: 1100px) and (min-width: 769px) {
+    .map-header {
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        padding: 10px 14px;
+        top: 10px;
+        left: 12px;
+        right: 12px;
+        border-radius: 14px;
+        background: rgba(8, 14, 28, 0.72);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(200, 168, 75, 0.22);
+    }
+
+    .map-header-left {
+        flex: 1 1 100%;
+    }
+
+    .map-header-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .level-track {
+        padding-top: 118px;
+    }
+}
+
+/* ==========================================================================
+   16. SYNTHÈSE DE NIVEAU & COMPÉTENCES (Bilan / Compétences — EDUQUEST v2.1.2)
+   Alimenté par js/core/skills-summary.js et renderSkills() dans js/app.js.
+   Inclut : bouton rapide HUD, carte Rang & conseil coach, radar SVG 5 piliers,
+   cartes KPIs, points forts / axes à consolider, matrice des matières et
+   breakpoints responsive ≤ 900px et ≤ 768px.
+   ========================================================================== */
+/* --- Bouton d'accès rapide « Bilan » dans le HUD --- */
+.dash-hud-bilan-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(95, 212, 230, 0.42);
+    background: rgba(95, 212, 230, 0.14);
+    color: #9be7ff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.dash-hud-bilan-btn:hover,
+.dash-hud-bilan-btn.active {
+    background: rgba(95, 212, 230, 0.28);
+    border-color: #5fd4e6;
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.dash-skills-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.dash-skills-head > div {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dash-skills-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 16px;
+    align-items: stretch;
+}
+
+.dash-skills-card {
+    background: rgba(8, 14, 24, 0.68);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(200, 168, 75, 0.22);
+    border-top-color: rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.dash-skills-card-title {
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #f4de94;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 0.4px;
+    overflow-wrap: break-word;
+}
+
+.dash-skills-rank-card {
+    background:
+        radial-gradient(120% 110% at 0% 0%, color-mix(in srgb, var(--rank-color, #ffd166) 18%, transparent), transparent 60%),
+        rgba(8, 14, 24, 0.72);
+    border-color: color-mix(in srgb, var(--rank-color, #ffd166) 42%, rgba(255, 255, 255, 0.12));
+}
+
+.dash-skills-rank-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.dash-skills-rank-emblem {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--rank-color, #ffd166);
+    background: color-mix(in srgb, var(--rank-color, #ffd166) 16%, rgba(10, 18, 36, 0.9));
+    border: 1px solid color-mix(in srgb, var(--rank-color, #ffd166) 55%, transparent);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--rank-color, #ffd166) 24%, transparent);
+}
+
+.dash-skills-rank-headings {
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-rank-eyebrow {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--rank-color, #ffd166);
+}
+
+.dash-skills-rank-title {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(1.1rem, 2.2vw, 1.45rem);
+    color: #fff;
+    margin: 2px 0 4px;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-skills-rank-desc {
+    font-size: 13.5px;
+    color: rgba(226, 232, 240, 0.76);
+    line-height: 1.38;
+    margin: 0;
+}
+
+.dash-skills-level-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dash-skills-level-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: rgba(226, 232, 240, 0.85);
+}
+
+.dash-skills-level-num {
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.dash-skills-next-rank {
+    font-size: 12.5px;
+    color: rgba(200, 214, 240, 0.72);
+    line-height: 1.35;
+}
+
+.dash-skills-coach {
+    margin-top: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(200, 168, 75, 0.12);
+    border: 1px solid rgba(200, 168, 75, 0.34);
+    color: #fff3cf;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: break-word;
+}
+
+.dash-skills-bar-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    overflow: hidden;
+}
+
+.dash-skills-bar-track.is-lg {
+    height: 10px;
+}
+
+.dash-skills-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #5fd4e6;
+    transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-skills-bar-fill.is-muted { background: rgba(148, 163, 184, 0.5); }
+.dash-skills-bar-fill.is-warn { background: #ff9f43; }
+.dash-skills-bar-fill.is-cyan { background: #5fd4e6; }
+.dash-skills-bar-fill.is-emerald { background: #6bca82; }
+.dash-skills-bar-fill.is-gold { background: linear-gradient(90deg, #ffd166, #ff9f43); }
+
+/* --- Radar SVG 5 piliers & barres de détail --- */
+.dash-skills-radar-layout {
+    display: grid;
+    grid-template-columns: minmax(180px, 225px) minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    flex: 1;
+}
+
+.dash-skills-radar-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+
+.dash-skills-radar-svg {
+    width: 100%;
+    max-width: 245px;
+    height: auto;
+    display: block;
+    overflow: visible;
+}
+
+.dash-skills-pillars {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.dash-skills-pillar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.dash-skills-pillar-top {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 13px;
+    min-width: 0;
+}
+
+.dash-skills-pillar-name {
+    font-weight: 700;
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.dash-skills-pillar-detail {
+    font-size: 12px;
+    color: rgba(200, 214, 240, 0.68);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+}
+
+.dash-skills-pillar-val {
+    font-weight: 700;
+    font-size: 12.5px;
+    flex-shrink: 0;
+}
+
+/* --- Grille des indicateurs clés (KPIs) --- */
+.dash-skills-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.dash-skills-kpi {
+    background: rgba(8, 14, 24, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 13px 15px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dash-skills-kpi-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(200, 214, 240, 0.78);
+}
+
+.dash-skills-kpi-val {
+    font-family: 'Cinzel', serif;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1.2;
+}
+
+.dash-skills-kpi-sub {
+    font-size: 12px;
+    color: rgba(200, 214, 240, 0.64);
+    line-height: 1.3;
+    overflow-wrap: break-word;
+}
+
+/* --- Points forts & Axes à consolider --- */
+.dash-skills-insights {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.dash-skills-mini-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dash-skills-mini-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #fff;
+    text-align: left;
+    font-family: inherit;
+    min-width: 0;
+}
+
+button.dash-skills-mini-item {
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+
+button.dash-skills-mini-item:hover {
+    border-color: rgba(107, 202, 130, 0.55);
+    background: rgba(107, 202, 130, 0.1);
+    transform: translateY(-1px);
+}
+
+.dash-skills-mini-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-mini-name {
+    font-family: 'Cinzel', serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-skills-mini-sub {
+    font-size: 12.5px;
+    color: rgba(200, 214, 240, 0.72);
+    line-height: 1.3;
+    overflow-wrap: break-word;
+}
+
+.dash-skills-action-btn {
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid rgba(200, 168, 75, 0.55);
+    background: rgba(200, 168, 75, 0.2);
+    color: #ffd166;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.dash-skills-action-btn:hover {
+    background: rgba(200, 168, 75, 0.35);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.dash-skills-empty-hint {
+    font-size: 13.5px;
+    color: rgba(200, 214, 240, 0.66);
+    padding: 10px 4px;
+    line-height: 1.45;
+}
+
+/* --- Matrice détaillée par matière --- */
+.dash-skills-matrix-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dash-skills-subject-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dash-skills-subject-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #fff;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+
+.dash-skills-subject-row:hover {
+    border-color: rgba(200, 168, 75, 0.48);
+    background: rgba(200, 168, 75, 0.08);
+    transform: translateY(-1px);
+}
+
+.dash-skills-subj-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-subj-thumb {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: rgba(10, 18, 36, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.dash-skills-subj-img {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+}
+
+.dash-skills-subj-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-subj-title-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.dash-skills-subj-name {
+    font-family: 'Cinzel', serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-skills-spec-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: rgba(95, 212, 230, 0.16);
+    border: 1px solid rgba(95, 212, 230, 0.42);
+    color: #9be7ff;
+    flex-shrink: 0;
+}
+
+.dash-skills-subj-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: rgba(200, 214, 240, 0.68);
+    margin-top: 2px;
+}
+
+.dash-skills-subj-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: 210px;
+    flex-shrink: 0;
+}
+
+.dash-skills-subj-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.dash-skills-pill,
+.dash-skills-tier-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+.dash-skills-pill.is-muted { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+.dash-skills-pill.is-warn,
+.dash-skills-tier-tag.is-warn { background: rgba(255, 159, 67, 0.16); color: #ffbe76; border: 1px solid rgba(255, 159, 67, 0.45); }
+.dash-skills-pill.is-cyan,
+.dash-skills-tier-tag.is-cyan { background: rgba(95, 212, 230, 0.14); color: #9be7ff; border: 1px solid rgba(95, 212, 230, 0.38); }
+.dash-skills-pill.is-emerald { background: rgba(107, 202, 130, 0.16); color: #8be9a1; border: 1px solid rgba(107, 202, 130, 0.45); }
+.dash-skills-pill.is-gold,
+.dash-skills-tier-tag.is-gold { background: rgba(255, 209, 102, 0.18); color: #ffd166; border: 1px solid rgba(255, 209, 102, 0.5); }
+
+.dash-skills-subj-meter {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dash-skills-subj-pct {
+    font-size: 12px;
+    font-weight: 700;
+    color: #eef4ff;
+    min-width: 34px;
+    text-align: right;
+}
+
+/* --- Responsive Bilan & Compétences : tablettes (≤ 900px) --- */
+@media (max-width: 900px) {
+    .dash-skills-hero {
+        grid-template-columns: 1fr;
+    }
+    .dash-skills-radar-layout {
+        grid-template-columns: minmax(160px, 210px) minmax(0, 1fr);
+    }
+}
+
+/* --- Responsive Bilan & Compétences : mobiles (≤ 768px) --- */
+@media (max-width: 768px) {
+    .dash-skills-card {
+        padding: 14px;
+        border-radius: 14px;
+    }
+    .dash-skills-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .dash-skills-kpi {
+        padding: 11px 12px;
+    }
+    .dash-skills-kpi-val {
+        font-size: 1.25rem;
+    }
+    .dash-skills-insights {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    .dash-skills-radar-layout {
+        grid-template-columns: 1fr;
+    }
+    .dash-skills-subject-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 11px 12px;
+    }
+    .dash-skills-subj-right {
+        width: 100%;
+        align-items: stretch;
+    }
+    .dash-skills-subj-badges {
+        justify-content: flex-start;
+    }
+}
+
+/* ==========================================================================
+   17. ADAPTATION ULTRA-COMPACTE (SMARTPHONES 320px → ≤ 420px)
+   Garantit zéro débordement horizontal sur les écrans les plus étroits :
+   - Barre de navigation basse (7 onglets lisibles dès 320px)
+   - En-tête carte (map.php) incluant .audio-toggle-fab.in-header & popover skins
+   - Vue Bilan & Compétences (.dash-skills-*)
+   ========================================================================== */
+@media (max-width: 420px) {
+    /* Barre basse 7 onglets parfaitement lisible dès 320px */
+    .dash-bottom-nav {
+        gap: 1px;
+        padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
+    }
+    .dash-bnav-item {
+        padding: 3px 1px;
+        gap: 2px;
+    }
+    .dash-bnav-icon {
+        width: 20px;
+        height: 20px;
+    }
+    .dash-bnav-icon .eq-icon {
+        width: 18px;
+        height: 18px;
+    }
+    .dash-bnav-label {
+        font-size: 0.55rem;
+        letter-spacing: 0.1px;
+    }
+    .dash-bnav-badge {
+        top: -4px;
+        right: -7px;
+        padding: 1px 4px;
+        font-size: 8px;
+    }
+
+    /* En-tête carte (map.php) : évite tout débordement horizontal de la ligne 2 en 320-360px */
+    .map-header {
+        padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 7px;
+    }
+    .map-header > div:last-child {
+        gap: 4px;
+        flex-wrap: wrap;
+    }
+    .map-header .dash-streak-pill,
+    .map-header .dash-combo-pill {
+        min-height: 32px;
+        padding: 3px 6px;
+        font-size: 11px;
+        gap: 3px;
+    }
+    .map-header .audio-toggle-fab.in-header,
+    .map-header .options-wheel,
+    .map-header .map-skin-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 0.92rem;
+    }
+    .map-header .back-button {
+        min-height: 34px;
+        padding: 5px 8px;
+        font-size: 0.72rem;
+        letter-spacing: 0.2px;
+    }
+    .map-skin-popover {
+        top: calc(104px + env(safe-area-inset-top, 0px));
+        left: 8px;
+        right: 8px;
+    }
+
+    /* Bilan & Compétences sur petit écran (320-420px) */
+    .dash-skills-rank-top {
+        gap: 10px;
+    }
+    .dash-skills-rank-emblem {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+    }
+    .dash-skills-kpi {
+        padding: 10px;
+    }
+    .dash-skills-kpi-val {
+        font-size: 1.12rem;
+    }
+    .dash-skills-mini-item.is-focus {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .dash-skills-radar-svg {
+        max-width: 100%;
+    }
+}
+
+/* ==========================================================================
+   18. OPTIMISATION RENDU, MÉMOIRE & GPU MOBILE (content-visibility & blur)
+   - content-visibility: auto évite le layout/paint des cartes hors écran
+     (43 matières, 98 articles boutique, 79 succès, synthèse compétences).
+   - Sur mobile (≤ 768px), allège le backdrop-filter sur les cartes défilantes
+     pour garantir 60 FPS fluides et réduire la consommation batterie.
+   ========================================================================== */
+.dash-subject-card,
+.dash-shop-card,
+.dash-badge-card,
+.dash-skills-subj-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+}
+
+@media (max-width: 768px) {
+    .dash-subject-card,
+    .dash-shop-card,
+    .dash-badge-card,
+    .dash-skills-card,
+    .dash-skills-rank-card,
+    .dash-skills-kpi {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+

@@ -1,14 +1,27 @@
-/**
- * ADAPTIVE-ENGINE.JS — EDUQUEST v1.29.1
- * Moteur d'apprentissage adaptatif & anti-répétition (UMD)
- *
- * - Mémorise par élève, matière et classe l'historique des questions déjà vues
- *   afin d'éviter les répétitions sur les exercices consécutifs et d'une session à l'autre.
- * - Garantit la réinitialisation vers une NOUVELLE question lors d'un échec ou d'un retry.
- * - Ajuste dynamiquement le palier de difficulté (Consolidation / Standard / Approfondissement)
- *   selon les performances récentes de l'élève.
- * - Fournit la liste des questions récentes (`avoidQuestions`) au pool Multi-IA.
- */
+/* =============================================================================
+   ADAPTIVE-ENGINE.JS — EDUQUEST v2.1.2
+   Moteur d'apprentissage adaptatif & anti-répétition (UMD).
+
+   RÔLE ARCHITECTURAL :
+   - Compartimente par élève, matière et classe (`subjectId::niveau`) l'historique
+     glissant des questions déjà posées (signatures + énoncés) afin d'éliminer
+     les doublons intra-session et inter-sessions.
+   - Garantit la sélection d'une NOUVELLE question après un échec ou un retry
+     (algorithme en 3 passes : inédit optimal → FIFO hors récentes → dernier recours).
+   - Ajuste dynamiquement le palier pédagogique (`remediation` / `standard` /
+     `approfondissement`) selon les résultats récents et les séries de l'élève.
+   - Fournit `getAvoidQuestions()` au pool Multi-IA / proxy serveur (`ai.php`).
+
+   DÉPENDANCES : QuestionBank (optionnel, chargé via `require` en Node),
+                 DB (optionnel : persistance `getAdaptiveState`/`saveAdaptiveState`)
+   EXPORTS UMD : window.AdaptiveEngine, globalThis.AdaptiveEngine, module.exports
+
+   SOMMAIRE :
+   1. Constantes, métadonnées des paliers & accesseurs aux collaborateurs
+   2. Normalisation, empreintes & persistance des compartiments (buckets)
+   3. Calcul de palier, marquage & enregistrement des résultats
+   4. Sélection adaptative locale en 3 passes (`pickLocalQuestion`) & reset
+   ============================================================================= */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
         let QB = null;
@@ -20,10 +33,14 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (NodeQuestionBank) {
     'use strict';
 
+    /* ================= 1. CONSTANTES & MÉTADONNÉES DES PALIERS ================= */
+
+    /** Taille maximale des fenêtres glissantes persistées par compartiment. */
     const MAX_SEEN_SIGNATURES = 240;
     const MAX_RECENT_QUESTIONS = 30;
     const MAX_RECENT_RESULTS = 8;
 
+    /** Métadonnées d'affichage des trois paliers de difficulté adaptative. */
     const TIER_META = Object.freeze({
         remediation: Object.freeze({
             id: 'remediation',
@@ -48,20 +65,40 @@
         }),
     });
 
+    /** Stockage mémoire de secours utilisé en tests ou si `DB` n'est pas disponible. */
     let memoryFallbackState = {};
 
+    /**
+     * Résout dynamiquement `QuestionBank` (global navigateur/tests ou module Node).
+     *
+     * @returns {object|null} Instance `QuestionBank` ou null.
+     */
     function getQB() {
         if (typeof globalThis !== 'undefined' && globalThis.QuestionBank) return globalThis.QuestionBank;
         if (typeof window !== 'undefined' && window.QuestionBank) return window.QuestionBank;
         return NodeQuestionBank;
     }
 
+    /**
+     * Résout dynamiquement la couche de persistance `DB`.
+     *
+     * @returns {object|null} Instance `DB` ou null.
+     */
     function getDB() {
         if (typeof globalThis !== 'undefined' && globalThis.DB) return globalThis.DB;
         if (typeof window !== 'undefined' && window.DB) return window.DB;
         return null;
     }
 
+    /* ================= 2. NORMALISATION, EMPREINTES & BUCKETS ================= */
+
+    /**
+     * Normalise un libellé de classe scolaire (`6eme`..`terminale`, `bts1`, `bts2`).
+     * Délègue en priorité à `QuestionBank.normalizeNiveau` pour une cohérence totale.
+     *
+     * @param {string} niveau - Niveau brut saisi ou stocké.
+     * @returns {string} Clé de niveau normalisée.
+     */
     function normalizeNiveau(niveau) {
         const qb = getQB();
         if (qb && typeof qb.normalizeNiveau === 'function') return qb.normalizeNiveau(niveau);
@@ -78,6 +115,13 @@
         return '6eme';
     }
 
+    /**
+     * Calcule l'empreinte textuelle normalisée d'une question (sans accents ni
+     * ponctuation superflue) afin de détecter les doublons entre banque locale et IA.
+     *
+     * @param {object} lesson - Objet question / leçon.
+     * @returns {string} Signature canonique, ou chaîne vide si l'entrée est invalide.
+     */
     function signatureOf(lesson) {
         if (!lesson || typeof lesson !== 'object') return '';
         const qb = getQB();
@@ -92,6 +136,11 @@
             .trim();
     }
 
+    /**
+     * Charge l'intégralité de la map d'état adaptatif depuis `DB` (ou fallback mémoire).
+     *
+     * @returns {Record<string, object>} Dictionnaire indexé par `bucketKey`.
+     */
     function loadAllState() {
         const db = getDB();
         if (db && typeof db.getAdaptiveState === 'function') {
@@ -103,6 +152,11 @@
         return memoryFallbackState;
     }
 
+    /**
+     * Persiste la map d'état adaptatif via `DB` (ou dans `memoryFallbackState`).
+     *
+     * @param {Record<string, object>} state - Dictionnaire complet des compartiments.
+     */
     function saveAllState(state) {
         const db = getDB();
         if (db && typeof db.saveAdaptiveState === 'function') {
@@ -114,10 +168,26 @@
         memoryFallbackState = state;
     }
 
+    /**
+     * Construit la clé canonique d'un compartiment adaptatif (`<matiere>::<niveau>`).
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     * @returns {string} Clé unique du compartiment.
+     */
     function bucketKey(subjectId, niveau) {
         return `${String(subjectId || 'general').toLowerCase()}::${normalizeNiveau(niveau)}`;
     }
 
+    /**
+     * Lit et normalise (avec bornage des historiques) le compartiment d'un couple
+     * matière/classe depuis `state`.
+     *
+     * @param {Record<string, object>} state - État adaptatif global.
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     * @returns {{key:string, seenSignatures:string[], recentQuestions:string[], recentResults:Array<object>, consecutiveWins:number, consecutiveFails:number, tier:string}}
+     */
     function ensureBucket(state, subjectId, niveau) {
         const key = bucketKey(subjectId, niveau);
         const raw = state[key];
@@ -133,6 +203,18 @@
         };
     }
 
+    /* ================= 3. CALCUL DE PALIER & ENREGISTREMENT ================= */
+
+    /**
+     * Évalue le palier de difficulté à partir des séries et de la fenêtre glissante
+     * des 8 derniers résultats :
+     * - `remediation` : >= 2 échecs consécutifs OU taux de réussite < 50 % (sur >= 4 réponses).
+     * - `approfondissement` : >= 3 succès consécutifs OU >= 85 % de réussites du 1er coup.
+     * - `standard` : dans tous les autres cas.
+     *
+     * @param {object} bucket - Compartiment adaptatif normalisé.
+     * @returns {'remediation'|'standard'|'approfondissement'} Identifiant du palier.
+     */
     function computeTier(bucket) {
         const recent = bucket.recentResults || [];
         if (bucket.consecutiveFails >= 2) return 'remediation';
@@ -149,6 +231,13 @@
         return 'standard';
     }
 
+    /**
+     * Retourne les métadonnées du palier courant et les compteurs de série d'une matière.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     * @returns {object} Métadonnées `TIER_META` enrichies de `consecutiveWins` et `consecutiveFails`.
+     */
     function getTierInfo(subjectId, niveau) {
         const state = loadAllState();
         const bucket = ensureBucket(state, subjectId, niveau);
@@ -156,6 +245,17 @@
         return { ...TIER_META[tier], consecutiveWins: bucket.consecutiveWins, consecutiveFails: bucket.consecutiveFails };
     }
 
+    /**
+     * Met à jour les historiques FIFO (`seenSignatures` et `recentQuestions`) sur
+     * un état déjà chargé en mémoire et persiste immédiatement la modification.
+     * Déplace une signature déjà vue en fin de file (LRU/FIFO) pour préserver l'ordre d'ancienneté.
+     *
+     * @param {Record<string, object>} state - État adaptatif complet.
+     * @param {object} bucket - Compartiment courant.
+     * @param {object} lesson - Leçon venant d'être présentée à l'élève.
+     * @param {string} [precomputedSig] - Empreinte déjà calculée pour éviter un recalcul.
+     * @returns {string} Empreinte enregistrée, ou chaîne vide si invalide.
+     */
     function _markSeenOnState(state, bucket, lesson, precomputedSig) {
         if (!lesson) return '';
         const sig = precomputedSig || signatureOf(lesson);
@@ -188,6 +288,14 @@
         return sig;
     }
 
+    /**
+     * Enregistre une question comme vue dans le compartiment `(subjectId, niveau)`.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     * @param {object} lesson - Question présentée à l'élève.
+     * @returns {string} Signature enregistrée.
+     */
     function markSeen(subjectId, niveau, lesson) {
         if (!lesson) return '';
         const sig = signatureOf(lesson);
@@ -197,6 +305,15 @@
         return _markSeenOnState(state, bucket, lesson, sig);
     }
 
+    /**
+     * Enregistre le résultat d'une tentative, met à jour les compteurs de série
+     * et recalcule le palier adaptatif pour les prochaines questions.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     * @param {{isCorrect?:boolean, firstTry?:boolean}} [outcome] - Résultat de la tentative.
+     * @returns {object} Nouveau `tierInfo` après recalcul.
+     */
     function recordOutcome(subjectId, niveau, { isCorrect = false, firstTry = false } = {}) {
         const state = loadAllState();
         const bucket = ensureBucket(state, subjectId, niveau);
@@ -227,22 +344,53 @@
         return { ...TIER_META[bucket.tier], consecutiveWins: bucket.consecutiveWins, consecutiveFails: bucket.consecutiveFails };
     }
 
+    /**
+     * Retourne les `limit` derniers énoncés posés afin de nourrir la consigne
+     * anti-répétition (`avoidQuestions`) des fournisseurs IA distants.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     * @param {number} [limit=12] - Nombre maximal d'énoncés à renvoyer.
+     * @returns {string[]} Liste des énoncés récents à éviter.
+     */
     function getAvoidQuestions(subjectId, niveau, limit = 12) {
         const state = loadAllState();
         const bucket = ensureBucket(state, subjectId, niveau);
         return bucket.recentQuestions.slice(-Math.max(1, limit));
     }
 
+    /**
+     * Retourne une copie des signatures déjà vues pour un compartiment donné.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     * @returns {string[]} Tableau ordonné du plus ancien au plus récent.
+     */
     function getSeenSignatures(subjectId, niveau) {
         const state = loadAllState();
         const bucket = ensureBucket(state, subjectId, niveau);
         return bucket.seenSignatures.slice();
     }
 
+    /* ================= 4. SÉLECTION ADAPTATIVE LOCALE (3 PASSES) ================= */
+
     /**
-     * Sélectionne une question locale adaptative et non répétitive.
-     * - Si `salt > 0` (ex: après un échec), évite strictement la question précédente et les questions déjà vues.
-     * - Ajuste l'indice/la variante selon le palier adaptatif de l'élève.
+     * Sélectionne une question locale adaptative et non répétitive en 3 passes :
+     * - Passe 1 (sortie rapide) : première question inédite hors `excludeSignatures`
+     *   (en palier Consolidation, privilégie d'abord les formats guidés QCM / Vrai-Faux).
+     * - Passe 2 (FIFO) : si tout le vivier a déjà été vu, choisit la question vue le
+     *   plus anciennement en excluant `excludeSignatures` et les 6 dernières questions.
+     * - Passe 3 (dernier recours) : la plus ancienne simplement hors `excludeSignatures`.
+     *
+     * @param {object} [params] - Paramètres de tirage local.
+     * @param {object|null} [params.subject=null] - Définition complète de la matière (avec `lessons`).
+     * @param {string} [params.subjectId=''] - Identifiant de matière.
+     * @param {number} [params.levelIndex=0] - Indice du niveau (0..99).
+     * @param {string} [params.niveau='6eme'] - Classe scolaire.
+     * @param {number} [params.salt=0] - Sel d'itération (> 0 après échec/retry).
+     * @param {string[]} [params.excludeSignatures=[]] - Signatures strictement interdites.
+     * @param {boolean} [params.adaptiveMode=true] - Active le décalage d'indice selon le palier.
+     * @returns {{lesson:object, signature:string, difficultyTier:string, tierInfo:object, source:string, providerId:string, providerName:string}}
      */
     function pickLocalQuestion({
         subject = null,
@@ -402,12 +550,21 @@
         return wrapLesson(finalLesson);
     }
 
+    /**
+     * Efface l'historique adaptatif d'un seul couple `(subjectId, niveau)`.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} niveau - Classe scolaire.
+     */
     function resetBucket(subjectId, niveau) {
         const state = loadAllState();
         delete state[bucketKey(subjectId, niveau)];
         saveAllState(state);
     }
 
+    /**
+     * Réinitialise l'intégralité de l'état adaptatif (toutes matières et classes).
+     */
     function resetAll() {
         memoryFallbackState = {};
         saveAllState({});

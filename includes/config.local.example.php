@@ -1,8 +1,11 @@
 <?php
 /* =============================================================================
-   Modèle de configuration locale (NON versionnée).
-   Copiez ce fichier en « config.local.php » dans le même dossier puis remplissez-le.
-   config.local.php est ignoré par git (.gitignore) : vos mots de passe restent privés.
+   CONFIG.LOCAL.EXAMPLE.PHP — EDUQUEST v2.1.2
+   Modèle de configuration MySQL locale (fichier exemple versionné).
+   -----------------------------------------------------------------------------
+   Copiez ce fichier en « config.local.php » dans le même dossier puis adaptez
+   vos identifiants. « config.local.php » est ignoré par git (.gitignore) afin
+   qu'aucun secret ne soit jamais publié dans le dépôt.
    ============================================================================= */
 
 return [

@@ -1,3 +1,22 @@
+/* =============================================================================
+   TESTS/GAME-RULES-AND-SESSION.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : règles de notation (étoiles, combos, récompenses) et
+   pipeline de soumission de réponse avec consommation des boosters.
+
+   MODULES TESTÉS :
+   - js/core/game-rules.js (GameRules)
+   - js/core/quiz-session.js (QuizSession)
+
+   CAS COUVERTS :
+   1. Barème d'étoiles avec et sans Bouclier d'Étoile (`starsFor`).
+   2. Absorption unique du bouclier sur le premier échec uniquement (`shouldShieldAbsorb`).
+   3. Paliers de multiplicateur de combo (`x1.0` à `x2.5`) et calcul complet XP/pièces/score.
+   4. Pipeline `QuizSession.submit()` : réussite 1er coup, protection bouclier,
+      protection Flamme Éternelle (`boost-combo`) et verrou anti double-soumission.
+
+   EXÉCUTION : node --test tests/game-rules-and-session.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const GameRules = require('../js/core/game-rules.js');

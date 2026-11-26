@@ -1,11 +1,16 @@
 <?php
-/* Page « map » — servie par PHP : la session et les données du joueur sont lues dans MySQL (voir includes/). */
+/* =============================================================================
+   MAP.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   Carte interactive d'une matière : parcours 1 → 100 niveaux, sélecteur
+   d'avatar, Options sur place, expulsion hors programme et quiz adaptatif.
+   eq_head_bridge(true) charge l'état du joueur + les questions publiques SQL.
+   ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  MAP.PHP — EDUQUEST v2.0.0 (PHP + MySQL)
+  MAP.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
   Carte interactive : progression niveau par niveau (1 à 100), personnage, chronomètre et quiz adaptatif par filière.
 -->
 
@@ -26,6 +31,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <meta property="og:image" content="Image/logo.svg">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
@@ -268,7 +274,7 @@ require __DIR__ . '/includes/bootstrap.php';
     </div>
 
     <footer>
-        <div class="footer">Version 1.30.0</div>
+        <div class="footer">Version 2.1.2</div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
                 onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a>
         </div>

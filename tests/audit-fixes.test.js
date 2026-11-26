@@ -1,0 +1,276 @@
+/* =============================================================================
+   TESTS/AUDIT-FIXES.TEST.JS — EDUQUEST v2.1.2
+   Suite de non-régression issue de l'audit complet multi-appareils & sécurité.
+
+   MODULES & FICHIERS TESTÉS :
+   - js/core/icons.js, js/quiz-engine.js, js/admin-store.js, js/core/skills-summary.js
+   - js/db.js, js/app.js, js/admin.js, js/core/audio-manager.js
+   - Pages PHP, includes/state.php, includes/bootstrap.php, css/*.css,
+     robots.txt et manifest.webmanifest
+
+   CAS COUVERTS :
+   1. Intégrité des appels d'icônes SVG et existence sur disque des assets référencés.
+   2. Alignement PHP/JS : articles gratuits `EQ_FREE_STARTER_ITEMS`, reset complet
+      membre local, gestion `media.php?id=`, thèmes/progression dans `app.js`,
+      synchronisation audio et `#optionsNiveauHint`.
+   3. Responsive multi-appareils (320px → 1440px) : grille `.dash-vf-row`,
+      `.audio-toggle-fab` dans `admin.css`, `@media (max-width: 420px)`,
+      radar SVG élargi (360×286), CSP, `robots.txt` et `manifest.webmanifest`.
+
+   EXÉCUTION : node --test tests/audit-fixes.test.js
+   ============================================================================= */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+
+/**
+ * Lit un fichier du dépôt en UTF-8 depuis la racine du projet.
+ * @param {string} rel - Chemin relatif depuis la racine du dépôt.
+ * @returns {string} Contenu texte brut du fichier.
+ */
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+const Icons = require('../js/core/icons.js');
+const QuizEngine = require('../js/quiz-engine.js');
+const AdminStore = require('../js/admin-store.js');
+const SkillsSummary = require('../js/core/skills-summary.js');
+
+test.describe('Intégrité globale des icônes SVG & ressources sur disque', () => {
+    test('tous les appels eqIcon / EduIcons.svg / iconHtml / ico référencent une icône existante', () => {
+        const valid = new Set(Icons.names());
+        const files = [
+            'js/app.js', 'js/admin.js', 'js/quiz-engine.js',
+            'js/core/audio-manager.js', 'js/core/skills-summary.js',
+            'js/core/quiz-timer.js', 'js/cookies.js',
+            'index.php', 'dashboard.php', 'map.php', 'admin.php', 'credits.php', 'legal.php',
+        ];
+        const invalid = [];
+        for (const f of files) {
+            const txt = read(f);
+            const re = /(?:eqIcon|EduIcons\.svg|iconHtml|ico)\(\s*['"]([a-zA-Z0-9_-]+)['"]/g;
+            let m;
+            while ((m = re.exec(txt))) {
+                if (!valid.has(m[1])) {
+                    const line = txt.slice(0, m.index).split('\n').length;
+                    invalid.push(`${f}:${line} -> ${m[1]}`);
+                }
+            }
+        }
+        assert.deepEqual(invalid, [], `Icônes SVG inconnues détectées :\n${invalid.join('\n')}`);
+    });
+
+    test('tous les scripts, feuilles CSS et images référencés dans les pages PHP existent sur disque', () => {
+        const pages = ['index.php', 'dashboard.php', 'map.php', 'admin.php', 'credits.php', 'legal.php'];
+        const missing = [];
+        for (const page of pages) {
+            const html = read(page);
+            const re = /(?:src|href)=["']((?:css|js|Image|fonts|Musique)\/[^"'?#]+)["']/g;
+            let m;
+            while ((m = re.exec(html))) {
+                const rel = m[1];
+                if (!fs.existsSync(path.join(ROOT, rel))) {
+                    missing.push(`${page} -> ${rel}`);
+                }
+            }
+        }
+        assert.deepEqual(missing, [], `Ressources manquantes :\n${missing.join('\n')}`);
+    });
+});
+
+test.describe('Cohérence PHP / JS & correctifs fonctionnels', () => {
+    test('tous les articles gratuits (cost: 0) de la boutique sont autorisés dans includes/state.php', () => {
+        const freeItems = AdminStore.getShopItems()
+            .filter(it => Number(it.cost) === 0)
+            .map(it => it.id);
+        const statePhp = read('includes/state.php');
+        const match = statePhp.match(/const\s+EQ_FREE_STARTER_ITEMS\s*=\s*\[([^\]]+)\]/);
+        assert.ok(match, 'Constante EQ_FREE_STARTER_ITEMS introuvable');
+        const phpFree = Array.from(match[1].matchAll(/'([^']+)'/g)).map(m => m[1]);
+        for (const id of freeItems) {
+            assert.ok(phpFree.includes(id), `L'article gratuit "${id}" manque dans EQ_FREE_STARTER_ITEMS`);
+        }
+    });
+
+    test('DB.updateLocalMemberData({ resetProgress: true }) réinitialise aussi dash_progress et dash_total_score', () => {
+        const store = new Map();
+        global.localStorage = {
+            get length() { return store.size; },
+            key(i) { return Array.from(store.keys())[i] ?? null; },
+            getItem(k) { return store.has(k) ? store.get(k) : null; },
+            setItem(k, v) { store.set(k, String(v)); },
+            removeItem(k) { store.delete(k); },
+            clear() { store.clear(); },
+        };
+        delete require.cache[require.resolve('../js/db.js')];
+        const DB = require('../js/db.js');
+
+        const email = 'eleve.reset@test.local';
+        store.set('eduquest_local_users', JSON.stringify([
+            { email, username: 'EleveTest', password: 'pbkdf2_00_00', role: 'eleve' },
+        ]));
+        const scope = 'u_eleve_reset_test_local';
+        store.set('eduquest_opts_' + scope, JSON.stringify({
+            dash_xp: '420',
+            dash_coins: '180',
+            dash_badges: '["first_step"]',
+            dash_progress: '{"maths":3}',
+            dash_total_score: '1500',
+        }));
+
+        const res = DB.updateLocalMemberData(email, { resetProgress: true });
+        assert.equal(res.ok, true);
+        const opts = JSON.parse(store.get('eduquest_opts_' + scope));
+        assert.equal(opts.dash_xp, '0');
+        assert.equal(opts.dash_coins, '30');
+        assert.equal(opts.dash_badges, '[]');
+        assert.equal(opts.dash_progress, '{}');
+        assert.equal(opts.dash_total_score, '0');
+    });
+
+    test('js/admin.js ne préfixe pas les images media.php?id= par Image/ile/', () => {
+        const adminJs = read('js/admin.js');
+        assert.match(adminJs, /media\\\.php\\\?/);
+    });
+
+    test('js/app.js restaure applyShopThemeColor(), actualise carteSubject et synchronise DB.saveProgress', () => {
+        const appJs = read('js/app.js');
+        assert.match(appJs, /root\.style\.removeProperty\('--c-gold'\);\s*applyShopThemeColor\(\);/);
+        assert.match(appJs, /carteSubject\s*=\s*refreshedSubject;/);
+        assert.match(appJs, /DB\.saveProgress\(subjectObj\.name,\s*curNiv/);
+        assert.match(appJs, /\['loginEmail',\s*'loginPassword'\]/);
+        assert.match(appJs, /\['regEmail',\s*'regUsername',\s*'regPassword',\s*'regConfirm'\]/);
+    });
+
+    test('index.php contient #optionsNiveauHint et AudioManager synchronise aussi la coupure du son', () => {
+        const indexPhp = read('index.php');
+        assert.ok(indexPhp.includes('id="optionsNiveauHint"'));
+        const audioJs = read('js/core/audio-manager.js');
+        assert.match(audioJs, /else if \(musCb\)\s*\{\s*musCb\.checked = false;/);
+    });
+});
+
+test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar SVG', () => {
+    test('QuizEngine.renderBody(vrai_faux) utilise une grille .dash-vf-row sans espace parasite', () => {
+        const html = QuizEngine.renderBody({ type: 'vrai_faux', q: 'Test', correct: true });
+        assert.ok(html.startsWith('<div class="dash-vf-row"><button'));
+        assert.ok(html.includes('</button><button'));
+        assert.ok(html.endsWith('</button></div>'));
+    });
+
+    test('CSS inclut les correctifs multi-appareils (legal.php audio FAB, .dash-tabs wrap, 320px compact)', () => {
+        const adminCss = read('css/admin.css');
+        assert.ok(adminCss.includes('.audio-toggle-fab'), 'css/admin.css doit styler .audio-toggle-fab pour legal.php');
+
+        const styleCss = read('css/style.css');
+        assert.match(styleCss, /\.dash-tabs\s*\{[^}]*flex-wrap:\s*wrap;/);
+        assert.ok(styleCss.includes('.dash-vf-row'), 'css/style.css doit définir la grille .dash-vf-row');
+        assert.ok(styleCss.includes('@media (max-width: 420px)'), 'css/style.css doit gérer les smartphones 320-420px');
+
+        const globalCss = read('css/global.css');
+        assert.match(globalCss, /fadeOut 0\.5s ease 2\.5s forwards;/);
+        assert.match(globalCss, /\.admin-panel-link\s*\{[^}]*z-index:\s*500;/);
+    });
+
+    test('Radar SVG de SkillsSummary dispose d’un viewBox élargi (360×286) évitant toute coupure de label', () => {
+        const res = SkillsSummary.compute({ xp: 250, subjects: [{ id: 'maths', name: 'Maths', totalLevels: 5, completedLevels: 2, starsEarned: 5 }] });
+        const svg = SkillsSummary.renderRadarSvg(res.pillars);
+        assert.ok(svg.includes('viewBox="0 0 360 286"'));
+    });
+
+    test('CSP, robots.txt et manifest.webmanifest sont complets et à jour', () => {
+        const boot = read('includes/bootstrap.php');
+        assert.ok(boot.includes("worker-src 'self'"));
+        assert.ok(boot.includes("manifest-src 'self'"));
+
+        const robots = read('robots.txt');
+        assert.ok(robots.includes('Disallow: /api/'));
+        assert.ok(robots.includes('Disallow: /includes/'));
+        assert.ok(robots.includes('Disallow: /outils/'));
+
+        const manifest = JSON.parse(read('manifest.webmanifest'));
+        assert.ok(manifest.description.includes('43 matières officielles'));
+    });
+
+    test('Crédits : AdminStore détecte QuotaExceededError et rollback proprement lors de saveCredits', () => {
+        const before = AdminStore.getCredits();
+        const origSetItem = global.localStorage.setItem;
+        try {
+            global.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+            const res = AdminStore.saveCredits({
+                team: before.team.map((m, i) => i === 1 ? { ...m, avatar: 'media.php?id=999' } : m),
+            });
+            assert.equal(res.ok, false, 'saveCredits doit signaler l’échec de stockage local');
+            assert.ok(res.error && res.error.length > 0);
+            assert.equal(AdminStore.getCredits().team[1].avatar, before.team[1].avatar, 'L’état mémoire doit être restauré après échec');
+        } finally {
+            global.localStorage.setItem = origSetItem;
+        }
+    });
+
+    test('Crédits : admin.js compresse, auto-sauvegarde et flush immédiatement vers MySQL ; upload.php auto-crée medias', () => {
+        const adminJs = read('js/admin.js');
+        assert.ok(adminJs.includes('compressTeamAvatar(file)'), 'admin.js doit compresser les avatars côté client');
+        assert.ok(adminJs.includes('await ADM.creditsSave({ silentSuccess: true })'), 'handleTeamImageUpload doit auto-sauvegarder après import');
+        assert.ok(adminJs.includes('await window.EduSync.flush()'), 'creditsSave doit forcer le flush serveur immédiat');
+        assert.ok(adminJs.includes("syncRes.ignored.includes('eduquest_admin_data')"), 'creditsSave doit détecter un refus serveur');
+
+        const syncJs = read('js/server-sync.js');
+        assert.ok(syncJs.includes('return { ok: true, applied, ignored }'), 'server-sync.js doit retourner applied et ignored');
+
+        const uploadPhp = read('api/upload.php');
+        assert.ok(uploadPhp.includes('CREATE TABLE IF NOT EXISTS medias'), 'api/upload.php doit auto-créer la table medias si absente');
+    });
+
+    test('Production serveur & mobile : compression HTTP, cache statique, WOFF2 seul, touch-action et saveData', () => {
+        const htaccess = read('.htaccess');
+        assert.ok(htaccess.includes('mod_brotli.c') && htaccess.includes('mod_deflate.c'), '.htaccess doit activer Brotli et GZIP');
+        assert.ok(htaccess.includes('mod_expires.c') && htaccess.includes('immutable'), '.htaccess doit configurer le cache statique');
+        assert.ok(htaccess.includes('CHANGELOG\\.md'), '.htaccess doit bloquer CHANGELOG.md');
+
+        const boot = read('includes/bootstrap.php');
+        assert.ok(boot.includes("ob_start('ob_gzhandler')"), 'bootstrap.php doit activer la compression GZIP PHP de secours');
+
+        const styleCss = read('css/style.css');
+        assert.ok(!styleCss.includes('Silkscreen-Regular.ttf'), 'Les doublons .ttf ne doivent plus être référencés');
+        assert.ok(styleCss.includes('Silkscreen-Regular.woff2'), 'Silkscreen-Regular.woff2 doit rester chargé');
+        assert.ok(!fs.existsSync(path.join(ROOT, 'fonts', 'Silkscreen-Regular.ttf')), 'Silkscreen-Regular.ttf doit être supprimé');
+        assert.ok(!fs.existsSync(path.join(ROOT, 'backup-avant-php.zip')), 'backup-avant-php.zip doit être supprimé');
+
+        const globalCss = read('css/global.css');
+        assert.ok(globalCss.includes('touch-action: manipulation'), 'global.css doit supprimer le délai tactile mobile');
+        assert.ok(globalCss.includes('min-height: 100dvh'), 'global.css doit supporter 100dvh sur mobile');
+
+        const appJs = read('js/app.js');
+        assert.ok(appJs.includes('navigator.connection.saveData'), 'app.js doit respecter le mode Économie de données mobile');
+
+        assert.ok(fs.existsSync(path.join(ROOT, 'docs', 'REPRISE_ET_DEPLOIEMENT.md')), 'Guide de reprise externe présent');
+    });
+
+    test('Optimisations avancées SQL, PWA, batterie/GPU et nettoyage test.html', () => {
+        const membersPhp = read('api/members.php');
+        assert.ok(membersPhp.includes('LEFT JOIN parametres'), 'api/members.php doit éliminer le N+1 via LEFT JOIN');
+
+        const statePhp = read('includes/state.php');
+        assert.ok(statePhp.includes('eq_global_cache'), 'includes/state.php doit mettre en cache configuration_globale par requête');
+        assert.ok(statePhp.includes('existingArticleEquipped'), 'eq_save_options doit faire une mise à jour différentielle de inventaire');
+
+        const swJs = read('service-worker.js');
+        assert.ok(swJs.includes('PRECACHE_CONCURRENCY') && swJs.includes('runWithConcurrency'), 'service-worker.js doit limiter la concurrence du précachage');
+
+        const globalCss = read('css/global.css');
+        assert.ok(globalCss.includes('body.tab-hidden'), 'global.css doit mettre en pause les animations en onglet masqué');
+
+        const styleCss = read('css/style.css');
+        assert.ok(styleCss.includes('content-visibility: auto'), 'style.css doit utiliser content-visibility: auto sur les grandes grilles');
+
+        const appJs = read('js/app.js');
+        assert.ok(appJs.includes("classList.toggle('tab-hidden'"), 'app.js doit basculer body.tab-hidden sur visibilitychange');
+
+        assert.ok(!fs.existsSync(path.join(ROOT, 'test.html')), 'L’ancien test.html redondant doit être supprimé');
+    });
+});

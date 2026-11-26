@@ -1,33 +1,61 @@
 /* =============================================================================
-   ADMIN-STORE.JS — EDUQUEST v1.30.0
-   Couche de configuration centrale du panneau d'administration (admin.php).
+   ADMIN-STORE.JS — EDUQUEST v2.1.2
+   Couche de configuration centrale et référentiels officiels (admin.php / app.js).
 
-   RÔLE :
-   Ce fichier stocke, valide et synchronise l'ensemble des personnalisations
-   administratives sans altérer le moteur de jeu :
-     - Niveaux & Filières → 9 classes (6e → BTS 2) et 18 filières officielles.
-     - Matières & Leçons  → 43 matières officielles (cycle, classes, filières,
-                            spécialités), leçons manuelles & aperçus procéduraux.
-     - Configuration site → Titre, slogan, chrono, multiplicateurs XP/pièces,
-                            feature flags, maintenance et sons.
-     - Configuration IA   → Pool multi-IA (Make, OpenAI-compatible, Gemini), mode
-                            adaptatif et webhooks de génération/validation.
-     - Boutique, Succès & Quêtes → 98 articles, 79 succès filtrés par filière et 9 quêtes.
+   RÔLE ARCHITECTURAL :
+   Source unique de vérité pour les référentiels pédagogiques et ludiques
+   d'EDUQUEST ainsi que pour toutes les surcharges effectuées dans le panneau
+   d'administration, sans muter directement le moteur de jeu :
+     - 9 niveaux scolaires (`DEFAULT_LEVELS`, 6ème → BTS 2)
+     - 18 filières officielles (`DEFAULT_FILIERES` avec `allowedNiveaux` stricts)
+     - 43 matières officielles (`SUBJECT_DEFAULT_RULES` : cycle, classes, filières,
+       spécialités phares) + leçons manuelles & aperçus procéduraux
+     - 98 articles de boutique (`DEFAULT_SHOP_ITEMS` : 24 halos, 27 avatars SVG,
+       26 titres, 16 thèmes, 5 boosters)
+     - 79 succès / badges (`DEFAULT_BADGES`) filtrés par cycle et filière
+     - 9 quêtes quotidiennes (`DEFAULT_QUEST_POOL`) & barème `DEFAULT_REWARDS`
+     - 7 créateurs (`DEFAULT_TEAM_MEMBERS`) & crédits légaux (`DEFAULT_CREDITS`)
+     - Configuration globale du site (`DEFAULT_SITE_CONFIG`) & pool multi-IA
+       (`DEFAULT_AI_CONFIG`, 5 personas locales)
 
-   PERSISTANCE :
-   Tout est unifié sous la clé localStorage 'eduquest_admin_data' et synchronisable
-   avec les tables SQL du serveur (configuration_site, configuration_ia, matieres_config).
+   PERSISTANCE & SYNCHRONISATION :
+   - Stockage unifié sous la clé `localStorage` `'eduquest_admin_data'` (schéma v1)
+     avec cache en mémoire (`cache`) invalidable via `invalidateCache()` (appelé
+     par `js/server-sync.js` après hydratation SQL).
+   - Synchronisé côté serveur PHP/MySQL via `api/sync.php`.
+
+   DÉPENDANCES & EXPORTS :
+     - Dépendances optionnelles : `QuestionBank` (normalisation de niveau & aperçus)
+     - Exports                  : `window.AdminStore`, `globalThis.AdminStore`, `module.exports`
+
+   SOMMAIRE DES SECTIONS :
+     1.  Constantes & référentiels officiels (niveaux, filières, matières, boutique, quêtes, site, IA, badges)
+     2.  État interne, cache mémoire & persistance `localStorage`
+     3.  Utilitaires de sécurité (XSS/URL/hex), parsing & validation/normalisation de leçons
+     4.  Niveaux scolaires (CRUD & validation)
+     5.  Crédits & équipe des 7 créateurs
+     6.  Filières / voies d'études & matrice d'autorisation par matière
+     7.  Registre des matières par défaut, surcharges & CRUD matières/leçons
+     8.  Boutique (98 articles + surcharges & articles personnalisés)
+     9.  Récompenses & pool de quêtes quotidiennes
+     10. Succès / badges & filtrage par cycle/filière
+     11. Configuration globale du site, pool multi-IA & aperçus de questions par classe
+     12. Export / Import JSON atomique, réinitialisation & export public
    ============================================================================= */
 
 const AdminStore = (() => {
 
-    /* -----------------------------------------------------------------------
-       CONSTANTES
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       1. CONSTANTES & RÉFÉRENTIELS OFFICIELS
+       =======================================================================
+       Ensembles de niveaux partagés par les règles de filières et de matières,
+       suivis des catalogues par défaut (jamais mutés en place).
+       ======================================================================= */
 
-    // Clé localStorage unique pour toute la configuration administrateur
+    // Clé localStorage unique pour toute la configuration administrateur (schéma v1)
     const LS_KEY = 'eduquest_admin_data';
 
+    // Ensembles canoniques de classes utilisés par DEFAULT_FILIERES et SUBJECT_DEFAULT_RULES
     const ALL_NIVEAUX = ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2'];
     const COLLEGE_ONLY = ['6eme', '5eme', '4eme', '3eme'];
     const COLLEGE_LYCEE = ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale'];
@@ -439,27 +467,49 @@ const AdminStore = (() => {
         { id: 's2tmd_virtuose', icon: '🎭', name: 'Virtuose S2TMD', desc: 'Atteins le niveau 5 en Arts de la Scène & Culture.', category: 'matieres', band: 'lycee', allowedFilieres: ['s2tmd'], condition: 'spectacleLevel >= 5' },
     ];
 
-    /* -----------------------------------------------------------------------
-       ÉTAT INTERNE
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       2. ÉTAT INTERNE, CACHE MÉMOIRE & PERSISTANCE LOCALSTORAGE
+       =======================================================================
+       La configuration est maintenue en mémoire (`cache`) pour éviter des
+       `JSON.parse()` répétés à chaque rendu. `invalidateCache()` (exporté)
+       force une relecture depuis `localStorage` après hydratation serveur.
+       ======================================================================= */
 
-    let cache = null;                 // Config chargée en mémoire
-    let defaults = null;              // Matières par défaut (enregistrées par app.js)
+    let cache = null;                 // Config chargée en mémoire (invalidable via invalidateCache)
+    let defaults = null;              // Matières par défaut (enregistrées une fois par app.js)
 
-    /** Lecture brute de la config depuis localStorage. */
+    /**
+     * Lit et parse la configuration brute stockée sous `LS_KEY`.
+     * @returns {Object|null} Objet JSON ou `null` si absent / corrompu.
+     */
     function _read() {
         try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null'); }
         catch { return null; }
     }
 
-    /** Écriture de la config (avec cache). */
+    /**
+     * Met à jour le cache mémoire et sérialise la configuration dans `localStorage`.
+     * Retourne `false` si le navigateur rejette l'écriture (ex. QuotaExceededError).
+     *
+     * @param {Object} d - Arbre complet de configuration admin (schéma v1).
+     * @returns {boolean} `true` si persisté dans `localStorage`, `false` en cas d'échec.
+     */
     function _write(d) {
         cache = d;
-        try { localStorage.setItem(LS_KEY, JSON.stringify(d)); }
-        catch { /* quota dépassé : on reste en mémoire pour la session */ }
+        try {
+            localStorage.setItem(LS_KEY, JSON.stringify(d));
+            return true;
+        } catch {
+            return false;
+        }
     }
 
-    /** Retourne la config courante (crée la structure par défaut si absente). */
+    /**
+     * Retourne la configuration courante en cache (ou initialise la structure v1
+     * et comble les sous-arbres manquants pour assurer la rétrocompatibilité).
+     *
+     * @returns {Object} Référence interne mutable de l'état de configuration.
+     */
     function _data() {
         if (cache) return cache;
         const d = _read();
@@ -490,34 +540,69 @@ const AdminStore = (() => {
         return cache;
     }
 
-    function _save() { _write(_data()); }
+    /**
+     * Persiste l'état courant en cache dans `localStorage`.
+     * @returns {boolean} `true` si l'écriture a réussi.
+     */
+    function _save() { return _write(_data()); }
 
-    /** Clone profond (évite toute mutation accidentelle des objets stockés). */
+    /**
+     * Clone profondément une valeur sérialisable JSON afin d'empêcher toute
+     * mutation accidentelle des référentiels ou du cache interne.
+     *
+     * @template T
+     * @param {T} x - Valeur à cloner.
+     * @returns {T} Copie indépendante.
+     */
     function _clone(x) { return JSON.parse(JSON.stringify(x)); }
 
-    /* -----------------------------------------------------------------------
-       UTILITAIRES PUBLICS
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       3. UTILITAIRES DE SÉCURITÉ, PARSING & VALIDATION DE LEÇONS
+       =======================================================================
+       Sanitisation XSS (`esc`), validation de couleurs hexadécimales, filtrage
+       d'URLs médias/web contre `javascript:`/`data:text/html`, parsing numérique
+       préservant zéro et validation/normalisation des 6 formats de leçons.
+       ======================================================================= */
 
-    /** Échappe une chaîne pour insertion HTML sécurisée. */
-    /** Valide une couleur hexadécimale #rrggbb. */
+    /**
+     * Valide une couleur hexadécimale sur 6 chiffres (`#rrggbb`).
+     *
+     * @param {any} val - Valeur candidate.
+     * @param {string} fallback - Couleur de repli si invalide.
+     * @returns {string}
+     */
     function _safeHex(val, fallback) {
         const s = typeof val === 'string' ? val.trim() : '';
         return /^#[0-9a-f]{6}$/i.test(s) ? s : fallback;
     }
 
-    /** Valide un chemin/URL d'image sûr (rejette javascript:, vbscript:, data:text/html, //). */
+    /**
+     * Valide un chemin ou URL d'image sûr (rejette `javascript:`, `vbscript:`,
+     * `file:`, URLs protocol-relative `//` et `data:` non-image comme SVG/HTML).
+     *
+     * @param {any} val - Chemin relatif, URL HTTP(S) ou Data URL image.
+     * @returns {string} Valeur sûre ou chaîne vide si rejetée.
+     */
     function _safeMediaUrl(val) {
         const s = typeof val === 'string' ? val.trim() : '';
         if (!s) return '';
         if (/^(javascript|vbscript|file):/i.test(s) || s.startsWith('//')) return '';
         if (/^data:/i.test(s)) {
-            return /^data:image\/(png|webp|jpeg|jpg|gif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(s) ? s : '';
+            return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(s) ? s : '';
         }
         return s;
     }
 
-    /** Parse un entier en préservant 0 (contrairement à `parseInt(v) || def`). */
+    /**
+     * Parse un entier borné en préservant la valeur `0` légitime (contrairement
+     * au piège classique `parseInt(v, 10) || fallback`).
+     *
+     * @param {any} val - Valeur entrante.
+     * @param {number} fallback - Valeur de repli si vide ou NaN.
+     * @param {number} [min] - Borne inférieure inclusive.
+     * @param {number} [max] - Borne supérieure inclusive.
+     * @returns {number}
+     */
     function _parseIntPreserveZero(val, fallback, min, max) {
         if (val === '' || val === null || val === undefined) return fallback;
         const n = parseInt(val, 10);
@@ -528,7 +613,15 @@ const AdminStore = (() => {
         return out;
     }
 
-    /** Parse un flottant en préservant 0. */
+    /**
+     * Parse un nombre flottant borné en préservant la valeur `0` légitime.
+     *
+     * @param {any} val - Valeur entrante.
+     * @param {number} fallback - Valeur de repli si vide ou NaN.
+     * @param {number} [min] - Borne inférieure inclusive.
+     * @param {number} [max] - Borne supérieure inclusive.
+     * @returns {number}
+     */
     function _parseFloatPreserveZero(val, fallback, min, max) {
         if (val === '' || val === null || val === undefined) return fallback;
         const n = parseFloat(val);
@@ -539,7 +632,13 @@ const AdminStore = (() => {
         return out;
     }
 
-    /** Valide une URL de site web ou dépôt (accepte https://, http://, ou domaine nu). */
+    /**
+     * Valide une URL de site web ou de dépôt (accepte chaîne vide, `https://`,
+     * `http://` ou domaine nu sans schéma dangereux).
+     *
+     * @param {any} val - URL à vérifier.
+     * @returns {boolean} `true` si sûre ou vide.
+     */
     function _isSafeWebUrl(val) {
         const s = String(val || '').trim();
         if (!s) return true;
@@ -549,6 +648,13 @@ const AdminStore = (() => {
         return !s.includes(':') && /^[a-z0-9.-]+\.[a-z]{2,}(\/[^\s]*)?$/i.test(s);
     }
 
+    /**
+     * Échappe les 5 caractères spéciaux HTML (`& < > " '`) pour insertion sûre
+     * dans du balisage ou des attributs (prévention XSS).
+     *
+     * @param {any} s - Chaîne brute à échapper.
+     * @returns {string}
+     */
     function esc(s) {
         return String(s ?? '')
             .replace(/&/g, '&amp;')
@@ -558,7 +664,13 @@ const AdminStore = (() => {
             .replace(/'/g, '&#39;');
     }
 
-    /** Transforme un nom en identifiant stable (slug), ex. « Sciences de la Terre » → « sciences-de-la-terre ». */
+    /**
+     * Transforme un libellé en identifiant ASCII stable (slug), ex.
+     * `'Sciences de la Terre'` → `'sciences-de-la-terre'`.
+     *
+     * @param {string} name - Libellé source.
+     * @returns {string} Slug normalisé (`'matiere'` si vide).
+     */
     function slug(name) {
         const s = String(name || '')
             .toLowerCase()
@@ -568,7 +680,13 @@ const AdminStore = (() => {
         return s || 'matiere';
     }
 
-    /** Propose un identifiant unique pour une nouvelle matière (sans collision). */
+    /**
+     * Propose un identifiant unique sans collision en suffixant `-2`, `-3`, etc.
+     *
+     * @param {string} name - Libellé de départ.
+     * @param {string[]} [takenIds] - Liste des identifiants déjà utilisés.
+     * @returns {string}
+     */
     function suggestSubjectId(name, takenIds) {
         const taken = new Set(takenIds || []);
         let base = slug(name);
@@ -579,9 +697,11 @@ const AdminStore = (() => {
     }
 
     /**
-     * Valide une leçon selon son type. Retourne un message d'erreur (string)
-     * ou null si la leçon est valide.
-     * Type absent = QCM (compatibilité avec le format historique du jeu).
+     * Valide une leçon selon son type parmi les 6 formats `LESSON_TYPES`.
+     * Un `type` absent est traité comme `'qcm'` (rétrocompatibilité).
+     *
+     * @param {Object} lesson - Objet leçon à valider.
+     * @returns {string|null} Message d'erreur explicite en français, ou `null` si valide.
      */
     function validateLesson(lesson) {
         if (!lesson || typeof lesson !== 'object') return 'Leçon invalide.';
@@ -644,7 +764,13 @@ const AdminStore = (() => {
         return null;
     }
 
-    /** Ramène une leçon à sa forme canonique (type explicite, champs utiles). */
+    /**
+     * Ramène une leçon à sa forme canonique (`type` explicite, chaînes nettoyées,
+     * reconstruction automatique de `pairs` pour `drag_and_drop` si absent).
+     *
+     * @param {Object} lesson - Objet leçon brut.
+     * @returns {Object} Copie normalisée.
+     */
     function normalizeLesson(lesson) {
         const l = { ...(lesson || {}) };
         l.type = l.type || 'qcm';
@@ -681,16 +807,23 @@ const AdminStore = (() => {
         return l;
     }
 
-    /* -----------------------------------------------------------------------
-       NIVEAUX SCOLAIRES
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       4. NIVEAUX SCOLAIRES (9 NIVEAUX OFFICIELS & PERSONNALISATION)
+       ======================================================================= */
 
+    /**
+     * Retourne la liste brute des niveaux (personnalisés ou `DEFAULT_LEVELS`).
+     * @returns {Array<{id: string, label: string, band: 'college'|'lycee'}>}
+     */
     function _rawLevels() {
         const stored = _data().levels;
         return (Array.isArray(stored) && stored.length > 0) ? stored : DEFAULT_LEVELS;
     }
 
-    /** Liste effective des niveaux scolaires (config admin OU valeurs par défaut). */
+    /**
+     * Retourne la liste effective des niveaux scolaires (avec alias `label` et `name`).
+     * @returns {Array<{id: string, label: string, name: string, band: 'college'|'lycee'}>}
+     */
     function getLevels() {
         return _rawLevels().map(l => ({
             id: l.id,
@@ -700,26 +833,43 @@ const AdminStore = (() => {
         }));
     }
 
-    /** true si l'administrateur a personnalisé la liste des niveaux. */
+    /**
+     * Indique si l'administrateur a surchargé la liste des niveaux scolaires.
+     * @returns {boolean}
+     */
     function levelsModified() {
         return _data().levels !== null;
     }
 
-    /** Bande de contenu ('college' | 'lycee') d'un id de niveau, ou null. */
+    /**
+     * Retourne la bande de contenu (`'college'` ou `'lycee'`) associée à un niveau.
+     * @param {string} niveauId - Identifiant niveau (ex. `'6eme'`, `'bts1'`).
+     * @returns {'college'|'lycee'|null}
+     */
     function levelBand(niveauId) {
         if (!niveauId) return null;
         const found = _rawLevels().find(l => l.id === niveauId);
         return found ? (found.band === 'lycee' ? 'lycee' : 'college') : null;
     }
 
-    /** Label affiché d'un id de niveau (ou l'id si inconnu). */
+    /**
+     * Retourne le libellé affiché d'un identifiant de niveau (ou l'identifiant brut si inconnu).
+     * @param {string} niveauId
+     * @returns {string}
+     */
     function levelLabel(niveauId) {
         if (!niveauId) return '';
         const found = _rawLevels().find(l => l.id === niveauId);
         return found ? (found.label || found.name || found.id) : niveauId;
     }
 
-    /** Valide et enregistre la liste des niveaux scolaires. */
+    /**
+     * Valide un tableau de niveaux scolaires (unicité des IDs, format alphanumérique,
+     * libellé non vide, bande `'college'|'lycee'`).
+     *
+     * @param {Array<Object>} list - Liste candidate.
+     * @returns {{ok: boolean, clean?: Array<Object>, error?: string}}
+     */
     function _validateLevels(list) {
         if (!Array.isArray(list) || list.length === 0) return { ok: false, error: 'Il faut au moins un niveau scolaire.' };
         const ids = new Set();
@@ -738,6 +888,11 @@ const AdminStore = (() => {
         return { ok: true, clean };
     }
 
+    /**
+     * Valide puis sauvegarde la liste personnalisée des niveaux scolaires.
+     * @param {Array<{id: string, label: string, band: 'college'|'lycee'}>} list
+     * @returns {{ok: boolean, error?: string}}
+     */
     function saveLevels(list) {
         const res = _validateLevels(list);
         if (!res.ok) return res;
@@ -746,21 +901,24 @@ const AdminStore = (() => {
         return { ok: true };
     }
 
-    /** Revient aux niveaux scolaires par défaut. */
+    /**
+     * Restaure les 9 niveaux scolaires officiels par défaut.
+     * @returns {void}
+     */
     function resetLevels() {
         _data().levels = null;
         _save();
     }
 
-    /* -----------------------------------------------------------------------
-       CRÉDITS DU CRÉATEUR
-       -----------------------------------------------------------------------
-       Textes affichés sur toutes les pages (footer) et utilisés par la page
-       légale (legal.php). Modifiables depuis le panneau d'administration.
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       5. CRÉDITS & ÉQUIPE DES 7 CRÉATEURS
+       =======================================================================
+       Textes affichés dans le pied de page global, la modale Crédits et la
+       page légale (`legal.php`). Les 7 membres fondateurs servent de socle par
+       défaut et restent restaurables via `resetCredits()`.
+       ======================================================================= */
 
-    // Valeurs par défaut : l'objet gardé en mémoire est écrasé par les valeurs
-    // personnalisées, mais resetCredits() restaure ces références d'origine.
+    // Équipe fondatrice par défaut (7 créateurs)
     const DEFAULT_TEAM_MEMBERS = [
         { id: 'clement-amisse', name: 'Clément Amisse', role: 'Créateur & Développeur', bio: 'Conception, développement et architecture globale d’EDUQUEST.', avatar: 'Image/team/clement-amisse.jpg', github: '', links: '' },
         { id: 'raphael-grados', name: 'Raphaël Grados', role: 'Créateur & Développeur', bio: 'Architecture pédagogique, intégration technique et filières.', avatar: '', github: '', links: '' },
@@ -784,9 +942,18 @@ const AdminStore = (() => {
 
     const CREDIT_TEXT_FIELDS = ['studioName', 'tagline', 'creatorName', 'contactEmail', 'website', 'githubUrl', 'extraNote'];
 
+    /**
+     * Retourne une copie profonde des crédits par défaut.
+     * @returns {Object}
+     */
     function cloneDefaults() { return _clone(DEFAULT_CREDITS); }
 
-    /** Crédits effectifs (personnalisés par-dessus les valeurs par défaut). */
+    /**
+     * Retourne les crédits effectifs (surcharges fusionnées sur `DEFAULT_CREDITS`,
+     * avec repli automatique sur les 7 créateurs par défaut si `team` est vide).
+     *
+     * @returns {Object}
+     */
     function getCredits() {
         const stored = _data().credits || {};
         const teamMerged = Array.isArray(stored.team) && stored.team.length > 0
@@ -795,15 +962,23 @@ const AdminStore = (() => {
         return Object.assign({}, DEFAULT_CREDITS, stored, { team: teamMerged });
     }
 
-    /** true si au moins un champ de crédit a été personnalisé. */
+    /**
+     * Indique si au moins un champ de crédit a été personnalisé.
+     * @returns {boolean}
+     */
     function creditsModified() {
         const c = _data().credits;
         return Boolean(c) && Object.keys(c).length > 0;
     }
 
     /**
-     * Valide et enregistre les crédits. Les champs inconnus sont ignorés,
-     * les champs omis conservent leur valeur existante et les URLs dangereuses sont rejetées.
+     * Valide et fusionne un patch de crédits sur une base existante.
+     * Rejette les textes > 300 caractères et les URLs non sûres (`website`, `githubUrl`,
+     * avatars et liens d'équipe).
+     *
+     * @param {Object} values - Champs texte et/ou tableau `team` à valider.
+     * @param {Object} [baseCredits] - Crédits de base à préserver pour les champs omis.
+     * @returns {{ok: boolean, clean?: Object, error?: string}}
      */
     function _validateCredits(values, baseCredits) {
         if (!values || typeof values !== 'object') return { ok: false, error: 'Donn\u00e9es de cr\u00e9dits invalides.' };
@@ -842,25 +1017,52 @@ const AdminStore = (() => {
         return { ok: true, clean };
     }
 
+    /**
+     * Valide et sauvegarde les crédits personnalisés du site et de l'équipe.
+     * En cas de saturation du `localStorage`, restaure l'état précédent et renvoie une erreur explicite.
+     *
+     * @param {Object} values - Champs de crédits à enregistrer.
+     * @returns {{ok: boolean, credits?: Object, error?: string}}
+     */
     function saveCredits(values) {
-        const res = _validateCredits(values, _data().credits);
+        const prevCredits = _data().credits;
+        const res = _validateCredits(values, prevCredits);
         if (!res.ok) return res;
         _data().credits = res.clean;
-        _save();
+        if (!_save()) {
+            _data().credits = prevCredits;
+            return {
+                ok: false,
+                error: 'Stockage local saturé : la photo est trop lourde pour le navigateur. Réduisez sa taille ou utilisez le serveur MySQL.',
+            };
+        }
         return { ok: true, credits: getCredits() };
     }
 
-    /** Restaure les crédits par défaut. */
+    /**
+     * Restaure les crédits et les 7 créateurs par défaut.
+     * @returns {void}
+     */
     function resetCredits() {
         _data().credits = {};
         _save();
     }
 
-    /* -----------------------------------------------------------------------
-       MATIÈRES : RÈGLES DE CYCLE & REGISTRE DES DÉFAUTS (enregistré par app.js)
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       6. FILIÈRES / VOIES D'ÉTUDES & MATRICE D'AUTORISATION PAR MATIÈRE
+       =======================================================================
+       Centralise les 18 filières officielles (avec `allowedNiveaux` et
+       passerelles de bascule Lycée ↔ BTS), ainsi que la source unique de
+       vérité `isSubjectAllowedForNiveau(subject, niveauId, filiereId)` qui
+       empêche toute incohérence de programme (ex. SES/Philo au collège).
+       ======================================================================= */
 
-    /** Cycle par défaut ('college' | 'lycee' | 'all') d'une matière. */
+    /**
+     * Retourne le cycle par défaut (`'college' | 'lycee' | 'all'`) d'une matière.
+     *
+     * @param {Object|string} subjectOrId - Objet matière ou identifiant.
+     * @returns {'college'|'lycee'|'all'}
+     */
     function defaultBandForSubject(subjectOrId) {
         const id = typeof subjectOrId === 'string' ? subjectOrId : (subjectOrId && subjectOrId.id) || '';
         const explicitBand = (subjectOrId && typeof subjectOrId === 'object' && (subjectOrId.band === 'college' || subjectOrId.band === 'lycee' || subjectOrId.band === 'all'))
@@ -871,7 +1073,13 @@ const AdminStore = (() => {
         return 'all';
     }
 
-    /** Classes autorisées par défaut pour une matière (strictement cohérent Collège / Lycée). */
+    /**
+     * Retourne les classes autorisées par défaut pour une matière selon ses
+     * propriétés explicites, `SUBJECT_DEFAULT_RULES` ou son cycle (`band`).
+     *
+     * @param {Object|string} subject - Objet matière ou identifiant.
+     * @returns {string[]} Liste d'identifiants de niveaux autorisés.
+     */
     function defaultAllowedNiveauxForSubject(subject) {
         const levels = _rawLevels();
         if (!subject) return levels.map(l => l.id);
@@ -890,11 +1098,22 @@ const AdminStore = (() => {
         return levels.filter(l => (l.band || 'college') === band).map(l => l.id);
     }
 
+    /**
+     * Retourne la liste brute des filières (surchargée ou `DEFAULT_FILIERES`).
+     * @returns {Array<Object>}
+     */
     function _rawFilieres() {
         const stored = _data().filieres;
         return (Array.isArray(stored) && stored.length > 0) ? stored : DEFAULT_FILIERES;
     }
 
+    /**
+     * Retourne les niveaux par défaut autorisés pour une filière donnée
+     * (repli `LYCEE_BTS` pour les filières personnalisées).
+     *
+     * @param {string} filiereId
+     * @returns {string[]}
+     */
     function _defaultAllowedNiveauxForFiliereId(filiereId) {
         const clean = String(filiereId || '').trim().toLowerCase();
         const def = DEFAULT_FILIERES.find(d => d.id === clean);
@@ -904,6 +1123,14 @@ const AdminStore = (() => {
         return LYCEE_BTS.slice();
     }
 
+    /**
+     * Normalise et dédoublonne le tableau `allowedNiveaux` d'une filière contre
+     * les niveaux existants du référentiel.
+     *
+     * @param {string[]|undefined} rawNiv - Tableau brut de niveaux.
+     * @param {string} filiereId - Identifiant filière (pour le repli).
+     * @returns {string[]}
+     */
     function _normalizeFiliereAllowedNiveaux(rawNiv, filiereId) {
         if (Array.isArray(rawNiv) && rawNiv.length > 0) {
             const validIds = new Set(_rawLevels().map(l => l.id));
@@ -913,7 +1140,10 @@ const AdminStore = (() => {
         return _defaultAllowedNiveauxForFiliereId(filiereId);
     }
 
-    /** Retourne la liste complète des filières (config admin ou valeurs par défaut). */
+    /**
+     * Retourne la liste normalisée complète des filières (18 par défaut ou config admin).
+     * @returns {Array<{id: string, label: string, shortLabel: string, icon: string, enabled: boolean, allowedNiveaux: string[], desc: string}>}
+     */
     function getFilieres() {
         return _rawFilieres().map(f => {
             const id = String(f.id || '').trim().toLowerCase();
@@ -929,13 +1159,23 @@ const AdminStore = (() => {
         });
     }
 
-    /** Retourne uniquement les filières actives (pour les sélecteurs du jeu). */
+    /**
+     * Retourne uniquement les filières actives (garantit au moins 1 élément).
+     * @returns {Array<Object>}
+     */
     function getActiveFilieres() {
         const active = getFilieres().filter(f => f.enabled !== false);
         return active.length > 0 ? active : getFilieres().slice(0, 1);
     }
 
-    /** Indique si une filière est autorisée pour un niveau d'étude donné (ex: BTS uniquement en bts1/bts2). */
+    /**
+     * Vérifie si une filière est autorisée pour un niveau d'étude donné
+     * (ex. `bts_sio` uniquement en `bts1`/`bts2`, `stmg` uniquement en `1ere`/`terminale`).
+     *
+     * @param {Object|string} filiereOrId - Objet filière ou identifiant.
+     * @param {string} niveauId - Code niveau scolaire.
+     * @returns {boolean}
+     */
     function isFiliereAllowedForNiveau(filiereOrId, niveauId) {
         if (!isFiliereApplicable(niveauId)) return false;
         const norm = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
@@ -951,7 +1191,13 @@ const AdminStore = (() => {
         return allowed.includes(norm);
     }
 
-    /** Retourne les filières actives autorisées pour un niveau d'étude donné (Lycée 2nde, 1ère/Tle, ou BTS 1/2). */
+    /**
+     * Retourne les filières autorisées pour un niveau d'étude donné (vide au collège).
+     *
+     * @param {string} niveauId - Code niveau scolaire.
+     * @param {{includeDisabled?: boolean}} [options={}] - Inclure les filières désactivées.
+     * @returns {Array<Object>}
+     */
     function getFilieresForNiveau(niveauId, { includeDisabled = false } = {}) {
         if (!isFiliereApplicable(niveauId)) return [];
         const base = includeDisabled ? getFilieres() : getActiveFilieres();
@@ -959,7 +1205,15 @@ const AdminStore = (() => {
         return matching.length > 0 ? matching : base;
     }
 
-    /** Résout une filière cohérente pour un niveau donné (bascule intelligemment lors d'un changement Lycée ↔ BTS ou 2nde ↔ 1ère). */
+    /**
+     * Résout une filière valide pour un niveau cible lors d'un changement de
+     * classe (utilise des passerelles pédagogiques naturelles, ex. `nsi_spe` → `bts_sio`
+     * en entrant en BTS, ou `stmg` → `generale` en revenant en 2nde).
+     *
+     * @param {string} filiereId - Filière précédemment sélectionnée.
+     * @param {string} niveauId - Nouveau niveau scolaire.
+     * @returns {string} Identifiant de filière cohérent.
+     */
     function resolveFiliereForNiveau(filiereId, niveauId) {
         const clean = String(filiereId || '').toLowerCase().trim();
         if (!isFiliereApplicable(niveauId)) return clean || 'generale';
@@ -982,12 +1236,21 @@ const AdminStore = (() => {
         return allowed.length > 0 ? allowed[0].id : (clean || 'generale');
     }
 
-    /** true si l'administrateur a personnalisé les filières. */
+    /**
+     * Indique si l'administrateur a personnalisé la liste des filières.
+     * @returns {boolean}
+     */
     function filieresModified() {
         return Array.isArray(_data().filieres) && _data().filieres.length > 0;
     }
 
-    /** Valide et enregistre la liste des filières. */
+    /**
+     * Valide et sauvegarde la liste complète des filières (IDs uniques ≠ `'all'`,
+     * au moins une filière active).
+     *
+     * @param {Array<Object>} list - Filières à persister.
+     * @returns {{ok: boolean, filieres?: Array<Object>, error?: string}}
+     */
     function saveFilieres(list) {
         if (!Array.isArray(list) || list.length === 0) {
             return { ok: false, error: 'Il faut au moins une filière.' };
@@ -1021,25 +1284,46 @@ const AdminStore = (() => {
         return { ok: true, filieres: getFilieres() };
     }
 
-    /** Rétablit les filières officielles par défaut. */
+    /**
+     * Restaure les 18 filières officielles par défaut.
+     * @returns {{ok: true, filieres: Array<Object>}}
+     */
     function resetFilieres() {
         _data().filieres = null;
         _save();
         return { ok: true, filieres: getFilieres() };
     }
 
+    /**
+     * Récupère l'objet filière correspondant à un identifiant (avec repli sur la
+     * première filière active).
+     *
+     * @param {string} filiereId
+     * @returns {Object}
+     */
     function getFiliere(filiereId) {
         const clean = String(filiereId || 'generale').toLowerCase().trim();
         const list = getFilieres();
         return list.find(f => f.id === clean) || list.find(f => f.enabled !== false) || list[0];
     }
 
+    /**
+     * Retourne le libellé complet d'une filière (repli `'Voie Générale'`).
+     * @param {string} filiereId
+     * @returns {string}
+     */
     function filiereLabel(filiereId) {
         const f = getFiliere(filiereId);
         return f ? f.label : 'Voie Générale';
     }
 
-    /** Indique si la sélection de filière s'applique à ce niveau (Lycée & BTS uniquement, pas au Collège). */
+    /**
+     * Indique si le sélecteur de filière s'applique à ce niveau scolaire
+     * (`true` au Lycée et en BTS, `false` au Collège).
+     *
+     * @param {string} niveauId
+     * @returns {boolean}
+     */
     function isFiliereApplicable(niveauId) {
         const norm = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
             ? QuestionBank.normalizeNiveau(niveauId)
@@ -1048,7 +1332,12 @@ const AdminStore = (() => {
         return b === 'lycee';
     }
 
-    /** Retourne les filières autorisées pour une matière ('all' ou tableau d'ids). */
+    /**
+     * Retourne les filières autorisées pour une matière (`['all']` ou liste d'IDs).
+     *
+     * @param {Object|string} subject - Objet matière ou identifiant.
+     * @returns {string[]}
+     */
     function defaultAllowedFilieresForSubject(subject) {
         if (!subject) return ['all'];
         if (Array.isArray(subject.allowedFilieres) && subject.allowedFilieres.length > 0) {
@@ -1061,7 +1350,14 @@ const AdminStore = (() => {
         return ['all'];
     }
 
-    /** Indique si une matière est une spécialité phare de la filière sélectionnée. */
+    /**
+     * Indique si une matière constitue une spécialité phare de la filière choisie
+     * (utilisé pour la mise en avant sur le tableau de bord).
+     *
+     * @param {Object} subject - Objet matière.
+     * @param {string} filiereId - Identifiant filière.
+     * @returns {boolean}
+     */
     function isSubjectSpecialtyForFiliere(subject, filiereId) {
         if (!subject || !filiereId) return false;
         const f = String(filiereId).toLowerCase().trim();
@@ -1071,7 +1367,13 @@ const AdminStore = (() => {
         return specs.includes(f);
     }
 
-    /** Détecte les matières SES / Philosophie (strictement interdites au collège si strictCollegeSubjects actif). */
+    /**
+     * Détecte les matières SES / Philosophie (strictement interdites au collège
+     * lorsque le garde-fou `strictCollegeSubjects` est activé).
+     *
+     * @param {Object} subject
+     * @returns {boolean}
+     */
     function _isStrictLyceeSubject(subject) {
         if (!subject) return false;
         const id = String(subject.id || '').toLowerCase().trim();
@@ -1084,11 +1386,17 @@ const AdminStore = (() => {
     const COLLEGE_LEVEL_IDS = ['6eme', '5eme', '4eme', '3eme'];
 
     /**
-     * Source unique de vérité : retourne true si et seulement si `subject`
-     * est active et autorisée pour la classe `niveauId` (et la filière `filiereId`
-     * lorsque le niveau est au lycée ou en BTS).
-     * Garantit notamment l'absence totale de SES, Philosophie, NSI et matières
-     * de filières au collège, de Technologie au lycée, et de Philosophie avant la Terminale.
+     * Source unique de vérité : détermine si `subject` est active et autorisée
+     * pour le couple `(niveauId, filiereId)`.
+     * Invariants garantis :
+     * - Absence totale de SES et Philosophie au collège (si `strictCollegeSubjects`).
+     * - Respect d'une liste vide explicite (`_allowedNiveauxExplicit`).
+     * - Filtrage par filière actif uniquement en cycle Lycée & BTS.
+     *
+     * @param {Object} subject - Objet matière (système ou personnalisé).
+     * @param {string} niveauId - Code niveau scolaire.
+     * @param {string} [filiereId] - Identifiant filière (résolu automatiquement si omis).
+     * @returns {boolean}
      */
     function isSubjectAllowedForNiveau(subject, niveauId, filiereId) {
         if (!subject || subject.enabled === false) return false;
@@ -1135,10 +1443,22 @@ const AdminStore = (() => {
         return true;
     }
 
+    /* =======================================================================
+       7. REGISTRE DES MATIÈRES PAR DÉFAUT, SURCHARGES & CRUD
+       =======================================================================
+       Les 43 matières système ne sont jamais dupliquées en entier dans
+       `localStorage` : seule leur surcharge différentielle (`subjects.overrides`)
+       est stockée, tandis que les matières créées par l'admin résident dans
+       `subjects.customs` (marquées `_custom: true` pour court-circuiter
+       `QuestionBank.extend`).
+       ======================================================================= */
+
     /**
-     * Enregistre une copie des matières par défaut (RAW_DASH_SUBJECTS).
-     * Appelé une seule fois par app.js au chargement. Ces matières ne sont
-     * pas dupliquées dans localStorage : seule leur surcharge est stockée.
+     * Enregistre une copie immuable des matières par défaut (`RAW_DASH_SUBJECTS`).
+     * Appelé une seule fois au chargement par `app.js` (idempotent).
+     *
+     * @param {Array<Object>} rawSubjects - Tableau des matières système brutes.
+     * @returns {void}
      */
     function registerDefaults(rawSubjects) {
         if (defaults || !Array.isArray(rawSubjects)) return;
@@ -1167,25 +1487,45 @@ const AdminStore = (() => {
         });
     }
 
-    /** Matières par défaut enregistrées (pour le panneau d'administration). */
+    /**
+     * Retourne une copie clonée de toutes les matières système enregistrées.
+     * @returns {Array<Object>}
+     */
     function getDefaultSubjects() {
         return defaults ? Object.keys(defaults).map(id => _clone(defaults[id])) : [];
     }
 
+    /**
+     * Retourne une copie clonée d'une matière système par identifiant, ou `null`.
+     * @param {string} id
+     * @returns {Object|null}
+     */
     function getDefaultSubject(id) {
         return defaults && defaults[id] ? _clone(defaults[id]) : null;
     }
 
+    /**
+     * Indique si `id` correspond à une matière personnalisée créée en admin.
+     * @param {string} id
+     * @returns {boolean}
+     */
     function isCustom(id) {
         return _data().subjects.customs.some(c => c.id === id);
     }
 
-    /** true si une surcharge (nom/icône/leçons/niveaux) existe pour cette matière. */
+    /**
+     * Indique si une surcharge administrative existe pour cette matière système.
+     * @param {string} id
+     * @returns {boolean}
+     */
     function hasOverride(id) {
         return Object.prototype.hasOwnProperty.call(_data().subjects.overrides, id);
     }
 
-    /** true si au moins une matière personnalisée ou surcharge de matière existe. */
+    /**
+     * Indique si au moins une matière personnalisée ou une surcharge de matière existe.
+     * @returns {boolean}
+     */
     function hasSubjectCustomizations() {
         const s = _data().subjects;
         if (!s) return false;
@@ -1193,17 +1533,13 @@ const AdminStore = (() => {
             || (Boolean(s.overrides) && Object.keys(s.overrides).length > 0);
     }
 
-    /* -----------------------------------------------------------------------
-       MATIÈRES : APPLICATION DES SURCHARGES (appelé par app.js)
-       ----------------------------------------------------------------------- */
-
     /**
-     * Applique les personnalisations administrateur sur la liste brute des
-     * matières et retourne la liste effective (ordre préservé, matières
-     * personnalisées ajoutées à la fin).
-     * Les matières personnalisées sont marquées `_custom: true` : app.js ne
-     * leur applique PAS QuestionBank.extend (pas de banque de contenu propre),
-     * leurs leçons sont exactement celles écrites dans le panneau.
+     * Applique les surcharges administrateur sur la liste brute des matières et
+     * ajoute les matières personnalisées (`_custom: true`) en fin de liste.
+     * Applique également le garde-fou `strictCollegeSubjects` sur SES/Philo.
+     *
+     * @param {Array<Object>} rawSubjects - Liste brute des matières système.
+     * @returns {Array<Object>} Liste effective prête pour le jeu et le dashboard.
      */
     function applyOverrides(rawSubjects) {
         const data = _data();
@@ -1275,13 +1611,13 @@ const AdminStore = (() => {
         return result;
     }
 
-    /* -----------------------------------------------------------------------
-       MATIÈRES : OPÉRATIONS DU PANNEAU
-       ----------------------------------------------------------------------- */
-
     /**
-     * Liste « éditable » : matières par défaut + personnalisées, chacune avec
-     * ses leçons effectives (surchargées si l'admin les a modifiées).
+     * Construit la vue « éditable » pour le panneau d'administration (matières
+     * système fusionnées avec leurs surcharges + matières personnalisées, avec
+     * indicateurs `isCustom` et `customized`).
+     *
+     * @param {Array<Object>} rawSubjects - Matières système brutes.
+     * @returns {Array<Object>}
      */
     function listEditable(rawSubjects) {
         const data = _data();
@@ -1342,7 +1678,14 @@ const AdminStore = (() => {
         return out;
     }
 
-    /** Applique un renommage / changement d'icône / cycle / niveaux / filières / visibilité. */
+    /**
+     * Enregistre les métadonnées d'une matière (nom, icône, cycle, classes,
+     * filières, spécialités, visibilité, description) dans `customs` ou `overrides`.
+     *
+     * @param {string} id - Identifiant de la matière.
+     * @param {Object} [patch={}] - Champs à mettre à jour.
+     * @returns {{ok: boolean, subject?: Object, override?: Object, error?: string}}
+     */
     function saveSubjectMeta(id, patch = {}) {
         if (!id) return { ok: false, error: 'Identifiant de matière manquant.' };
         const data = _data();
@@ -1386,7 +1729,13 @@ const AdminStore = (() => {
         return { ok: true, override: _clone(ov) };
     }
 
-    /** Enregistre la liste complète des leçons d'une matière (système ou personnalisée). */
+    /**
+     * Normalise, valide puis enregistre la liste complète des leçons d'une matière.
+     *
+     * @param {string} id - Identifiant de la matière.
+     * @param {Array<Object>} lessons - Tableau non vide de leçons.
+     * @returns {{ok: boolean, lessons?: Array<Object>, error?: string}}
+     */
     function saveLessons(id, lessons) {
         if (!Array.isArray(lessons) || lessons.length === 0) return { ok: false, error: 'Il faut au moins une leçon.' };
         const clean = lessons.map(l => normalizeLesson(l));
@@ -1406,7 +1755,16 @@ const AdminStore = (() => {
         return { ok: true, lessons: clean };
     }
 
-    /** Crée une matière personnalisée (avec son cycle d'études, ses niveaux, ses filières et sa première leçon). */
+    /**
+     * Crée une matière personnalisée avec génération automatique d'ID unique,
+     * première leçon validée (ou QCM modèle) et métadonnées de ciblage.
+     *
+     * @param {string} name - Nom affiché de la matière.
+     * @param {string} [icon] - Emoji ou URL d'icône (repli `'📘'`).
+     * @param {Object} [firstLesson] - Première leçon optionnelle.
+     * @param {Object} [meta={}] - Cycle, niveaux, filières, spécialités, visibilité, description.
+     * @returns {{ok: boolean, id?: string, error?: string}}
+     */
     function createCustomSubject(name, icon, firstLesson, meta = {}) {
         const nameV = typeof name === 'string' ? name.trim() : '';
         if (!nameV) return { ok: false, error: 'Donnez un nom à la matière.' };
@@ -1454,7 +1812,12 @@ const AdminStore = (() => {
         return { ok: true, id };
     }
 
-    /** Supprime une matière personnalisée (définitif). */
+    /**
+     * Supprime définitivement une matière personnalisée.
+     *
+     * @param {string} id - Identifiant de la matière personnalisée.
+     * @returns {{ok: boolean, error?: string}}
+     */
     function deleteCustomSubject(id) {
         const data = _data();
         const idx = data.subjects.customs.findIndex(c => c.id === id);
@@ -1464,7 +1827,13 @@ const AdminStore = (() => {
         return { ok: true };
     }
 
-    /** Retire TOUTES les surcharges d'une matière système (retour à l'original). */
+    /**
+     * Supprime toutes les surcharges d'une matière système pour revenir à son
+     * état d'origine.
+     *
+     * @param {string} id - Identifiant de la matière système.
+     * @returns {{ok: boolean, error?: string}}
+     */
     function resetSubject(id) {
         if (isCustom(id)) return { ok: false, error: 'Utilisez la suppression pour une matière personnalisée.' };
         const data = _data();
@@ -2073,10 +2442,14 @@ const AdminStore = (() => {
     function exportJson(options) {
         const includeSecrets = Boolean(options && options.includeSecrets === true);
         const snapshot = _clone(_data());
-        if (!includeSecrets && snapshot && snapshot.aiConfig && Array.isArray(snapshot.aiConfig.providers)) {
-            snapshot.aiConfig.providers = snapshot.aiConfig.providers.map(p => (
-                p && typeof p === 'object' ? { ...p, apiKey: '' } : p
-            ));
+        if (snapshot && snapshot.aiConfig && Array.isArray(snapshot.aiConfig.providers)) {
+            snapshot.aiConfig.providers = snapshot.aiConfig.providers.map(p => {
+                if (!p || typeof p !== 'object') return p;
+                if (!includeSecrets || p.apiKey === '__SERVER_SECRET__') {
+                    return { ...p, apiKey: '' };
+                }
+                return p;
+            });
         }
         return JSON.stringify(snapshot, null, 2);
     }

@@ -1,11 +1,16 @@
 <?php
-/* Page « index » — servie par PHP : la session et les données du joueur sont lues dans MySQL (voir includes/). */
+/* =============================================================================
+   INDEX.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   Page d'accueil : menu principal, modale Options unifiée (classe, 18 filières,
+   audio, thèmes boutique), connexion / inscription et confirmation Quitter.
+   Le bootstrap initialise la session sécurisée, la CSP et le pont SQL.
+   ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  INDEX.PHP — EDUQUEST v2.0.0 (PHP + MySQL)
+  INDEX.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
   Page d'accueil : navigation principale, modales Options (classe, 18 filières, apparence), Connexion & Quitter.
 -->
 
@@ -63,19 +68,32 @@ require __DIR__ . '/includes/bootstrap.php';
         <!-- Menu de navigation principal -->
         <nav class="menu" aria-label="Menu principal">
             <a class="menu-button primary" href="dashboard.php"><span class="menu-btn-icon"
-                    aria-hidden="true"><svg class="eq-icon eq-icon--gold" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5" fill="currentColor" fill-opacity="0.15"/><path d="M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg></span><span class="menu-btn-text">JOUER</span></a>
+                    aria-hidden="true"><svg class="eq-icon eq-icon--gold" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.5 17.5L3 6V3h3l11.5 11.5" fill="currentColor" fill-opacity="0.15" />
+                        <path d="M13 19l6-6M16 16l4 4M19 21l2-2" />
+                        <path d="M14.5 6.5L18 3h3v3l-3.5 3.5" />
+                        <path d="M5 14l4 4M7 17l-3 3M3 19l2 2" />
+                    </svg></span><span class="menu-btn-text">JOUER</span></a>
 
             <button type="button" class="menu-button" id="openOptionsBtn"
                 onclick="window._openOptionsModal ? window._openOptionsModal() : (document.getElementById('modalOptions').hidden = false);"><span
-                    class="menu-btn-icon" aria-hidden="true"><svg class="eq-icon eq-icon--gold" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.22"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="menu-btn-text">OPTIONS</span></button>
+                    class="menu-btn-icon" aria-hidden="true"><svg class="eq-icon eq-icon--gold" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.22" />
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg></span><span class="menu-btn-text">OPTIONS</span></button>
 
             <button type="button" class="menu-button secondary" id="openLoginBtn"
                 onclick="window._openLoginModal ? window._openLoginModal() : (document.getElementById('modalLogin').hidden = false);"><span
-                    class="menu-btn-icon" aria-hidden="true"><svg class="eq-icon eq-icon--cyan" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" fill="currentColor" fill-opacity="0.2"/><path d="M5 20a7 7 0 0 1 14 0" fill="currentColor" fill-opacity="0.12"/></svg></span><span class="menu-btn-text">SE
+                    class="menu-btn-icon" aria-hidden="true"><svg class="eq-icon eq-icon--cyan" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="8" r="4" fill="currentColor" fill-opacity="0.2" />
+                        <path d="M5 20a7 7 0 0 1 14 0" fill="currentColor" fill-opacity="0.12" />
+                    </svg></span><span class="menu-btn-text">SE
                     CONNECTER</span></button>
 
             <button type="button" class="menu-button danger" id="quitButton"><span class="menu-btn-icon"
-                    aria-hidden="true"><svg class="eq-icon eq-icon--danger" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span class="menu-btn-text">QUITTER</span></button>
+                    aria-hidden="true"><svg class="eq-icon eq-icon--danger" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M6 6l12 12M18 6L6 18" />
+                    </svg></span><span class="menu-btn-text">QUITTER</span></button>
         </nav>
 
     </main>
@@ -88,21 +106,29 @@ require __DIR__ . '/includes/bootstrap.php';
     </section>
 
     <footer>
-        <div class="footer">Version 1.30.0</div>
+        <div class="footer">Version 2.1.2</div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
                 onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
     </footer>
 
     <!-- Accès sécurisé au panneau d'administration (masqué aux élèves connectés) -->
     <a class="admin-panel-link" id="adminPanelLink" href="admin.php"
-        title="Panneau d'administration sécurisé : réservé aux administrateurs"><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18"/><path d="M9.5 12l1.8 1.8 3.5-3.8"/></svg> Administration</a>
+        title="Panneau d'administration sécurisé : réservé aux administrateurs"><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18" />
+            <path d="M9.5 12l1.8 1.8 3.5-3.8" />
+        </svg> Administration</a>
 
     <!-- MODALS -->
     <div id="modalOptions" class="modal-overlay" hidden>
         <section class="options-container" role="dialog" aria-modal="true" aria-labelledby="optionsModalTitle">
             <button type="button" class="modal-top-close" id="closeOptionsX" aria-label="Fermer les options"
-                title="Fermer"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-            <h1 class="options-header" id="optionsModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.22"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> OPTIONS</h1>
+                title="Fermer"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                </svg></button>
+            <h1 class="options-header" id="optionsModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.22" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg> OPTIONS</h1>
 
             <!-- Option 1 : Son global (maître) -->
             <div class="option-group">
@@ -111,7 +137,10 @@ require __DIR__ . '/includes/bootstrap.php';
                         <input type="checkbox" id="sonsActifs" checked>
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.22"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg> Sons globaux (musique et bruitages)</span>
+                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.22" />
+                            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+                        </svg> Sons globaux (musique et bruitages)</span>
                 </label>
             </div>
 
@@ -122,7 +151,11 @@ require __DIR__ . '/includes/bootstrap.php';
                         <input type="checkbox" id="musiqueActive" checked>
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor" fill-opacity="0.22"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor" fill-opacity="0.22"/></svg> Musique de fond</span>
+                    <span class="option-label"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 18V6l11-2v12" />
+                            <circle cx="6.5" cy="18" r="2.5" fill="currentColor" fill-opacity="0.22" />
+                            <circle cx="17.5" cy="16" r="2.5" fill="currentColor" fill-opacity="0.22" />
+                        </svg> Musique de fond</span>
                 </label>
             </div>
 
@@ -133,13 +166,19 @@ require __DIR__ . '/includes/bootstrap.php';
                         <input type="checkbox" id="effetsActifs" checked>
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8.5-3 8.5h18s-3-1.5-3-8.5z" fill="currentColor" fill-opacity="0.18"/><path d="M10 20a2 2 0 0 0 4 0"/></svg> Bruitages et effets sonores</span>
+                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8.5-3 8.5h18s-3-1.5-3-8.5z" fill="currentColor" fill-opacity="0.18" />
+                            <path d="M10 20a2 2 0 0 0 4 0" />
+                        </svg> Bruitages et effets sonores</span>
                 </label>
             </div>
 
             <!-- Option 4 : Volume de la musique -->
             <div class="option-group">
-                <label class="option-label" for="volumeMusique"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.22"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg> Volume Musique</label>
+                <label class="option-label" for="volumeMusique"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.22" />
+                        <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+                    </svg> Volume Musique</label>
                 <div class="slider-container">
                     <input type="range" min="0" max="100" value="75" class="slider" id="volumeMusique">
                     <span class="volume-value" id="valueMusiqueDisplay">75%</span>
@@ -148,7 +187,10 @@ require __DIR__ . '/includes/bootstrap.php';
 
             <!-- Option 5 : Volume des effets sonores (Web Audio SFX) -->
             <div class="option-group">
-                <label class="option-label" for="volumeEffets"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.22"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/></svg> Volume Effets Sonores</label>
+                <label class="option-label" for="volumeEffets"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" fill-opacity="0.22" />
+                        <path d="M15.5 9a4.5 4.5 0 0 1 0 6" />
+                    </svg> Volume Effets Sonores</label>
                 <div class="slider-container">
                     <input type="range" min="0" max="100" value="80" class="slider" id="volumeEffets">
                     <span class="volume-value" id="valueEffetsDisplay">80%</span>
@@ -162,7 +204,10 @@ require __DIR__ . '/includes/bootstrap.php';
                         <input type="checkbox" id="modeChrono" checked>
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="currentColor" fill-opacity="0.18"/><path d="M12 9v4l2.5 2M9 3h6M12 3v2"/></svg> Mode Défi Chronométré (<span
+                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="13" r="8" fill="currentColor" fill-opacity="0.18" />
+                            <path d="M12 9v4l2.5 2M9 3h6M12 3v2" />
+                        </svg> Mode Défi Chronométré (<span
                             id="chronoDurationLabel">45s</span>)</span>
                 </label>
             </div>
@@ -174,7 +219,9 @@ require __DIR__ . '/includes/bootstrap.php';
                         <input type="checkbox" id="particules" checked>
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24"/></svg> Effets de particules</span>
+                    <span class="option-label"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24" />
+                        </svg> Effets de particules</span>
                 </label>
             </div>
 
@@ -185,7 +232,11 @@ require __DIR__ . '/includes/bootstrap.php';
                         <input type="checkbox" id="animationsActives" checked>
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label"><svg class="eq-icon eq-icon--violet" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5 5.5 5.5 0 0 0 12 3z" fill="currentColor" fill-opacity="0.18"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/><circle cx="10" cy="7.5" r="1" fill="currentColor"/></svg> Animations esthétiques de l'interface</span>
+                    <span class="option-label"><svg class="eq-icon eq-icon--violet" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5 5.5 5.5 0 0 0 12 3z" fill="currentColor" fill-opacity="0.18" />
+                            <circle cx="7.5" cy="11" r="1" fill="currentColor" />
+                            <circle cx="10" cy="7.5" r="1" fill="currentColor" />
+                        </svg> Animations esthétiques de l'interface</span>
                 </label>
                 <p class="adm-hint" style="margin-top: 4px; padding-left: 36px;">
                     Désactive les ondulations, flottements d'îles et pulsations décoratives.
@@ -199,7 +250,10 @@ require __DIR__ . '/includes/bootstrap.php';
                         <input type="checkbox" id="ecoMode">
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label"><svg class="eq-icon eq-icon--emerald" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2" fill="currentColor" fill-opacity="0.16"/><path d="M21 10v4M7 10v4M11 10v4"/></svg> Économie d'énergie</span>
+                    <span class="option-label"><svg class="eq-icon eq-icon--emerald" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="7" width="16" height="10" rx="2" fill="currentColor" fill-opacity="0.16" />
+                            <path d="M21 10v4M7 10v4M11 10v4" />
+                        </svg> Économie d'énergie</span>
                 </label>
                 <p class="adm-hint" style="margin-top: 4px; padding-left: 36px;">
                     Désactive les animations d'arrière-plan pour économiser la batterie.
@@ -208,7 +262,10 @@ require __DIR__ . '/includes/bootstrap.php';
 
             <!-- Option 9 : Niveau scolaire / Classe -->
             <div class="option-group">
-                <label class="option-label" for="optionsNiveauSelect"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5L2 9z" fill="currentColor" fill-opacity="0.22"/><path d="M6 11.5v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5M21 9.5V16"/></svg> Classe / Niveau scolaire</label>
+                <label class="option-label" for="optionsNiveauSelect"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 9l10-5 10 5-10 5L2 9z" fill="currentColor" fill-opacity="0.22" />
+                        <path d="M6 11.5v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5M21 9.5V16" />
+                    </svg> Classe / Niveau scolaire</label>
                 <div style="margin-top: 8px;">
                     <select class="dash-grade-select" id="optionsNiveauSelect" style="width: 100%; max-width: 100%;">
                         <option value="6eme">🎓 6ème (Collège)</option>
@@ -222,14 +279,17 @@ require __DIR__ . '/includes/bootstrap.php';
                         <option value="bts2">🎓 BTS 2ème année (Supérieur)</option>
                     </select>
                 </div>
-                <p class="adm-hint" style="margin-top: 4px; padding-left: 4px;">
+                <p class="adm-hint" id="optionsNiveauHint" style="margin-top: 4px; padding-left: 4px;">
                     Adapte automatiquement les matières et questions aux programmes officiels.
                 </p>
             </div>
 
             <!-- Option 9.5 : Filière / Voie d'études (Lycée & BTS) -->
             <div class="option-group" id="optionsFiliereGroup">
-                <label class="option-label" for="optionsFiliereSelect"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.14"/><polygon points="15.5,8.5 13.3,13.3 8.5,15.5 10.7,10.7" fill="currentColor" fill-opacity="0.35"/></svg> Filière / Spécialité (Lycée &amp; BTS)</label>
+                <label class="option-label" for="optionsFiliereSelect"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.14" />
+                        <polygon points="15.5,8.5 13.3,13.3 8.5,15.5 10.7,10.7" fill="currentColor" fill-opacity="0.35" />
+                    </svg> Filière / Spécialité (Lycée &amp; BTS)</label>
                 <div style="margin-top: 8px;">
                     <select class="dash-grade-select" id="optionsFiliereSelect" style="width: 100%; max-width: 100%;">
                         <option value="generale">📚 Voie Générale (SES, NSI, HGGSP, SI, HLP…)</option>
@@ -259,11 +319,18 @@ require __DIR__ . '/includes/bootstrap.php';
 
             <!-- Section Apparence -->
             <div id="optionsAppearanceSection">
-                <div class="options-section-title"><svg class="eq-icon eq-icon--gold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5 5.5 5.5 0 0 0 12 3z" fill="currentColor" fill-opacity="0.18"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/><circle cx="10" cy="7.5" r="1" fill="currentColor"/></svg> Apparence &amp; Thèmes</div>
+                <div class="options-section-title"><svg class="eq-icon eq-icon--gold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5 5.5 5.5 0 0 0 12 3z" fill="currentColor" fill-opacity="0.18" />
+                        <circle cx="7.5" cy="11" r="1" fill="currentColor" />
+                        <circle cx="10" cy="7.5" r="1" fill="currentColor" />
+                    </svg> Apparence &amp; Thèmes</div>
 
                 <div class="option-group" id="optionsThemeGroup">
                     <div class="options-theme-header">
-                        <span class="option-label"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor" fill-opacity="0.2"/><ellipse cx="12" cy="12" rx="10.5" ry="3.5" transform="rotate(-22 12 12)" fill="none"/></svg> Thèmes visuels <span class="options-theme-count" id="optionsThemeCount"></span></span>
+                        <span class="option-label"><svg class="eq-icon eq-icon--cyan" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="6" fill="currentColor" fill-opacity="0.2" />
+                                <ellipse cx="12" cy="12" rx="10.5" ry="3.5" transform="rotate(-22 12 12)" fill="none" />
+                            </svg> Thèmes visuels <span class="options-theme-count" id="optionsThemeCount"></span></span>
                         <button type="button" class="options-theme-shop-link" id="optionsOpenThemeShop">Boutique Thèmes →</button>
                     </div>
                     <div class="options-theme-grid" id="optionsThemeGrid" role="radiogroup" aria-label="Sélection du thème visuel"></div>
@@ -273,7 +340,12 @@ require __DIR__ . '/includes/bootstrap.php';
                 </div>
 
                 <div class="option-group">
-                    <label class="option-label" for="btnColorPicker"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/></svg> Couleur des boutons</label>
+                    <label class="option-label" for="btnColorPicker"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 7h16M4 12h16M4 17h16" />
+                            <circle cx="9" cy="7" r="2" fill="currentColor" />
+                            <circle cx="15" cy="12" r="2" fill="currentColor" />
+                            <circle cx="11" cy="17" r="2" fill="currentColor" />
+                        </svg> Couleur des boutons</label>
                     <div class="color-presets-row" id="btnColorPresets" role="group"
                         aria-label="Préréglages couleur des boutons">
                         <button type="button" class="color-swatch" data-btn-preset="default" data-btn="#24354f"
@@ -297,13 +369,19 @@ require __DIR__ . '/includes/bootstrap.php';
                 </div>
 
                 <div class="option-group">
-                    <label class="option-label" for="btnBrightness"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.24"/><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg> Luminosité des boutons</label>
+                    <label class="option-label" for="btnBrightness"><svg class="eq-icon eq-icon--gold" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.24" />
+                            <path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                        </svg> Luminosité des boutons</label>
                     <div class="slider-container">
                         <input type="range" min="45" max="110" value="80" class="slider" id="btnBrightness">
                         <span class="volume-value" id="valueBtnBrightnessDisplay">80%</span>
                     </div>
                     <div class="appearance-reset-row">
-                        <button type="button" class="btn-appearance-reset" id="resetAppearanceBtn"><svg class="eq-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg> Réinitialiser
+                        <button type="button" class="btn-appearance-reset" id="resetAppearanceBtn"><svg class="eq-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                                <path d="M21 3v6h-6" />
+                            </svg> Réinitialiser
                             l'apparence</button>
                     </div>
                 </div>
@@ -312,17 +390,26 @@ require __DIR__ . '/includes/bootstrap.php';
             <!-- Section GitHub, Crédits & Projet Open Source -->
             <div class="options-project-info"
                 style="margin-top: 10px; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); text-align: center; font-size: 13px; color: var(--muted, #94a3b8); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px;">
-                <span><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24"/></svg> Projet EDUQUEST</span> ·
+                <span><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24" />
+                    </svg> Projet EDUQUEST</span> ·
                 <a href="credits.php" style="color: var(--gold-soft, #f3cf7a); text-decoration: none; font-weight: 700;">✨ Les Créateurs</a> ·
                 <a href="https://github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL" target="_blank" rel="noopener noreferrer"
                     id="optionsGithubLink"
-                    style="color: var(--cyan, #38bdf8); text-decoration: none; font-weight: 600;"><svg class="eq-icon eq-icon--cyan" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" fill="currentColor" fill-opacity="0.14"/></svg> Dépôt GitHub</a>
+                    style="color: var(--cyan, #38bdf8); text-decoration: none; font-weight: 600;"><svg class="eq-icon eq-icon--cyan" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" fill="currentColor" fill-opacity="0.14" />
+                    </svg> Dépôt GitHub</a>
             </div>
 
             <!-- Boutons d'action -->
             <div class="options-buttons">
-                <button type="button" class="option-button" id="saveOptions"><svg class="eq-icon eq-icon--gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="currentColor" fill-opacity="0.16"/><path d="M17 21v-7H7v7M7 3v5h8"/></svg> SAUVEGARDER</button>
-                <button type="button" class="option-button danger" id="backButton"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> RETOUR</button>
+                <button type="button" class="option-button" id="saveOptions"><svg class="eq-icon eq-icon--gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="currentColor" fill-opacity="0.16" />
+                        <path d="M17 21v-7H7v7M7 3v5h8" />
+                    </svg> SAUVEGARDER</button>
+                <button type="button" class="option-button danger" id="backButton"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M19 12H5M11 6l-6 6 6 6" />
+                    </svg> RETOUR</button>
             </div>
 
         </section>
@@ -332,13 +419,22 @@ require __DIR__ . '/includes/bootstrap.php';
         <section class="login-container" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
             <button type="button" class="modal-top-close" id="closeLoginX"
                 onclick="document.getElementById('modalLogin').hidden = true;" aria-label="Fermer"
-                title="Fermer"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                title="Fermer"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                </svg></button>
 
-            <h1 class="options-header" id="loginModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor" fill-opacity="0.2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.2" fill="currentColor"/></svg> COMPTE</h1>
+            <h1 class="options-header" id="loginModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor" fill-opacity="0.2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    <circle cx="12" cy="16" r="1.2" fill="currentColor" />
+                </svg> COMPTE</h1>
 
             <div class="user-info-panel" id="userInfo" style="display:none;">
                 <p class="user-info-text" id="userNameDisplay">Joueur</p>
-                <button type="button" class="option-button danger" id="logoutBtn"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14"/><path d="M15 16l4-4-4-4M19 12H9"/></svg> SE DÉCONNECTER</button>
+                <button type="button" class="option-button danger" id="logoutBtn"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14" />
+                        <path d="M15 16l4-4-4-4M19 12H9" />
+                    </svg> SE DÉCONNECTER</button>
             </div>
 
             <div class="login-tabs" id="loginTabs">
@@ -352,7 +448,10 @@ require __DIR__ . '/includes/bootstrap.php';
                 </div>
 
                 <button type="button" class="menu-button primary google-login-button" id="googleLogin">
-                    <svg class="eq-icon eq-icon--cyan" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.2c0-.6-.1-1.2-.2-1.8H12v3.5h4.5a3.9 3.9 0 0 1-1.7 2.5v2.1h2.7A8 8 0 0 0 20 12.2z" fill="currentColor" fill-opacity="0.24"/><path d="M12 20a8 8 0 1 1 5.4-13.9l-2.3 2.2A4.9 4.9 0 1 0 16.5 14"/></svg> SE CONNECTER AVEC GOOGLE
+                    <svg class="eq-icon eq-icon--cyan" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 12.2c0-.6-.1-1.2-.2-1.8H12v3.5h4.5a3.9 3.9 0 0 1-1.7 2.5v2.1h2.7A8 8 0 0 0 20 12.2z" fill="currentColor" fill-opacity="0.24" />
+                        <path d="M12 20a8 8 0 1 1 5.4-13.9l-2.3 2.2A4.9 4.9 0 1 0 16.5 14" />
+                    </svg> SE CONNECTER AVEC GOOGLE
                 </button>
 
                 <div class="login-separator">
@@ -366,9 +465,13 @@ require __DIR__ . '/includes/bootstrap.php';
                     autocomplete="current-password">
 
                 <div class="options-buttons">
-                    <button type="button" class="option-button" id="classicLogin"><svg class="eq-icon eq-icon--emerald" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg> CONNEXION</button>
+                    <button type="button" class="option-button" id="classicLogin"><svg class="eq-icon eq-icon--emerald" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 13l4 4L19 7" />
+                        </svg> CONNEXION</button>
                     <button type="button" class="option-button danger"
-                        onclick="document.getElementById('modalLogin').hidden = true;"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> RETOUR</button>
+                        onclick="document.getElementById('modalLogin').hidden = true;"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19 12H5M11 6l-6 6 6 6" />
+                        </svg> RETOUR</button>
                 </div>
             </div>
 
@@ -390,9 +493,13 @@ require __DIR__ . '/includes/bootstrap.php';
                     autocomplete="new-password">
 
                 <div class="options-buttons">
-                    <button type="button" class="option-button" id="registerBtn"><svg class="eq-icon eq-icon--gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24"/></svg> CRÉER UN COMPTE</button>
+                    <button type="button" class="option-button" id="registerBtn"><svg class="eq-icon eq-icon--gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24" />
+                        </svg> CRÉER UN COMPTE</button>
                     <button type="button" class="option-button danger"
-                        onclick="document.getElementById('modalLogin').hidden = true;"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> RETOUR</button>
+                        onclick="document.getElementById('modalLogin').hidden = true;"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19 12H5M11 6l-6 6 6 6" />
+                        </svg> RETOUR</button>
                 </div>
             </div>
 
@@ -402,13 +509,20 @@ require __DIR__ . '/includes/bootstrap.php';
     <!-- Modale de confirmation Quitter -->
     <div id="modalQuitConfirm" class="modal-overlay" hidden>
         <section class="quit-modal-card" role="dialog" aria-modal="true" aria-labelledby="quitModalTitle">
-            <div class="quit-modal-icon"><svg class="eq-icon eq-icon--danger" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14"/><path d="M15 16l4-4-4-4M19 12H9"/></svg></div>
+            <div class="quit-modal-icon"><svg class="eq-icon eq-icon--danger" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14" />
+                    <path d="M15 16l4-4-4-4M19 12H9" />
+                </svg></div>
             <h2 class="quit-modal-title" id="quitModalTitle">Quitter EDUQUEST ?</h2>
             <p class="quit-modal-text">Ta progression est automatiquement sauvegardée. La musique sera coupée et la page
                 va se fermer.</p>
             <div class="quit-modal-actions">
-                <button type="button" class="option-button danger" id="confirmQuitYes"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg> QUITTER MAINTENANT</button>
-                <button type="button" class="option-button" id="confirmQuitCancel"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> RESTER</button>
+                <button type="button" class="option-button danger" id="confirmQuitYes"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6L6 18" />
+                    </svg> QUITTER MAINTENANT</button>
+                <button type="button" class="option-button" id="confirmQuitCancel"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M19 12H5M11 6l-6 6 6 6" />
+                    </svg> RESTER</button>
             </div>
         </section>
     </div>

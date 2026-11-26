@@ -1,26 +1,38 @@
 /* ==========================================================================
-   GLOBAL.CSS — EDUQUEST v1.30.0
-   Feuille de style partagée entre TOUTES les pages HTML.
+   GLOBAL.CSS — EDUQUEST v2.1.2
+   Feuille de style socle partagée entre les pages applicatives (index.php,
+   dashboard.php, map.php). Doit toujours être chargée AVANT style.css et
+   quests.css. (Note : admin.php et legal.php utilisent admin.css autonome.)
 
-   CONTENU :
-   1. Polices Google Fonts (Cinzel + Rajdhani)
-   2. Réinitialisation CSS et variables de couleur (:root)
-   3. Style de base du body
-   4. Arrière-plan spatial multi-couches (.background, .stars, .clouds)
-   5. Composants réutilisables (boutons, roue options, notifications, footer)
-   6. Animations globales (@keyframes)
+   DÉPENDANCES :
+   - Polices Google Fonts Cinzel (titres/boutons) & Rajdhani (textes courants)
+     chargées via <link> dans le HTML pour éviter tout @import bloquant.
+   - Pilotage dynamique par js/app.js (tokens --ui-*, attributs data-theme,
+     data-theme-custom, data-btn-custom, data-ui-custom, body.no-particles)
+     et js/core/audio-manager.js (.audio-toggle-fab).
 
-   POLICES UTILISÉES :
-   - Cinzel      → titres et boutons (style médiéval / fantasy)
-   - Rajdhani    → textes courants (lisible, légèrement technique)
+   SOMMAIRE DES SECTIONS :
+   1.  Polices & Réinitialisation CSS
+   2.  Variables de couleur & Tokens d'apparence (:root)
+   3.  Style de base du html / body
+   4.  Arrière-plan spatial multi-couches (.background, .stars, .clouds)
+   5.  Composants communs (.menu-button, .option-button, .options-wheel,
+       .audio-toggle-fab, bandeau d'annonce, icônes SVG .eq-icon,
+       notifications toast, footer, focus clavier WCAG, liens admin & légaux)
+   6.  Responsive mobile partagé (≤ 768px & ≤ 600px)
+   7.  Animations globales (@keyframes)
+   8.  Fiabilisation des hitboxes (pointer-events: none sur pseudo-éléments)
+   9.  Thèmes visuels de la boutique (15 thèmes [data-theme] + custom)
+   10. Personnalisation d'apparence prioritaire ([data-btn-custom], [data-ui-custom])
+   11. Transition dynamique d'expulsion & Badge Multi-IA (.ai-pool-badge)
+   12. Accessibilité système (prefers-reduced-motion: reduce)
 
    DESIGN SYSTEM :
-   Le projet utilise un thème "spatial médiéval" avec :
-     - Fond sombre nuit (proche du noir) avec dégradés de bleu et vert
-     - Étoiles scintillantes générées dynamiquement par JS
-     - Nuages flottants générés dynamiquement par JS
+   Thème « spatial médiéval » Astral & Or :
+     - Fond sombre nuit avec dégradés bleu/forêt, vignette et scanlines
+     - Étoiles scintillantes et nuages flottants générés en JS
      - Glassmorphisme sur les panneaux et boutons (backdrop-filter: blur)
-     - Couleurs dorées (#c8a84b) pour les accents et surbrillances
+     - Accents dorés (#c8a84b) et contrôle de luminosité (--btn-brightness)
    ========================================================================== */
 
 
@@ -84,15 +96,28 @@
 /* --------------------------------------------------------------------------
    3. STYLE DE BASE DU BODY
    -------------------------------------------------------------------------- */
+html {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 body {
     font-family: 'Rajdhani', 'Courier New', monospace;
     /* Rajdhani comme police principale, avec fallbacks système */
 
-    overflow-x: hidden; /* Empêche le scroll horizontal (les nuages sortent à droite) */
+    overflow-x: clip;   /* Empêche tout scroll horizontal sans casser position: sticky */
     overflow-y: auto;   /* Scroll vertical autorisé si le contenu dépasse */
     background: var(--c-night); /* Couleur de fond de secours si le CSS .background rate */
     min-height: 100vh;  /* Assure que le body occupe au moins tout l'écran */
+    min-height: 100dvh; /* Gère dynamiquement les barres d'adresse mobiles iOS/Android */
     color: var(--c-white); /* Couleur de texte par défaut */
+    -webkit-tap-highlight-color: rgba(200, 168, 75, 0.22);
+}
+
+/* Supprime le délai tactile 300ms sur mobile pour tous les contrôles interactifs */
+button, a, select, input, textarea, label, [role="button"] {
+    touch-action: manipulation;
 }
 
 /* --------------------------------------------------------------------------
@@ -241,6 +266,9 @@ body.no-particles .clouds {
 .menu-btn-text {
     display: inline-block;
     line-height: 1.2;
+    min-width: 0;
+    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
 /* Correctif v1.27.0 : style sombre et confortable pour TOUS les .option-button
@@ -366,7 +394,7 @@ body.no-particles .clouds {
     cursor: pointer;
     transition: all 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
     user-select: none;
-    pointer-events: auto; /* Overrides le pointer-events:none du parent sur map.html */
+    pointer-events: auto; /* Overrides le pointer-events:none du parent sur map.php */
 }
 
 /* Survol : rotation de 90° + bordure dorée + ombre lumineuse */
@@ -450,7 +478,10 @@ body.no-particles .clouds {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-wrap: wrap;
     gap: 8px;
+    overflow-wrap: break-word;
+    word-break: break-word;
     box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4);
 }
 .site-announcement-banner[hidden] { display: none; }
@@ -527,7 +558,7 @@ body.no-particles .clouds {
     box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 20px rgba(74,124,89,0.3);
     z-index: 10000; /* Au-dessus de absolument tout, même les modales */
     /* slideInRight : entre depuis la droite / fadeOut : sort vers la droite après 2.5s */
-    animation: slideInRight 0.4s cubic-bezier(0.22,1,0.36,1), fadeOut 0.5s ease 2.5s;
+    animation: slideInRight 0.4s cubic-bezier(0.22,1,0.36,1), fadeOut 0.5s ease 2.5s forwards;
     pointer-events: none; /* Ne capture pas les clics (derrière si besoin) */
 }
 
@@ -610,13 +641,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 
 /* --------------------------------------------------------------------------
-   v1.19 — Accès discret au panneau d'administration (index.html)
+   v1.19 — Accès discret au panneau d'administration (index.php)
    -------------------------------------------------------------------------- */
 .admin-panel-link {
     position: fixed;
     bottom: 10px;
     left: 12px;
-    z-index: 9999;
+    z-index: 500;
     font-family: 'Rajdhani', sans-serif;
     font-size: 13px;
     letter-spacing: 0.5px;
@@ -656,10 +687,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .legal-links a:hover { color: #e6cf8a; background: rgba(200, 168, 75, 0.25); }
 
 /* --------------------------------------------------------------------------
-   v1.21 — RESPONSIVE MOBILE (téléphones, ≤ 600px)
-   Regroupe les adaptations communes à toutes les pages : éléments flottants
-   (roue ⚙, pied de page, liens légaux, boutons retour) qui se chevauchent
-   sur petit écran. Les adaptations par page restent dans style.css/admin.css.
+   6. RESPONSIVE MOBILE PARTAGÉ (≤ 768px & ≤ 600px)
+   Regroupe les adaptations communes à toutes les pages : allègement GPU des
+   nuages, placement uniforme de .audio-toggle-fab et .options-wheel,
+   hiérarchie z-index mobile (< modales 10050), notifications en haut,
+   et footer dégagé de la barre basse mobile.
    -------------------------------------------------------------------------- */
 @media (max-width: 768px) {
     body {
@@ -733,6 +765,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     }
 }
 
+/* --- Breakpoint smartphones étroits (≤ 600px) : footer accueil & liens bas --- */
 @media (max-width: 600px) {
     /* Pied de page sur l'accueil (avec ou sans crédits) : au-dessus des liens Admin & Légaux, sans collision */
     body:not(:has(#dashboardPage)):not(:has(.subject-page)) .footer {
@@ -765,6 +798,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     }
 }
 
+/* --------------------------------------------------------------------------
+   7. ANIMATIONS GLOBALES (@keyframes suite : float, fadeIn, panelSlideIn, toasts)
+   -------------------------------------------------------------------------- */
 /* Nuage : déplacement horizontal continu depuis left: -320px jusqu'au-delà du bord droit */
 @keyframes float {
     from { transform: translateX(0); }
@@ -796,8 +832,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 
 /* --------------------------------------------------------------------------
-   FIABILISATION DES HITBOXES DE BOUTONS
-   Empêche les pseudo-éléments décoratifs d'intercepter les clics
+   8. FIABILISATION DES HITBOXES DE BOUTONS
+   Empêche les pseudo-éléments décoratifs d'intercepter les clics.
    -------------------------------------------------------------------------- */
 button::before,
 button::after,
@@ -826,7 +862,7 @@ button::after,
 }
 
 /* --------------------------------------------------------------------------
-   THÈMES VISUELS DE LA BOUTIQUE (data-theme)
+   9. THÈMES VISUELS DE LA BOUTIQUE (15 thèmes [data-theme] + thème custom)
    -------------------------------------------------------------------------- */
 /* Thème de boutique créé ou recoloré depuis l'administration (v2.0.0) :
    palette dérivée de la couleur de l'article (voir applyShopThemeColor dans js/app.js) */
@@ -1043,9 +1079,9 @@ html[data-theme-custom] .background {
 }
 
 /* --------------------------------------------------------------------------
-   PERSONNALISATION D'APPARENCE (Options → Apparence, prioritaire sur data-theme)
-   Placé en fin de feuille pour que les couleurs choisies dans Options
-   s'appliquent toujours immédiatement, même si un thème boutique est actif.
+   10. PERSONNALISATION D'APPARENCE PRIORITAIRE (Options → Apparence)
+   Placé après data-theme pour que les couleurs personnalisées choisies dans
+   Options s'appliquent immédiatement, même lorsqu'un thème boutique est actif.
    -------------------------------------------------------------------------- */
 [data-btn-custom="true"] .menu-button:not(.danger),
 [data-btn-custom="true"] .dash-btn-primary,
@@ -1092,7 +1128,7 @@ html[data-theme-custom] .background {
 }
 
 /* --------------------------------------------------------------------------
-   TRANSITION DYNAMIQUE D'EXPULSION (Changement de classe / matière hors programme)
+   11. TRANSITION DYNAMIQUE D'EXPULSION & BADGE MULTI-IA (.ai-pool-badge)
    -------------------------------------------------------------------------- */
 .class-expulsion-overlay {
     position: fixed;
@@ -1179,6 +1215,17 @@ html[data-theme-custom] .background {
     color: #e4ccff;
 }
 
+/* Pause complète des animations CSS lorsque l'onglet est masqué (économie batterie/GPU) */
+body.tab-hidden *,
+body.tab-hidden *::before,
+body.tab-hidden *::after {
+    animation-play-state: paused !important;
+}
+
+/* --------------------------------------------------------------------------
+   12. ACCESSIBILITÉ SYSTÈME (prefers-reduced-motion: reduce)
+   Coupe les animations globales d'arrière-plan, toasts et overlays.
+   -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
     .star, .cloud, .notification, .class-expulsion-overlay, .class-expulsion-card {
         animation: none !important;

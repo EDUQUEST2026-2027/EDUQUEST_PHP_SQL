@@ -1,39 +1,54 @@
-# Guide de Persistance & Schéma des Données — EDUQUEST (v2.0.0)
+# Guide de Persistance & Schéma des Données — EDUQUEST v2.1.2
 
-EDUQUEST implémente une couche d'accès aux données unifiée (`js/db.js`) capable de fonctionner dans deux modes transparents pour l'application :
-1. **Mode Local (par défaut) :** Persistance 100 % hors-ligne dans le `localStorage` du navigateur avec isolation complète par profil d'élève.
-2. **Mode serveur PHP / MySQL (v2.0.0) :** pour un joueur connecté, les données sont lues et enregistrées dans MySQL (voir [§ 2](#2-mode-serveur-php--mysql-v200) et [BACKEND_PHP_MYSQL.md](BACKEND_PHP_MYSQL.md)).
+EDUQUEST repose sur une couche d'accès aux données unifiée (`js/db.js` + `js/server-sync.js` + `includes/state.php`) fonctionnant de manière transparente dans deux modes :
+
+1. **Mode Serveur PHP 8 / MySQL (principal pour les comptes connectés) :** les données de référence sont stockées dans 12 tables MySQL, injectées au chargement via `window.EDUQUEST_SERVER`, puis synchronisées en temps réel par `js/server-sync.js` → `api/sync.php` avec contrôle anti-triche serveur.
+2. **Mode Local hors-ligne (invités ou repli sans base) :** persistance 100 % navigateur dans `localStorage` avec isolation stricte par compte et cache PWA (`service-worker.js`).
 
 ---
 
-## 1. Mode Local (LocalStorage)
+## 1. Clés `localStorage` et `sessionStorage`
 
-Toutes les clés sont préfixées par `eduquest_` pour éviter tout conflit avec d'autres applications. Les clés marquées `<scope>` sont cloisonnées par compte (`guest` pour un invité, ou identifiant normalisé du joueur connecté) :
+Toutes les clés applicatives sont préfixées par `eduquest_`. Le suffixe `<scope>` vaut `guest` pour un invité, ou `u_<email_normalise>` pour un compte connecté (règle identique entre `_userScope()` dans `js/db.js` et `eq_scope()` dans `includes/state.php`).
 
-| Clé | Type | Description |
+### A. Données cloisonnées par utilisateur (`<scope>`)
+
+| Clé | Type | Description & Correspondance SQL |
 |---|---|---|
-| `eduquest_opts_<scope>` *(et `eduquest_options` invité)* | `Object` | Préférences du joueur (audio, particules, animations, apparence, mode chrono, éco-énergie, XP/pièces/skins/thème/avatar/titre équipés, état replié missions/menu bas mobile) |
-| `eduquest_niveau_<scope>` *(et `eduquest_niveau` invité)* | `String` | Niveau scolaire sélectionné par l'élève (`6eme` → `terminale`, `bts1`, `bts2`) |
-| `eduquest_filiere_<scope>` *(et `eduquest_filiere` invité)* | `String` | Filière scolaire sélectionnée au lycée/BTS parmi les 18 filières officielles cohérentes avec la classe (`2nde` : 6 voies, `1ere`/`terminale` : 15 voies, `bts1`/`bts2` : 4 voies) |
-| `eduquest_prog_<scope>_<matiere>_<niveau>` | `Object` | Progression détaillée par matière et par classe (`{ levels: { "1": { unlocked, stars }, ... } }`) |
-| `eduquest_session` | `Object` | Session active (`{ token, username, email, role, adminProof? }`) |
-| `eduquest_local_users` | `Array` | Comptes locaux enregistrés (`{ email, username, password, role, created }`) — mots de passe hachés **PBKDF2-SHA256 salé** (`pbkdf2_*`, 100 000 itérations, migration transparente des anciens `sh_*`/`lh_*`) |
-| `eduquest_admin_panel_lock` *(sessionStorage)* | `Object` | Verrou de session admin isolé à l'onglet (`{ email, proof, token, openedAt, lastActivityAt }`), détruit automatiquement à la fermeture de l'onglet ou après inactivité |
-| `eduquest_admin_lockout` | `Object` | Compteur anti-force brute du panneau admin (blocage progressif 60 s / 5 min / 15 min après 5 échecs) |
-| `eduquest_admin_security` | `Object` | Paramètres de sécurité du panneau admin (délai d'inactivité et hash PBKDF2 du Code PIN optionnel — exclu de `AdminStore.exportJson()`) |
-| `eduquest_admin_audit` | `Array` | Journal d'audit des 50 derniers événements de sécurité du panneau admin |
-| `eduquest_quests_<scope>` *(et `eduquest_daily_quests`)* | `Object` | État des quêtes du jour et coffre bonus quotidien |
-| `eduquest_boosters_<scope>` | `Object` | Stock de potions consommables (`boost-xp`, `boost-shield`, `boost-coins`, `boost-time`, `boost-combo`) |
-| `eduquest_boosters_history_<scope>` | `Object` | Historique des potions acquises et utilisées (`{ acquired: {}, used: {} }`) pour les succès |
-| `eduquest_streak_<scope>` | `Object` | Série de victoires et combo (`{ count, best, combo, maxCombo, lastPlayedDate }`) |
-| `eduquest_attempts_<scope>` | `Object` | Suivi anti-triche par niveau (erreurs persistées, bouclier consommé, sel de réinitialisation, signatures ratées) |
-| `eduquest_adaptive_<scope>` | `Object` | Historique anti-répétition (jusqu'à 240 signatures FIFO) et palier adaptatif par matière et par classe |
-| `eduquest_audio_manual_mute` | `String` | État de coupure audio manuelle (`'true'` / `'false'`) empêchant toute réactivation parasite |
-| `eduquest_current_track` / `eduquest_music_time` | `String` | Piste musicale et position temporelle pour la continuité inter-pages |
-| `eduquest_admin_data` | `Object` | Configuration globale, niveaux, filières, matières, leçons, boutique, succès, quêtes, pool Multi-IA et crédits (`AdminStore`) |
-| `eduquest_cookie_consent` | `Object` | Choix de consentement RGPD/CNIL (durée de validité 12 mois) |
+| `eduquest_opts_<scope>` *(invité : `eduquest_options`)* | `Object` | Préférences UI/audio (30 clés autorisées : audio, chrono, particules, animations, éco-énergie, apparence, `dash_xp`, `dash_coins`, `dash_total_score`, `dash_badges`, `dash_progress`, `dash_ownedSkins`, `dash_equipped*`, `dash_quests_collapsed`, `mobile_bottom_nav_hidden`) → tables `parametres`, `joueurs` et miroir `inventaire` |
+| `eduquest_niveau_<scope>` *(invité : `eduquest_niveau`)* | `String` | Classe active (`6eme` → `terminale`, `bts1`, `bts2`) → `joueurs.niveau` + `profils` |
+| `eduquest_filiere_<scope>` *(invité : `eduquest_filiere`)* | `String` | Filière lycée/BTS active parmi les 18 voies officielles cohérentes avec la classe → `joueurs.filiere` + `profils` |
+| `eduquest_prog_<scope>_<matiere>_<niveau>` | `Object` | Progression détaillée par matière et par classe (`{ levels: { "1": { unlocked: true, stars: 3 }, ... } }`) → table `progression` |
+| `eduquest_quests_<scope>` *(invité : `eduquest_daily_quests`)* | `Object` | État des 3 missions quotidiennes et coffre bonus du jour → table `quetes_journalieres` |
+| `eduquest_boosters_<scope>` | `Object` | Stock des 5 potions consommables (`boost-xp`, `boost-shield`, `boost-coins`, `boost-time`, `boost-combo`) → table `inventaire` (`categorie='booster'`) |
+| `eduquest_boosters_history_<scope>` | `Object` | Historique `{ acquired: {}, used: {} }` pour l'attribution des succès → `donnees_joueur.boosters_history` |
+| `eduquest_streak_<scope>` | `Object` | Série de victoires et combo (`{ count, best, combo, maxCombo, lastPlayedDate }`) → `donnees_joueur.streak` + `joueurs.streak/max_streak` |
+| `eduquest_attempts_<scope>` | `Object` | Suivi anti-triche par niveau (erreurs persistées, bouclier consommé, sel anti-répétition, signatures ratées) → `donnees_joueur.attempts` |
+| `eduquest_adaptive_<scope>` | `Object` | Historique anti-répétition FIFO (jusqu'à 240 signatures) et palier adaptatif par `(matière, classe)` → `donnees_joueur.adaptive` |
 
-### Structure réelle de `eduquest_admin_data` (`AdminStore`, format `v: 1`) :
+> **Synthèse de niveau & Bilan des compétences (`js/core/skills-summary.js`) :** ne crée aucune clé supplémentaire ; le moteur calcule en temps réel (de manière pure et déterministe) le rang, le score global `/100`, les 5 piliers du radar SVG et les points forts/axes de progrès à partir des progressions (`eduquest_prog_*`), de `dash_xp`, `dash_badges`, `eduquest_streak_*` et des règles officielles d'`AdminStore`.
+
+### B. Données globales, session, synchronisation & préférences appareil
+
+| Clé | Stockage | Description |
+|---|---|---|
+| `eduquest_session` | `localStorage` | Session courante (`{ token: 'php-session', server: true, username, email, role }` en mode serveur, ou preuve PBKDF2 en local) |
+| `eduquest_sync_pending` | `localStorage` | File d'attente des mutations non encore confirmées par `api/sync.php` (protège contre toute perte hors-ligne) |
+| `eduquest_sync_stamp` | `localStorage` | Horodatage serveur (`generatedAt` / `serverTime`) empêchant une page en cache périmée d'écraser des données plus récentes |
+| `eduquest_local_users` | `localStorage` | Comptes locaux hors-ligne uniquement (mots de passe hachés **PBKDF2-SHA256**, 100 000 itérations ; inutilisé en mode serveur MySQL) |
+| `eduquest_admin_data` | `localStorage` | Configuration globale `AdminStore` (niveaux, filières, matières, leçons, boutique, badges, quêtes, IA sans secrets, crédits) → `configuration_globale.admin_data` |
+| `eduquest_admin_security` | `localStorage` | Paramètres sécurité admin (`pinEnabled`, `pinHash: 'server'` en mode PHP, `inactivityMinutes`) → `configuration_globale.admin_security` |
+| `eduquest_admin_audit` | `localStorage` | Journal d'audit des 100 derniers événements de sécurité admin → `configuration_globale.admin_audit` |
+| `eduquest_admin_panel_lock` | `sessionStorage` | Verrou de session du panneau admin isolé à l'onglet (détruit à la fermeture de l'onglet ou par inactivité) |
+| `eduquest_admin_lockout` | `localStorage` | Compteur local anti-force brute (mode hors-ligne ; côté serveur : `kv_counters`) |
+| `eduquest_audio_manual_mute` | `localStorage` | Persistance stricte de la coupure audio manuelle (`'true'` / `'false'`) |
+| `eduquest_current_track`, `eduquest_music_time` | `localStorage` | Continuité musicale inter-pages (indice de piste et position en secondes) |
+| `eduquest_cookie_consent` | `localStorage` | Choix de consentement RGPD/CNIL (validité 12 mois) |
+
+---
+
+## 2. Schéma JSON de `eduquest_admin_data` (`AdminStore`, format `v: 1`)
+
 ```json
 {
   "v": 1,
@@ -53,14 +68,8 @@ Toutes les clés sont préfixées par `eduquest_` pour éviter tout conflit avec
     },
     "customs": []
   },
-  "shop": {
-    "overrides": {},
-    "customs": []
-  },
-  "badges": {
-    "overrides": {},
-    "customs": []
-  },
+  "shop": { "overrides": {}, "customs": [] },
+  "badges": { "overrides": {}, "customs": [] },
   "quests": null,
   "rewards": {
     "xpBase": 15,
@@ -105,19 +114,32 @@ Toutes les clés sont préfixées par `eduquest_` pour éviter tout conflit avec
 }
 ```
 
-### Isolation des données par utilisateur
-Lorsqu'un joueur se connecte (`DB.login`), `db.js` cloisonne automatiquement toutes ses données via son identifiant de portée (`_userScope()`). Ainsi, plusieurs élèves utilisant la même tablette ou le même poste en salle informatique ne partagent ni leur classe, ni leur filière, ni leur progression, ni leurs pièces, ni leurs boosters, ni leurs succès.
+> En mode serveur PHP, `eq_sanitize_admin_data_for_client()` masque systématiquement `aiConfig.providers[].apiKey` en `__SERVER_SECRET__` pour l'administrateur (restauré à la sauvegarde) et supprime toutes les clés API et URLs de webhooks pour les élèves/visiteurs.
 
 ---
 
-## 2. Mode serveur PHP / MySQL (v2.0.0)
+## 3. Protocole de synchronisation & réconciliation (`js/server-sync.js` ↔ `api/sync.php`)
 
-Quand le site est servi par PHP (`index.php`, `dashboard.php`, …), les clés ci-dessus restent le format de travail du jeu, mais elles ne sont plus qu'un **cache** : pour un joueur connecté, elles sont remplies depuis MySQL à chaque page et chaque modification est renvoyée au serveur par `js/server-sync.js` → `api/sync.php`.
+1. **Hydratation au chargement :**
+   - `server-sync.js` compare `EDUQUEST_SERVER.generatedAt` à `eduquest_sync_stamp`. Si la page provient d'un cache plus ancien que la dernière écriture confirmée, l'état serveur périmé est ignoré.
+   - Les clés encore en attente dans `eduquest_sync_pending` ne sont **jamais écrasées** par le serveur ; un flush est immédiatement replanifié.
+   - Les anciennes clés du scope courant absentes côté serveur (ex. après un `resetProgress` administrateur) sont purgées localement.
+2. **Capture et regroupement :**
+   - `Storage.prototype.setItem` / `removeItem` sont interceptés pour les clés synchronisables du joueur courant (et les 3 clés globales pour un admin).
+   - Les écritures sont dédupliquées dans `eduquest_sync_pending` et envoyées en un lot POST JSON à `api/sync.php` après 700 ms d'accalmie (ou immédiatement sur `pagehide` / `visibilitychange: hidden` / `logout`).
+3. **Validation serveur transactionnelle :**
+   - Chaque clé du lot `changes` est appliquée dans sa propre transaction PDO par `eq_apply_change()`.
+   - Toute clé hors portée, hors liste blanche ou violant un garde-fou anti-triche (voir [SECURITE.md](SECURITE.md)) est renvoyée dans `ignored[]` sans bloquer les autres clés légitimes.
+4. **Réinitialisation cohérente :**
+   - Côté serveur (`eq_reset_progress()`) comme côté local (`DB.updateLocalMemberData({ resetProgress: true })`), la réinitialisation purge progression, quêtes, boosters, historique et remet `dash_xp='0'`, `dash_coins='30'`, `dash_badges='[]'`, `dash_progress='{}'`, `dash_total_score='0'`.
 
-Changements par rapport au mode local :
-- `eduquest_session` vient de la session PHP (`{ token: 'php-session', server: true, username, email, role }`) ;
-- `eduquest_local_users` n'est plus utilisé : les comptes sont dans la table `joueurs` (mots de passe bcrypt) ;
-- `eduquest_sync_pending` (file des modifications non encore envoyées) et `eduquest_sync_stamp` (horodatage des dernières données serveur) sont ajoutés ;
-- l'ancien mode `API_URL` de `js/db.js` reste présent mais n'est pas utilisé.
+---
 
-📘 Tables, correspondance clé ⇄ table, routes d'API, sécurité et déploiement : **[BACKEND_PHP_MYSQL.md](BACKEND_PHP_MYSQL.md)**.
+## 4. Isolation multi-élèves sur poste partagé
+
+En salle informatique ou sur tablette partagée :
+- chaque compte connecté dispose de son propre `<scope>` dans `localStorage` ;
+- la déconnexion flush d'abord les changements en attente vers MySQL, appelle `api/auth.php?action=logout`, régénère la session et le jeton CSRF, et bascule proprement vers la portée `guest` ;
+- le panneau `admin.php` maintient en plus un verrou d'onglet `sessionStorage` détruit dès la fermeture de l'onglet.
+
+📘 Voir également : [BACKEND_PHP_MYSQL.md](BACKEND_PHP_MYSQL.md) et [SECURITE.md](SECURITE.md).

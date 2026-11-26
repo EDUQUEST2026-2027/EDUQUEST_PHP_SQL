@@ -1,0 +1,13 @@
+# Configuration locale contenant les identifiants MySQL (jamais versionnée)
+includes/config.local.json
+includes/config.local.php
+
+# Archives, fichiers système et dépendances locales
+*.zip
+*.bak
+*.log
+.DS_Store
+Thumbs.db
+node_modules/
+.env
+.env.*

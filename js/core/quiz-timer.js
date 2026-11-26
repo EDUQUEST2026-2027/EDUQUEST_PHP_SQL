@@ -1,18 +1,24 @@
 /* =============================================================================
-   QUIZ-TIMER.JS — EDUQUEST v1.29.1
+   QUIZ-TIMER.JS — EDUQUEST v2.1.2
    Gestionnaire unifié et fiable du chronomètre des exercices.
 
-   POURQUOI CE MODULE :
-   Corrige définitivement le bug où le chronomètre ne fonctionnait que pour le
-   premier exercice (conflits de timers globaux, DOM obsolète sur exercice 2+,
-   durée codée en dur à 30s ignorant la config admin, fuites sur fermeture).
+   RÔLE ARCHITECTURAL :
+   - Remplace les timers globaux fragiles par des instances isolées par modale,
+     garantissant un redémarrage propre à chaque exercice (niveaux 1 à 100) et
+     à chaque nouvel essai sans fuite d'intervalle.
+   - S'appuie sur l'horloge réelle (`Date.now()`) pour éviter toute dérive en
+     cas de ralentissement d'onglet, avec déclenchement UNIQUE de `onExpire()`.
+   - Résout dynamiquement la durée et l'autorisation depuis `AdminStore` / `DB`
+     et met à jour le DOM avec mise en cache des nœuds connectés.
 
-   GARANTIES :
-   - Horloge réelle (Date.now) : aucune dérive même si l'onglet ralentit.
-   - Redémarrage propre garanti à chaque exercice (niveau 1 à 100) et à chaque essai.
-   - Déclenchement UNIQUE de onExpire() à 0s.
-   - Durée dynamique depuis AdminStore.getSiteConfig().quizTimerSeconds (repli 30s).
-   - Export UMD : window.QuizTimer (navigateur) & module.exports (Node tests).
+   DÉPENDANCES : AdminStore (optionnel), GameRules (optionnel), DB (optionnel),
+                 EduIcons (optionnel)
+   EXPORTS UMD : window.QuizTimer, globalThis.QuizTimer, module.exports
+
+   SOMMAIRE :
+   1. Configuration & état d'activation (AdminStore / DB)
+   2. Résolution des identifiants DOM & fabrique d'instance `create()`
+   3. Rendu HTML & mise à jour DOM optimisée de la barre chrono
    ============================================================================= */
 (function (root, factory) {
     const api = factory(root);
@@ -21,10 +27,19 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
 
+    /* ================= 1. CONFIGURATION & ACTIVATION ================= */
+
     const DEFAULT_DURATION_S = 30;
+    /** Fréquence de rafraîchissement (ms) : fluide sans surcharger le thread UI. */
     const TICK_MS = 200;
 
-    /** Retourne la durée configurée du chronomètre (en secondes). */
+    /**
+     * Retourne la durée configurée du chronomètre (en secondes).
+     * Priorité : `AdminStore.getSiteConfig().quizTimerSeconds` (>= 5s) →
+     * `GameRules.QUIZ_DURATION_S` → `DEFAULT_DURATION_S` (30s).
+     *
+     * @returns {number} Durée en secondes.
+     */
     function getConfiguredDuration() {
         try {
             const store = root && root.AdminStore;
@@ -39,7 +54,11 @@
         return (rules && Number(rules.QUIZ_DURATION_S) > 0) ? Number(rules.QUIZ_DURATION_S) : DEFAULT_DURATION_S;
     }
 
-    /** Retourne true si le mode Défi Chronométré est autorisé globalement par l'admin. */
+    /**
+     * Indique si le mode Défi Chronométré est autorisé globalement par l'admin.
+     *
+     * @returns {boolean} False uniquement si désactivé explicitement dans siteConfig.
+     */
     function isAllowedByAdmin() {
         try {
             const store = root && root.AdminStore;
@@ -51,7 +70,11 @@
         return true;
     }
 
-    /** Retourne true si le mode Défi Chronométré est activé par défaut (pilotable en admin). */
+    /**
+     * Indique si le mode Défi Chronométré est activé par défaut pour un nouvel élève.
+     *
+     * @returns {boolean} Préférence admin par défaut (true sinon).
+     */
     function isEnabledByDefault() {
         try {
             const store = root && root.AdminStore;
@@ -65,7 +88,12 @@
         return true;
     }
 
-    /** Retourne true si le mode Défi Chronométré est actif pour le joueur. */
+    /**
+     * Indique si le mode Défi Chronométré est actuellement actif pour le joueur
+     * (autorisation admin + option utilisateur `modeChrono` dans DB).
+     *
+     * @returns {boolean} True si le chronomètre doit s'afficher et tourner.
+     */
     function isEnabled() {
         if (!isAllowedByAdmin()) return false;
         try {
@@ -79,7 +107,16 @@
         return isEnabledByDefault();
     }
 
-    /** Résout les IDs DOM à partir d'un containerId exact ou d'un préfixe. */
+    /* ================= 2. IDENTIFIANTS DOM & FABRIQUE D'INSTANCE ================= */
+
+    /**
+     * Résout les trois IDs DOM (`containerId`, `barId`, `textId`) à partir soit
+     * d'un identifiant exact se terminant par `-container`, soit d'un préfixe
+     * (ex. `'dash'` → `'dash-chrono-bar-container'`).
+     *
+     * @param {string} [idOrPrefix='chrono-bar-container'] - ID complet ou préfixe de modale.
+     * @returns {{containerId:string, barId:string, textId:string}} Identifiants DOM associés.
+     */
     function resolveIds(idOrPrefix) {
         const raw = String(idOrPrefix || 'chrono-bar-container');
         if (raw.endsWith('-container')) {
@@ -97,7 +134,19 @@
         };
     }
 
-    /** Crée une instance de chronomètre autonome et réutilisable pour une modale. */
+    /**
+     * Crée une instance de chronomètre autonome et réutilisable pour une modale.
+     * Supporte l'injection d'horloge (`now`, `setInterval`, `clearInterval`) pour les tests.
+     *
+     * @param {object} [opts] - Options d'initialisation de l'instance.
+     * @param {string} [opts.containerId] - ID/préfixe DOM mis à jour automatiquement à chaque tick.
+     * @param {Function} [opts.onTick] - Callback par défaut appelé à chaque tick.
+     * @param {Function} [opts.onExpire] - Callback par défaut appelé une seule fois à 0s.
+     * @param {Function} [opts.now] - Fonction d'horodatage injectable (défaut `Date.now`).
+     * @param {Function} [opts.setInterval] - Planificateur injectable.
+     * @param {Function} [opts.clearInterval] - Annulateur injectable.
+     * @returns {{start:Function, stop:Function, isRunning:Function, getRemaining:Function, getDuration:Function, hasExpired:Function}}
+     */
     function create(opts) {
         const o = opts || {};
         const nowFn = typeof o.now === 'function' ? o.now : () => Date.now();
@@ -113,8 +162,10 @@
         let remainingSec = DEFAULT_DURATION_S;
         let running = false;
         let expired = false;
+        // Jeton incrémental : invalide tout tick résiduel après un stop() ou un nouveau start().
         let sessionToken = 0;
 
+        /** Arrête le chronomètre courant et invalide le jeton de session. */
         function stop() {
             sessionToken++;
             if (handle !== null) {
@@ -124,6 +175,15 @@
             running = false;
         }
 
+        /**
+         * (Re)démarre le chronomètre pour `duration` secondes.
+         * Émet un premier tick synchrone immédiat afin d'initialiser l'affichage sans flash.
+         *
+         * @param {number} [duration] - Durée en secondes (sinon durée configurée).
+         * @param {Function} [onTickArg] - Callback de tick spécifique à ce lancement.
+         * @param {Function} [onExpireArg] - Callback d'expiration spécifique à ce lancement.
+         * @returns {number} Durée effective retenue (en secondes).
+         */
         function start(duration, onTickArg, onExpireArg) {
             stop();
             const token = ++sessionToken;
@@ -188,9 +248,17 @@
         };
     }
 
+    /* ================= 3. RENDU HTML & MISE À JOUR DOM ================= */
+
     const TIMER_SVG = '<svg class="eq-icon eq-icon--cyan" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="currentColor" fill-opacity="0.18"/><path d="M12 9v4l2.5 2M9 3h6M12 3v2"/></svg>';
 
-    /** Construit le HTML standard et lisible de la barre de chronomètre. */
+    /**
+     * Construit le HTML standard de la barre de chronomètre pour une modale de quiz.
+     *
+     * @param {string} [idOrPrefix] - ID complet ou préfixe résolu via `resolveIds()`.
+     * @param {number} [durationSec] - Durée initiale affichée (sinon `getConfiguredDuration()`).
+     * @returns {string} Fragment HTML de la barre chronomètre.
+     */
     function renderBarHtml(idOrPrefix, durationSec) {
         const ids = resolveIds(idOrPrefix);
         const d = Math.max(1, Math.round(Number(durationSec) || getConfiguredDuration()));
@@ -209,13 +277,21 @@
             </div>`;
     }
 
+    /** Cache de références DOM par clé, invalidé automatiquement si le nœud est démonté (`isConnected`). */
     const _domRefCache = new Map();
 
-    /** Met à jour visuellement la barre du chronomètre dans le DOM (avec cache de nœuds connectés). */
+    /**
+     * Met à jour visuellement la largeur de la barre, le décompte et les classes
+     * d'alerte (`is-warning`, `is-urgent`) dans le DOM.
+     *
+     * @param {string} idOrPrefix - ID complet ou préfixe de la barre.
+     * @param {{percent:number, remaining:number, warning?:boolean, urgent?:boolean}} tick - Données du tick courant.
+     */
     function updateBarDom(idOrPrefix, tick) {
         if (typeof document === 'undefined' || !tick) return;
         const key = String(idOrPrefix || 'chrono-bar-container');
         let refs = _domRefCache.get(key);
+        // Si la modale a été re-rendue, les anciens nœuds ne sont plus connectés : on ré-interroge le DOM.
         if (!refs || !refs.container || !refs.container.isConnected) {
             const ids = resolveIds(key);
             const container = document.getElementById(ids.containerId);

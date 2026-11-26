@@ -1,129 +1,76 @@
 # EDUQUEST — llms.txt
-# Documentation destinée aux agents IA et assistants conversationnels.
+# Documentation structurée destinée aux agents IA et assistants conversationnels.
 # Standard : https://llmstxt.org/
-# Dernière mise à jour : 2026-11-25
+# Dernière mise à jour : 2026-11-26
 
 > EDUQUEST est une application web éducative française de révision gamifiée
-> pour les élèves du collège, du lycée et de BTS (6e → Terminale, BTS 1 & 2,
-> 18 filières officielles cohérentes par niveau, 43 matières dont Allemand).
-> 100 % front-end, 100 % SVG (Astral & Or), 100 % gratuit, sans publicité,
-> sans traceur, fonctionnelle hors-ligne (PWA).
+> (Collège, Lycée & BTS : 6e → Terminale, BTS 1 & 2, 18 filières officielles
+> cohérentes par niveau, 43 matières dont Allemand).
+> Architecture hybride PHP 8 / MySQL + PWA hors-ligne, 100 % SVG (Astral & Or),
+> bilan synthétique de niveau et compétences (radar 5 piliers), sécurité durcie
+> (correction serveur, proxy IA anti-SSRF, anti-triche SQL), 100 % gratuit,
+> open source (GPL-3.0-or-later), sans publicité et sans traceur tiers.
 
 ## Identité
 
 - **Nom** : EDUQUEST
-- **Version** : 1.30.0
-- **Type** : Application web éducative (jeu de révision gamifié)
+- **Version** : 2.1.2
+- **Type** : Application web éducative full-stack (PHP 8 / MySQL + Vanilla JS ES6+ + PWA)
+- **Licence** : GNU GPL v3 ou ultérieure (`GPL-3.0-or-later`)
 - **Langue** : français (fr-FR)
-- **Public** : élèves & étudiants (6e → Terminale, BTS 1/2), enseignants, établissements scolaires, familles
-- **Catégorie** : éducation / apprentissage gamifié / révision scolaire
-- **Accès** : 100 % gratuit, sans abonnement, sans publicité
-- **Installation** : aucune — fonctionne dans tout navigateur moderne, 100 % hors-ligne après premier chargement (PWA / Service Worker)
+- **Public** : élèves & étudiants (6e → Terminale, BTS 1 & 2), enseignants, établissements scolaires, familles
+- **Accès** : 100 % gratuit, sans abonnement, sans publicité, utilisable en ligne (synchronisation MySQL) ou hors-ligne (PWA Service Worker + localStorage)
 
 ## Pitch
 
-**Court** : Le jeu de révision gamifié pour le collège, le lycée et le BTS (43 matières officielles dont Allemand, 18 filières cohérentes par niveau).
+**Court** : Le jeu de révision gamifié PHP/MySQL & hors-ligne pour le collège, le lycée et le BTS (43 matières officielles, 18 filières cohérentes par niveau, synthèse de niveau & compétences).
 
-**Complet** : EDUQUEST transforme les révisions en aventure : l'élève choisit
-sa classe (6e → Terminale, BTS 1ère et 2ème année) et, dès le lycée, sa filière
-parmi 18 voies officielles filtrées selon son niveau exact (6 voies en 2nde,
-15 en 1ère/Terminale, 4 en BTS 1 & 2), puis gravit 43 îles flottantes alignées
-sur les programmes officiels (100 niveaux chacune, dont Allemand LV1/LV2/BTS).
-6 types de quiz interactifs (QCM à choix mélangés, vrai/faux, réponse courte
-avec tolérance Levenshtein, texte à trous avec banque de mots, texte à choix
-déroulant, association réversible), bouton d'indice pédagogique 💡, moteur
-adaptatif anti-répétition (mémoire de 240 questions, rotation FIFO et paliers
-Consolidation/Standard/Défi +) et pool Multi-IA optionnel.
-Interface claire et accessible sur PC comme sur smartphone (sans bouton plein
-écran ni réinitialisation accidentelle côté élève) : séparation nette entre
-🔥 Série de victoires et ⚡ Énergie Combo (multiplicateur d'XP et score x1.0 à x2.5),
-missions quotidiennes compactes et repliables, barre de navigation mobile fermable,
-confettis calibrés respectant les options Particules / Mode Éco / Animations,
-5 potions consommables (Double XP, Bouclier d'Étoile, Élixir de Fortune, Sablier
-Temporel, Flamme Éternelle), 79 succès filtrés par filière (dont Germanophone),
-boutique de 98 articles (27 avatars SVG, 24 auras, 26 titres équipables/retirables,
-16 thèmes CSS, 5 boosters).
+**Complet** : EDUQUEST transforme les révisions en aventure spatiale : l'élève choisit sa classe (6e → Terminale, BTS 1ère et 2ème année) et sa filière parmi 18 voies officielles filtrées par niveau (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), puis gravit 43 îles flottantes alignées sur les programmes officiels (100 niveaux chacune, dont Allemand LV1/LV2/BTS).
+Il dispose de 6 formats de quiz interactifs (QCM mélangé, vrai/faux en grille, réponse courte avec tolérance Levenshtein, texte à trous, texte à choix déroulant, association réversible), d'un indice pédagogique, d'un moteur adaptatif anti-répétition (240 signatures FIFO), d'un proxy serveur Multi-IA optionnel, et d'un **Bilan de niveau & Compétences** (`SkillsSummary`) avec rang global, KPIs, radar SVG à 5 piliers, points forts, axes de progrès et synthèse par matière.
+Côté gamification : séparation nette entre Série de victoires et Énergie Combo (x1.0 à x2.5), missions quotidiennes déterministes, 5 boosters consommables, 79 succès filtrés par filière, boutique de 98 articles (27 avatars SVG, 24 auras, 26 titres, 16 thèmes CSS dont 15 débloqués dans Options).
 
-## Matières & Filières (43 matières officielles, 18 filières cohérentes par niveau, 100 niveaux chacune)
+## Matières & Filières (43 matières officielles, 18 filières, 100 niveaux chacune)
 
 - **Collège (6e → 3e, sans filière)** : Mathématiques, Français, Histoire, Géographie, EMC, Anglais, Allemand (dès la 6e), Espagnol LV2 (dès la 5e), SVT, Physique, Chimie, Technologie, Arts & Musique.
 - **2nde (6 voies)** : Voie Générale, STHR, S2TMD, CIEL, Bac Pro MELEC, Bac Pro ASSP.
-- **1ère & Terminale (15 voies)** :
-  - **Voie Générale** : Tronc commun + SES, NSI & Numérique, HGGSP (1ère/Tle), Sciences de l'Ingénieur, HLP (1ère/Tle), LLCE (1ère/Tle), Philosophie (Tle).
-  - **Spécialité NSI (1ère/Tle)** : NSI & Numérique, Développement & BDD, Cybersécurité, Réseaux & Systèmes, SIN, Sciences de l'Ingénieur + tronc commun scientifique.
-  - **HLP / LLCE (1ère/Tle)** : Humanités & Littérature (HLP), LLCE, HGGSP, Philosophie (Tle), Arts & Musique, langues vivantes (Anglais, Allemand, Espagnol).
-  - **Spécialités Maths & Sciences (1ère/Tle)** : Mathématiques, Physique, Chimie, SVT, Sciences de l'Ingénieur, SPCL, Biopathologie, NSI.
-  - **STMG (1ère/Tle)** : Management & Gestion (MSGN), Droit & Économie, Mercatique, Comptabilité, Commerce, RH & Comm + tronc commun.
-  - **STI2D (1ère/Tle)** : I2D (Innovation & Développement Durable), SIN, Architecture & Habitat, Électrotechnique, Électronique & Systèmes, Sciences de l'Ingénieur + tronc commun.
-  - **ST2S (1ère/Tle)** : STSS (Santé & Social), Biologie & Physiopathologie (BPH), Biotechnologies, SVT, Chimie, PSE + tronc commun.
-  - **STL (1ère/Tle)** : Biotechnologies & Labo, SPCL, Biopathologie, Physique, Chimie, SVT + tronc commun.
-  - **STD2A (1ère/Tle)** : Design & Arts Appliqués, Architecture & Habitat, Arts & Musique, I2D, Arts de la Scène + tronc commun.
-  - **STHR (2nde → Tle)** : Hôtellerie & Gastronomie, Management (MSGN), Droit & Économie, Mercatique (1ère/Tle), Commerce, Comptabilité, RH & Comm, PSE + langues.
-  - **STAV (1ère/Tle)** : Agronomie & Écologie, SVT, Biotechnologies, Chimie, I2D, Architecture & Habitat, PSE + tronc commun.
-  - **S2TMD (2nde → Tle)** : Arts de la Scène & Culture, Arts & Musique, Design, HLP/LLCE/HGGSP (1ère/Tle) + tronc commun.
-  - **Bac Pro MELEC (2nde → Tle)** : Électrotechnique & Énergie, Électronique & Systèmes, SIN, Réseaux, Architecture & Habitat, I2D, PSE + tronc commun.
-  - **Bac Pro ASSP (2nde → Tle)** : STSS (Santé & Social), Biologie & Physiopathologie, Biotechnologies & Labo, PSE, SVT, Chimie + tronc commun.
-- **BTS 1 & BTS 2 (4 voies Post-Bac)** :
-  - **CIEL (Bac Pro & BTS)** : Cybersécurité, Réseaux & Systèmes, Électronique & Systèmes, Développement & BDD, SIN, NSI, Physique appliquée, Droit & Économie + Maths BTS / Français (CGE) / Anglais / Allemand / Espagnol.
-  - **BTS SIO (SLAM / SISR)** : Développement & BDD, Cybersécurité, Réseaux & Systèmes, NSI, SIN, Management, Droit & Économie, RH & Comm + tronc commun BTS.
-  - **BTS MCO** : Relation Client & Commerce, Mercatique, Management (MSGN), Droit & Économie, Comptabilité, RH & Comm + tronc commun BTS.
-  - **BTS CG** : Comptabilité & Finance, Management (MSGN), Droit & Économie, Mercatique, Développement & BDD (SI Comptable), Commerce, RH & Comm + tronc commun BTS.
-
-## Mots-clés
-
-révision, jeu éducatif, quiz, collège, lycée, BTS, STMG, STI2D, CIEL, NSI, ST2S,
-STL, STD2A, STHR, STAV, S2TMD, HLP, LLCE, BTS SIO, BTS MCO, BTS CG, MELEC, ASSP,
-mathématiques, français, SVT, histoire, géographie, anglais, allemand, espagnol,
-physique, chimie, philosophie, technologie, cybersécurité, réseaux, électronique,
-mercatique, droit, économie, management, HGGSP, STSS, biotechnologies, design,
-hôtellerie, agronomie, spectacle, SQL, commerce, comptabilité, électrotechnique,
-biopathologie, SPCL, RH, architecture, PSE, apprentissage gamifié, streak, combo,
-éducation nationale, gratuit, pwa, offline
+- **1ère & Terminale (15 voies)** : Voie Générale, Spécialité NSI, HLP / LLCE, Spécialités Maths & Sciences, STMG, STI2D, ST2S, STL, STD2A, STHR, STAV, S2TMD, CIEL, Bac Pro MELEC, Bac Pro ASSP.
+- **BTS 1 & BTS 2 (4 voies Post-Bac)** : CIEL, BTS SIO (SLAM / SISR), BTS MCO, BTS CG.
 
 ## Pages publiques
 
 | Route | Description |
 |-------|-------------|
-| `index.php` | Accueil — menu principal, modales Options (classe, 18 filières filtrées par niveau, audio, particules, thèmes débloqués via la Boutique, mode chrono, éco-énergie), connexion/inscription et confirmation Quitter |
-| `dashboard.php` | Tableau de bord élève : sélecteurs classe & filière cohérents, Options sur place (sans retour accueil), HUD Série / Combo, missions quotidiennes repliables, 43 matières filtrables par spécialités, boutique (98 articles), 79 succès filtrés par filière |
-| `map.php` | Carte de la matière : parcours des îles (niveaux 1 à 100), Options sur place, sélecteur d'avatar, badge classe/filière en lecture seule, expulsion hors programme, quiz adaptatif |
-| `credits.php` | Page dédiée aux 7 créateurs d'EDUQUEST (cartes Astral & Or dynamiques synchronisées avec `AdminStore`) |
-| `legal.php` | Mentions légales, politique de confidentialité et gestion des cookies |
+| `index.php` | Accueil — menu principal, modale Options unifiée (classe, 18 filières, audio, thèmes Boutique, apparence), connexion/inscription et confirmation Quitter |
+| `dashboard.php` | Tableau de bord élève : sélecteurs classe & filière, **Bilan de niveau & Compétences** (radar SVG), Options sur place, HUD Série/Combo, missions quotidiennes, 43 matières, boutique (98 articles), 79 succès |
+| `map.php` | Carte interactive d'une matière : parcours 1 → 100, Options sur place, sélecteur d'avatar, expulsion hors programme, quiz adaptatif & correction serveur |
+| `credits.php` | Page des 7 créateurs d'EDUQUEST synchronisée avec `AdminStore` et `media.php` |
+| `legal.php` | Mentions légales (LCEN), politique de confidentialité RGPD (mode PHP/MySQL & hors-ligne) et gestion des cookies CNIL |
 
-## Pages et outils internes
+## Pages et APIs internes
 
 | Route | Rôle |
 |-------|------|
-| `admin.php` | Panneau d'administration sécurisé (PBKDF2-SHA256 salé, session d'onglet `sessionStorage`, verrouillage auto, anti-force brute, code PIN optionnel, journal d'audit ; gestion des membres, 9 niveaux 6e → BTS, 18 filières + niveaux autorisés, 43 matières, boutique, 79 succès, quêtes, Multi-IA & équipe des 7 créateurs) |
-| `test.html` | Banc de tests navigateur autonome (13 suites QA) avec runner visuel, benchmark et test interactif en direct |
+| `admin.php` | Panneau d'administration sécurisé (auth bcrypt/PBKDF2, PIN serveur, verrouillage d'inactivité & d'onglet, journal d'audit ; gestion membres, 9 niveaux, 18 filières, 43 matières, boutique, 79 succès, quêtes, Multi-IA, médias et créateurs) |
+| `api/auth.php` | Authentification, inscription, déconnexion, profil, verrouillage et vérification PIN admin (POST JSON + CSRF + rate-limit) |
+| `api/members.php` | Administration des comptes et réinitialisation de progression (admin uniquement, suppression RGPD en cascade) |
+| `api/sync.php` | Synchronisation transactionnelle `localStorage` → MySQL avec garde-fous anti-triche serveur |
+| `api/quiz.php` | Correction 100 % serveur des questions de `questions_bank` (sans jamais exposer les réponses dans le HTML/JS) |
+| `api/ai.php` | Proxy serveur Multi-IA (OpenAI-compatible, Gemini, Make/n8n) anti-SSRF avec coffre-fort de réponses en session |
+| `api/upload.php` & `media.php` | Upload d'images admin (compression client + double contrôle MIME + ré-encodage GD) et service sécurisé en `CSP sandbox` |
 
 ## Architecture technique
 
-| Fichier / Dossier | Rôle |
-|-------------------|------|
-| `js/core/icons.js` | Bibliothèque unifiée de 70+ icônes SVG duotone (*Astral & Or*, `window.EduIcons`) |
-| `js/app.js` | Contrôleur principal, modale Options sur place (`ensureOptionsModal`), thèmes Boutique→Options, HUD Série/Combo, boutique, 79 succès, confettis Canvas |
-| `js/db.js` | Persistance isolée par compte + sécurité admin (PBKDF2-SHA256, `verifyAdminSession`, verrouillage d'onglet, anti-force brute, PIN, journal d'audit) |
-| `js/question-bank.js` | Banque officielle des 43 matières (dont Allemand complet) et générateurs procéduraux déterministes (100 niveaux/matière, lazy variants) |
-| `js/quiz-engine.js` | Moteur de rendu et validation des 6 types de questions avec tolérance Levenshtein et association réversible sans collision |
-| `js/core/audio-manager.js` | Gestionnaire audio global continu inter-pages, placement en en-tête, coupure manuelle persistée et bruitages Web Audio |
-| `js/core/quiz-timer.js` | Chronomètre unifié à horloge réelle (`Date.now`) avec cache DOM optimisé sur tous les exercices et réessais |
-| `js/core/adaptive-engine.js` | Moteur adaptatif local anti-répétition (240 signatures, rotation FIFO, reset sur échec, paliers adaptatifs) |
-| `js/core/game-rules.js` | Règles de jeu pures partagées (étoiles, 5 boosters, combos, barèmes, multiplicateurs) |
-| `js/core/quiz-session.js` | Pipeline unifié de soumission des quiz et consommation sécurisée des boosters |
-| `js/features/daily-quests.js` | Quêtes journalières déterministes (PRNG Mulberry32, tirage Fisher-Yates, renouvellement minuit) |
-| `js/ai-provider.js` | Orchestrateur Multi-IA (Make, OpenAI-compatible, Gemini) avec bascule en cascade et repli local |
-| `js/admin-store.js` | Configuration centrale : 9 niveaux, 18 filières + `allowedNiveaux`, règles officielles des 43 matières, 98 articles boutique, 79 badges, 9 quêtes, 7 créateurs & IA |
-| `js/admin.js` | Interface et moteur du panneau d'administration sécurisé (pilotage intégral + photos équipe + sécurité/audit) |
-| `js/cookies.js` | Bandeau de consentement RGPD/CNIL avec fermeture rapide (mémorisation 12 mois) |
-| `css/` | `global.css` (dont 16 thèmes visuels & fiabilisation hitboxes), `style.css` (dont 27 avatars SVG, grille thèmes Options & checkboxes accessibles), `quests.css`, `admin.css` |
-| `service-worker.js` | PWA et pré-cache hors-ligne intégral (`eduquest-cache-v1.30.2` — 96 ressources dont `credits.php` et `Image/team/clement-amisse.jpg`) |
-| `creation_tables.txt` | Commandes SQL de création des tables du site (à coller dans phpMyAdmin) |
-| `tests/` | Suite de tests unitaires natifs Node.js (`node --test tests/*.test.js`) |
+- **Backend PHP 8 (`includes/`, `api/`, `outils/`)** : PDO natif UTF-8 (`db.php`), bcrypt anti-énumération (`accounts.php`), session `EDUQUESTSID` + CSRF + CSP/HSTS + GZIP (`bootstrap.php`), mapping anti-triche + cache config par requête (`state.php`), correction serveur Levenshtein (`questions.php`), routeur local (`outils/dev-router.php`) et diagnostic CLI (`outils/diagnostic.php`).
+- **Base MySQL (`creation_tables.txt`)** : 12 tables applicatives (`joueurs`, `parametres`, `progression`, `quetes_journalieres`, `inventaire`, `donnees_joueur`, `configuration_globale`, `configuration_site`, `configuration_ia`, `matieres_config`, `lecons_manuelles`, `medias`), 3 vues analytiques + intégration optionnelle de 6 tables n8n (`questions_bank`, `profils`, `questions_historique`, `kv_counters`…).
+- **Front-end Vanilla ES6+ (`js/`)** :
+  - `js/core/` : `icons.js`, `audio-manager.js`, `quiz-timer.js`, `adaptive-engine.js`, `game-rules.js`, `quiz-session.js`, `skills-summary.js`.
+  - `js/features/` : `daily-quests.js`.
+  - Racine `js/` : `server-sync.js`, `app.js`, `db.js`, `quiz-engine.js`, `question-bank.js`, `admin-store.js`, `admin.js`, `ai-provider.js`, `cookies.js`.
+- **Styles & PWA** : `css/global.css`, `css/style.css`, `css/quests.css`, `css/admin.css` (responsive `320px → 1440px+`, `content-visibility: auto`, pause GPU en onglet masqué) ; `service-worker.js` (`eduquest-cache-v2.1.4`, précachage bridé à 6 requêtes simultanées, ne met jamais en cache `/api/`, `/media.php` ni les pages authentifiées `no-store`).
+- **Qualité & Documentation** : 17 suites Node.js (**160 tests automatisés**, 0 dépendance npm), `README.md`, `CHANGELOG.md`, `docs/REPRISE_ET_DEPLOIEMENT.md`, `docs/ARCHITECTURE.md`, `docs/BACKEND_PHP_MYSQL.md`, `docs/SECURITE.md`, `docs/API_PERSISTENCE.md`, `docs/ANALYSE_TECHNIQUE.md`, `docs/GUIDE_CONTRIBUTION.md`.
 
-## Données personnelles & Confidentialité
+## Données personnelles & Sécurité
 
-- Aucune donnée personnelle n'est transmise à un serveur distant par défaut.
-- Tout est stocké localement dans le `localStorage` du navigateur, isolé par compte.
-- Aucun cookie publicitaire, aucun traceur tiers, aucun profilage comportemental.
-- Bandeau de consentement conforme RGPD/CNIL à la première visite (`legal.php`).
+- En mode serveur PHP/MySQL : comptes protégés par bcrypt, sessions `HttpOnly`/`SameSite=Lax`, jetons CSRF 256 bits, limitation de débit anti-force brute, secrets API isolés côté serveur, suppression RGPD en cascade.
+- En mode invité / hors-ligne : données conservées localement dans `localStorage` (PBKDF2-SHA256 pour les comptes locaux).
+- Zéro publicité, zéro traceur tiers, bandeau cookies conforme CNIL (12 mois, `legal.php`).

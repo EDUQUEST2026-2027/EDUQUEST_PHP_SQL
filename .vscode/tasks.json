@@ -1,0 +1,95 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "PHP : Démarrer le serveur local (http://127.0.0.1:8000)",
+            "type": "shell",
+            "command": "C:\\xampp\\php\\php.exe",
+            "args": [
+                "-S",
+                "127.0.0.1:8000",
+                "outils/dev-router.php"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": {
+                    "EDUQUEST_DEBUG": "true"
+                }
+            },
+            "isBackground": true,
+            "problemMatcher": {
+                "pattern": [
+                    {
+                        "regexp": "^([^\\s].*)$",
+                        "file": 1,
+                        "location": 1,
+                        "message": 1
+                    }
+                ],
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "PHP .* Development Server",
+                    "endsPattern": "started|listening"
+                }
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "MySQL : Démarrer XAMPP MySQL",
+            "type": "shell",
+            "command": "C:\\xampp\\mysql\\bin\\mysqld.exe",
+            "args": [
+                "--defaults-file=C:\\xampp\\mysql\\bin\\my.ini",
+                "--standalone"
+            ],
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "PHP : Vérifier la syntaxe (php -l)",
+            "type": "shell",
+            "command": "Get-ChildItem -Recurse -Filter '*.php' | Where-Object { $_.FullName -notmatch '\\\\node_modules\\\\' } | ForEach-Object { & 'C:\\xampp\\php\\php.exe' -l $_.FullName }",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Tests : Suite unitaire Node.js",
+            "type": "shell",
+            "command": "node",
+            "args": [
+                "--test",
+                "tests/*.test.js"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            }
+        }
+    ]
+}

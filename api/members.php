@@ -1,9 +1,11 @@
 <?php
 /* =============================================================================
-   API/MEMBERS.PHP — Gestion des comptes depuis le panneau d'administration
-   Requête : POST JSON { action: 'list' | 'create' | 'update' | 'update_data' | 'delete', … }
-   Toutes les actions (sauf le comptage des admins) exigent un administrateur connecté.
-   Les mots de passe sont hachés (bcrypt) ; e-mail et pseudo restent lisibles.
+   API/MEMBERS.PHP — EDUQUEST v2.1.2 — Gestion administrateur des comptes
+   -----------------------------------------------------------------------------
+   Requête : POST JSON + jeton CSRF
+     { action: 'list' | 'create' | 'update' | 'update_data' | 'delete', … }
+   Toutes les actions (hors statut minimal d'existence admin sur `list`) exigent
+   une session administrateur active et PIN validé (`eq_require_admin_api()`).
    ============================================================================= */
 
 declare(strict_types=1);
@@ -18,12 +20,13 @@ $me = eq_current_user();
 
 const EQ_MEMBER_COLS = 'id, email, username, role, niveau, filiere, xp, coins, cree_le';
 
+/** Retourne le nombre total de comptes possédant le rôle `admin` en base. */
 function eq_admin_count(): int
 {
     return (int)eq_query("SELECT COUNT(*) FROM joueurs WHERE role = 'admin'")->fetchColumn();
 }
 
-/** Retrouve un compte par e-mail. */
+/** Retrouve un compte par e-mail (normalisé) ou répond immédiatement en HTTP 404. */
 function eq_find_member(string $email): array
 {
     $row = eq_query('SELECT ' . EQ_MEMBER_COLS . ' FROM joueurs WHERE email = ?', [eq_normalize_email($email)])->fetch();
@@ -33,6 +36,7 @@ function eq_find_member(string $email): array
     return $row;
 }
 
+/** Garde-fou : rejette la requête en HTTP 403 si l'appelant n'est pas administrateur actif. */
 function eq_require_admin_api(): void
 {
     if (!eq_is_admin()) {
@@ -40,25 +44,28 @@ function eq_require_admin_api(): void
     }
 }
 
-/** Politique de mot de passe des comptes administrateurs (identique à js/db.js). */
-function eq_check_admin_password(string $pw): void
-{
-    $weak = ['password1', 'admin123', 'admin1234', '12345678', 'azerty12', 'azerty123', 'qwerty12', 'eduquest1'];
-    if (strlen($pw) < 8 || !preg_match('/[A-Za-zÀ-ÿ]/u', $pw) || !preg_match('/[0-9]/', $pw) || in_array(strtolower($pw), $weak, true)) {
-        eq_fail('Mot de passe administrateur trop faible (8 caractères minimum, au moins une lettre et un chiffre).');
-    }
-}
-
 switch ($action) {
 
     case 'list': {
         if (!eq_is_admin()) {
-            // Un visiteur ne voit que le nombre d'administrateurs (écran de connexion admin)
-            eq_json(['ok' => true, 'data' => [], 'adminCount' => eq_admin_count()]);
+            // Ne divulgue pas le nombre exact d'administrateurs : indique seulement si un admin existe (0 ou 1)
+            eq_json(['ok' => true, 'data' => [], 'adminCount' => eq_admin_count() > 0 ? 1 : 0]);
         }
-        $rows = eq_query('SELECT ' . EQ_MEMBER_COLS . ' FROM joueurs ORDER BY cree_le, id')->fetchAll();
+        // Requête unique avec LEFT JOIN sur `parametres.dash_badges` (élimine le problème N+1)
+        $rows = eq_query(
+            "SELECT j.id, j.email, j.username, j.role, j.niveau, j.filiere, j.xp, j.coins, j.cree_le, p.valeur AS badges_raw
+             FROM joueurs j
+             LEFT JOIN parametres p ON p.joueur_id = j.id AND p.cle = 'dash_badges'
+             ORDER BY j.cree_le, j.id"
+        )->fetchAll();
         $data = array_map('eq_member_row', $rows);
-        eq_json(['ok' => true, 'data' => $data, 'adminCount' => eq_admin_count()]);
+        $adminCount = 0;
+        foreach ($rows as $r) {
+            if (($r['role'] ?? '') === 'admin') {
+                $adminCount++;
+            }
+        }
+        eq_json(['ok' => true, 'data' => $data, 'adminCount' => $adminCount]);
         break;
     }
 
@@ -69,12 +76,16 @@ switch ($action) {
         $username = trim((string)($in['username'] ?? ''));
         $password = (string)($in['password'] ?? '');
         if ($role === 'admin') {
-            eq_check_admin_password($password);
+            $pwErr = eq_validate_admin_password($password);
+            if ($pwErr !== null) {
+                eq_fail($pwErr);
+            }
         }
         $res = eq_create_account($email, $username, $password, $role);
         if (is_string($res)) {
             eq_fail($res, $res === 'Cet e-mail est déjà utilisé.' ? 409 : 400);
         }
+        eq_append_server_audit($me ? $me['email'] : 'admin', 'member_created', "Création du compte $email ($role)");
         eq_json(['ok' => true, 'data' => ['email' => $email, 'username' => $username, 'role' => $role]]);
         break;
     }
@@ -85,30 +96,48 @@ switch ($action) {
         $patch = is_array($in['patch'] ?? null) ? $in['patch'] : [];
         $uid = (int)$target['id'];
 
+        $effectiveRole = array_key_exists('role', $patch)
+            ? ($patch['role'] === 'admin' ? 'admin' : 'eleve')
+            : $target['role'];
+
+        if (array_key_exists('role', $patch)) {
+            if ($target['role'] === 'admin' && $effectiveRole !== 'admin' && eq_admin_count() <= 1) {
+                eq_fail('Impossible de rétrograder le dernier administrateur.');
+            }
+            if ($me && (int)$me['id'] === $uid && $effectiveRole !== 'admin') {
+                eq_fail('Vous ne pouvez pas rétrograder votre propre compte.');
+            }
+        }
+
+        if (!empty($patch['password'])) {
+            $pw = (string)$patch['password'];
+            if (strlen($pw) < EQ_PASSWORD_MIN_LEN || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
+                eq_fail('Le mot de passe doit contenir entre 6 et 128 caractères.');
+            }
+            // Vérifie la politique robuste sur le rôle EFFECTIF (bloque promotion + mot de passe faible)
+            if ($effectiveRole === 'admin') {
+                $pwErr = eq_validate_admin_password($pw);
+                if ($pwErr !== null) {
+                    eq_fail($pwErr);
+                }
+            }
+        }
+
         if (array_key_exists('username', $patch)) {
-            $username = trim((string)$patch['username']);
+            $username = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)$patch['username']) ?? '');
             if ($username === '') {
                 eq_fail('Le pseudo ne peut pas être vide.');
             }
-            eq_query('UPDATE joueurs SET username = ? WHERE id = ?', [mb_substr($username, 0, 100), $uid]);
+            eq_query('UPDATE joueurs SET username = ? WHERE id = ?', [eq_str_sub($username, 0, 100), $uid]);
             eq_sync_profil($uid);
         }
         if (!empty($patch['password'])) {
-            $pw = (string)$patch['password'];
-            if (strlen($pw) < 6) {
-                eq_fail('Mot de passe trop court (6 caractères minimum).');
-            }
-            if ($target['role'] === 'admin') {
-                eq_check_admin_password($pw);
-            }
-            eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $uid]);
+            eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash((string)$patch['password'], PASSWORD_DEFAULT), $uid]);
+            eq_append_server_audit($me ? $me['email'] : 'admin', 'password_reset', 'Mot de passe réinitialisé pour ' . $target['email']);
         }
         if (array_key_exists('role', $patch)) {
-            $newRole = $patch['role'] === 'admin' ? 'admin' : 'eleve';
-            if ($target['role'] === 'admin' && $newRole !== 'admin' && eq_admin_count() <= 1) {
-                eq_fail('Impossible de rétrograder le dernier administrateur.');
-            }
-            eq_query('UPDATE joueurs SET role = ? WHERE id = ?', [$newRole, $uid]);
+            eq_query('UPDATE joueurs SET role = ? WHERE id = ?', [$effectiveRole, $uid]);
+            eq_append_server_audit($me ? $me['email'] : 'admin', 'member_role', 'Rôle de ' . $target['email'] . ' → ' . $effectiveRole);
         }
         $fresh = eq_find_member($target['email']);
         eq_json(['ok' => true, 'data' => ['email' => $fresh['email'], 'username' => $fresh['username'], 'role' => $fresh['role']]]);
@@ -120,26 +149,43 @@ switch ($action) {
         $target = eq_find_member((string)($in['email'] ?? ''));
         $patch = is_array($in['patch'] ?? null) ? $in['patch'] : [];
         $uid = (int)$target['id'];
+        $pdo = eq_pdo();
 
-        if (!empty($patch['niveau']) && is_string($patch['niveau'])) {
-            eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [substr(trim($patch['niveau']), 0, 50), $uid]);
-        }
-        if (!empty($patch['filiere']) && is_string($patch['filiere'])) {
-            eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [substr(strtolower(trim($patch['filiere'])), 0, 50), $uid]);
-        }
-        if (!empty($patch['resetProgress'])) {
-            eq_reset_progress($uid);
-        } else {
-            foreach (['xp' => 'dash_xp', 'coins' => 'dash_coins'] as $col => $opt) {
-                if (array_key_exists($col, $patch)) {
-                    $val = max(0, (int)$patch[$col]);
-                    eq_query("UPDATE joueurs SET $col = ? WHERE id = ?", [$val, $uid]);
-                    eq_upsert('parametres', [
-                        'joueur_id' => $uid, 'cle' => $opt, 'valeur' => (string)$val,
-                        'type_valeur' => 'string', 'modifie_le' => eq_now(),
-                    ], ['joueur_id', 'cle']);
+        $pdo->beginTransaction();
+        try {
+            if (!empty($patch['niveau']) && is_string($patch['niveau'])) {
+                $niv = eq_str_sub(trim($patch['niveau']), 0, 50);
+                if (preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niv)) {
+                    eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$niv, $uid]);
                 }
             }
+            if (!empty($patch['filiere']) && is_string($patch['filiere'])) {
+                $fil = eq_str_sub(strtolower(trim($patch['filiere'])), 0, 50);
+                if (preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $fil)) {
+                    eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [$fil, $uid]);
+                }
+            }
+            if (!empty($patch['resetProgress'])) {
+                eq_reset_progress($uid);
+            } else {
+                foreach (['xp' => 'dash_xp', 'coins' => 'dash_coins'] as $col => $opt) {
+                    if (array_key_exists($col, $patch)) {
+                        $val = max(0, min(EQ_MAX_XP_TOTAL, (int)$patch[$col]));
+                        eq_query("UPDATE joueurs SET `$col` = ? WHERE id = ?", [$val, $uid]);
+                        eq_upsert('parametres', [
+                            'joueur_id' => $uid, 'cle' => $opt, 'valeur' => (string)$val,
+                            'type_valeur' => 'string', 'modifie_le' => eq_now(),
+                        ], ['joueur_id', 'cle']);
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[EDUQUEST members update_data] ' . $e->getMessage());
+            eq_fail('Impossible de mettre à jour les données du membre.', 500);
         }
         eq_sync_profil($uid);
         eq_json(['ok' => true, 'stats' => eq_member_row(eq_find_member($target['email']))]);
@@ -153,14 +199,31 @@ switch ($action) {
             eq_fail('Impossible de supprimer le dernier administrateur.');
         }
         $uid = (int)$target['id'];
-        // Effacement RGPD : les tables liées sont vidées par ON DELETE CASCADE,
-        // les tables n8n (sans clé étrangère) sont purgées explicitement.
-        eq_query('DELETE FROM joueurs WHERE id = ?', [$uid]);
-        eq_query('DELETE FROM profils WHERE user_id = ?', [(string)$uid]);
-        eq_query('DELETE FROM questions_historique WHERE user_id = ?', [(string)$uid]);
+        $pdo = eq_pdo();
+        $pdo->beginTransaction();
+        try {
+            // Effacement RGPD : les tables liées sont vidées par ON DELETE CASCADE
+            eq_query('DELETE FROM joueurs WHERE id = ?', [$uid]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[EDUQUEST members delete] ' . $e->getMessage());
+            eq_fail('Impossible de supprimer le compte.', 500);
+        }
+        // Tables n8n optionnelles (hors transaction pour ne jamais bloquer l'effacement si absentes)
+        foreach (['profils', 'questions_historique'] as $n8nTable) {
+            try {
+                eq_query('DELETE FROM ' . eq_sql_ident($n8nTable) . ' WHERE user_id = ?', [(string)$uid]);
+            } catch (Throwable $e) {
+                // Table n8n facultative
+            }
+        }
+        eq_append_server_audit($me ? $me['email'] : 'admin', 'member_deleted', 'Suppression du compte ' . $target['email']);
         $self = $me && (int)$me['id'] === $uid;
         if ($self) {
-            unset($_SESSION['uid'], $_SESSION['pin_ok']);
+            unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active']);
         }
         eq_json(['ok' => true, 'self' => $self]);
         break;

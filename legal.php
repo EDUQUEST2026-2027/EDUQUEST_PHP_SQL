@@ -1,11 +1,15 @@
 <?php
-/* Page « legal » — servie par PHP : la session et les données du joueur sont lues dans MySQL (voir includes/). */
+/* =============================================================================
+   LEGAL.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   Mentions légales (LCEN), politique de confidentialité RGPD (mode serveur
+   PHP/MySQL et repli local), gestion des cookies CNIL et crédits dynamiques.
+   ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  LEGAL.PHP — EDUQUEST v2.0.0 (PHP + MySQL)
+  LEGAL.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
   Page légale : mentions légales, politique de confidentialité et gestion des cookies.
 -->
 <head>
@@ -36,9 +40,10 @@ require __DIR__ . '/includes/bootstrap.php';
         .legal-card h2 {
             font-family: 'Cinzel', serif; font-size: 17px; color: var(--gold-soft);
             letter-spacing: 1px; margin-bottom: 14px; text-shadow: 0 0 12px rgba(200,168,75,.3);
+            overflow-wrap: break-word; word-break: break-word;
         }
-        .legal-card h3 { font-size: 15px; color: var(--cyan); margin: 16px 0 6px; }
-        .legal-card p, .legal-card li { color: var(--ink); line-height: 1.65; font-size: 15px; margin-bottom: 8px; }
+        .legal-card h3 { font-size: 15px; color: var(--cyan); margin: 16px 0 6px; overflow-wrap: break-word; word-break: break-word; }
+        .legal-card p, .legal-card li { color: var(--ink); line-height: 1.65; font-size: 15px; margin-bottom: 8px; overflow-wrap: break-word; }
         .legal-card ul { padding-left: 22px; margin: 6px 0 12px; }
         .legal-card code {
             font-family: 'Consolas', monospace; font-size: 13px; color: var(--cyan);
@@ -48,6 +53,7 @@ require __DIR__ . '/includes/bootstrap.php';
         .legal-table th, .legal-table td {
             border: 1px solid rgba(154, 167, 216, 0.25); padding: 8px 10px;
             text-align: left; vertical-align: top; color: var(--ink);
+            overflow-wrap: break-word; word-break: break-word;
         }
         .legal-table th { color: var(--gold-soft); font-weight: 700; background: rgba(26, 37, 82, 0.55); }
         /* v1.21 — mobile : les tableaux défilent au doigt au lieu de faire
@@ -129,11 +135,11 @@ require __DIR__ . '/includes/bootstrap.php';
                 <tr><th>Site web de l'éditeur</th>
                     <td id="legalSite">—</td></tr>
                 <tr><th>Dépôt GitHub du projet</th>
-                    <td id="legalGithub"><a href="https://github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL" target="_blank" rel="noopener noreferrer"><svg class="eq-icon eq-icon--cyan" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" fill="currentColor" fill-opacity="0.14"/></svg> github.com/EDUQUEST2026-2027/EDUQUEST</a></td></tr>
+                    <td id="legalGithub"><a href="https://github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL" target="_blank" rel="noopener noreferrer"><svg class="eq-icon eq-icon--cyan" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" fill="currentColor" fill-opacity="0.14"/></svg> github.com/EDUQUEST2026-2027/EDUQUEST_PHP_SQL</a></td></tr>
                 <tr><th>Hébergement</th>
-                    <td>Application front-end : selon le mode d'utilisation, les fichiers sont servis
-                    depuis votre machine locale ou un hébergement web de votre choix (à indiquer ici
-                    avant toute mise en ligne publique).</td></tr>
+                    <td>Application web PHP 8 / MySQL &amp; PWA hors-ligne : hébergée sur l'infrastructure
+                    de l'éditeur (ex. AlwaysData) ou exécutée en local (XAMPP / WAMP / MAMP).
+                    Complétez l'identité exacte de l'hébergeur avant toute mise en ligne publique.</td></tr>
                 <tr><th>Directeur de la publication</th>
                     <td id="legalDirecteur">L'équipe EDUQUEST</td></tr>
             </table>
@@ -150,50 +156,51 @@ require __DIR__ . '/includes/bootstrap.php';
         <section class="legal-card" id="confidentialite">
             <h2><svg class="eq-icon eq-icon--cyan" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor" fill-opacity="0.2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.2" fill="currentColor"/></svg> Politique de confidentialité</h2>
 
-            <h3>Principe fondamental : vos données restent sur votre appareil</h3>
-            <p>EDUQUEST fonctionne <b>intégralement dans votre navigateur</b> (mode local) :
-            <b>aucune donnée personnelle n'est envoyée à un serveur</b>, ni revendue, ni partagée.
-            Tout ce que vous saisissez (pseudo, mot de passe, progression, réglages) est enregistré
-            uniquement dans le stockage local (<code>localStorage</code>) de votre navigateur, sur
-            cet appareil.</p>
+            <h3>Principe fondamental : sobriété des données (PHP/MySQL &amp; repli local)</h3>
+            <p>EDUQUEST fonctionne en <b>mode serveur PHP 8 / MySQL</b> pour les comptes connectés
+            (synchronisation multi-appareils sur la base de l'établissement ou de l'hébergeur) et reste
+            <b>100 % utilisable hors-ligne</b> pour les invités ou sans base active via le stockage local
+            (<code>localStorage</code>) du navigateur. <b>Aucune donnée personnelle n'est revendue,
+            cédée ni exploitée à des fins publicitaires.</b></p>
 
             <h3>Données traitées et finalités</h3>
             <table class="legal-table">
                 <tr><th>Donnée</th><th>Finalité</th><th>Stockage</th><th>Conservation</th></tr>
-                <tr><td>Pseudo, e-mail, mot de passe <i>(haché)</i>, rôle du compte</td>
-                    <td>Création et connexion à un compte de jeu local</td>
-                    <td>localStorage (clé <code>eduquest_local_users</code>)</td>
-                    <td>Jusqu'à suppression du compte ou des données du navigateur</td></tr>
-                <tr><td>Progression, XP, pièces, badges, classe et filière choisies</td>
-                    <td>Sauvegarde de la partie et de l'avancement pédagogique</td>
-                    <td>localStorage (clés <code>eduquest_*_progress</code>, <code>eduquest_niveau</code>, <code>eduquest_filiere</code>)</td>
-                    <td>Jusqu'à réinitialisation depuis le panneau d'administration ou effacement des données du navigateur</td></tr>
+                <tr><td>Pseudo, e-mail, mot de passe <i>(haché bcrypt / PBKDF2)</i>, rôle du compte</td>
+                    <td>Création, authentification sécurisée et gestion des droits (élève / admin)</td>
+                    <td>Table MySQL <code>joueurs</code> + cookie de session <code>EDUQUESTSID</code> (HttpOnly, SameSite=Lax) ; ou <code>localStorage</code> en mode hors-ligne</td>
+                    <td>Jusqu'à suppression du compte (effacement en cascade RGPD) ou suppression des données locales</td></tr>
+                <tr><td>Progression, XP, pièces, badges, classe, filière et bilan de compétences</td>
+                    <td>Sauvegarde de la partie, calcul du niveau synthétique et suivi pédagogique</td>
+                    <td>Tables <code>progression</code>, <code>parametres</code>, <code>quetes_journalieres</code>, <code>inventaire</code>, <code>donnees_joueur</code> + cache navigateur cloisonné par compte</td>
+                    <td>Jusqu'à réinitialisation par l'administrateur ou suppression du compte</td></tr>
                 <tr><td>Préférences (musique, sons, apparence, mode chrono…)</td>
-                    <td>Confort d'utilisation</td>
-                    <td>localStorage (clé <code>eduquest_options</code>)</td>
-                    <td>Jusqu'à modification ou effacement</td></tr>
-                <tr><td>Configuration d'administration (niveaux, matières, crédits)</td>
-                    <td>Personnalisation des contenus par l'administrateur</td>
-                    <td>localStorage (clé <code>eduquest_admin_data</code>)</td>
+                    <td>Confort d'utilisation et accessibilité</td>
+                    <td>Table <code>parametres</code> et clé <code>eduquest_opts_*</code></td>
+                    <td>Jusqu'à modification ou suppression du compte</td></tr>
+                <tr><td>Configuration d'administration (niveaux, matières, crédits, médias)</td>
+                    <td>Personnalisation pédagogique par l'administrateur</td>
+                    <td>Tables <code>configuration_globale</code>, <code>medias</code> et clé <code>eduquest_admin_data</code> (secrets IA jamais renvoyés au navigateur)</td>
                     <td>Jusqu'à réinitialisation</td></tr>
                 <tr><td>Choix de consentement cookies</td>
                     <td>Mémoriser votre décision (12 mois, recommandation CNIL)</td>
-                    <td>localStorage (clé <code>eduquest_cookie_consent</code>)</td>
+                    <td><code>localStorage</code> (clé <code>eduquest_cookie_consent</code>)</td>
                     <td>12 mois</td></tr>
             </table>
 
-            <h3>Mot de passe</h3>
-            <p>Le mot de passe des comptes locaux est <b>haché</b> avant d'être stocké : il n'apparaît
-            jamais en clair dans le navigateur. Ce mécanisme reste léger (protection locale) : pour
-            un usage en établissement avec de vrais comptes, activez le mode API SQL où la
-            gestion des comptes et des mots de passe est assurée par un serveur sécurisé.</p>
+            <h3>Sécurité des mots de passe et des réponses</h3>
+            <p>En mode serveur PHP/MySQL, chaque mot de passe est haché côté serveur par
+            <b>bcrypt</b> (<code>password_hash</code>), protégé contre l'énumération et la force brute,
+            et les réponses de la banque serveur (<code>questions_bank</code> / IA) sont corrigées
+            uniquement côté serveur (<code>api/quiz.php</code>, <code>api/ai.php</code>). En mode
+            local hors-ligne, les comptes utilisent <b>PBKDF2-SHA256 salé</b> (100 000 itérations).</p>
 
             <div class="legal-note">
-                <b>Mode API :</b> si l'éditeur active le mode API SQL (<code>API_URL</code> dans
-                <code>db.js</code>), les données de comptes et de progression transitent alors vers le
-                serveur correspondant. Dans ce cas, cette politique doit être complétée avec
-                l'identité de l'hébergeur, la base légale et la durée de conservation côté serveur,
-                avant toute mise en ligne.
+                <b>Mode établissement / mise en ligne publique :</b> les données de comptes et de
+                progression des utilisateurs connectés sont hébergées dans la base MySQL configurée
+                par l'éditeur. Avant toute ouverture au public ou en établissement scolaire, complétez
+                les mentions d'hébergement, la base légale et le contact du délégué à la protection
+                des données (DPO) dans la section « Mentions légales ».
             </div>
 
             <h3>Absence de partage</h3>
@@ -267,7 +274,7 @@ require __DIR__ . '/includes/bootstrap.php';
         </section>
 
         <p class="adm-hint" style="text-align:center; margin-top:6px;">
-            EDUQUEST v1.30.0 — Application éducative front-end (mode local).<br>
+            EDUQUEST v2.1.2 — Application éducative PHP/MySQL &amp; hors-ligne.<br>
             Contenus pédagogiques conformes aux programmes scolaires officiels (Collège 6e → 3e, Lycée 2de → Terminale &amp; BTS 1/2 — 18 filières, 43 matières dont Allemand).
         </p>
     </main>
@@ -288,16 +295,19 @@ require __DIR__ . '/includes/bootstrap.php';
         (function initLegalPage() {
             'use strict';
 
+            /** Échappe les entités HTML pour toute insertion dynamique via innerHTML. */
             function esc(s) {
                 return String(s == null ? '' : s)
                     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
                     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
             }
+            /** Vérifie qu'une URL saisie dans les crédits n'emploie pas un schéma dangereux. */
             function isSafeUrl(raw) {
                 const s = String(raw || '').trim();
                 if (!s || /^(javascript|vbscript|data):/i.test(s) || s.startsWith('//')) return false;
                 return /^https?:\/\//i.test(s) || !s.includes(':');
             }
+            /** Met à jour le texte brut (`textContent`) d'un élément ciblé par son identifiant. */
             function text(id, val) {
                 const el = document.getElementById(id);
                 if (el) el.textContent = val || el.textContent;

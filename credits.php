@@ -1,15 +1,20 @@
 <?php
-/* Page « credits » — servie par PHP : la session et les données du joueur sont lues dans MySQL (voir includes/). */
+/* =============================================================================
+   CREDITS.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   Page des 7 créateurs d'EDUQUEST : rendu dynamique synchronisé avec AdminStore
+   et médias stockés en base (media.php?id=…) avec filtrage XSS strict des URLs.
+   ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  CREDITS.PHP — EDUQUEST v2.0.0 (PHP + MySQL)
+  CREDITS.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
   Page dédiée aux crédits des 7 créateurs d'EDUQUEST :
   Clément Amisse, Raphaël Grados, Sacha Siegel, François Lucas,
   Lucas Delferriere, Théo Piou & Aimane Toure — pilotable depuis le panel admin.
 -->
+
 <head>
     <meta charset="UTF-8">
     <?php eq_head_bridge(); ?>
@@ -38,6 +43,7 @@ require __DIR__ . '/includes/bootstrap.php';
                 radial-gradient(ellipse at 20% 70%, rgba(114, 9, 183, 0.15) 0%, transparent 50%);
             background-attachment: fixed;
             min-height: 100vh;
+            min-height: 100dvh;
             color: #e2e8f0;
             font-family: 'Rajdhani', sans-serif;
             margin: 0;
@@ -86,6 +92,9 @@ require __DIR__ . '/includes/bootstrap.php';
             margin: 0 0 12px 0;
             text-shadow: 0 0 25px rgba(200, 168, 75, 0.45);
             letter-spacing: 1.5px;
+            overflow-wrap: break-word;
+            word-break: break-word;
+            max-width: 100%;
         }
 
         .credits-subtitle {
@@ -94,6 +103,8 @@ require __DIR__ . '/includes/bootstrap.php';
             max-width: 680px;
             margin: 0 auto;
             line-height: 1.6;
+            overflow-wrap: break-word;
+            word-break: break-word;
         }
 
         .credits-grid {
@@ -117,6 +128,7 @@ require __DIR__ . '/includes/bootstrap.php';
             transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.3s ease, box-shadow 0.3s ease;
             position: relative;
             overflow: hidden;
+            min-width: 0;
         }
 
         .creator-card::before {
@@ -160,8 +172,13 @@ require __DIR__ . '/includes/bootstrap.php';
         }
 
         @keyframes spinRing {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
+            from {
+                transform: rotate(0deg);
+            }
+
+            to {
+                transform: rotate(360deg);
+            }
         }
 
         .creator-avatar {
@@ -183,6 +200,7 @@ require __DIR__ . '/includes/bootstrap.php';
             width: 100%;
             height: 100%;
             object-fit: cover;
+            object-position: center;
             display: block;
         }
 
@@ -193,6 +211,9 @@ require __DIR__ . '/includes/bootstrap.php';
             color: #ffffff;
             margin: 0 0 6px 0;
             letter-spacing: 0.5px;
+            max-width: 100%;
+            overflow-wrap: break-word;
+            word-break: break-word;
         }
 
         .creator-role {
@@ -207,6 +228,9 @@ require __DIR__ . '/includes/bootstrap.php';
             margin-bottom: 14px;
             text-transform: uppercase;
             letter-spacing: 1px;
+            max-width: 100%;
+            overflow-wrap: break-word;
+            word-break: break-word;
         }
 
         .creator-bio {
@@ -215,6 +239,9 @@ require __DIR__ . '/includes/bootstrap.php';
             line-height: 1.55;
             margin: 0 0 16px 0;
             flex-grow: 1;
+            max-width: 100%;
+            overflow-wrap: break-word;
+            word-break: break-word;
         }
 
         .creator-links {
@@ -260,11 +287,18 @@ require __DIR__ . '/includes/bootstrap.php';
             gap: 20px;
         }
 
+        .credits-banner-text {
+            min-width: 0;
+            flex: 1 1 280px;
+        }
+
         .credits-banner-text h3 {
             font-family: 'Cinzel', serif;
             font-size: 1.15rem;
             color: var(--gold-soft, #f3cf7a);
             margin: 0 0 6px 0;
+            overflow-wrap: break-word;
+            word-break: break-word;
         }
 
         .credits-banner-text p {
@@ -272,6 +306,7 @@ require __DIR__ . '/includes/bootstrap.php';
             color: #94a3b8;
             font-size: 14px;
             line-height: 1.5;
+            overflow-wrap: break-word;
         }
 
         .credits-banner-actions {
@@ -312,24 +347,58 @@ require __DIR__ . '/includes/bootstrap.php';
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .creator-avatar-ring { animation: none; }
+            .creator-avatar-ring {
+                animation: none;
+            }
         }
 
         @media (max-width: 600px) {
+            body {
+                background-attachment: scroll; /* Évite le repaint GPU coûteux sur Safari iOS / Android */
+            }
+
+            .credits-container {
+                padding: 18px 14px calc(56px + env(safe-area-inset-bottom, 0px));
+            }
+
+            .credits-hero {
+                padding: 24px 8px 18px;
+            }
+
             .credits-grid {
                 grid-template-columns: 1fr;
+                gap: 16px;
+                margin-top: 24px;
             }
+
+            .creator-card {
+                padding: 22px 16px;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                background: rgba(13, 19, 48, 0.92);
+            }
+
             .credits-banner {
                 flex-direction: column;
                 text-align: center;
+                padding: 20px 16px;
+                margin-top: 32px;
             }
+
             .credits-banner-actions {
                 justify-content: center;
                 width: 100%;
             }
+
+            .credits-banner-btn {
+                min-height: 44px;
+                justify-content: center;
+                flex: 1 1 auto;
+            }
         }
     </style>
 </head>
+
 <body>
 
     <!-- Barre supérieure de navigation -->
@@ -337,7 +406,7 @@ require __DIR__ . '/includes/bootstrap.php';
         <div class="adm-brand">
             <span class="adm-logo">
                 <svg class="eq-icon eq-icon--gold" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.22"/>
+                    <path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.22" />
                 </svg>
             </span>
             <div>
@@ -347,11 +416,15 @@ require __DIR__ . '/includes/bootstrap.php';
         </div>
         <div class="adm-top-right" style="display:flex; gap:10px; align-items:center;">
             <a class="adm-btn adm-btn-ghost" href="index.php" title="Revenir au jeu">
-                <svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+                <svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 12H5M11 6l-6 6 6 6" />
+                </svg>
                 Retour au jeu
             </a>
             <a class="adm-btn adm-btn-ghost" id="creditsAdminTopBtn" href="admin.php#credits" title="Personnaliser dans l'administration" hidden>
-                <svg class="eq-icon eq-icon--gold" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18"/></svg>
+                <svg class="eq-icon eq-icon--gold" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18" />
+                </svg>
                 Panel Admin
             </a>
         </div>
@@ -380,7 +453,9 @@ require __DIR__ . '/includes/bootstrap.php';
                 <a class="credits-banner-btn ghost" href="legal.php">Mentions légales</a>
                 <a class="credits-banner-btn ghost" href="dashboard.php">Tableau de bord</a>
                 <a class="credits-banner-btn" id="creditsAdminBannerBtn" href="admin.php#credits" hidden>
-                    <svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    <svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                    </svg>
                     Modifier les photos dans l'Admin
                 </a>
             </div>
@@ -408,9 +483,9 @@ require __DIR__ . '/includes/bootstrap.php';
             if (!grid) return;
 
             // N'afficher les raccourcis d'édition Admin que pour un administrateur vérifié
-            const isAdmin = (window.DB && typeof window.DB.verifyAdminSession === 'function')
-                ? window.DB.verifyAdminSession().ok
-                : Boolean(window.DB && window.DB.getCurrentUser && (window.DB.getCurrentUser() || {}).role === 'admin');
+            const isAdmin = (window.DB && typeof window.DB.verifyAdminSession === 'function') ?
+                window.DB.verifyAdminSession().ok :
+                Boolean(window.DB && window.DB.getCurrentUser && (window.DB.getCurrentUser() || {}).role === 'admin');
             if (isAdmin) {
                 const topBtn = document.getElementById('creditsAdminTopBtn');
                 const bannerBtn = document.getElementById('creditsAdminBannerBtn');
@@ -418,20 +493,74 @@ require __DIR__ . '/includes/bootstrap.php';
                 if (bannerBtn) bannerBtn.hidden = false;
             }
 
-            const credits = (window.AdminStore && typeof window.AdminStore.getCredits === 'function')
-                ? window.AdminStore.getCredits()
-                : {
+            const credits = (window.AdminStore && typeof window.AdminStore.getCredits === 'function') ?
+                window.AdminStore.getCredits() : {
                     studioName: 'EDUQUEST',
                     tagline: 'Apprendre en s’amusant',
                     extraNote: 'Site conçu et développé avec passion pour la réussite scolaire de la 6e au BTS.',
-                    team: [
-                        { id: 'clement-amisse', name: 'Clément Amisse', role: 'Créateur & Développeur', bio: 'Conception, développement et architecture globale d’EDUQUEST.', avatar: 'Image/team/clement-amisse.jpg', github: '', links: '' },
-                        { id: 'raphael-grados', name: 'Raphaël Grados', role: 'Créateur & Développeur', bio: 'Architecture pédagogique, intégration technique et filières.', avatar: '', github: '', links: '' },
-                        { id: 'sacha-siegel', name: 'Sacha Siegel', role: 'Créateur & Concepteur', bio: 'Conception des mécaniques de jeu, logique et parcours.', avatar: '', github: '', links: '' },
-                        { id: 'francois-lucas', name: 'François Lucas', role: 'Créateur & Concepteur', bio: 'Conception des contenus, questions et équilibrage.', avatar: '', github: '', links: '' },
-                        { id: 'lucas-delferriere', name: 'Lucas Delferriere', role: 'Créateur & Concepteur', bio: 'Design interactif, expérience utilisateur et contenus.', avatar: '', github: '', links: '' },
-                        { id: 'theo-piou', name: 'Théo Piou', role: 'Créateur & Concepteur', bio: 'Conception pédagogique, multimédia et immersion.', avatar: '', github: '', links: '' },
-                        { id: 'aimane-toure', name: 'Aimane Toure', role: 'Créateur & Concepteur', bio: 'Gestion des banques de données et validation des épreuves.', avatar: '', github: '', links: '' }
+                    team: [{
+                            id: 'clement-amisse',
+                            name: 'Clément Amisse',
+                            role: 'Créateur & Développeur',
+                            bio: 'Conception, développement et architecture globale d’EDUQUEST.',
+                            avatar: 'Image/team/clement-amisse.jpg',
+                            github: '',
+                            links: ''
+                        },
+                        {
+                            id: 'raphael-grados',
+                            name: 'Raphaël Grados',
+                            role: 'Créateur & Développeur',
+                            bio: 'Architecture pédagogique, intégration technique et filières.',
+                            avatar: '',
+                            github: '',
+                            links: ''
+                        },
+                        {
+                            id: 'sacha-siegel',
+                            name: 'Sacha Siegel',
+                            role: 'Créateur & Concepteur',
+                            bio: 'Conception des mécaniques de jeu, logique et parcours.',
+                            avatar: '',
+                            github: '',
+                            links: ''
+                        },
+                        {
+                            id: 'francois-lucas',
+                            name: 'François Lucas',
+                            role: 'Créateur & Concepteur',
+                            bio: 'Conception des contenus, questions et équilibrage.',
+                            avatar: '',
+                            github: '',
+                            links: ''
+                        },
+                        {
+                            id: 'lucas-delferriere',
+                            name: 'Lucas Delferriere',
+                            role: 'Créateur & Concepteur',
+                            bio: 'Design interactif, expérience utilisateur et contenus.',
+                            avatar: '',
+                            github: '',
+                            links: ''
+                        },
+                        {
+                            id: 'theo-piou',
+                            name: 'Théo Piou',
+                            role: 'Créateur & Concepteur',
+                            bio: 'Conception pédagogique, multimédia et immersion.',
+                            avatar: '',
+                            github: '',
+                            links: ''
+                        },
+                        {
+                            id: 'aimane-toure',
+                            name: 'Aimane Toure',
+                            role: 'Créateur & Concepteur',
+                            bio: 'Gestion des banques de données et validation des épreuves.',
+                            avatar: '',
+                            github: '',
+                            links: ''
+                        }
                     ]
                 };
 
@@ -446,12 +575,18 @@ require __DIR__ . '/includes/bootstrap.php';
                 if (sbTagline) sbTagline.textContent = credits.tagline + (credits.extraNote ? ' — ' + credits.extraNote : '');
             }
 
+            /** Échappe les caractères spéciaux HTML pour prévenir toute injection XSS. */
             function escapeHTML(str) {
                 return String(str || '').replace(/[&<>"']/g, m => ({
-                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
                 })[m]);
             }
 
+            /** Valide un lien externe (http/https ou domaine nu) et bloque javascript:/data:/file:. */
             function safeWebUrl(raw) {
                 const s = String(raw || '').trim();
                 if (!s || /^(javascript|vbscript|data|file):/i.test(s) || s.startsWith('//')) return '';
@@ -460,6 +595,7 @@ require __DIR__ . '/includes/bootstrap.php';
                 return '';
             }
 
+            /** Autorise uniquement les avatars sûrs (Image/*, media.php?id=N, https:// ou data:image raster). */
             function safeAvatarUrl(raw) {
                 const s = String(raw || '').trim();
                 if (!s || s.includes('..') || s.startsWith('//') || /^(javascript|vbscript|file):/i.test(s)) return '';
@@ -471,9 +607,12 @@ require __DIR__ . '/includes/bootstrap.php';
                 return '';
             }
 
-            const fallbackUserSvg = (window.EduIcons && typeof window.EduIcons.svg === 'function')
-                ? window.EduIcons.svg('user', { size: 42, tone: 'gold' })
-                : '<span style="font-size:38px;">👤</span>';
+            const fallbackUserSvg = (window.EduIcons && typeof window.EduIcons.svg === 'function') ?
+                window.EduIcons.svg('user', {
+                    size: 42,
+                    tone: 'gold'
+                }) :
+                '<span style="font-size:38px;">👤</span>';
 
             grid.innerHTML = team.map(m => {
                 const name = escapeHTML(m.name);
@@ -510,9 +649,12 @@ require __DIR__ . '/includes/bootstrap.php';
             grid.querySelectorAll('.creator-avatar img').forEach(img => {
                 img.addEventListener('error', () => {
                     if (img.parentElement) img.parentElement.innerHTML = fallbackUserSvg;
-                }, { once: true });
+                }, {
+                    once: true
+                });
             });
         })();
     </script>
 </body>
+
 </html>

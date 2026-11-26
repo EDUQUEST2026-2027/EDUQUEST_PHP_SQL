@@ -1,8 +1,20 @@
-/**
- * TESTS UNITAIRES — CRÉDITS DES CRÉATEURS (credits.test.js)
- * Vérifie l'intégrité de la liste des 7 créateurs, la persistance dans AdminStore,
- * la validation de sécurité des URLs/avatars et la présence des assets sur disque.
- */
+/* =============================================================================
+   TESTS/CREDITS.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : crédits des 7 créateurs, gestion des photos d'équipe et
+   filtrage sécuritaire des URLs dans AdminStore.
+
+   MODULES & ASSETS TESTÉS :
+   - js/admin-store.js (`getCredits`, `saveCredits`, `resetCredits`)
+   - Image/team/clement-amisse.jpg (vérification de présence sur disque)
+
+   CAS COUVERTS :
+   1. Présence par défaut des 7 créateurs d'EDUQUEST et de la photo de Clément Amisse.
+   2. Édition persistée des avatars, biographies et liens GitHub de l'équipe.
+   3. Filtrage anti-XSS des schémas dangereux (`javascript:`, `data:text/html`).
+   4. Restauration intégrale des crédits par défaut via `resetCredits()`.
+
+   EXÉCUTION : node --test tests/credits.test.js
+   ============================================================================= */
 
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');

@@ -1,9 +1,25 @@
 /* =============================================================================
-   QUIZ-SESSION.JS — EDUQUEST v1.29.1
-   Soumission d'une réponse UNIFIÉE pour la carte (map.php) et le tableau de
-   bord (dashboard.php). Gère la correction (AiProvider → QuizEngine), le combo,
-   le Bouclier d'Étoile, la persistance anti-triche des erreurs et la mise à jour
-   du moteur adaptatif — en un seul endroit.
+   QUIZ-SESSION.JS — EDUQUEST v2.1.2
+   Orchestrateur unifié de soumission de réponse pour la carte (map.php) et
+   le tableau de bord (dashboard.php).
+
+   RÔLE ARCHITECTURAL :
+   - Centralise l'intégralité du cycle de correction d'une tentative :
+     verrou anti double-soumission, appel `AiProvider.submitAnswer()`,
+     gestion du dépassement chronomètre, consommation des boosters défensifs
+     (Bouclier d'Étoile puis Flamme Éternelle), persistance anti-triche des
+     erreurs (`DB.recordLevelFailure`), réinitialisation des variantes et mise
+     à jour du moteur adaptatif (`AdaptiveEngine.recordOutcome`).
+   - Toutes les dépendances sont injectables via `deps` pour les tests Node.
+
+   DÉPENDANCES : AiProvider, DB, GameRules, AdaptiveEngine, AudioManager,
+                 showNotification (toutes résolues dynamiquement ou injectées)
+   EXPORTS UMD : window.QuizSession, globalThis.QuizSession, module.exports
+
+   SOMMAIRE :
+   1. Utilitaires de formatage & résolution des dépendances
+   2. Modèle de tentative (`createAttempt`)
+   3. Pipeline de soumission (`submit`) & préparation des réessais
    ============================================================================= */
 (function (root, factory) {
     const api = factory(root);
@@ -12,8 +28,16 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
 
+    /* ================= 1. FORMATAGE & RÉSOLUTION DES DÉPENDANCES ================= */
+
     const TIMEOUT_EXPLANATION = 'Temps écoulé ! Tu as dépassé les 30 secondes accordées.';
 
+    /**
+     * Formate le message pédagogique affiché quand le chronomètre arrive à 0.
+     *
+     * @param {number} [durationSec] - Durée configurée du chronomètre en secondes.
+     * @returns {string} Message explicatif adapté à la durée effective.
+     */
     function formatTimeoutExplanation(durationSec) {
         const d = Number(durationSec);
         if (Number.isFinite(d) && d > 0) {
@@ -22,6 +46,13 @@
         return TIMEOUT_EXPLANATION;
     }
 
+    /**
+     * Résout les modules collaborateurs à partir d'un objet d'injection (tests)
+     * ou de l'objet global (`window` / `globalThis`).
+     *
+     * @param {object} [deps] - Surcharges de dépendances pour tests unitaires.
+     * @returns {{ai:object, db:object, rules:object, adaptive:object, audio:object, notify:Function|null}}
+     */
     function resolve(deps) {
         const d = deps || {};
         return {
@@ -34,7 +65,14 @@
         };
     }
 
-    /** Crée l'état d'une tentative (même forme sur la carte et le dashboard). */
+    /* ================= 2. MODÈLE DE TENTATIVE ================= */
+
+    /**
+     * Crée un objet d'état de tentative standardisé (identique entre map.php et dashboard.php).
+     *
+     * @param {object} [extra] - Propriétés initiales à fusionner (ex. `attempts`, `salt` restaurés anti-triche).
+     * @returns {object} État mutable de la tentative courante.
+     */
     function createAttempt(extra) {
         return Object.assign({
             attempts: 0,
@@ -59,19 +97,24 @@
         }, extra || {});
     }
 
+    /* ================= 3. PIPELINE DE SOUMISSION & RÉESSAIS ================= */
+
     /**
-     * Soumet une réponse.
-     * @param {object} attempt  état mutable de la tentative (createAttempt)
-     * @param {*} rawAnswer     réponse brute (ou GameRules.TIMEOUT_ANSWER)
-     * @param {object} hooks
-     * @param {Function} hooks.render     re-rendu de l'UI (appelé 2 fois)
-     * @param {Function} hooks.isStale    true si la modale a été fermée/remplacée
-     * @param {string}  [hooks.subjectId] identifiant de matière (pour anti-triche & adaptatif)
-     * @param {string}  [hooks.niveau]    classe scolaire courante
-     * @param {number}  [hooks.levelIndex] indice du niveau (0..99)
-     * @param {number}  [hooks.chronoDuration] durée du chrono pour le message de dépassement
-     * @param {object} [deps]             injection pour les tests
-     * @returns {Promise<{isCorrect:boolean, shieldAbsorbed:boolean}|null>}
+     * Soumet la réponse de l'élève, applique les règles métier (boosters,
+     * anti-triche, audio, moteur adaptatif) et déclenche les deux passes de rendu
+     * (état « vérification en cours » puis état « corrigé »).
+     *
+     * @param {object} attempt - État mutable de la tentative (`createAttempt`).
+     * @param {*} rawAnswer - Réponse brute soumise (ou `GameRules.TIMEOUT_ANSWER`).
+     * @param {object} hooks - Callbacks et contexte de la modale appelante.
+     * @param {Function} hooks.render - Re-rendu de l'UI (appelé avant puis après correction).
+     * @param {Function} hooks.isStale - Retourne true si la modale a été fermée/remplacée pendant l'appel async.
+     * @param {string} [hooks.subjectId] - Identifiant de matière (anti-triche & adaptatif).
+     * @param {string} [hooks.niveau] - Classe scolaire courante.
+     * @param {number} [hooks.levelIndex] - Indice du niveau (0..99).
+     * @param {number} [hooks.chronoDuration] - Durée du chrono pour le message d'expiration.
+     * @param {object} [deps] - Dépendances injectées pour les tests unitaires.
+     * @returns {Promise<{isCorrect:boolean, shieldAbsorbed:boolean}|null>} Résultat ou null si ignoré/obsolète.
      */
     async function submit(attempt, rawAnswer, hooks, deps) {
         const { ai, db, rules, adaptive, audio, notify } = resolve(deps);
@@ -94,6 +137,7 @@
             console.warn('[QuizSession] Correction impossible, réponse considérée fausse.', err);
             result = { isCorrect: false, explanation: '', answerKey: {} };
         }
+        // Abandon silencieux si l'élève a fermé la modale ou changé de niveau pendant la requête
         if (isStale()) return null;
 
         const isTimeout = rules && rawAnswer === rules.TIMEOUT_ANSWER;
@@ -104,6 +148,7 @@
         attempt.explanation = isTimeout
             ? formatTimeoutExplanation(duration)
             : ((result && result.explanation) || '');
+        // Fusionne la clé de réponse renvoyée par le serveur pour permettre QuizEngine.reveal()
         attempt.lesson = Object.assign({}, attempt.lesson, (result && result.answerKey) || {});
 
         let shieldAbsorbed = false;
@@ -118,6 +163,7 @@
                     attempt.failedSignatures.push(attempt.signature);
                 }
             }
+            // Priorité défensive : 1) Bouclier d'Étoile (protège 3★ + série), 2) Flamme Éternelle (protège uniquement série/combo)
             const shieldId = rules ? rules.SHIELD_ID : 'boost-shield';
             const comboGuardId = (rules && rules.COMBO_GUARD_ID) ? rules.COMBO_GUARD_ID : 'boost-combo';
             const hasShield = Boolean(db && db.hasBooster && db.hasBooster(shieldId));
@@ -166,7 +212,14 @@
         return { isCorrect: attempt.isCorrect, shieldAbsorbed };
     }
 
-    /** Prépare la tentative pour un nouvel essai (après une erreur : nouvelle question garantie). */
+    /**
+     * Réinitialise les champs transitoires d'une tentative pour un nouvel essai
+     * tout en incrémentant le sel (`salt`) afin de forcer une nouvelle question.
+     *
+     * @param {object} attempt - État mutable de la tentative.
+     * @param {number} nextVariant - Prochain indice de variante (0..2).
+     * @returns {object} La tentative mise à jour (état `checking: 'loading'`).
+     */
     function resetForRetry(attempt, nextVariant) {
         attempt.variant = nextVariant;
         attempt.salt = (Number(attempt.salt) || 0) + 1;
@@ -178,7 +231,13 @@
         return attempt;
     }
 
-    /** Variante suivante, toujours différente de la courante (3 variantes). */
+    /**
+     * Tire un nouvel indice de variante parmi {0, 1, 2} garanti différent de `current`.
+     *
+     * @param {number} current - Variante actuellement affichée.
+     * @param {Function} [rand=Math.random] - Générateur aléatoire injectable (tests).
+     * @returns {number} Nouvel indice de variante (0, 1 ou 2).
+     */
     function nextVariant(current, rand) {
         const r = typeof rand === 'function' ? rand : Math.random;
         return ((Number(current) || 0) + 1 + Math.floor(r() * 2)) % 3;

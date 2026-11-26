@@ -1,10 +1,14 @@
-# robots.txt — EDUQUEST (v1.29.1)
+# robots.txt — EDUQUEST v2.1.2 (PHP 8 / MySQL & PWA)
 # Règles normatives d'exploration. Manifeste complet pour agents IA : voir llms.txt.
 
 User-agent: *
 Allow: /
 # Panneau d'administration, banc de tests et fichiers techniques internes : pas d'indexation
 Disallow: /admin.php
+Disallow: /api/
+Disallow: /includes/
+Disallow: /outils/
+Disallow: /media.php
 Disallow: /test.html
 Disallow: /tests/
 Disallow: /docs/
@@ -21,30 +25,50 @@ Disallow: /fonts/
 User-agent: GPTBot
 Allow: /
 Disallow: /admin.php
+Disallow: /api/
+Disallow: /includes/
+Disallow: /outils/
+Disallow: /media.php
 Disallow: /test.html
 Disallow: /tests/
 
 User-agent: Google-Extended
 Allow: /
 Disallow: /admin.php
+Disallow: /api/
+Disallow: /includes/
+Disallow: /outils/
+Disallow: /media.php
 Disallow: /test.html
 Disallow: /tests/
 
 User-agent: ClaudeBot
 Allow: /
 Disallow: /admin.php
+Disallow: /api/
+Disallow: /includes/
+Disallow: /outils/
+Disallow: /media.php
 Disallow: /test.html
 Disallow: /tests/
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin.php
+Disallow: /api/
+Disallow: /includes/
+Disallow: /outils/
+Disallow: /media.php
 Disallow: /test.html
 Disallow: /tests/
 
 User-agent: Applebot-Extended
 Allow: /
 Disallow: /admin.php
+Disallow: /api/
+Disallow: /includes/
+Disallow: /outils/
+Disallow: /media.php
 Disallow: /test.html
 Disallow: /tests/
 

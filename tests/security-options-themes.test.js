@@ -1,6 +1,23 @@
-/**
- * TESTS UNITAIRES — SÉCURITÉ ADMIN, OPTIONS SUR PLACE & THÈMES BOUTIQUE→OPTIONS
- */
+/* =============================================================================
+   TESTS/SECURITY-OPTIONS-THEMES.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : sécurité du panneau admin (PBKDF2, anti-usurpation,
+   anti-force brute, PIN secondaire), Options sur place et thèmes Boutique → Options.
+
+   MODULES & FICHIERS TESTÉS :
+   - js/db.js, js/admin-store.js
+   - Contrôles croisés : index.php, dashboard.php, map.php, js/app.js, service-worker.js
+
+   CAS COUVERTS :
+   1. Politique de robustesse des mots de passe administrateur (`validateAdminPassword`).
+   2. Hachage PBKDF2-SHA256 salé et migration transparente des anciens hash `lh_`.
+   3. Rejet d'une preuve admin falsifiée dans `localStorage` et verrouillage `sessionStorage`.
+   4. Blocage progressif anti-force brute après 5 échecs consécutifs.
+   5. Code PIN secondaire hashé, non exposé et préservé lors de `clearLocalGameData()`.
+   6. Modale `#modalOptions` montée sur place (sans redirection `index.php#options`)
+      et liaison des 16+ thèmes boutique dans Options + pré-cache PWA.
+
+   EXÉCUTION : node --test tests/security-options-themes.test.js
+   ============================================================================= */
 
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');

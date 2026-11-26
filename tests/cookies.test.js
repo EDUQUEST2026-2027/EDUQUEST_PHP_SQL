@@ -1,3 +1,20 @@
+/* =============================================================================
+   TESTS/COOKIES.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : gestion du consentement RGPD / CNIL des traceurs.
+
+   MODULE TESTÉ :
+   - js/cookies.js (EduCookies)
+
+   CAS COUVERTS :
+   1. Absence initiale de consentement (`null`).
+   2. Refus global forçant `analytics: false` et `marketing: false`.
+   3. Acceptation globale avec horodatage ISO (`ts`).
+   4. Choix personnalisé granulaire (`analytics` vs `marketing`).
+   5. Expiration automatique au-delà de 12 mois conformément à la CNIL.
+
+   EXÉCUTION : node --test tests/cookies.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper.js');

@@ -1,5 +1,5 @@
 /* =============================================================================
-   ADMIN.JS — EDUQUEST v1.30.0
+   ADMIN.JS — EDUQUEST v2.1.2
    Interface du panneau d'administration (admin.php).
 
    PRINCIPE :
@@ -37,7 +37,7 @@
         if (!s) return false;
         if (/^(javascript|vbscript|file):/i.test(s) || s.startsWith('//')) return false;
         if (/^data:/i.test(s)) {
-            return /^data:image\/(png|webp|jpeg|jpg|gif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(s);
+            return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(s);
         }
         return s.startsWith('https://') || s.startsWith('http://') || s.startsWith('Image/') || s.startsWith('/Image/')
             || /^[a-z0-9_-]+\.(png|webp|svg|jpg|jpeg)$/i.test(s)
@@ -107,7 +107,7 @@
         const raw = typeof icon === 'string' ? icon.trim() : '';
         if (isSafeImgUrl(raw)) {
             let src = raw;
-            if (!src.startsWith('http://') && !src.startsWith('https://') && !src.startsWith('data:') && !src.startsWith('/') && !src.startsWith('Image/')) {
+            if (!src.startsWith('http://') && !src.startsWith('https://') && !src.startsWith('data:') && !src.startsWith('/') && !src.startsWith('Image/') && !/^media\.php\?/i.test(src)) {
                 src = 'Image/ile/' + src;
             }
             return `<img src="${esc(src)}" alt="${esc(altText)}" class="adm-subj-img ${esc(extraClass)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.display='none';">`;
@@ -799,11 +799,11 @@
                         </label>
                         <div class="adm-grade-pills">
                             ${levels.map(l => {
-                                const isChecked = effectiveAllowed.includes(l.id);
-                                return `<button type="button" class="adm-grade-pill ${isChecked ? 'checked' : ''}" data-id="${esc(l.id)}" onclick="ADM.toggleSubjectGrade(this.dataset.id)">
+                    const isChecked = effectiveAllowed.includes(l.id);
+                    return `<button type="button" class="adm-grade-pill ${isChecked ? 'checked' : ''}" data-id="${esc(l.id)}" onclick="ADM.toggleSubjectGrade(this.dataset.id)">
                                     ${isChecked ? '✓' : '○'} ${esc(l.label || l.id)}
                                 </button>`;
-                            }).join('')}
+                }).join('')}
                             <button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.75rem;" onclick="ADM.setAllSubjectGrades(true)">Tout cocher</button>
                             <button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.75rem;" onclick="ADM.setAllSubjectGrades(false)">Tout décocher</button>
                         </div>
@@ -816,34 +816,34 @@
                             <span>Filières autorisées (Lycée &amp; BTS) :</span>
                             <span style="font-size:0.8rem; font-weight:normal; color:var(--muted);">
                                 ${(() => {
-                                    const af = AdminStore.defaultAllowedFilieresForSubject(fresh);
-                                    return af.includes('all') ? 'Toutes les filières' : af.length + ' filière(s) sélectionnée(s)';
-                                })()}
+                const af = AdminStore.defaultAllowedFilieresForSubject(fresh);
+                return af.includes('all') ? 'Toutes les filières' : af.length + ' filière(s) sélectionnée(s)';
+            })()}
                             </span>
                         </label>
                         <div class="adm-grade-pills">
                             ${(() => {
-                                const allFil = AdminStore.getFilieres();
-                                const af = AdminStore.defaultAllowedFilieresForSubject(fresh);
-                                const isAll = af.includes('all');
-                                const allBtn = `<button type="button" class="adm-grade-pill ${isAll ? 'checked' : ''}" onclick="ADM.toggleSubjectFiliere('all')">${isAll ? '✓' : '○'} Toutes les filières</button>`;
-                                const filBtns = allFil.map(f => {
-                                    const checked = !isAll && af.includes(f.id);
-                                    return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleSubjectFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
-                                }).join('');
-                                return allBtn + filBtns;
-                            })()}
+                const allFil = AdminStore.getFilieres();
+                const af = AdminStore.defaultAllowedFilieresForSubject(fresh);
+                const isAll = af.includes('all');
+                const allBtn = `<button type="button" class="adm-grade-pill ${isAll ? 'checked' : ''}" onclick="ADM.toggleSubjectFiliere('all')">${isAll ? '✓' : '○'} Toutes les filières</button>`;
+                const filBtns = allFil.map(f => {
+                    const checked = !isAll && af.includes(f.id);
+                    return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleSubjectFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
+                }).join('');
+                return allBtn + filBtns;
+            })()}
                         </div>
                         <label style="margin-top:8px;">Marquer comme « Spécialité phare » pour :</label>
                         <div class="adm-grade-pills">
                             ${(() => {
-                                const allFil = AdminStore.getFilieres();
-                                const specs = Array.isArray(fresh.specialtyFilieres) ? fresh.specialtyFilieres : [];
-                                return allFil.map(f => {
-                                    const isSpec = specs.includes(f.id);
-                                    return `<button type="button" class="adm-grade-pill adm-filiere-pill ${isSpec ? 'checked is-specialty' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleSubjectSpecialty(this.dataset.id)">${isSpec ? ico('starFilled', 13, 'gold') : ico('starEmpty', 13, 'muted')} ${esc(f.shortLabel || f.label)}</button>`;
-                                }).join('');
-                            })()}
+                const allFil = AdminStore.getFilieres();
+                const specs = Array.isArray(fresh.specialtyFilieres) ? fresh.specialtyFilieres : [];
+                return allFil.map(f => {
+                    const isSpec = specs.includes(f.id);
+                    return `<button type="button" class="adm-grade-pill adm-filiere-pill ${isSpec ? 'checked is-specialty' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleSubjectSpecialty(this.dataset.id)">${isSpec ? ico('starFilled', 13, 'gold') : ico('starEmpty', 13, 'muted')} ${esc(f.shortLabel || f.label)}</button>`;
+                }).join('');
+            })()}
                         </div>
                         <p class="adm-hint" style="margin-top:4px;">Contrôle dans quelles filières (CIEL, STMG, STI2D, NSI, ST2S, Générale…) cette matière s'affiche et si elle porte le badge Spécialité.</p>
                     </div>
@@ -962,11 +962,11 @@
             interactiveHtml = `
                 <div class="adm-test-options" style="display:flex; flex-direction:column; gap:8px; margin:16px 0;">
                     ${opts.map((opt, i) => {
-                        const sel = S.testModalAnswer === i;
-                        return `<button type="button" class="adm-btn ${sel ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="text-align:left; justify-content:flex-start;" onclick="ADM.selectTestAnswer(${i})">
+                const sel = S.testModalAnswer === i;
+                return `<button type="button" class="adm-btn ${sel ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="text-align:left; justify-content:flex-start;" onclick="ADM.selectTestAnswer(${i})">
                             <b style="min-width:24px;">${String.fromCharCode(65 + i)}.</b> ${esc(opt)}
                         </button>`;
-                    }).join('')}
+            }).join('')}
                 </div>`;
         } else if (type === 'vrai_faux') {
             interactiveHtml = `
@@ -1315,9 +1315,9 @@
                     <button type="button" class="adm-shop-filter-btn ${filFilter === 'universal' ? 'active' : ''}" onclick="ADM.setBadgeFiliereFilter('universal')">🌐 Universels</button>
                     <button type="button" class="adm-shop-filter-btn ${filFilter === 'college' ? 'active' : ''}" onclick="ADM.setBadgeFiliereFilter('college')">🏫 Collège</button>
                     ${allFilieres.map(f => {
-                        const cnt = allBadges.filter(b => b.band !== 'college' && Array.isArray(b.allowedFilieres) && b.allowedFilieres.includes(f.id) && !b.allowedFilieres.includes('all')).length;
-                        return `<button type="button" class="adm-shop-filter-btn ${filFilter === f.id ? 'active' : ''}" data-id="${esc(f.id)}" onclick="ADM.setBadgeFiliereFilter(this.dataset.id)">${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)} (${cnt})</button>`;
-                    }).join('')}
+            const cnt = allBadges.filter(b => b.band !== 'college' && Array.isArray(b.allowedFilieres) && b.allowedFilieres.includes(f.id) && !b.allowedFilieres.includes('all')).length;
+            return `<button type="button" class="adm-shop-filter-btn ${filFilter === f.id ? 'active' : ''}" data-id="${esc(f.id)}" onclick="ADM.setBadgeFiliereFilter(this.dataset.id)">${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)} (${cnt})</button>`;
+        }).join('')}
                 </div>
 
                 <!-- Filtres par Catégorie -->
@@ -1393,9 +1393,9 @@
                         <div class="adm-grade-pills" id="admBadgeFilieresWrap">
                             <button type="button" class="adm-grade-pill ${isAllFil ? 'checked' : ''}" onclick="ADM.toggleEditBadgeFiliere('all')">${isAllFil ? '✓' : '○'} 🌐 Toutes les filières</button>
                             ${allFilieres.map(f => {
-                                const checked = !isAllFil && curFil.includes(f.id);
-                                return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleEditBadgeFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
-                            }).join('')}
+            const checked = !isAllFil && curFil.includes(f.id);
+            return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleEditBadgeFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
+        }).join('')}
                         </div>
                         <span class="adm-hint">Ex : cochez uniquement « CIEL » pour que les élèves STSS ou STMG ne voient pas ce succès par défaut.</span>
                     </div>
@@ -1684,9 +1684,9 @@
                     </div>
                     <p class="adm-hint" style="margin:6px 0 10px;">Personnalisez les missions tirées chaque matin à minuit (3 types distincts tirés + la quête de connexion).</p>
                     ${(() => {
-                        if (!S.questsDraft) S.questsDraft = AdminStore.getQuestPool();
-                        const qList = S.questsDraft;
-                        return `
+                if (!S.questsDraft) S.questsDraft = AdminStore.getQuestPool();
+                const qList = S.questsDraft;
+                return `
                         <div class="adm-table-wrap">
                             <table class="adm-table">
                                 <thead>
@@ -1729,7 +1729,7 @@
                             <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.questsSave()">💾 Enregistrer le pool de quêtes</button>
                             <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.questsReset()">Rétablir les quêtes par défaut</button>
                         </div>`;
-                    })()}
+            })()}
                 </div>
 
                 <!-- Outil de crédit rapide pour tests de la boutique -->
@@ -1917,17 +1917,17 @@
                         <div class="adm-field">
                             <label>Filière par défaut (Lycée &amp; BTS)</label>
                             ${(() => {
-                                const defNiv = siteCfg.defaultNiveau || '6eme';
-                                const filOpts = (AdminStore.isFiliereApplicable(defNiv) && typeof AdminStore.getFilieresForNiveau === 'function')
-                                    ? AdminStore.getFilieresForNiveau(defNiv)
-                                    : filieres;
-                                const defFil = (AdminStore.isFiliereApplicable(defNiv) && typeof AdminStore.resolveFiliereForNiveau === 'function')
-                                    ? AdminStore.resolveFiliereForNiveau(siteCfg.defaultFiliere || 'generale', defNiv)
-                                    : (siteCfg.defaultFiliere || 'generale');
-                                return `<select class="adm-select" id="admSiteDefaultFiliere">
+                const defNiv = siteCfg.defaultNiveau || '6eme';
+                const filOpts = (AdminStore.isFiliereApplicable(defNiv) && typeof AdminStore.getFilieresForNiveau === 'function')
+                    ? AdminStore.getFilieresForNiveau(defNiv)
+                    : filieres;
+                const defFil = (AdminStore.isFiliereApplicable(defNiv) && typeof AdminStore.resolveFiliereForNiveau === 'function')
+                    ? AdminStore.resolveFiliereForNiveau(siteCfg.defaultFiliere || 'generale', defNiv)
+                    : (siteCfg.defaultFiliere || 'generale');
+                return `<select class="adm-select" id="admSiteDefaultFiliere">
                                     ${filOpts.map(f => `<option value="${esc(f.id)}"${defFil === f.id ? ' selected' : ''}>${esc(f.icon || '🧭')} ${esc(f.label)}</option>`).join('')}
                                 </select>`;
-                            })()}
+            })()}
                         </div>
                     </div>
 
@@ -2133,13 +2133,14 @@
 
                     <div class="adm-ai-pool" id="admAiPoolList">
                         ${(aiCfg.providers || []).length === 0
-                            ? `<div class="adm-note">Aucun fournisseur IA externe ajouté dans le pool. Ajoutez-en ci-dessous (ou laissez vide pour utiliser le moteur adaptatif 100 % hors-ligne).</div>`
-                            : (aiCfg.providers || []).map((p, idx) => `
+                ? `<div class="adm-note">Aucun fournisseur IA externe ajouté dans le pool. Ajoutez-en ci-dessous (ou laissez vide pour utiliser le moteur adaptatif 100 % hors-ligne).</div>`
+                : (aiCfg.providers || []).map((p, idx) => `
                                 <div class="adm-ai-provider-card ${p.enabled === false ? 'is-disabled' : ''}">
                                     <div class="adm-ai-provider-head">
                                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                             <b>${esc(p.name)}</b>
                                             <span class="adm-ai-provider-type">${esc(p.type)}</span>
+                                            ${p.apiKey ? `<span class="adm-badge adm-badge-system">Clé serveur protégée</span>` : ''}
                                             ${p.model ? `<span class="adm-hint">Modèle : ${esc(p.model)}</span>` : ''}
                                             <span class="adm-hint">Poids : ${p.weight || 1}</span>
                                         </div>
@@ -2152,7 +2153,7 @@
                                     <div class="adm-hint" style="word-break:break-all;">Endpoint : <code>${esc(p.endpoint || '(Gemini par défaut)')}</code></div>
                                 </div>
                             `).join('')
-                        }
+            }
                     </div>
 
                     <!-- Formulaire d'ajout d'une IA dans le pool -->
@@ -2188,7 +2189,7 @@
                         </div>
                         <div class="adm-grid-2" style="margin-top:8px;">
                             <div class="adm-field">
-                                <label>Clé API (optionnel, stockée en local uniquement)</label>
+                                <label>Clé API (optionnel, protégée côté serveur en mode PHP/MySQL)</label>
                                 <input class="adm-input" type="password" id="admNewAiKey" placeholder="sk-... ou AIza...">
                             </div>
                             <div class="adm-field">
@@ -2247,11 +2248,11 @@
                 <h2>${ico('shield', 18, 'gold')} Sécurité d'accès du panneau &amp; Journal d'audit</h2>
                 <p class="adm-hint">L'accès au panneau est protégé par hachage <b>PBKDF2-SHA256 salé</b>, session isolée à l'onglet (verrouillage automatique à la fermeture), blocage progressif anti-force brute après 5 échecs, et délai d'inactivité paramétrable.</p>
                 ${(() => {
-                    const secCfg = (typeof DB !== 'undefined' && DB.getAdminSecurityConfig)
-                        ? DB.getAdminSecurityConfig()
-                        : { pinEnabled: false, inactivityMinutes: 15 };
-                    const audit = (typeof DB !== 'undefined' && DB.getAdminAuditLog) ? DB.getAdminAuditLog().slice(0, 12) : [];
-                    return `
+                const secCfg = (typeof DB !== 'undefined' && DB.getAdminSecurityConfig)
+                    ? DB.getAdminSecurityConfig()
+                    : { pinEnabled: false, inactivityMinutes: 15 };
+                const audit = (typeof DB !== 'undefined' && DB.getAdminAuditLog) ? DB.getAdminAuditLog().slice(0, 12) : [];
+                return `
                         <div class="adm-grid-2" style="margin-top:12px;">
                             <div class="adm-field">
                                 <label>Verrouillage automatique après inactivité</label>
@@ -2286,7 +2287,7 @@
                             </div>
                         </div>
                     `;
-                })()}
+            })()}
             </div>
 
             <div class="adm-card">
@@ -2316,7 +2317,7 @@
                 <h2>✨ Équipe des Créateurs d'EDUQUEST</h2>
                 <p class="adm-hint">Voici les 7 créateurs d'EDUQUEST. Personnalisez le rôle, la biographie et <b>ajoutez ou modifiez la photo</b> de chaque membre (chemin local <code>Image/team/...</code>, URL web ou import direct 📁 Fichier). Une page dédiée <a href="credits.php" target="_blank" rel="noopener noreferrer"><b>credits.php</b></a> leur est consacrée.</p>
 
-                <div class="adm-team-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:16px; margin:16px 0;">
+                <div class="adm-team-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap:16px; margin:16px 0;">
                     ${team.map((m, idx) => `
                         <div class="adm-team-card" style="background:rgba(26,37,82,0.55); border:1px solid rgba(200,168,75,0.3); border-radius:var(--radius); padding:14px; position:relative;">
                             <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
@@ -2412,11 +2413,11 @@
                     <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openCookieBanner()">${ico('cookie', 15, 'gold')} Afficher le bandeau cookies</button>
                 </div>
                 <p class="adm-hint" id="admCrConsent" style="margin-top:8px;">${(() => {
-                    const st = window.EduCookies ? window.EduCookies.getConsent() : null;
-                    return !st
-                        ? 'Aucun choix enregistré sur ce navigateur : le bandeau s\'affichera automatiquement à la prochaine visite.'
-                        : 'Choix enregistré : « ' + esc(st.choice) + ' »' + (st.ts ? ' le ' + fmtDate(st.ts) : '') + '.';
-                })()}</p>
+                const st = window.EduCookies ? window.EduCookies.getConsent() : null;
+                return !st
+                    ? 'Aucun choix enregistré sur ce navigateur : le bandeau s\'affichera automatiquement à la prochaine visite.'
+                    : 'Choix enregistré : « ' + esc(st.choice) + ' »' + (st.ts ? ' le ' + fmtDate(st.ts) : '') + '.';
+            })()}</p>
             </div>`;
     }
 
@@ -3670,6 +3671,9 @@
             if (!p) return;
             const resEl = document.getElementById('admAiTestResult');
             if (resEl) resEl.innerHTML = `<div class="adm-note">Test de « ${esc(p.name)} » en cours…</div>`;
+            if (typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.flush === 'function') {
+                try { await window.EduSync.flush(); } catch { }
+            }
             if (typeof AiProvider !== 'undefined' && typeof AiProvider.testProvider === 'function') {
                 const res = await AiProvider.testProvider(p);
                 if (resEl) {
@@ -3688,10 +3692,16 @@
         async testAiSettings() {
             const resEl = document.getElementById('admAiTestResult');
             if (resEl) resEl.innerHTML = '<div class="adm-note">Test du pool Multi-IA en cours…</div>';
+            if (typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.flush === 'function') {
+                try { await window.EduSync.flush(); } catch { }
+            }
             const active = (typeof AiProvider !== 'undefined' && typeof AiProvider.getActiveProviders === 'function')
                 ? AiProvider.getActiveProviders()
                 : [];
-            if (active.length === 0) {
+            const isConf = (typeof AiProvider !== 'undefined' && typeof AiProvider.isConfigured === 'function')
+                ? AiProvider.isConfigured()
+                : active.length > 0;
+            if (active.length === 0 && !isConf) {
                 if (resEl) resEl.innerHTML = '<div class="adm-note ok">✓ Mode autonome actif : aucune IA externe configurée, le moteur adaptatif local fonctionne 100 % hors-ligne sans répétition.</div>';
                 return;
             }
@@ -3792,74 +3802,175 @@
         },
 
         /* ----- Crédits & Équipe des Créateurs ----- */
+        /**
+         * Met à jour en direct l'aperçu circulaire d'avatar d'un créateur.
+         * @param {number} idx - Index du créateur dans le tableau `team`.
+         * @param {string} val - URL, chemin relatif ou Data URL de l'image.
+         */
         updateTeamAvatarPreview(idx, val) {
             const preview = document.getElementById('preview-avatar-' + idx);
             if (!preview) return;
             const clean = String(val || '').trim();
             if (clean && isSafeImgUrl(clean)) {
-                preview.innerHTML = `<img src="${esc(clean)}" alt="Avatar" style="width:100%; height:100%; object-fit:cover;" onerror="this.onerror=null; this.parentElement.innerHTML='👤';">`;
+                preview.innerHTML = `<img src="${esc(clean)}" alt="Avatar" style="width:100%; height:100%; object-fit:cover; object-position:center;" onerror="this.onerror=null; this.parentElement.innerHTML='👤';">`;
             } else {
                 preview.innerHTML = '<span style="font-size:24px;">👤</span>';
             }
         },
-        handleTeamImageUpload(idx, event) {
-            const file = event && event.target && event.target.files && event.target.files[0];
+        /**
+         * Redimensionne et compresse une photo de profil côté client (max 480×480 px)
+         * pour garantir un envoi rapide vers `api/upload.php` (même pour un selfie 10 Mo)
+         * et une sauvegarde fiable dans `localStorage` en mode hors-ligne.
+         *
+         * @param {File} file - Fichier image sélectionné par l'administrateur.
+         * @returns {Promise<{blob: Blob, dataUrl: string, filename: string}>}
+         */
+        compressTeamAvatar(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Impossible de lire le fichier image.'));
+                reader.onload = (e) => {
+                    const rawDataUrl = e && e.target ? String(e.target.result || '') : '';
+                    if (!rawDataUrl) { reject(new Error('Fichier image vide.')); return; }
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('Fichier image illisible ou corrompu.'));
+                    img.onload = () => {
+                        try {
+                            const maxDim = 480;
+                            let w = img.naturalWidth || img.width || maxDim;
+                            let h = img.naturalHeight || img.height || maxDim;
+                            if (w > maxDim || h > maxDim) {
+                                if (w >= h) {
+                                    h = Math.max(1, Math.round((h * maxDim) / w));
+                                    w = maxDim;
+                                } else {
+                                    w = Math.max(1, Math.round((w * maxDim) / h));
+                                    h = maxDim;
+                                }
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            if (!ctx) throw new Error('Canvas indisponible');
+                            ctx.drawImage(img, 0, 0, w, h);
+                            const outMime = 'image/jpeg';
+                            let dataUrl = canvas.toDataURL(outMime, 0.84);
+                            if (dataUrl.length > 180000) {
+                                dataUrl = canvas.toDataURL(outMime, 0.72);
+                            }
+                            const baseName = String(file.name || 'avatar').replace(/\.[^.]+$/, '') + '.jpg';
+                            if (typeof canvas.toBlob === 'function') {
+                                canvas.toBlob((blob) => {
+                                    resolve({
+                                        blob: blob || file,
+                                        dataUrl,
+                                        filename: baseName,
+                                    });
+                                }, outMime, dataUrl.length > 180000 ? 0.72 : 0.84);
+                            } else {
+                                resolve({ blob: file, dataUrl, filename: baseName });
+                            }
+                        } catch (_) {
+                            if (file.size <= 2 * 1024 * 1024 && isSafeImgUrl(rawDataUrl)) {
+                                resolve({ blob: file, dataUrl: rawDataUrl, filename: file.name || 'avatar.jpg' });
+                            } else {
+                                reject(new Error('Impossible d\'optimiser cette image.'));
+                            }
+                        }
+                    };
+                    img.src = rawDataUrl;
+                };
+                reader.readAsDataURL(file);
+            });
+        },
+        /**
+         * Gère l'import de photo d'un créateur : compresse l'image, l'envoie vers
+         * `api/upload.php` (en mode PHP/MySQL) ou utilise sa version compressée locale,
+         * met à jour l'aperçu ET déclenche immédiatement la sauvegarde complète.
+         *
+         * @param {number} idx - Index du créateur.
+         * @param {Event} event - Événement `change` de l'input file.
+         */
+        async handleTeamImageUpload(idx, event) {
+            const fileInput = event && event.target;
+            const file = fileInput && fileInput.files && fileInput.files[0];
             if (!file) return;
+            if (fileInput) fileInput.value = '';
             if (!file.type || !file.type.startsWith('image/')) {
-                toast('Veuillez sélectionner un fichier image valide.', 'err');
+                toast('Veuillez sélectionner un fichier image valide (JPG, PNG, WebP, GIF).', 'err');
                 return;
             }
-            if (file.size > 2 * 1024 * 1024) {
-                toast('L\'image est trop lourde (max 2 Mo). Privilégiez une image compressée.', 'err');
+            if (file.size > 15 * 1024 * 1024) {
+                toast('L\'image dépasse 15 Mo. Choisissez une photo plus légère.', 'err');
                 return;
             }
-            const applyUrl = (url) => {
+
+            const applyAndPersist = async (url, label) => {
                 const input = document.getElementById('admTeamAvatar_' + idx);
                 if (input) {
                     input.value = url;
                     ADM.updateTeamAvatarPreview(idx, url);
                 }
+                const saved = await ADM.creditsSave({ silentSuccess: true });
+                if (saved) {
+                    toast(label, 'ok');
+                }
             };
-            // Site PHP/MySQL : l'image est envoyée au serveur (table medias), seule son adresse est enregistrée
-            if (typeof DB !== 'undefined' && DB.serverMode && window.EduSync) {
-                const form = new FormData();
-                form.append('image', file);
-                toast('Envoi de l\'image…', 'ok');
-                fetch(window.EduSync.apiBase + 'upload.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'X-CSRF-Token': window.EduSync.csrf },
-                    body: form,
-                })
-                    .then(res => res.json().catch(() => ({ ok: false, error: 'Réponse invalide du serveur (HTTP ' + res.status + ').' })))
-                    .then(data => {
-                        if (!data || !data.ok || !isSafeImgUrl(data.url)) {
-                            toast((data && data.error) || 'Envoi de l\'image impossible.', 'err');
-                            return;
-                        }
-                        applyUrl(data.url);
-                        toast('Image enregistrée sur le serveur ✔ N\'oubliez pas d\'enregistrer les crédits.', 'ok');
-                    })
-                    .catch(() => toast('Impossible de joindre le serveur pour envoyer l\'image.', 'err'));
+
+            let optimized;
+            try {
+                toast('Optimisation de la photo…', 'ok');
+                optimized = await ADM.compressTeamAvatar(file);
+            } catch (err) {
+                toast((err && err.message) || 'Impossible de traiter cette image.', 'err');
                 return;
             }
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const dataUrl = e && e.target ? e.target.result : '';
-                if (!isSafeImgUrl(dataUrl)) {
-                    toast('Format d\'image non autorisé.', 'err');
-                    return;
+
+            // Mode serveur PHP/MySQL : envoi vers api/upload.php (table `medias`) + sauvegarde immédiate
+            if (typeof DB !== 'undefined' && DB.serverMode && window.EduSync) {
+                const form = new FormData();
+                form.append('image', optimized.blob, optimized.filename);
+                toast('Envoi et sauvegarde de la photo sur le serveur…', 'ok');
+                try {
+                    const res = await fetch(window.EduSync.apiBase + 'upload.php', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'X-CSRF-Token': window.EduSync.csrf },
+                        body: form,
+                    });
+                    const data = await res.json().catch(() => ({ ok: false, error: 'Réponse invalide du serveur (HTTP ' + res.status + ').' }));
+                    if (!data || !data.ok || !isSafeImgUrl(data.url)) {
+                        toast((data && data.error) || 'Envoi de l\'image impossible.', 'err');
+                        return;
+                    }
+                    await applyAndPersist(data.url, 'Photo enregistrée sur le serveur et sauvegardée dans les crédits ✔');
+                } catch (_) {
+                    toast('Impossible de joindre le serveur pour envoyer la photo.', 'err');
                 }
-                const input = document.getElementById('admTeamAvatar_' + idx);
-                if (input) {
-                    input.value = dataUrl;
-                    ADM.updateTeamAvatarPreview(idx, dataUrl);
-                }
-                toast('Image chargée localement ✔ N\'oubliez pas d\'enregistrer les crédits.', 'ok');
-            };
-            reader.readAsDataURL(file);
+                return;
+            }
+
+            // Mode local hors-ligne : enregistre la version compressée (< 180 Ko) et sauvegarde immédiatement
+            if (!isSafeImgUrl(optimized.dataUrl)) {
+                toast('Format d\'image non autorisé.', 'err');
+                return;
+            }
+            if (optimized.dataUrl.length > 260000) {
+                toast('Photo encore trop lourde pour le stockage local (max ~200 Ko).', 'err');
+                return;
+            }
+            await applyAndPersist(optimized.dataUrl, 'Photo compressée et sauvegardée dans les crédits ✔');
         },
-        creditsSave() {
+        /**
+         * Enregistre les crédits et les 7 fiches créateurs dans `AdminStore` puis,
+         * en mode serveur PHP/MySQL, force immédiatement la synchronisation `api/sync.php`
+         * afin que `credits.php` affiche les nouvelles photos sans délai.
+         *
+         * @param {{silentSuccess?: boolean}} [opts] - Options d'affichage du toast.
+         * @returns {Promise<boolean>} `true` si enregistré (et synchronisé en mode serveur).
+         */
+        async creditsSave(opts = {}) {
             const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
             const currentCredits = AdminStore.getCredits();
             const currentTeam = Array.isArray(currentCredits.team) ? currentCredits.team : [];
@@ -3893,14 +4004,37 @@
                 extraNote: val('admCrNote'),
                 team: updatedTeam,
             });
-            if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
+            if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return false; }
+
+            // En mode serveur PHP/MySQL : pousse immédiatement en base au lieu d'attendre le debounce de 700 ms
+            if (typeof DB !== 'undefined' && DB.serverMode && window.EduSync && typeof window.EduSync.flush === 'function') {
+                const syncRes = await window.EduSync.flush();
+                if (!syncRes || !syncRes.ok) {
+                    const msg = syncRes && (syncRes.status === 401 || syncRes.status === 403 || syncRes.status === 419)
+                        ? 'Session administrateur expirée ou PIN requis : reconnectez-vous pour enregistrer sur le serveur.'
+                        : 'Sauvegarde serveur impossible : vérifiez la connexion MySQL.';
+                    toast(msg, 'err');
+                    return false;
+                }
+                if (Array.isArray(syncRes.ignored) && syncRes.ignored.includes('eduquest_admin_data')) {
+                    toast('Le serveur a refusé la sauvegarde (vérifiez vos droits admin / code PIN).', 'err');
+                    return false;
+                }
+            }
+
             window.dispatchEvent(new Event('eduquest:credits-updated'));
             renderTabContent();
-            toast('Crédits et photos d\'équipe enregistrés ✔', 'ok');
+            if (!opts.silentSuccess) {
+                toast('Crédits et photos d\'équipe enregistrés ✔', 'ok');
+            }
+            return true;
         },
-        creditsReset() {
+        async creditsReset() {
             if (!confirm('Restaurer les crédits et l\'équipe des 7 créateurs par défaut ?')) return;
             AdminStore.resetCredits();
+            if (typeof DB !== 'undefined' && DB.serverMode && window.EduSync && typeof window.EduSync.flush === 'function') {
+                await window.EduSync.flush();
+            }
             window.dispatchEvent(new Event('eduquest:credits-updated'));
             renderTabContent();
             toast('Crédits et équipe réinitialisés.', 'ok');

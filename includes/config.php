@@ -1,20 +1,21 @@
 <?php
 /* =============================================================================
-   CONFIG.PHP — Connexion à la base MySQL / MariaDB d'EDUQUEST
+   CONFIG.PHP — EDUQUEST v2.1.2 — Connexion à la base MySQL / MariaDB
    -----------------------------------------------------------------------------
    ⚠ Ce fichier est versionné sur GitHub : n'y écrivez JAMAIS de mot de passe.
 
-   Les identifiants sont lus, par ordre de priorité, dans :
-     1. includes/config.local.php  (non versionné — voir config.local.example.php)
-     2. les variables d'environnement EDUQUEST_DB_HOST, EDUQUEST_DB_PORT,
+   Ordre de résolution effectif (du moins prioritaire au plus prioritaire) :
+     1. Valeurs par défaut ci-dessous (environnement XAMPP / WAMP local)
+     2. Variables d'environnement : EDUQUEST_DB_HOST, EDUQUEST_DB_PORT,
         EDUQUEST_DB_NAME, EDUQUEST_DB_USER, EDUQUEST_DB_PASS, EDUQUEST_DEBUG
-        (AlwaysData : Web > Sites > Modifier > « Variables d'environnement »)
-     3. les valeurs par défaut ci-dessous (XAMPP / WAMP en local)
+     3. includes/config.local.json (généré par GitHub Actions depuis les Secrets)
+     4. includes/config.local.php  (surcharge manuelle locale, non versionnée)
 
    AlwaysData : hôte « mysql-<compte>.alwaysdata.net », base « <compte>_<nom> »,
    utilisateur « <compte> » ou « <compte>_<nom> » (onglet Bases de données > MySQL).
    ============================================================================= */
 
+/** Lit une variable d'environnement non vide ou renvoie la valeur par défaut. */
 $env = static function (string $name, $default) {
     $v = getenv($name);
     return ($v === false || $v === '') ? $default : $v;

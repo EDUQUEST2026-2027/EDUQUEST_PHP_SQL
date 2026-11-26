@@ -1,11 +1,17 @@
 <?php
-/* Page « admin » — servie par PHP : la session et les données du joueur sont lues dans MySQL (voir includes/). */
+/* =============================================================================
+   ADMIN.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne)
+   Console d'administration sécurisée : authentification admin + PIN optionnel +
+   verrouillage d'inactivité + journal d'audit ; gestion des membres, 9 niveaux,
+   18 filières, 43 matières, leçons, boutique (98), 79 succès, quêtes, Multi-IA
+   (proxy serveur api/ai.php), médias (api/upload.php) et équipe des créateurs.
+   ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  ADMIN.PHP — EDUQUEST v2.0.0 (PHP + MySQL)
+  ADMIN.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
   Panneau d'administration : membres, 9 niveaux (6e → BTS), 18 filières cohérentes par niveau, 43 matières (dont Allemand), leçons, boutique (98 articles), 79 succès, quêtes, multi-IA et crédits.
 -->
 <head>

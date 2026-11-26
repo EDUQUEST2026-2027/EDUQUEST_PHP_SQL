@@ -1,15 +1,15 @@
 -- =============================================================================
--- CREATION_TABLES.TXT — EDUQUEST : commandes SQL de création des tables du site
+-- CREATION_TABLES.TXT — EDUQUEST v2.1.2 : schéma SQL des 12 tables et 3 vues
 -- =============================================================================
 --
--- COMMENT FAIRE (phpMyAdmin AlwaysData) :
---   1. Ouvrir phpMyAdmin et cliquer sur ta base dans la colonne de gauche
---      (celle qui contient déjà les tables n8n : profils, questions_bank…).
+-- COMMENT FAIRE (phpMyAdmin AlwaysData ou XAMPP local) :
+--   1. Ouvrir phpMyAdmin et sélectionner votre base dans la colonne de gauche
+--      (celle qui peut déjà contenir les 6 tables n8n : profils, questions_bank…).
 --   2. Onglet « SQL » → coller TOUT ce fichier → bouton « Exécuter ».
---   3. Créer ensuite le premier administrateur (commande en commentaire tout en bas).
+--   3. Créer ensuite le premier administrateur (commande commentée en bas de fichier).
 --
--- Sans risque : « IF NOT EXISTS » / « INSERT IGNORE » → peut être relancé,
--- ne modifie pas les tables existantes (dont les 6 tables n8n, non listées ici).
+-- Idempotent et sans risque : « IF NOT EXISTS » / « CREATE OR REPLACE VIEW » /
+-- « INSERT IGNORE » → relançable sans altérer les données existantes ni les tables n8n.
 -- =============================================================================
 
 SET NAMES utf8mb4;

@@ -1,3 +1,29 @@
+/* =============================================================================
+   TESTS/SVG-AND-AUDIT.TEST.JS — EDUQUEST v2.1.2
+   Suite de non-régression : bibliothèque d'icônes SVG Astral & Or, générateurs
+   procéduraux, normalisation DB / purge RGPD, atomicité AdminStore et garde LLM.
+
+   MODULES TESTÉS :
+   - js/core/icons.js (EduIcons)
+   - js/question-bank.js (QuestionBank)
+   - js/db.js (DB)
+   - js/admin-store.js (AdminStore)
+   - js/ai-provider.js (AiProvider)
+
+   CAS COUVERTS :
+   1. EduIcons : rendu des 65+ icônes SVG duotone, repli sécurisé anti-XSS,
+      correspondance emoji et rendu des rangées d'étoiles.
+   2. QuestionBank : couverture branches paires/impaires sans défaut grammatical
+      ni flottant, immutabilité des leçons manuelles et anti-doublon adjacent.
+   3. DB : normalisation insensible à la casse des emails, préservation de 0 dans
+      `addBooster`, maintien du combo sous bouclier et effacement RGPD complet.
+   4. AdminStore : préservation du zéro numérique, tableau `allowedNiveaux: []`,
+      masquage des clés API par défaut et rollback atomique sur `importJson` invalide.
+   5. AiProvider : rejet des QCM LLM sans index `correct` valide et repli local.
+
+   EXÉCUTION : node --test tests/svg-and-audit.test.js
+   ============================================================================= */
+
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper');

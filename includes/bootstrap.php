@@ -1,9 +1,16 @@
 <?php
 /* =============================================================================
-   BOOTSTRAP.PHP — Chargé en tête de chaque page et de chaque route d'API
-   - session PHP sécurisée + jeton CSRF
-   - connexion à la base
-   - utilisateur connecté, rôles et réponses JSON
+   BOOTSTRAP.PHP — EDUQUEST v2.1.2 — Point d'entrée serveur commun (pages & API)
+   -----------------------------------------------------------------------------
+   Chargé en tête de chaque page PHP et de chaque route api/*.php :
+     1. Charge la couche SQL (db.php), comptes (accounts.php), état (state.php)
+        et banque serveur (questions.php).
+     2. Configure la session PHP durcie (EDUQUESTSID, HttpOnly, SameSite=Lax,
+        Secure sous HTTPS, use_strict_mode) et génère/fait tourner le jeton CSRF.
+     3. Envoie les en-têtes HTTP de sécurité (CSP, HSTS, X-Frame-Options: DENY,
+        nosniff, COOP, Permissions-Policy, Cache-Control: no-store).
+     4. Fournit l'authentification, le contrôle PIN / inactivité admin, les
+        helpers de réponse JSON bornés en taille et le pont eq_head_bridge().
    ============================================================================= */
 
 declare(strict_types=1);
@@ -13,12 +20,69 @@ require_once __DIR__ . '/accounts.php';
 require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 
-const EQ_VERSION = '2.0.0';
+const EQ_VERSION = '2.1.2';
+const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
+const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 
 date_default_timezone_set('Europe/Paris');
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+// Masque les erreurs PHP brutes en production (évite la fuite de chemins / DSN)
+$eqCfgBoot = eq_config();
+if (empty($eqCfgBoot['debug'])) {
+    @ini_set('display_errors', '0');
+    @ini_set('display_startup_errors', '0');
+}
+
+// Compression GZIP PHP de secours pour les réponses HTML / JSON si non gérée par Apache/zlib.output_compression
+if (
+    PHP_SAPI !== 'cli'
+    && !headers_sent()
+    && extension_loaded('zlib')
+    && !ini_get('zlib.output_compression')
+    && ob_get_level() === 0
+    && stripos((string)($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''), 'gzip') !== false
+) {
+    @ob_start('ob_gzhandler');
+}
+
+/** Détecte HTTPS, y compris derrière un reverse proxy (AlwaysData, Nginx, Cloudflare). */
+function eq_is_https(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    if (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+        return true;
+    }
+    if (strtolower((string)($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on') {
+        return true;
+    }
+    return (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
+}
+
+/** Longueur UTF-8 sûre même sans l'extension mbstring. */
+function eq_str_len(string $s): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s);
+}
+
+/** Découpe UTF-8 sûre même sans l'extension mbstring. */
+function eq_str_sub(string $s, int $start, ?int $length = null): string
+{
+    if (function_exists('mb_substr')) {
+        return $length === null ? mb_substr($s, $start, null, 'UTF-8') : mb_substr($s, $start, $length, 'UTF-8');
+    }
+    return $length === null ? substr($s, $start) : substr($s, $start, $length);
+}
+
+if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
+    $secure = eq_is_https();
+    @ini_set('session.use_strict_mode', '1');
+    @ini_set('session.use_only_cookies', '1');
+    @ini_set('session.cookie_httponly', '1');
+    if ($secure) {
+        @ini_set('session.cookie_secure', '1');
+    }
     session_name('EDUQUESTSID');
     session_set_cookie_params([
         'lifetime' => 0,
@@ -28,17 +92,61 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
         'samesite' => 'Lax',
     ]);
     session_start();
+} elseif (session_status() !== PHP_SESSION_ACTIVE && !isset($_SESSION)) {
+    $_SESSION = [];
 }
 
-// Les pages contiennent les données du joueur : pas de cache navigateur / proxy
-if (!headers_sent()) {
-    header('Cache-Control: no-store, private');
-    header('X-Frame-Options: SAMEORIGIN');
+/** Envoie les en-têtes de sécurité HTTP (pages HTML ou réponses API JSON). */
+function eq_send_security_headers(bool $isApi = false): void
+{
+    if (PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    header_remove('X-Powered-By');
+    header('Cache-Control: no-store, no-cache, must-revalidate, private');
+    header('Pragma: no-cache');
+    header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    header('X-Permitted-Cross-Domain-Policies: none');
+    if (eq_is_https()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
+    if ($isApi) {
+        header('X-Robots-Tag: noindex, nofollow');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+    } else {
+        header(
+            "Content-Security-Policy: default-src 'self'; "
+                . "script-src 'self' 'unsafe-inline'; "
+                . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                . "font-src 'self' https://fonts.gstatic.com data:; "
+                . "img-src 'self' data: blob: https:; "
+                . "media-src 'self'; "
+                . "connect-src 'self' https:; "
+                . "worker-src 'self'; "
+                . "manifest-src 'self'; "
+                . "object-src 'none'; "
+                . "base-uri 'self'; "
+                . "form-action 'self'; "
+                . "frame-ancestors 'none'"
+        );
+    }
 }
 
-if (empty($_SESSION['csrf'])) {
+eq_send_security_headers(false);
+
+if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
+}
+
+/** Renouvelle le jeton CSRF (à appeler lors d'une connexion / déconnexion). */
+function eq_rotate_csrf(): string
+{
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    return $_SESSION['csrf'];
 }
 
 /** Échappement HTML. */
@@ -77,7 +185,7 @@ function eq_current_user(): ?array
         [(int)$_SESSION['uid']]
     )->fetch();
     if (!$row) {
-        unset($_SESSION['uid'], $_SESSION['pin_ok']);
+        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active']);
         return null;
     }
     $row['role'] = $row['role'] === 'admin' ? 'admin' : 'eleve';
@@ -91,6 +199,12 @@ function eq_forget_user(): void
     unset($GLOBALS['eq_user_cache']);
 }
 
+/**
+ * Projette une ligne `joueurs` vers son sous-ensemble public minimal (sans hash ni champs internes).
+ *
+ * @param array|null $user Ligne complète retournée par eq_current_user()
+ * @return array{id: int, email: string, username: string, role: string}|null
+ */
 function eq_public_user(?array $user): ?array
 {
     if (!$user) {
@@ -104,6 +218,31 @@ function eq_public_user(?array $user): ?array
     ];
 }
 
+/** Politique partagée de robustesse des mots de passe administrateurs. Retourne null si valide, sinon le message d'erreur. */
+function eq_validate_admin_password(string $pw): ?string
+{
+    $weak = [
+        'password1',
+        'admin123',
+        'admin1234',
+        '12345678',
+        'azerty12',
+        'azerty123',
+        'qwerty12',
+        'eduquest1',
+        'motdepasse1',
+    ];
+    if (
+        strlen($pw) < 8 || strlen($pw) > 128
+        || !preg_match('/[A-Za-zÀ-ÿ]/u', $pw)
+        || !preg_match('/[0-9]/', $pw)
+        || in_array(strtolower($pw), $weak, true)
+    ) {
+        return 'Mot de passe administrateur trop faible (8 à 128 caractères, au moins une lettre et un chiffre).';
+    }
+    return null;
+}
+
 /** Un administrateur a-t-il activé un code PIN ? */
 function eq_admin_pin_enabled(): bool
 {
@@ -111,65 +250,117 @@ function eq_admin_pin_enabled(): bool
     return is_array($sec) && !empty($sec['pinEnabled']) && !empty($sec['pinHash']);
 }
 
-/** Administrateur connecté ET code PIN validé si celui-ci est activé. */
+/** Délai d'inactivité admin configuré en secondes (1 à 120 min, défaut 15 min). */
+function eq_admin_inactivity_seconds(): int
+{
+    $sec = eq_get_global_json('admin_security');
+    $mins = is_array($sec) ? (int)($sec['inactivityMinutes'] ?? 15) : 15;
+    $mins = min(120, max(1, $mins));
+    return $mins * 60;
+}
+
+/** Administrateur connecté ET code PIN validé (et non expiré par inactivité côté serveur). */
 function eq_is_admin(?array $user = null): bool
 {
     $user = $user ?? eq_current_user();
     if (!$user || $user['role'] !== 'admin') {
         return false;
     }
-    return !eq_admin_pin_enabled() || !empty($_SESSION['pin_ok']);
+    $timeout = eq_admin_inactivity_seconds();
+    $now = time();
+    if (!empty($_SESSION['admin_last_active']) && ($now - (int)$_SESSION['admin_last_active']) > $timeout) {
+        unset($_SESSION['pin_ok'], $_SESSION['admin_last_active']);
+        if (eq_admin_pin_enabled()) {
+            return false;
+        }
+    }
+    if (eq_admin_pin_enabled() && empty($_SESSION['pin_ok'])) {
+        return false;
+    }
+    $_SESSION['admin_last_active'] = $now;
+    return true;
 }
 
 /* ---------------------------------------------------------------------------
    Réponses JSON & lecture du corps des requêtes (routes api/*)
    --------------------------------------------------------------------------- */
 
+/**
+ * Émet une réponse HTTP JSON encodée en UTF-8 avec en-têtes de sécurité API puis termine le script.
+ *
+ * @param mixed $data   Charge utile sérialisable en JSON
+ * @param int   $status Code de statut HTTP (200 par défaut)
+ */
 function eq_json($data, int $status = 200): void
 {
     http_response_code($status);
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
+    eq_send_security_headers(true);
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+    }
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 
+/**
+ * Raccourci de réponse d'erreur JSON uniformisée `{ ok: false, error, ...extra }`.
+ *
+ * @param string $message Message d'erreur lisible par l'utilisateur
+ * @param int    $status  Code HTTP d'erreur (400 par défaut)
+ * @param array  $extra   Champs complémentaires optionnels (ex. ['loggedOut' => true])
+ */
 function eq_fail(string $message, int $status = 400, array $extra = []): void
 {
     eq_json(['ok' => false, 'error' => $message] + $extra, $status);
 }
 
-/** Corps JSON de la requête (tableau associatif). */
-function eq_input(): array
+/** Corps JSON de la requête (tableau associatif), borné en taille pour éviter les DoS mémoire. */
+function eq_input(int $maxBytes = EQ_MAX_API_BYTES_USER): array
 {
     static $input = null;
+    static $rawLen = null;
     if ($input === null) {
-        $raw = file_get_contents('php://input') ?: '';
-        $decoded = json_decode($raw, true);
+        $contentLen = isset($_SERVER['CONTENT_LENGTH']) ? (int)$_SERVER['CONTENT_LENGTH'] : 0;
+        if ($contentLen > $maxBytes) {
+            eq_fail('Requête trop volumineuse.', 413);
+        }
+        $raw = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+        if ($raw === false) {
+            $raw = '';
+        }
+        $rawLen = strlen($raw);
+        if ($rawLen > $maxBytes) {
+            eq_fail('Requête trop volumineuse.', 413);
+        }
+        $decoded = $raw !== '' ? json_decode($raw, true) : null;
         $input = is_array($decoded) ? $decoded : $_POST;
+    } elseif ($rawLen !== null && $rawLen > $maxBytes) {
+        eq_fail('Requête trop volumineuse.', 413);
     }
     return $input;
 }
 
 /** Vérifie le jeton CSRF (en-tête X-CSRF-Token ou champ "csrf" du corps). */
-function eq_require_csrf(): void
+function eq_require_csrf(int $maxBytes = EQ_MAX_API_BYTES_USER): void
 {
-    $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? (eq_input()['csrf'] ?? '');
-    if (!is_string($sent) || !hash_equals($_SESSION['csrf'], $sent)) {
+    $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? (eq_input($maxBytes)['csrf'] ?? '');
+    if (!is_string($sent) || $sent === '' || empty($_SESSION['csrf']) || !hash_equals((string)$_SESSION['csrf'], $sent)) {
         eq_fail('Session expirée : rechargez la page.', 419);
     }
 }
 
-/** Prépare une route d'API : méthode POST, base prête, CSRF valide. */
-function eq_api_init(): void
+/** Prépare une route d'API : en-têtes stricts, méthode POST, base prête, CSRF valide. */
+function eq_api_init(?int $maxBytes = null): void
 {
+    eq_send_security_headers(true);
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
         eq_fail('Méthode non autorisée.', 405);
     }
     if (!eq_db_ready()) {
         eq_fail('Base de données indisponible ou tables non créées (voir creation_tables.txt).', 503);
     }
-    eq_require_csrf();
+    $limit = $maxBytes ?? (eq_is_admin() ? EQ_MAX_API_BYTES_ADMIN : EQ_MAX_API_BYTES_USER);
+    eq_require_csrf($limit);
 }
 
 /** Horodatage serveur en millisecondes (sert à détecter une page en cache périmée). */
@@ -184,9 +375,15 @@ function eq_ms(): int
 
 /**
  * À appeler dans le <head> de chaque page PHP ($withQuestions = true sur les pages de quiz).
- * Expose window.EDUQUEST_SERVER (utilisateur, état de jeu lu en base, jeton CSRF)
+ * Expose window.EDUQUEST_SERVER (utilisateur, état de jeu filtré sans secrets, jeton CSRF)
  * puis charge js/server-sync.js qui hydrate le localStorage et renvoie
  * chaque modification vers api/sync.php.
+ *
+ * SÉCURITÉ :
+ * - Les questions de questions_bank sont envoyées SANS bonne réponse ni explication :
+ *   la correction s'effectue côté serveur via api/quiz.php.
+ * - Les clés API / webhooks privés de l'IA ne sont jamais envoyés au navigateur :
+ *   les appels IA passent par le proxy serveur api/ai.php.
  */
 function eq_head_bridge(bool $withQuestions = false): void
 {
@@ -202,10 +399,14 @@ function eq_head_bridge(bool $withQuestions = false): void
         'state'       => eq_build_state($user),
         'generatedAt' => eq_ms(),
         'version'     => EQ_VERSION,
-        // Questions de la table questions_bank (pages de jeu uniquement)
-        'questions'   => $withQuestions ? eq_bank_questions() : [],
+        'hasServerAi' => eq_has_server_ai(),
+        // Questions publiques de questions_bank (SANS correct / accepted / exp)
+        'questions'   => $withQuestions ? eq_bank_questions_public() : [],
     ];
-    $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE);
+    $json = json_encode(
+        $payload,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+    );
     echo '<script>window.EDUQUEST_SERVER = ' . $json . ";</script>\n";
     echo "    <script src=\"js/server-sync.js\"></script>\n";
 }

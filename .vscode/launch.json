@@ -1,0 +1,46 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "EDUQUEST : Ouvrir le site PHP (Chrome)",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://127.0.0.1:8000/index.php",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "PHP : Démarrer le serveur local (http://127.0.0.1:8000)"
+        },
+        {
+            "name": "EDUQUEST : Ouvrir le site PHP (Edge)",
+            "type": "msedge",
+            "request": "launch",
+            "url": "http://127.0.0.1:8000/index.php",
+            "webRoot": "${workspaceFolder}",
+            "preLaunchTask": "PHP : Démarrer le serveur local (http://127.0.0.1:8000)"
+        },
+        {
+            "name": "PHP : Écouter Xdebug (port 9003)",
+            "type": "php",
+            "request": "launch",
+            "port": 9003,
+            "pathMappings": {
+                "${workspaceFolder}": "${workspaceFolder}"
+            }
+        },
+        {
+            "name": "PHP : Exécuter le fichier courant (CLI)",
+            "type": "php",
+            "request": "launch",
+            "program": "${file}",
+            "cwd": "${fileDirname}",
+            "runtimeExecutable": "C:\\xampp\\php\\php.exe",
+            "port": 0,
+            "runtimeArgs": [
+                "-dxdebug.start_with_request=yes"
+            ],
+            "env": {
+                "XDEBUG_MODE": "debug,develop",
+                "XDEBUG_CONFIG": "client_port=${port}"
+            }
+        }
+    ]
+}

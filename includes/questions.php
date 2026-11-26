@@ -1,15 +1,14 @@
 <?php
 /* =============================================================================
-   QUESTIONS.PHP — Lecture de la table questions_bank (workflow n8n)
+   QUESTIONS.PHP — EDUQUEST v2.1.2 — Lecture & correction SERVEUR (questions_bank)
    -----------------------------------------------------------------------------
-   Les questions actives (actif = 1) sont converties au format des leçons du jeu
-   puis envoyées au navigateur. app.js les ajoute aux questions intégrées de la
-   matière (même identifiant ou même nom) pour la classe correspondante (level).
-
-   Conversion des types :
-     qcm                         → { type: 'qcm', opts: [...], correct: index }
-     vrai_faux                   → { type: 'vrai_faux', correct: true|false }
-     ouvert / reponse_courte     → { type: 'reponse_courte', accepted: [...] }
+   SÉCURITÉ DES RÉPONSES :
+   - Les questions envoyées au navigateur (eq_bank_questions_public) ne contiennent
+     JAMAIS bonne_reponse, correct, accepted ni explication.
+   - La correction (eq_bank_grade_answer / eq_grade_lesson_server) s'exécute
+     exclusivement côté serveur via api/quiz.php ou api/ai.php, avec tolérance
+     orthographique (normalisation diacritiques + Levenshtein UTF-8) alignée
+     sur js/quiz-engine.js.
    ============================================================================= */
 
 const EQ_BANK_MAX_QUESTIONS = 3000;
@@ -24,6 +23,9 @@ function eq_bank_list($raw): array
     if (!is_array($decoded)) {
         $decoded = preg_split('/\s*\|\s*/', (string)$raw);
     }
+    if (!is_array($decoded)) {
+        return [];
+    }
     $out = [];
     foreach ($decoded as $item) {
         if (is_array($item)) { // ex. [{"texte": "…"}] : on garde la première valeur textuelle
@@ -36,16 +38,115 @@ function eq_bank_list($raw): array
     return $out;
 }
 
+/** Normalise une chaîne en minuscules UTF-8 sans espaces superflus en début/fin. */
 function eq_bank_norm(string $s): string
 {
-    $s = function_exists('mb_strtolower') ? mb_strtolower(trim($s), 'UTF-8') : strtolower(trim($s));
+    $s = trim($s);
+    $s = function_exists('mb_strtolower') ? mb_strtolower($s, 'UTF-8') : strtolower($s);
     return $s;
 }
 
-/** Convertit une ligne de questions_bank en leçon du jeu (ou null si inexploitable). */
+/** Normalise une réponse texte (minuscules, sans accents, espaces compacts) comme QuizEngine.normalize. */
+function eq_bank_normalize_answer(string $s): string
+{
+    $s = eq_bank_norm($s);
+    if (class_exists('Normalizer')) {
+        $nfd = Normalizer::normalize($s, Normalizer::FORM_D);
+        if (is_string($nfd)) {
+            $s = preg_replace('/\p{Mn}+/u', '', $nfd) ?? $s;
+        }
+    } else {
+        $map = [
+            'à' => 'a',
+            'â' => 'a',
+            'ä' => 'a',
+            'á' => 'a',
+            'ã' => 'a',
+            'å' => 'a',
+            'é' => 'e',
+            'è' => 'e',
+            'ê' => 'e',
+            'ë' => 'e',
+            'î' => 'i',
+            'ï' => 'i',
+            'ì' => 'i',
+            'í' => 'i',
+            'ô' => 'o',
+            'ö' => 'o',
+            'ò' => 'o',
+            'ó' => 'o',
+            'õ' => 'o',
+            'ù' => 'u',
+            'û' => 'u',
+            'ü' => 'u',
+            'ú' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            'ÿ' => 'y',
+            'ý' => 'y',
+            'œ' => 'oe',
+            'æ' => 'ae',
+        ];
+        $s = strtr($s, $map);
+    }
+    $s = preg_replace('/\s+/u', ' ', $s) ?? $s;
+    return trim($s);
+}
+
+/** Distance de Levenshtein UTF-8 (bornée à 255 caractères pour éviter toute lenteur). */
+function eq_bank_levenshtein(string $a, string $b): int
+{
+    if ($a === $b) {
+        return 0;
+    }
+    $a = eq_str_sub($a, 0, 255);
+    $b = eq_str_sub($b, 0, 255);
+    $charsA = preg_split('//u', $a, -1, PREG_SPLIT_NO_EMPTY);
+    $charsB = preg_split('//u', $b, -1, PREG_SPLIT_NO_EMPTY);
+    if (!is_array($charsA) || !is_array($charsB)) {
+        return levenshtein(substr($a, 0, 255), substr($b, 0, 255));
+    }
+    $lenA = count($charsA);
+    $lenB = count($charsB);
+    if ($lenA === 0) {
+        return $lenB;
+    }
+    if ($lenB === 0) {
+        return $lenA;
+    }
+    $v0 = range(0, $lenB);
+    $v1 = array_fill(0, $lenB + 1, 0);
+    for ($i = 0; $i < $lenA; $i++) {
+        $v1[0] = $i + 1;
+        for ($j = 0; $j < $lenB; $j++) {
+            $cost = ($charsA[$i] === $charsB[$j]) ? 0 : 1;
+            $v1[$j + 1] = min($v1[$j] + 1, $v0[$j + 1] + 1, $v0[$j] + $cost);
+        }
+        $v0 = $v1;
+    }
+    return $v0[$lenB];
+}
+
+/** Comparaison tolérante identique à QuizEngine.isFuzzyMatch. */
+function eq_bank_fuzzy_match(string $expected, string $given): bool
+{
+    $e = eq_bank_normalize_answer($expected);
+    $g = eq_bank_normalize_answer($given);
+    if ($e === '' || $g === '') {
+        return false;
+    }
+    if ($e === $g) {
+        return true;
+    }
+    $eLen = eq_str_len($e);
+    $maxDist = $eLen >= 7 ? 2 : ($eLen >= 4 ? 1 : 0);
+    return eq_bank_levenshtein($e, $g) <= $maxDist;
+}
+
+/** Convertit une ligne de questions_bank en leçon COMPLÈTE (usage serveur uniquement). */
 function eq_bank_to_lesson(array $r): ?array
 {
-    $q = trim((string)$r['enonce']);
+    $q = trim((string)($r['enonce'] ?? ''));
     if ($q === '') {
         return null;
     }
@@ -53,7 +154,7 @@ function eq_bank_to_lesson(array $r): ?array
         'title'  => trim((string)($r['chapitre'] ?? '')) ?: 'Banque de questions',
         'q'      => $q,
         'exp'    => trim((string)($r['explication'] ?? '')),
-        'bankId' => (int)$r['id'],
+        'bankId' => (int)($r['id'] ?? 0),
         'source' => 'questions_bank',
     ];
     $type = eq_bank_norm((string)($r['type'] ?? 'qcm'));
@@ -106,10 +207,31 @@ function eq_bank_to_lesson(array $r): ?array
 }
 
 /**
- * Questions actives de questions_bank, prêtes pour le jeu.
- * @return array<int, array{m: string, l: string, q: array}>  m = matière, l = classe (level), q = leçon
+ * Retire les champs de réponse d'une leçon avant envoi au navigateur.
+ * La correction se fait ensuite via POST api/quiz.php { action: 'check', bankId, answer }.
  */
-function eq_bank_questions(): array
+function eq_lesson_to_public(array $lesson): array
+{
+    $public = [
+        'type'            => $lesson['type'] ?? 'qcm',
+        'title'           => $lesson['title'] ?? 'Banque de questions',
+        'q'               => $lesson['q'] ?? '',
+        'bankId'          => (int)($lesson['bankId'] ?? 0),
+        'source'          => $lesson['source'] ?? 'questions_bank',
+        'serverValidated' => true,
+    ];
+    if (isset($lesson['opts']) && is_array($lesson['opts'])) {
+        $public['opts'] = array_values($lesson['opts']);
+    }
+    return $public;
+}
+
+/**
+ * Questions actives de questions_bank prêtes pour le navigateur :
+ * AUCUNE bonne réponse ni explication n'est exposée dans le HTML / JS.
+ * @return array<int, array{m: string, l: string, q: array}>
+ */
+function eq_bank_questions_public(): array
 {
     try {
         $rows = eq_query(
@@ -123,8 +245,98 @@ function eq_bank_questions(): array
     foreach ($rows as $r) {
         $lesson = eq_bank_to_lesson($r);
         if ($lesson) {
-            $out[] = ['m' => (string)$r['matiere'], 'l' => (string)$r['level'], 'q' => $lesson];
+            $out[] = [
+                'm' => (string)$r['matiere'],
+                'l' => (string)$r['level'],
+                'q' => eq_lesson_to_public($lesson),
+            ];
         }
     }
     return $out;
+}
+
+/** Alias de rétrocompatibilité : renvoie les versions publiques sans réponses. */
+function eq_bank_questions(): array
+{
+    return eq_bank_questions_public();
+}
+
+/**
+ * Corrige une réponse soumise contre une leçon complète (côté serveur uniquement).
+ * @return array{isCorrect: bool, explanation: string, answerKey: array}
+ */
+function eq_grade_lesson_server(array $lesson, $submitted): array
+{
+    $type = (string)($lesson['type'] ?? 'qcm');
+    $isCorrect = false;
+    $answerKey = [];
+
+    if ($submitted === 'TEMPS_ECOULE') {
+        $isCorrect = false;
+    } elseif ($type === 'qcm') {
+        $correct = isset($lesson['correct']) ? (int)$lesson['correct'] : -1;
+        $isCorrect = (is_int($submitted) || (is_string($submitted) && ctype_digit($submitted)))
+            && (int)$submitted === $correct
+            && $correct >= 0;
+        $answerKey = ['correct' => $correct];
+    } elseif ($type === 'vrai_faux') {
+        $expected = (bool)($lesson['correct'] ?? false);
+        if (is_bool($submitted)) {
+            $isCorrect = ($submitted === $expected);
+        } elseif (is_string($submitted)) {
+            $s = strtolower(trim($submitted));
+            if ($s === 'true' || $s === 'vrai' || $s === '1') {
+                $isCorrect = ($expected === true);
+            } elseif ($s === 'false' || $s === 'faux' || $s === '0') {
+                $isCorrect = ($expected === false);
+            }
+        }
+        $answerKey = ['correct' => $expected];
+    } elseif ($type === 'reponse_courte') {
+        $accepted = is_array($lesson['accepted'] ?? null) ? $lesson['accepted'] : [];
+        if (is_scalar($submitted)) {
+            $given = (string)$submitted;
+            foreach ($accepted as $cand) {
+                if (is_scalar($cand) && eq_bank_fuzzy_match((string)$cand, $given)) {
+                    $isCorrect = true;
+                    break;
+                }
+            }
+        }
+        $answerKey = ['accepted' => $accepted];
+    }
+
+    return [
+        'isCorrect'   => $isCorrect,
+        'explanation' => (string)($lesson['exp'] ?? ''),
+        'answerKey'   => $answerKey,
+    ];
+}
+
+/**
+ * Charge une question par son identifiant dans questions_bank et corrige la réponse côté serveur.
+ * @return array{isCorrect: bool, explanation: string, answerKey: array}|null
+ */
+function eq_bank_grade_answer(int $bankId, $submitted): ?array
+{
+    if ($bankId <= 0) {
+        return null;
+    }
+    try {
+        $row = eq_query(
+            'SELECT id, matiere, level, enonce, type, options, bonne_reponse, reponses_acceptees, explication, chapitre
+             FROM questions_bank WHERE id = ? AND actif = 1',
+            [$bankId]
+        )->fetch();
+    } catch (Throwable $e) {
+        return null;
+    }
+    if (!$row) {
+        return null;
+    }
+    $lesson = eq_bank_to_lesson($row);
+    if (!$lesson) {
+        return null;
+    }
+    return eq_grade_lesson_server($lesson, $submitted);
 }

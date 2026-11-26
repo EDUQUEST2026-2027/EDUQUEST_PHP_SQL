@@ -1,0 +1,117 @@
+# =============================================================================
+# .HTACCESS — EDUQUEST v2.1.2 (Apache 2.4 · AlwaysData / XAMPP · Production)
+# -----------------------------------------------------------------------------
+# 1. Blocage des fichiers et dossiers sensibles (.git, sauvegardes, SQL, docs...)
+# 2. En-têtes de sécurité HTTP (défense en profondeur)
+# 3. Compression HTTP (Brotli & GZIP) pour réduire ~80 % la bande passante
+# 4. Cache navigateur optimisé (assets statiques immuables, PWA sans cache privé)
+# =============================================================================
+
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+AddDefaultCharset UTF-8
+FileETag MTime Size
+
+# Types MIME explicites pour les assets modernes (PWA, SVG, WOFF2)
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+    AddType image/svg+xml .svg .svgz
+    AddType font/woff2 .woff2
+    AddType audio/mpeg .mp3
+</IfModule>
+
+# -----------------------------------------------------------------------------
+# 1. Blocage des fichiers et dossiers sensibles (.git, sauvegardes, SQL, docs...)
+# -----------------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Bloquer tout fichier ou dossier caché (.git, .github, .vscode, .DS_Store, .env...)
+    RewriteRule (^|/)\. - [F,L]
+
+    # Bloquer les dossiers internes / documentation / outils / tests
+    RewriteRule ^(includes|outils|tests|docs|node_modules)(/|$) - [F,L]
+
+    # Bloquer les fichiers de schéma, archives, tests navigateur et métadonnées dev
+    RewriteRule ^(creation_tables\.txt|package\.json|package-lock\.json|composer\.json|composer\.lock|README\.md|CHANGELOG\.md|LICENSE|test\.html|backup-avant-php\.zip)$ - [F,L]
+
+    # Redirection permanente des anciennes URL .html vers .php
+    RewriteRule ^(index|dashboard|map|admin|credits|legal)\.html$ $1.php [R=301,L,NC]
+</IfModule>
+
+# Filet de sécurité supplémentaire (indépendant de mod_rewrite)
+<FilesMatch "(^\.|^creation_tables\.txt$|^package\.json$|^test\.html$|\.(sql|zip|tar|gz|bak|old|log|md|sh|yml|yaml|ini|env)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# -----------------------------------------------------------------------------
+# 2. En-têtes de sécurité HTTP (défense en profondeur pour les ressources statiques)
+# -----------------------------------------------------------------------------
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set X-Permitted-Cross-Domain-Policies "none"
+    Header append Vary Accept-Encoding
+</IfModule>
+
+# -----------------------------------------------------------------------------
+# 3. Compression HTTP (Brotli prioritaire si disponible, puis GZIP mod_deflate)
+# -----------------------------------------------------------------------------
+<IfModule mod_brotli.c>
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/xml text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+
+# -----------------------------------------------------------------------------
+# 4. Cache navigateur des ressources statiques (optimisation serveur & mobile)
+#    Note : les pages PHP et api/* envoient Cache-Control: no-store via bootstrap.php
+# -----------------------------------------------------------------------------
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/svg+xml             "access plus 1 year"
+    ExpiresByType image/jpeg                "access plus 1 year"
+    ExpiresByType image/png                 "access plus 1 year"
+    ExpiresByType image/webp                "access plus 1 year"
+    ExpiresByType image/gif                 "access plus 1 year"
+    ExpiresByType font/woff2                "access plus 1 year"
+    ExpiresByType audio/mpeg                "access plus 30 days"
+    ExpiresByType text/css                  "access plus 7 days"
+    ExpiresByType application/javascript    "access plus 7 days"
+    ExpiresByType text/javascript           "access plus 7 days"
+    ExpiresByType application/manifest+json "access plus 1 day"
+</IfModule>
+
+<IfModule mod_headers.c>
+    # Assets immuables (SVG, photos, polices WOFF2) : cache long
+    <FilesMatch "\.(svg|woff2|jpg|jpeg|png|webp|gif)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+
+    # CSS & JS applicatifs : cache 7 jours + revalidation transparente en arrière-plan
+    <FilesMatch "\.(css|js)$">
+        Header set Cache-Control "public, max-age=604800, stale-while-revalidate=86400"
+    </FilesMatch>
+
+    # Musiques MP3 : cache 30 jours (évite de retélécharger sur mobile)
+    <FilesMatch "\.mp3$">
+        Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+
+    # Service Worker & Manifeste PWA : toujours revalidés pour déployer les mises à jour immédiatement
+    <FilesMatch "^(service-worker\.js|manifest\.webmanifest)$">
+        Header set Cache-Control "no-cache, must-revalidate"
+    </FilesMatch>
+</IfModule>

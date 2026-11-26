@@ -1,5 +1,5 @@
 /* =============================================================================
-   AUDIO-MANAGER.JS — EDUQUEST v1.29.1
+   AUDIO-MANAGER.JS — EDUQUEST v2.1.2
    Gestionnaire audio global (musique de fond continue + bruitages Web Audio).
 
    CORRECTIFS MAJEURS (v1.27.0) :
@@ -492,7 +492,7 @@
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             const nowActive = toggleQuickMute();
-            // Synchroniser aussi les checkboxes Options si ouvertes sur index.php
+            // Synchroniser aussi les checkboxes Options si ouvertes sur n'importe quelle page
             const sonsCb = document.getElementById('sonsActifs');
             const musCb = document.getElementById('musiqueActive');
             if (nowActive) {
@@ -502,6 +502,14 @@
                     musCb.checked = true;
                     const c = musCb.closest('.checkbox-container');
                     if (c) c.classList.remove('disabled');
+                }
+            } else if (musCb) {
+                musCb.checked = false;
+            }
+            if (typeof window !== 'undefined' && typeof window._syncOptionsModalUI === 'function') {
+                const modalEl = document.getElementById('modalOptions');
+                if (modalEl && !modalEl.hidden) {
+                    try { window._syncOptionsModalUI(); } catch (_) { }
                 }
             }
             updateQuickToggleUI();
@@ -529,8 +537,11 @@
         if (!audioEl) return;
 
         const allowedNow = canPlayMusic();
+        const isMobileOrSaveData = (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData)
+            || (typeof window !== 'undefined' && window.innerWidth <= 768);
         audioEl.loop = false;
-        audioEl.preload = allowedNow ? 'metadata' : 'none';
+        // Sur mobile / mode économie de données : évite de précharger les pistes MP3 avant interaction utilisateur
+        audioEl.preload = (allowedNow && !isMobileOrSaveData) ? 'metadata' : 'none';
         audioEl.volume = getMusicVolume();
         if (allowedNow) {
             restoreTrackAndTime();

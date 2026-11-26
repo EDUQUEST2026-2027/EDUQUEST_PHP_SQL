@@ -1,3 +1,23 @@
+/* =============================================================================
+   TESTS/ADMIN-STORE.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : validation des leçons, matières personnalisées, configuration
+   site/IA, export/import JSON et cohérence des avatars Boutique/CSS/Service Worker.
+
+   MODULES TESTÉS :
+   - js/admin-store.js (avec dépendance globale js/question-bank.js)
+   - Contrôle croisé sur css/style.css, service-worker.js et Image/personnages/*
+
+   CAS COUVERTS :
+   1. Validation des 6 formats de question (QCM, Vrai/Faux, réponse courte,
+      texte à trous, association drag_and_drop, texte à choix déroulant).
+   2. Création de matière custom, bandes/libellés scolaires, export & import JSON.
+   3. Nettoyage local (`clearLocalGameData`) préservant les comptes utilisateurs.
+   4. Persistance et réinitialisation de `siteConfig`, `aiConfig` et métadonnées matières.
+   5. Génération de questions par niveau et cohérence des 27 avatars (disque, CSS, SW).
+
+   EXÉCUTION : node --test tests/admin-store.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper.js');

@@ -1,3 +1,21 @@
+/* =============================================================================
+   TESTS/QUESTION-BANK.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : déterminisme du PRNG, bandes scolaires et extension à 100 niveaux.
+
+   MODULE TESTÉ :
+   - js/question-bank.js (QuestionBank)
+
+   CAS COUVERTS :
+   1. Classification stricte des classes en bandes `college` et `lycee` (`bandForNiveau`).
+   2. Déterminisme absolu de `generateOne()` pour une même graine et différenciation des variantes.
+   3. Génération robuste multi-matières / multi-classes (Collège, Terminale, BTS1).
+   4. Extension d'une matière à 100 niveaux avec 3+ variantes (`extend()`).
+   5. Anti-répétition inter-niveaux (≥ 95/100 questions uniques), variantes dynamiques `≥ 3`,
+      alias `technologie` et confinement de la Philosophie au Lycée.
+
+   EXÉCUTION : node --test tests/question-bank.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const QuestionBank = require('../js/question-bank.js');

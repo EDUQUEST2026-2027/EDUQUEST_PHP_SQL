@@ -1,19 +1,23 @@
 /* =============================================================================
-   GAME-RULES.JS — EDUQUEST v1.29.1
+   GAME-RULES.JS — EDUQUEST v2.1.2
    Règles de jeu PURES (aucun DOM, aucun stockage) partagées par la carte
    (map.php) et le tableau de bord (dashboard.php).
 
-   POURQUOI CE FICHIER :
-   Avant la v1.26, le calcul des étoiles, du Bouclier d'Étoile et des
-   récompenses était dupliqué (et divergent) entre initMap et initDashboard :
-     - la carte donnait 1 étoile avec bouclier au 3e essai, le dashboard 3 ;
-     - un 2e bouclier pouvait être consommé sur la même question ;
-     - un bouclier pouvait être débité « après coup » pendant un simple rendu.
-   Toutes les règles vivent désormais ici, une seule fois, et sont testées
-   (voir tests/game-rules-and-session.test.js).
+   RÔLE ARCHITECTURAL :
+   - Source unique de vérité pour le calcul des étoiles, des combos, du
+     Bouclier d'Étoile, des bonus chronomètre, des récompenses (XP / pièces /
+     score) et des incréments de quêtes journalières.
+   - Garantit l'identité parfaite des règles entre la carte et le dashboard
+     (historiquement source de divergences sur les étoiles et les boucliers)
+     et permet un test unitaire déterministe sous Node.js.
 
-   CHARGEMENT : script classique (double-clic sur index.php OK) ou
-   require() Node pour les tests. Expose window.GameRules / globalThis.GameRules.
+   DÉPENDANCES : Aucune (fonctions pures)
+   EXPORTS UMD : window.GameRules, globalThis.GameRules, module.exports
+
+   SOMMAIRE :
+   1. Constantes de jeu & identifiants de boosters
+   2. Combo, Bouclier d'Étoile & barème d'étoiles
+   3. Calcul des récompenses & deltas de quêtes
    ============================================================================= */
 (function (root, factory) {
     const api = factory();
@@ -21,6 +25,8 @@
     if (root) root.GameRules = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+
+    /* ================= 1. CONSTANTES DE JEU & BOOSTERS ================= */
 
     /** Durée d'une question en mode chrono (secondes). */
     const QUIZ_DURATION_S = 30;
@@ -38,14 +44,24 @@
         questRewardMultiplier: 1,
     });
 
+    /** Identifiants canoniques des boosters de la boutique (partagés avec DB et QuizSession). */
     const SHIELD_ID = 'boost-shield';
     const DOUBLE_XP_ID = 'boost-xp';
     const DOUBLE_COINS_ID = 'boost-coins';
     const EXTRA_TIME_ID = 'boost-time';
     const COMBO_GUARD_ID = 'boost-combo';
+    /** Secondes ajoutées au chronomètre par le booster Sablier d'Or. */
     const EXTRA_TIME_BONUS_S = 15;
 
-    /** Multiplicateur combo → x1.0 … x2.5 (même table que DB.getMultiplier). */
+    /* ================= 2. COMBO, BOUCLIER & ÉTOILES ================= */
+
+    /**
+     * Retourne le multiplicateur de combo (x1.0 à x2.5).
+     * Table volontairement alignée sur `DB.getMultiplier`.
+     *
+     * @param {number} combo - Longueur actuelle de la série de bonnes réponses.
+     * @returns {number} Multiplicateur appliqué à l'XP et au score.
+     */
     function getMultiplier(combo) {
         const c = Number(combo) || 0;
         if (c <= 1) return 1.0;
@@ -57,24 +73,40 @@
     }
 
     /**
-     * Le Bouclier d'Étoile absorbe UNIQUEMENT la première erreur d'une
-     * question, et une seule fois par question.
-     * @param {{attempts:number, usedShield?:boolean}} attempt  état APRÈS
-     *        incrément du compteur (1re erreur ⇒ attempts === 1)
-     * @param {boolean} hasShield  le joueur possède au moins un bouclier
+     * Détermine si le Bouclier d'Étoile doit absorber l'erreur courante.
+     * Invariant : absorbe UNIQUEMENT la première erreur d'une question et au
+     * maximum une seule fois par question (pas de double consommation).
+     *
+     * @param {{attempts:number, usedShield?:boolean}} attempt - État APRÈS incrément (1re erreur ⇒ `attempts === 1`).
+     * @param {boolean} hasShield - True si le joueur dispose d'au moins un bouclier en inventaire.
+     * @returns {boolean} True si un bouclier doit être consommé maintenant.
      */
     function shouldShieldAbsorb(attempt, hasShield) {
         if (!attempt || !hasShield) return false;
         return !attempt.usedShield && attempt.attempts === 1;
     }
 
-    /** Nombre d'essais « comptés » : l'erreur absorbée par le bouclier ne compte pas. */
+    /**
+     * Calcule le nombre d'essais effectivement comptabilisés pour les étoiles
+     * (une erreur absorbée par le Bouclier d'Étoile est effacée).
+     *
+     * @param {number} attempts - Nombre brut de tentatives soumises.
+     * @param {boolean} usedShield - True si un bouclier a été consommé sur cette question.
+     * @returns {number} Nombre d'essais comptés (au minimum 1).
+     */
     function effectiveAttempts(attempts, usedShield) {
         const a = Math.max(1, Number(attempts) || 1);
         return Math.max(1, a - (usedShield ? 1 : 0));
     }
 
-    /** 3 étoiles du 1er coup, 2 au 2e, 1 au-delà (bouclier = 1 erreur pardonnée). */
+    /**
+     * Convertit le nombre d'essais en note d'étoiles : 3★ au 1er coup,
+     * 2★ au 2e coup, 1★ au-delà (bouclier = 1 erreur pardonnée).
+     *
+     * @param {number} attempts - Nombre total de tentatives.
+     * @param {boolean} usedShield - True si le bouclier a absorbé la 1re erreur.
+     * @returns {1|2|3} Nombre d'étoiles attribuées pour la réussite du niveau.
+     */
     function starsFor(attempts, usedShield) {
         const e = effectiveAttempts(attempts, usedShield);
         if (e === 1) return 3;
@@ -82,7 +114,17 @@
         return 1;
     }
 
-    /** Bonus XP chrono proportionnel au temps restant. */
+    /* ================= 3. RÉCOMPENSES & DELTAS DE QUÊTES ================= */
+
+    /**
+     * Calcule le bonus XP proportionnel au temps restant en mode Défi Chronométré.
+     *
+     * @param {object} [rewards] - Barème de récompenses (admin ou défaut).
+     * @param {boolean} chronoEnabled - True si le mode chrono était actif.
+     * @param {number} timeRemaining - Temps restant en secondes à la validation.
+     * @param {number} [totalDuration=QUIZ_DURATION_S] - Durée totale configurée du chrono.
+     * @returns {number} Bonus XP entier (>= 0).
+     */
     function chronoBonus(rewards, chronoEnabled, timeRemaining, totalDuration) {
         if (!chronoEnabled) return 0;
         const duration = Number(totalDuration) > 0 ? Number(totalDuration) : QUIZ_DURATION_S;
@@ -92,7 +134,13 @@
         return Math.floor(max * (t / duration));
     }
 
-    /** Fusionne un barème partiel (admin) avec les valeurs par défaut. */
+    /**
+     * Fusionne un barème partiel issu d'AdminStore avec `DEFAULT_REWARDS` en
+     * remplaçant toute valeur non numérique ou négative par sa valeur sûre par défaut.
+     *
+     * @param {object} [rewards] - Barème partiel configuré par l'administrateur.
+     * @returns {object} Barème complet et assaini.
+     */
     function normalizeRewards(rewards) {
         const r = Object.assign({}, DEFAULT_REWARDS, rewards || {});
         Object.keys(DEFAULT_REWARDS).forEach(k => {
@@ -103,18 +151,22 @@
     }
 
     /**
-     * Calcule les gains d'un niveau réussi (1re réussite uniquement : c'est
-     * à l'appelant de décider s'il crédite).
-     * @param {object} p
-     * @param {number} p.stars              1..3
-     * @param {number} [p.multiplier=1]     multiplicateur combo
-     * @param {boolean} [p.chronoEnabled]
-     * @param {number} [p.timeRemaining]
-     * @param {number} [p.chronoDuration]   durée configurée du chrono (s)
-     * @param {boolean} [p.doubleXp]        potion Double XP consommée
-     * @param {object} [p.rewards]          barème admin
-     * @param {number} [p.siteXpMultiplier=1]   multiplicateur global XP (admin siteConfig)
-     * @param {number} [p.siteCoinMultiplier=1] multiplicateur global pièces (admin siteConfig)
+     * Calcule les gains d'un niveau réussi (XP, pièces, score et détail des bonus).
+     * Fonction pure : c'est à l'appelant de vérifier s'il s'agit d'une première
+     * réussite avant de créditer le joueur.
+     *
+     * @param {object} p - Paramètres de réussite du niveau.
+     * @param {number} p.stars - Étoiles obtenues (1..3).
+     * @param {number} [p.multiplier=1] - Multiplicateur de combo.
+     * @param {boolean} [p.chronoEnabled] - Mode chronométré activé.
+     * @param {number} [p.timeRemaining] - Secondes restantes au chrono.
+     * @param {number} [p.chronoDuration] - Durée configurée du chrono (s).
+     * @param {boolean} [p.doubleXp] - Potion Double XP consommée.
+     * @param {boolean} [p.doubleCoins] - Potion Pièces x2 consommée.
+     * @param {object} [p.rewards] - Barème admin personnalisé.
+     * @param {number} [p.siteXpMultiplier=1] - Multiplicateur global XP (siteConfig).
+     * @param {number} [p.siteCoinMultiplier=1] - Multiplicateur global pièces (siteConfig).
+     * @returns {{stars:number, xp:number, coins:number, score:number, chronoBonus:number, perfectBonus:number, multiplier:number}}
      */
     function computeLevelRewards(p) {
         const params = p || {};
@@ -141,8 +193,11 @@
     }
 
     /**
-     * Incréments de quêtes journalières pour un niveau réussi.
-     * « firstTry » = vraiment juste du premier coup (le bouclier ne compte pas).
+     * Calcule les incréments à transmettre à `DailyQuests.track()` après un niveau réussi.
+     * Règle stricte : `firstTry` vaut 1 uniquement si `attempts === 1` (le bouclier ne compte pas).
+     *
+     * @param {{stars:number, attempts:number, xp:number}} params - Résultat du niveau.
+     * @returns {{levels:number, xp:number, perfect:number, firstTry:number}} Delta de progression des quêtes.
      */
     function questDelta({ stars, attempts, xp }) {
         return {

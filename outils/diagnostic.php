@@ -1,11 +1,13 @@
 <?php
 /* =============================================================================
-   OUTILS/DIAGNOSTIC.PHP — Vérifie la liaison entre le site et la base MySQL
+   OUTILS/DIAGNOSTIC.PHP — EDUQUEST v2.1.2 — Diagnostic CLI PHP / MySQL
    -----------------------------------------------------------------------------
-   À lancer en SSH, depuis le dossier du site :
+   À lancer en SSH ou terminal local, depuis la racine du projet :
        php outils/diagnostic.php
-   Utilisable uniquement en ligne de commande (bloqué depuis le web).
-   Le mot de passe n'est jamais affiché.
+   Exécution restreinte au mode CLI (`PHP_SAPI === 'cli'`, 404 depuis le web).
+   Vérifie : version PHP + extensions, fichiers de configuration, connexion PDO,
+   présence des 12 tables du site + 6 tables n8n et existence d'un compte admin.
+   Le mot de passe MySQL n'est jamais affiché en clair.
    ============================================================================= */
 
 if (PHP_SAPI !== 'cli') {
@@ -16,6 +18,7 @@ if (PHP_SAPI !== 'cli') {
 $root = dirname(__DIR__);
 $ok = true;
 
+/** Affiche une ligne de résultat formatée `[OK]` ou `[ERREUR]` avec conseil optionnel. */
 function ligne(bool $good, string $label, string $detail = ''): void
 {
     echo ($good ? "  [OK]     " : "  [ERREUR] ") . $label . (!$good && $detail !== '' ? "\n           → " . $detail : '') . "\n";
@@ -40,9 +43,12 @@ if (is_file($json)) {
         $ok = false;
     }
 } else {
-    ligne(false, 'includes/config.local.json absent',
+    ligne(
+        false,
+        'includes/config.local.json absent',
         "Il est créé par le workflow GitHub : vérifiez que .github/workflows/deploy.yml (version du repo) est bien celui qui tourne,\n"
-        . "             que les secrets DB_HOST, DB_NAME, DB_USER, DB_PASSWORD existent, et lisez le log du dernier déploiement (onglet Actions).");
+            . "             que les secrets DB_HOST, DB_NAME, DB_USER, DB_PASSWORD existent, et lisez le log du dernier déploiement (onglet Actions)."
+    );
 }
 if (is_file($php)) {
     ligne(true, 'includes/config.local.php présent (prioritaire sur le .json)');
@@ -91,15 +97,33 @@ try {
 if ($pdo) {
     echo "\n4. Tables\n";
     $present = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-    $site = ['joueurs', 'parametres', 'progression', 'quetes_journalieres', 'inventaire', 'donnees_joueur',
-        'configuration_globale', 'configuration_site', 'configuration_ia', 'matieres_config', 'lecons_manuelles'];
+    $site = [
+        'joueurs',
+        'parametres',
+        'progression',
+        'quetes_journalieres',
+        'inventaire',
+        'donnees_joueur',
+        'configuration_globale',
+        'configuration_site',
+        'configuration_ia',
+        'matieres_config',
+        'lecons_manuelles',
+        'medias'
+    ];
     $n8n = ['profils', 'questions_bank', 'questions_historique', 'session_logs', 'kv_counters', 'kv_cache'];
     $missingSite = array_diff($site, $present);
     $missingN8n = array_diff($n8n, $present);
-    ligne(!$missingSite, 'Tables du site (' . (count($site) - count($missingSite)) . '/' . count($site) . ')',
-        'Manquantes : ' . implode(', ', $missingSite) . ' → collez creation_tables.txt dans l\'onglet SQL de phpMyAdmin');
-    ligne(!$missingN8n, 'Tables n8n (' . (count($n8n) - count($missingN8n)) . '/' . count($n8n) . ')',
-        'Manquantes : ' . implode(', ', $missingN8n));
+    ligne(
+        !$missingSite,
+        'Tables du site (' . (count($site) - count($missingSite)) . '/' . count($site) . ')',
+        'Manquantes : ' . implode(', ', $missingSite) . ' → collez creation_tables.txt dans l\'onglet SQL de phpMyAdmin'
+    );
+    ligne(
+        !$missingN8n,
+        'Tables n8n (' . (count($n8n) - count($missingN8n)) . '/' . count($n8n) . ')',
+        'Manquantes : ' . implode(', ', $missingN8n)
+    );
     if ($missingSite) {
         $ok = false;
     }

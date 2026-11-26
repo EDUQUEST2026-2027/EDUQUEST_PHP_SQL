@@ -1,52 +1,56 @@
 /* =============================================================================
-   COOKIES.JS — EDUQUEST v1.29.1
-   Bandeau de consentement aux cookies (RGPD / CNIL) + mémorisation du choix (12 mois).
+   COOKIES.JS — EDUQUEST v2.1.2
+   Bandeau de consentement aux cookies (RGPD / CNIL) & mémorisation du choix.
 
-   RÔLE :
+   RÔLE ARCHITECTURAL :
    - Au premier chargement d'une page du site, affiche un bandeau permettant
      de TOUT ACCEPTER, CONTINUER SANS ACCEPTER (refus) ou PERSONNALISER les
      cookies optionnels. Le refus est aussi simple que l'acceptation (CNIL).
-   - Le choix est enregistré dans localStorage ('eduquest_cookie_consent') et
-     n'est plus redemandé pendant 12 mois (ou jusqu'à effacement des données).
-   - 100% autonome : aucune dépendance (pas besoin de db.js / app.js / CSS
-     externe) — fonctionne sur toutes les pages, styles injectés en JS.
+   - Le choix est enregistré dans localStorage ('eduquest_cookie_consent') avec
+     repli en mémoire si le stockage est bloqué, et expire automatiquement au
+     bout de 12 mois (recommandation CNIL).
+   - 100 % autonome : aucune dépendance (ni db.js, ni app.js, ni CSS externe) ;
+     les styles sont injectés dynamiquement dans <head> une seule fois.
 
    CATÉGORIES DE TRACEURS :
    - Strictement nécessaires (toujours actives, exemptées de consentement) :
      session de connexion, préférences du jeu, progression, configuration
      administrateur, mémorisation de ce choix de consentement.
    - Optionnelles (désactivées par défaut) : mesure d'audience, marketing.
-     Aucun traceur de ces catégories n'est présent dans le code aujourd'hui ;
-     le mécanisme est prêt si l'application en ajoute un jour. Avant d'en
-     ajouter un, il faut vérifier `EduCookies.getConsent().analytics`.
+     Aucun traceur de ces catégories n'est actif aujourd'hui ; avant d'en
+     introduire un, vérifier `EduCookies.getConsent().analytics`.
 
-   API GLOBALE (`EduCookies`, aussi disponible via window.EduCookies) :
+   DÉPENDANCES : Aucune (compatible navigateur et tests Node)
+   EXPORTS     : window.EduCookies, globalThis.EduCookies, module.exports
+
+   API GLOBALE :
      EduCookies.getConsent()               → { choice, analytics, marketing, ts } | null
      EduCookies.setConsent(choice, prefs)  → enregistre + retourne le consentement
-     EduCookies.showBanner()               → (ré)affiche le bandeau
-     EduCookies.closeBanner()              → masque le bandeau
+     EduCookies.showBanner(opts)           → (ré)affiche le bandeau ('main' | 'custom')
+     EduCookies.closeBanner()              → masque et démonte le bandeau
      EduCookies.isOpen()                   → true si le bandeau est visible
 
    ÉVÉNEMENTS :
      'eduquest:consent'       (document) — émis à chaque enregistrement d'un choix
-     'eduquest:cookie-reopen' (window)   — rouvre le bandeau (utilisé par le
-                                           panneau d'administration)
+     'eduquest:cookie-reopen' (window)   — rouvre le bandeau (ex. panneau admin / légal)
+
+   SOMMAIRE :
+   1. Constantes & styles injectés
+   2. Lecture / écriture du consentement (localStorage + fallback mémoire)
+   3. Construction, liaison et affichage du bandeau DOM
+   4. API publique & initialisation au chargement
    ============================================================================= */
 
 const EduCookies = (() => {
     'use strict';
 
-    /* -----------------------------------------------------------------------
-       CONSTANTES
-       ----------------------------------------------------------------------- */
+    /* ================= 1. CONSTANTES & STYLES INJECTÉS ================= */
 
-    // Clé localStorage du consentement (12 mois, recommandation CNIL)
+    // Clé localStorage du consentement (durée de validité 12 mois, règle CNIL)
     const LS_KEY = 'eduquest_cookie_consent';
     const CHOICES = ['accepted', 'refused', 'custom'];
 
-    /* -----------------------------------------------------------------------
-       STYLES (injectés une seule fois — le bandeau n'a besoin d'aucun CSS)
-       ----------------------------------------------------------------------- */
+    /* Styles auto-contenus (injectés une seule fois — aucune feuille CSS requise) */
 
     const CSS = `
 .eqck-root{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;
@@ -92,6 +96,9 @@ const EduCookies = (() => {
 }
 `;
 
+    /**
+     * Injecte de façon idempotente la feuille de style inline du bandeau dans `<head>`.
+     */
     function injectStyles() {
         if (document.getElementById('eqck-style')) return;
         const style = document.createElement('style');
@@ -100,14 +107,18 @@ const EduCookies = (() => {
         document.head.appendChild(style);
     }
 
-    /* -----------------------------------------------------------------------
-       LECTURE / ÉCRITURE DU CONSENTEMENT
-       ----------------------------------------------------------------------- */
+    /* ================= 2. LECTURE / ÉCRITURE DU CONSENTEMENT ================= */
 
     // Fallback mémoire si le localStorage est inaccessible (navigation privée stricte, quota dépassé)
     let _memoryConsent = null;
 
-    /** Retourne le consentement enregistré, ou null si aucun choix valide. */
+    /**
+     * Lit le consentement enregistré et vérifie son intégrité ainsi que sa
+     * validité temporelle (expiration automatique au-delà de 12 mois).
+     *
+     * @returns {{choice:string, analytics:boolean, marketing:boolean, ts:string|null}|null}
+     *          Consentement actif ou null s'il faut réafficher le bandeau.
+     */
     function readConsent() {
         try {
             const raw = localStorage.getItem(LS_KEY);
@@ -137,10 +148,12 @@ const EduCookies = (() => {
     }
 
     /**
-     * Enregistre un consentement.
-     * choice : 'accepted' (tout) | 'refused' (nécessaires uniquement) | 'custom'
-     * prefs  : { analytics: boolean, marketing: boolean }
-     * Émet l'événement document 'eduquest:consent' avec le détail du choix.
+     * Enregistre un choix de consentement en localStorage (+ fallback mémoire)
+     * et diffuse l'événement `eduquest:consent` sur `document`.
+     *
+     * @param {'accepted'|'refused'|'custom'} choice - Décision globale de l'utilisateur.
+     * @param {{analytics?:boolean, marketing?:boolean}} [prefs] - Préférences détaillées (mode custom).
+     * @returns {{v:number, choice:string, analytics:boolean, marketing:boolean, ts:string}} Objet enregistré.
      */
     function writeConsent(choice, prefs) {
         if (CHOICES.indexOf(choice) === -1) choice = 'custom';
@@ -166,15 +179,18 @@ const EduCookies = (() => {
         return consent;
     }
 
-    /* -----------------------------------------------------------------------
-       BANDEAU
-       ----------------------------------------------------------------------- */
+    /* ================= 3. CONSTRUCTION & AFFICHAGE DU BANDEAU ================= */
 
     let els = null; // racine actuellement affichée
 
     const SVG_COOKIE = '<svg class="eq-icon eq-icon--gold" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px;"><path d="M12 3a9 9 0 1 0 9 9 3 3 0 0 1-3-3 3 3 0 0 1-3-3 3 3 0 0 1-3-3z" fill="currentColor" fill-opacity="0.18"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor"/><circle cx="11.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15" cy="13" r="1" fill="currentColor"/><circle cx="8.5" cy="15" r="0.8" fill="currentColor"/></svg>';
     const SVG_CLOSE = '<svg class="eq-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
+    /**
+     * Génère le balisage HTML de la vue principale du bandeau (3 choix symétriques).
+     *
+     * @returns {string} Fragment HTML interne de la carte.
+     */
     function mainHtml() {
         return `
             <div class="eqck-title">${SVG_COOKIE}Cookies &amp; confidentialité</div>
@@ -193,6 +209,12 @@ const EduCookies = (() => {
             </div>`;
     }
 
+    /**
+     * Génère le balisage HTML de la vue de personnalisation catégorie par catégorie.
+     *
+     * @param {{analytics?:boolean, marketing?:boolean}|null} saved - Préférences pré-cochées.
+     * @returns {string} Fragment HTML interne de la carte.
+     */
     function customizeHtml(saved) {
         const analytics = Boolean(saved && saved.analytics);
         const marketing = Boolean(saved && saved.marketing);
@@ -223,6 +245,12 @@ const EduCookies = (() => {
             </div>`;
     }
 
+    /**
+     * Attache les gestionnaires de clic sur les boutons de la vue affichée.
+     *
+     * @param {HTMLElement} root - Nœud racine `.eqck-root` du bandeau.
+     * @param {'main'|'custom'} view - Vue actuellement rendue.
+     */
     function bindBanner(root, view) {
         const q = (sel) => root.querySelector(sel);
         const on = (sel, fn) => { const el = q(sel); if (el) el.addEventListener('click', fn); };
@@ -243,7 +271,12 @@ const EduCookies = (() => {
         }
     }
 
-    /** Construit et affiche le bandeau. opts.view === 'custom' → vue préférences. */
+    /**
+     * Construit et affiche le bandeau de consentement en bas de l'écran.
+     * Fermer par la croix équivaut à un refus des cookies optionnels (conforme CNIL).
+     *
+     * @param {{view?: 'main'|'custom'}|null} [opts] - Options d'affichage (`view: 'custom'` pour les préférences).
+     */
     function openBanner(opts) {
         closeBanner();
         if (!document.body) return;
@@ -270,14 +303,15 @@ const EduCookies = (() => {
         document.body.appendChild(root);
     }
 
+    /**
+     * Retire le bandeau du DOM s'il est actuellement ouvert et réinitialise la référence.
+     */
     function closeBanner() {
         if (els && els.root && els.root.remove) els.root.remove();
         els = null;
     }
 
-    /* -----------------------------------------------------------------------
-       API PUBLIQUE + DÉMARRAGE
-       ----------------------------------------------------------------------- */
+    /* ================= 4. API PUBLIQUE & INITIALISATION ================= */
 
     const API = {
         getConsent: readConsent,
@@ -292,6 +326,10 @@ const EduCookies = (() => {
         window.addEventListener('eduquest:cookie-reopen', () => openBanner(null));
     }
 
+    /**
+     * Déclenche l'affichage différé (600 ms) du bandeau si aucun consentement
+     * valide n'existe encore, afin de laisser le rendu initial se stabiliser.
+     */
     function init() {
         if (typeof document === 'undefined') return;
         if (!readConsent()) setTimeout(() => { if (!readConsent()) openBanner(null); }, 600);

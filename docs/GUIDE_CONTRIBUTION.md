@@ -1,146 +1,100 @@
-# Guide de Contribution & Maintenance — EDUQUEST (v2.0.0)
+# Guide de Contribution & Maintenance — EDUQUEST v2.1.2
 
-Ce guide décrit l'ensemble des bonnes pratiques, flux de tests et protocoles d'extension du projet EDUQUEST.
-
----
-
-## 0. Lancer le projet en local
-
-EDUQUEST est entièrement open source : tout le dépôt est versionné, à l'exception des fichiers contenant des identifiants (voir ci-dessous).
-
-1. Installer un serveur PHP ≥ 8.0 + MySQL/MariaDB (XAMPP, WAMP, MAMP, Laragon…), extensions `pdo_mysql` et `mbstring`.
-2. Cloner le dépôt dans le dossier web (ex. `htdocs/eduquest`).
-3. Créer une base vide et y exécuter [`creation_tables.txt`](../creation_tables.txt) (onglet SQL de phpMyAdmin).
-4. Copier `includes/config.local.example.php` en `includes/config.local.php` et y mettre vos identifiants MySQL.
-5. Ouvrir `http://localhost/eduquest/`. Pour un compte admin : requête en commentaire à la fin de `creation_tables.txt`.
-
-**Licence :** le projet est sous **GNU GPL v3 ou ultérieure** ([LICENSE](../LICENSE)) ; toute contribution est publiée sous cette même licence.
-
-**Ne jamais commiter** `includes/config.local.php` ni `includes/config.local.json` (mots de passe) — ils sont déjà dans `.gitignore`. Fonctionnement du backend : [BACKEND_PHP_MYSQL.md](BACKEND_PHP_MYSQL.md).
+Ce guide décrit la mise en place de l'environnement de développement local, les 17 suites de tests automatisés, les protocoles d'extension (questions, matières, API) et les standards de qualité et de documentation du projet.
 
 ---
 
-## 1. Exécution des tests automatisés
+## 0. Démarrer le projet en local (VS Code + XAMPP)
 
-Le projet dispose de deux environnements de tests complémentaires sans aucune dépendance npm externe.
+EDUQUEST est distribué sous licence **GNU GPL v3 ou ultérieure** ([LICENSE](../LICENSE)) ; toute contribution est publiée sous cette même licence.
 
-### A. Tests Node.js (CLI)
-Exécute la suite complète de tests unitaires (14 suites) via l'exécuteur natif `node:test` :
+### Prérequis
+- **PHP ≥ 8.0** (testé sur PHP 8.2.12 XAMPP) avec les extensions `pdo_mysql`, `mbstring` (et optionnellement `fileinfo`, `gd`, `curl`, `intl`).
+- **MySQL 8 / MariaDB 10.4+** (XAMPP, WAMP, MAMP ou Laragon).
+- **Node.js ≥ 18** pour la suite de tests unitaires et les vérifications statiques (aucun `npm install` requis : 0 dépendance externe).
 
-```bash
-node --test tests/*.test.js
-```
-*Ou via npm :*
-```bash
-npm test
-```
+### Configuration VS Code incluse (`.vscode/`)
+1. Ouvrir le dossier du projet dans VS Code et accepter les extensions recommandées (`.vscode/extensions.json`) : `Intelephense`, `PHP Server`, `PHP Debug (Xdebug)`, `MySQL Client`, `ESLint`.
+2. Lancer MySQL (`Ctrl+Shift+P` → *Tasks: Run Task* → **`MySQL : Démarrer XAMPP MySQL`**), créer la base `eduquest` et exécuter [`creation_tables.txt`](../creation_tables.txt) dans phpMyAdmin.
+3. Copier `includes/config.local.example.php` en `includes/config.local.php` (jamais commité — présent dans `.gitignore`) si vos identifiants diffèrent des valeurs par défaut XAMPP.
+4. Appuyer sur **`Ctrl+Shift+B`** pour lancer **`PHP : Démarrer le serveur local (http://127.0.0.1:8000)`** (exécute `php -S 127.0.0.1:8000 outils/dev-router.php` qui reproduit les règles de `.htaccess`) ou sur **`F5`** pour ouvrir le site dans Chrome/Edge.
+5. Vérifier la liaison base de données :
+   ```bash
+   php outils/diagnostic.php
+   ```
 
-#### Les 14 suites de tests automatisés :
-1. `tests/admin-store.test.js` : Validation des 6 types de questions, cycles scolaires (`band`), classes autorisées, avatars SVG, aperçu procédural, configuration du site et pool Multi-IA.
-2. `tests/adaptive-and-multi-ai.test.js` : Anti-triche 3 étoiles persisté, réinitialisation sur échec, moteur adaptatif non-répétitif et sélection aléatoire/cascade Multi-IA.
-3. `tests/audio-manager.test.js` : Globalisation musicale, anti-réactivation après coupure manuelle, synchronisation inter-onglets et extinction totale au clic sur Quitter.
-4. `tests/cookies.test.js` : Conformité du bandeau RGPD/CNIL, durées d'expiration (12 mois) et granularité du consentement.
-5. `tests/credits.test.js` : Intégrité des 7 créateurs par défaut, photo de Clément Amisse (`Image/team/clement-amisse.jpg`), persistance dans `AdminStore` et filtrage XSS des URLs/avatars.
-6. `tests/daily-quests.test.js` : Déterminisme du PRNG Mulberry32, tirage Fisher-Yates et renouvellement à minuit.
-7. `tests/db.test.js` : Isolation des comptes locaux, gestion des consommables, combos, bouclier d'étoile et persistance anti-triche des tentatives.
-8. `tests/filieres-and-improvements.test.js` : Isolation `DB.getFiliere`/`setFiliere`, cohérence stricte **niveau ↔ 18 filières** (2nde / 1ère-Tle / BTS 1-2), intégrité des **43 matières** (dont **Allemand**), suppression plein écran & reset joueur, anti-répétition sur 16 niveaux consécutifs, validation XML/pré-cache 100 % SVG (**logo + 43 îles + 27 avatars**), pilotage admin intégral (98 articles boutique, 16 thèmes visuels, 79 succès filtrés par filière dont `germanophone`, quêtes, feature flags, export/import) et non-régression.
-9. `tests/game-rules-and-session.test.js` : Règles pures, étoiles, boosters (`boost-shield`, `boost-xp`, `boost-coins`, `boost-combo`), combos, multiplicateurs globaux et pipeline de soumission de quiz.
-10. `tests/question-bank.test.js` : Déterminisme du générateur procédural, non-répétition et respect strict des programmes Collège / Lycée / BTS.
-11. `tests/quiz-engine.test.js` : Rendu et notation des 6 formats de questions avec algorithme Levenshtein.
-12. `tests/quiz-timer.test.js` : Chronomètre fiable par horloge murale sur exercices consécutifs, réessais, icône SVG unifiée et expiration unique.
-13. `tests/security-options-themes.test.js` : Hachage PBKDF2-SHA256 salé + migration legacy, politique mot de passe admin, anti-usurpation `verifyAdminSession`, verrouillage d'onglet `sessionStorage`, blocage anti-force brute, code PIN secondaire, journal d'audit, modale Options sur place sans retour accueil et déblocage des thèmes Boutique → Options.
-14. `tests/svg-and-audit.test.js` : Tests unitaires de la bibliothèque `EduIcons`, non-régression de l'audit complet (couverture de parité procédurale `procIdx`, absence d'artefacts flottants IEEE-754, élisions grammaticales françaises, purge RGPD `deleteLocalMember`, atomicité `importJson`, préservation de la valeur `0`, masquage par défaut des clés API à l'export, sécurité `AiProvider`).
+> ⚠️ **Ne jamais commiter** `includes/config.local.php` ni `includes/config.local.json`.
 
-### B. Contrôle statique de syntaxe
-Valide la syntaxe de l'ensemble des modules JavaScript du projet :
+---
+
+## 1. Exécution des tests et contrôles automatisés
+
+### A. Tests unitaires & non-régression Node.js (**17 suites · 160 tests**)
 
 ```bash
-npm run check
+npm test          # équivaut à : node --test tests/*.test.js
+npm run check     # contrôle syntaxique des 18 modules JS + service-worker.js
+npm run check:all # enchaîne check + test
 ```
 
-### C. Banc de tests en navigateur (`test.html`)
-Ouvrez simplement [test.html](../test.html) dans n'importe quel navigateur (y compris en local via le protocole `file://`).
-- **Exécution complète des 13 suites QA :** Affichage visuel clair avec temps d'exécution milliseconde par milliseconde et barre de progression.
-- **Recherche & Filtres :** Filtrage instantané par catégorie (`Core`, `DB`, `Quêtes`, `Questions`, `Admin`, `Cookies`, `Filières`).
-- **Benchmark de performance :** Mesure de la vitesse d'exécution moyenne sur plusieurs itérations consécutives.
-- **Banc d'essai interactif :** Modale de test en direct permettant de tester et valider n'importe quelle question manuelle ou procédurale.
+#### Inventaire des 17 suites de tests (`tests/`) :
+1. `tests/adaptive-and-multi-ai.test.js` : anti-triche 3★ persisté, reset sur échec, mémoire FIFO 240 signatures et sélection Multi-IA.
+2. `tests/admin-store.test.js` : validation des 6 types de questions, cycles, classes autorisées, avatars SVG, `siteConfig` et `aiConfig`.
+3. `tests/audio-manager.test.js` : musique continue inter-pages, coupure manuelle persistée, synchronisation inter-onglets et extinction sur Quitter.
+4. `tests/audit-fixes.test.js` : non-régression des 19 corrections d'audit (icônes Options, thème boutique vs preset UI, touche Entrée connexion, synchro progression dashboard↔map, `EQ_FREE_STARTER_ITEMS`, grille Vrai/Faux, `audio-toggle-fab`, CSP `worker-src`/`manifest-src`, `robots.txt`, radar `viewBox`).
+5. `tests/cookies.test.js` : conformité RGPD/CNIL, durée 12 mois et granularité du consentement.
+6. `tests/credits.test.js` : intégrité des 7 créateurs, photo `Image/team/clement-amisse.jpg`, persistance `AdminStore` et filtrage XSS.
+7. `tests/daily-quests.test.js` : déterminisme Mulberry32, tirage Fisher-Yates et renouvellement minuit.
+8. `tests/db.test.js` : isolation par portée `_userScope()`, boosters, combos, bouclier d'étoile et tentatives anti-triche.
+9. `tests/filieres-and-improvements.test.js` : cohérence stricte niveau ↔ 18 filières, 43 matières (dont Allemand), intégrité SVG (logo + 43 îles + 27 avatars) et pré-cache PWA.
+10. `tests/game-rules-and-session.test.js` : règles pures (étoiles, 5 boosters, multiplicateurs, pipeline `QuizSession.submit`).
+11. `tests/question-bank.test.js` : déterminisme procédural, non-répétition et séparation stricte Collège / Lycée / BTS.
+12. `tests/quiz-engine.test.js` : rendu et notation des 6 types de questions avec distance de Levenshtein.
+13. `tests/quiz-timer.test.js` : chronomètre à horloge réelle (`Date.now`), réessais et expiration unique.
+14. `tests/security-hardening-and-ui.test.js` : CSP, en-têtes HTTP, anti-triche serveur `state.php`, `api/quiz.php`, proxy anti-SSRF `api/ai.php`, `api/upload.php`, PWA sécurisé et anti-débordement des titres longs.
+15. `tests/security-options-themes.test.js` : PBKDF2-SHA256 salé, politique mot de passe admin, `verifyAdminSession`, verrou `sessionStorage`, anti-force brute, PIN, audit, Options sur place et déblocage Boutique → Options.
+16. `tests/skills-summary.test.js` : calcul des 5 piliers, 6 rangs, statuts de matières, points forts/axes prioritaires, radar SVG et export texte (`SkillsSummary`).
+17. `tests/svg-and-audit.test.js` : bibliothèque `EduIcons`, parité procédurale `procIdx`, élisions françaises, purge RGPD, atomicité `importJson` et masquage des clés API.
+
+### B. Syntaxe PHP & rendu des pages
+
+```powershell
+# Contrôle syntaxique de tous les fichiers PHP (tâche VS Code disponible)
+Get-ChildItem -Recurse -Filter '*.php' | ForEach-Object { & 'C:\xampp\php\php.exe' -l $_.FullName }
+```
 
 ---
 
 ## 2. Ajouter ou modifier des questions
 
-Les questions sont structurées dans `js/question-bank.js` (`FACT_BANKS` + générateurs procéduraux) et peuvent également être créées et modifiées dynamiquement depuis le panneau d'administration (`admin.php`).
+Les questions proviennent de trois sources complémentaires :
+1. **Leçons socles & générateurs procéduraux :** `js/app.js` (`RAW_DASH_SUBJECTS`) et `js/question-bank.js` (`FACT_BANKS` + générateurs jusqu'au niveau 100).
+2. **Panneau d'administration (`admin.php`) :** enregistrées dans `eduquest_admin_data` (`configuration_globale`).
+3. **Table SQL `questions_bank` (n8n) :** lues côté serveur par `includes/questions.php` et corrigées via `api/quiz.php`.
 
-Chaque matière officielle (43 au total, dont Allemand, couvrant le Collège, le Lycée et le BTS sur 18 filières) dispose :
-1. De leçons socles écrites à la main dans `RAW_DASH_SUBJECTS` (`js/app.js`) pour les premiers niveaux.
-2. D'un générateur procédural déterministe (`QuestionBank.generateOne`) capable d'étendre la matière jusqu'au niveau 100 de façon reproductible.
-3. De variantes aléatoires tirées en *lazy getter* selon le niveau d'étude choisi.
-
-### Formats de questions supportés par `QuizEngine` et validés par `AdminStore` :
-1. **QCM (`type: 'qcm'`) :**
-   ```javascript
-   {
-       q: "Quelle est la capitale de la France ?",
-       opts: ["Paris", "Lyon", "Marseille", "Bordeaux"],
-       correct: 0,
-       exp: "Paris est la capitale de la France."
-   }
-   ```
-2. **Vrai / Faux (`type: 'vrai_faux'`) :**
-   ```javascript
-   {
-       type: "vrai_faux",
-       q: "L'eau bout à 100 °C à la pression atmosphérique standard.",
-       correct: true,
-       exp: "Vrai : à 1 atm (niveau de la mer), l'eau bout à 100 °C."
-   }
-   ```
-3. **Réponse courte (`type: 'reponse_courte'`) :**
-   ```javascript
-   {
-       type: "reponse_courte",
-       q: "Quel est le participe passé du verbe peindre ?",
-       accepted: ["peint", "Peint"]
-   }
-   ```
-4. **Texte à trous (`type: 'texte_a_trous'`) :** *(accepte `___`, `____` ou `[___]`)*
-   ```javascript
-   {
-       type: "texte_a_trous",
-       q: "Complète la formule :",
-       textWithBlanks: "E = m * ___^2",
-       blanks: [["c", "C"]],
-       distractors: ["v", "a", "t"]
-   }
-   ```
-5. **Texte avec menu déroulant (`type: 'texte_a_choix'`) :** *(accepte `___`, `____` ou `[___]`)*
-   ```javascript
-   {
-       type: "texte_a_choix",
-       q: "Sélectionne le bon connecteur logique :",
-       textWithBlanks: "Il pleut, ___ je prends mon parapluie.",
-       choices: [["donc", "mais", "car", "or"]],
-       blanks: [["donc"]]
-   }
-   ```
-6. **Association / Paires (`type: 'drag_and_drop'`) :**
-   ```javascript
-   {
-       type: "drag_and_drop",
-       q: "Associe chaque auteur à son œuvre :",
-       items: ["Victor Hugo", "Molière"],
-       targets: ["Les Misérables", "Le Tartuffe"],
-       pairs: { "Victor Hugo": "Les Misérables", "Molière": "Le Tartuffe" }
-   }
-   ```
+### Formats de questions supportés par `QuizEngine` :
+1. **QCM (`type: 'qcm'`) :** `{ q, opts: ["A","B","C","D"], correct: 0, exp }`
+2. **Vrai / Faux (`type: 'vrai_faux'`) :** `{ type: "vrai_faux", q, correct: true, exp }`
+3. **Réponse courte (`type: 'reponse_courte'`) :** `{ type: "reponse_courte", q, accepted: ["peint", "Peint"], exp }`
+4. **Texte à trous (`type: 'texte_a_trous'`) :** `{ type: "texte_a_trous", q, textWithBlanks: "E = m * ___^2", blanks: [["c","C"]], distractors: ["v","a"] }`
+5. **Texte à choix déroulant (`type: 'texte_a_choix'`) :** `{ type: "texte_a_choix", q, textWithBlanks: "Il pleut, ___ je prends un parapluie.", choices: [["donc","mais","car"]], blanks: [["donc"]] }`
+6. **Association / Paires (`type: 'drag_and_drop'`) :** `{ type: "drag_and_drop", q, items: ["Hugo","Molière"], targets: ["Les Misérables","Le Tartuffe"], pairs: { "Hugo": "Les Misérables", "Molière": "Le Tartuffe" } }`
 
 ---
 
-## 3. Règles de propreté et bonnes pratiques
+## 3. Standards de code, sécurité et documentation
 
-- **Backend PHP :** requêtes SQL uniquement via `eq_query()` / `eq_upsert()` (requêtes préparées) ; toute nouvelle route d'API commence par `eq_api_init()` (POST + CSRF) et vérifie les droits (`eq_current_user()`, `eq_is_admin()`). Toute nouvelle clé `localStorage` à sauvegarder en base doit être ajoutée dans `includes/state.php` **et** dans `js/server-sync.js`.
-- **Zéro dépendance intrusive :** Ne pas introduire de bibliothèques tierces volumineuses ou de CDN externes obligatoires ; tout le code doit fonctionner 100 % hors-ligne.
-- **Sécurité XSS :** Tout texte dynamique injecté via `innerHTML` doit impérativement être échappé avec `QuizEngine.esc()`, `AdminStore.esc()` ou `escapeHtml()`.
-- **Isolation des utilisateurs :** Toute persistance de progression, filière, boosters ou options doit être cloisonnée par compte utilisateur via les méthodes fournies par `DB`.
-- **Compatibilité UMD :** Tout nouveau module Core ou utilitaire doit être exportable à la fois dans le navigateur (`window.*`) et dans Node.js (`module.exports`).
-- **Cohérence PWA & Catalogue :** Tout nouvel asset (`Image/ile/*.svg`, `Image/personnages/*.svg`) doit être ajouté dans `service-worker.js` (`PRECACHE_URLS`) et dans `OFFICIAL_ISLANDS` (`js/admin.js`) ou `DASH_SKINS` (`js/app.js`) + `css/style.css`.
+- **Backend PHP (`includes/`, `api/`) :**
+  - Toujours commencer par `declare(strict_types=1);` et `require __DIR__ . '/../includes/bootstrap.php';` puis `eq_api_init();` sur toute route API.
+  - Requêtes SQL exclusivement préparées via `eq_query()` / `eq_upsert()` ; jamais d'interpolation SQL directe (utiliser `eq_sql_ident()` si un nom de table/colonne est dynamique).
+  - Ne jamais renvoyer de secrets API, de hash de mot de passe ou de bonne réponse de `questions_bank` au navigateur.
+  - Toute nouvelle clé `localStorage` synchronisable doit être déclarée dans `includes/state.php` **et** dans `js/server-sync.js`.
+- **Front-end JS (`js/`) :**
+  - Zéro dépendance externe intrusive ; tout doit fonctionner 100 % hors-ligne.
+  - Tout nouveau module Core doit suivre le format UMD (`window.*` + `module.exports`) et être ajouté à `npm run check` (`package.json`) et à `CORE_PRECACHE_URLS` (`service-worker.js`).
+  - Tout texte dynamique inséré en HTML doit être échappé (`QuizEngine.esc`, `AdminStore.esc`, `escapeHtml`).
+  - Tout nouvel asset SVG (`Image/ile/*.svg`, `Image/personnages/*.svg`) doit être référencé dans `service-worker.js` et dans le catalogue correspondant.
+- **Standards de commentaires (PHPDoc / JSDoc) :**
+  - Chaque fichier commence par un bandeau d'en-tête (`NOM — EDUQUEST v2.1.2`, rôle, dépendances/exports).
+  - Toute fonction publique ou critique est documentée par un bloc `/** ... */` en français précisant `@param`, `@returns`/`@return` et les invariants métier ou de sécurité.
+  - Avant chaque commit, exécuter `npm run check:all` et la vérification `php -l` sur tous les fichiers PHP modifiés.

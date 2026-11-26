@@ -1,6 +1,32 @@
-/* SERVICE-WORKER.JS — EDUQUEST v2.0.0 (site PHP/MySQL : pages network-first, repli cache hors-ligne, médias 100 % SVG) */
-const CACHE_NAME = 'eduquest-cache-v2.0.0';
+/* =============================================================================
+   SERVICE-WORKER.JS — EDUQUEST v2.1.2
+   Service Worker PWA sécurisé (cache hors-ligne sans fuite de données privées).
 
+   RÔLE ARCHITECTURAL :
+   - Précacher les ressources statiques (CSS, JS, polices, avatars, îles) et
+     les coquilles HTML publiques pour un chargement rapide et un mode hors-ligne.
+   - Appliquer une politique de sécurité stricte : AUCUNE page PHP authentifiée,
+     AUCUNE réponse `Cache-Control: no-store / private`, AUCUN jeton CSRF et
+     AUCUNE route `/api/*` ou `media.php` ne sont écrits dans Cache Storage.
+   - Stratégie hybride :
+     * Network-First pour les documents et le code applicatif (PHP/HTML/JS/CSS).
+     * Cache-First pour les médias statiques immuables (SVG, JPG, polices).
+
+   ENVIRONNEMENT : ServiceWorkerGlobalScope (`self`) — enregistré par js/app.js.
+
+   SOMMAIRE :
+   1. Manifeste de précachage (cœur applicatif & médias statiques)
+   2. Prédicats de sécurité et de routage des requêtes
+   3. Cycle de vie : install & activate (purge des anciens caches)
+   4. Interception réseau : fetch (Network-First vs Cache-First)
+   ============================================================================= */
+
+/* ================= 1. MANIFESTE DE PRÉCACHAGE ================= */
+
+const CACHE_NAME = 'eduquest-cache-v2.1.4';
+const PRECACHE_CONCURRENCY = 6;
+
+/** Ressources cœur précachées avec `credentials: 'omit'` (coquilles anonymes uniquement). */
 const CORE_PRECACHE_URLS = [
   './',
   'index.php',
@@ -28,6 +54,7 @@ const CORE_PRECACHE_URLS = [
   'js/core/adaptive-engine.js',
   'js/core/game-rules.js',
   'js/core/quiz-session.js',
+  'js/core/skills-summary.js',
   'js/features/daily-quests.js',
   'manifest.webmanifest',
   'fonts/Silkscreen-Regular.woff2',
@@ -35,6 +62,7 @@ const CORE_PRECACHE_URLS = [
   'Image/logo.svg'
 ];
 
+/** Illustrations vectorielles (avatars, îles de matières) et visuels statiques. */
 const MEDIA_PRECACHE_URLS = [
   'Image/personnages/robot.svg',
   'Image/personnages/david-martinez.svg',
@@ -109,21 +137,85 @@ const MEDIA_PRECACHE_URLS = [
   'Image/team/clement-amisse.jpg'
 ];
 
+/** Liste complète des URLs gérées lors de l'installation du Service Worker. */
 const PRECACHE_URLS = CORE_PRECACHE_URLS.concat(MEDIA_PRECACHE_URLS);
+
+/* ================= 2. PRÉDICATS DE SÉCURITÉ & ROUTAGE ================= */
+
+/**
+ * Indique si le chemin correspond à une page PHP dynamique susceptible d'embarquer
+ * l'état utilisateur (`window.EDUQUEST_SERVER`) ou un jeton CSRF.
+ *
+ * @param {string} pathname - Chemin de l'URL de la requête.
+ * @returns {boolean} True pour tout fichier `.php` ou répertoire racine `/`.
+ */
+function isDynamicPhpPage(pathname) {
+  return /\.php$/i.test(pathname) || pathname.endsWith('/');
+}
+
+/**
+ * Vérifie qu'une réponse HTTP peut être stockée en toute sécurité dans Cache Storage.
+ * Rejette toute réponse non-200, cross-origin, `no-store`/`private` ou page PHP.
+ *
+ * @param {Response} response - Réponse retournée par `fetch()`.
+ * @param {string} pathname - Chemin de la requête associée.
+ * @returns {boolean} True uniquement si la mise en cache ne présente aucun risque de fuite.
+ */
+function isCacheableResponse(response, pathname) {
+  if (!response || response.status !== 200 || response.type !== 'basic') return false;
+  // Respecte strictement Cache-Control: no-store / private (jamais de données joueur ou CSRF dans Cache Storage)
+  const cc = (response.headers.get('Cache-Control') || '').toLowerCase();
+  if (cc.includes('no-store') || cc.includes('private')) return false;
+  if (isDynamicPhpPage(pathname)) return false;
+  return true;
+}
+
+/* ================= 3. CYCLE DE VIE : INSTALL & ACTIVATE ================= */
+
+/**
+ * Exécute des tâches asynchrones avec concurrence bornée (évite de saturer le réseau
+ * mobile et le serveur avec 100+ requêtes simultanées lors de l'installation PWA).
+ *
+ * @param {string[]} items - Liste d'URLs à traiter.
+ * @param {number} limit - Nombre maximal de requêtes simultanées.
+ * @param {(url: string) => Promise<void>} worker - Fonction de mise en cache unitaire.
+ */
+async function runWithConcurrency(items, limit, worker) {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      try {
+        await worker(items[idx]);
+      } catch (_) {
+        // Échec isolé toléré : une ressource indisponible ne bloque pas l'installation PWA
+      }
+    }
+  });
+  await Promise.all(runners);
+}
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache =>
-        cache.addAll(CORE_PRECACHE_URLS)
-          .then(() => Promise.allSettled(MEDIA_PRECACHE_URLS.map(url => cache.add(url))))
-      )
+      .then(async cache => {
+        // 1. Précachage cœur sans cookies (credentials: 'omit') par lots de 6
+        await runWithConcurrency(CORE_PRECACHE_URLS, PRECACHE_CONCURRENCY, async url => {
+          const resp = await fetch(new Request(url, { credentials: 'omit' }));
+          if (resp && resp.status === 200 && resp.type === 'basic') {
+            await cache.put(url, resp);
+          }
+        });
+        // 2. Précachage progressif des médias statiques (SVG/images) sans bloquer le réseau mobile
+        await runWithConcurrency(MEDIA_PRECACHE_URLS, PRECACHE_CONCURRENCY, url => cache.add(url));
+      })
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', event => {
   const currentCaches = [CACHE_NAME];
+  // Purge des anciennes versions du cache puis prise de contrôle immédiate des onglets ouverts
   event.waitUntil(
     caches.keys()
       .then(cacheNames => cacheNames.filter(name => !currentCaches.includes(name)))
@@ -132,25 +224,35 @@ self.addEventListener('activate', event => {
   );
 });
 
+/**
+ * Détermine si une requête cible une ressource de code applicatif ou une navigation
+ * devant suivre la stratégie Network-First pour garantir la fraîcheur du site.
+ *
+ * @param {Request} request - Requête interceptée par l'événement `fetch`.
+ * @returns {boolean} True pour les navigations et fichiers PHP/HTML/JS/CSS/manifest.
+ */
 function isAppCodeRequest(request) {
   const url = new URL(request.url);
   if (request.mode === 'navigate') return true;
   return /\.(php|html|js|css|webmanifest)$/i.test(url.pathname) || url.pathname.endsWith('/');
 }
 
+/* ================= 4. INTERCEPTION RÉSEAU : FETCH ================= */
+
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
-  // Routes d'API PHP : jamais mises en cache
-  if (reqUrl.pathname.includes('/api/')) return;
+  // Routes d'API PHP et médias dynamiques : jamais interceptées par le cache
+  if (reqUrl.pathname.includes('/api/') || reqUrl.pathname.endsWith('/media.php')) return;
 
-  // Stratégie Network-First pour HTML / JS / CSS : toujours à jour en ligne, repli cache hors-ligne
+  // Stratégie Network-First pour HTML / PHP / JS / CSS :
+  // les pages PHP authentifiées (no-store/private) ne sont JAMAIS écrites dans le cache.
   if (isAppCodeRequest(event.request)) {
     event.respondWith(
       fetch(event.request)
         .then(response => {
-          if (response && response.status === 200 && response.type === 'basic') {
+          if (isCacheableResponse(response, reqUrl.pathname)) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
           }
@@ -169,8 +271,12 @@ self.addEventListener('fetch', event => {
         if (!response || response.status !== 200 || response.type !== 'basic') {
           return response;
         }
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+        // Double contrôle Cache-Control même pour les ressources non-PHP
+        const cc = (response.headers.get('Cache-Control') || '').toLowerCase();
+        if (!cc.includes('no-store') && !cc.includes('private')) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+        }
         return response;
       });
     })

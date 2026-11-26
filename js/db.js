@@ -1,75 +1,82 @@
 /* ==========================================================================
-   DB.JS — EDUQUEST v1.29.1
-   Couche d'abstraction Base de Données (LocalStorage / API REST MySQL).
+   DB.JS — EDUQUEST v2.1.2
+   Couche d'abstraction Persistance & Sécurité (LocalStorage / PHP-MySQL / API REST).
 
-   RÔLE :
-   Ce fichier est le pont entre le site web (frontend) et la base de données
-   SQL (backend). Il expose un objet global "DB" avec des fonctions simples
-   pour lire et écrire les données du jeu.
+   RÔLE ARCHITECTURAL :
+   Point d'entrée unique `DB` entre l'interface frontend (`app.js`, `admin.js`,
+   pages PHP/HTML) et le stockage des données joueur, de la progression, de la
+   gamification et de la sécurité d'administration.
 
-   FONCTIONNEMENT EN DEUX MODES :
+   FONCTIONNEMENT MULTI-MODES :
    ┌─────────────────────────────────────────────────────────────────────────┐
-   │  MODE LOCAL (par défaut, aucun serveur requis)                          │
-   │  → Toutes les données sont stockées dans le localStorage du navigateur. │
-   │  → Fonctionne immédiatement, sans configuration.                        │
-   ├─────────────────────────────────────────────────────────────────────────┤
-   │  MODE API SQL (pour connecter la vraie base de données)                 │
-   │  → Décommentez la ligne API_URL ci-dessous.                             │
-   │  → Renseignez l'adresse de votre serveur backend (PHP, Node.js…).       │
-   │  → Les fonctions basculeront automatiquement vers des requêtes fetch().  │
-   │  → Le reste du code (app.js, HTML) ne change pas.                       │
+   │ 1. MODE SERVEUR PHP / MySQL (actif quand `window.EDUQUEST_SERVER` est   │
+   │    injecté par PHP)                                                     │
+   │    → Auth, membres, PIN admin et verrouillage passent par `api/*.php`   │
+   │      avec jeton CSRF (`X-CSRF-Token`) et synchronisation `window.EduSync`.│
+   │ 2. MODE LOCALSTORAGE (par défaut sans serveur, 100 % autonome)          │
+   │    → Données isolées par utilisateur via `_userScope()` (`u_<email>` ou │
+   │      `guest`) ; mots de passe et PIN hashés PBKDF2-SHA256 + migration.  │
+   │ 3. MODE API REST GÉNÉRIQUE (optionnel si `API_URL` est défini)          │
+   │    → Requêtes fetch() avec Bearer JWT ; le localStorage sert de cache.  │
    └─────────────────────────────────────────────────────────────────────────┘
 
-   STRUCTURE DE L'API ATTENDUE (quand API_URL est activé) :
-     POST   /auth/login           → { token, username }
-     POST   /auth/register        → { token, username }
-     POST   /auth/logout          → { ok: true }
-     GET    /options              → [ { cle, valeur }, … ]
-     GET    /options/:cle         → { cle, valeur }
-     POST   /options              → { cle, valeur }
-     GET    /progression/:matiere/:niveau  → { levels: { 1: {unlocked, stars}, … } }
-     POST   /progression          → { matiere, niveau, data }
+   DÉPENDANCES & EXPORTS :
+     - Dépendances optionnelles : `window.EDUQUEST_SERVER`, `window.EduSync`
+     - Exports                  : `window.DB`, `globalThis.DB`, `module.exports`
 
-   FICHIERS LIÉS :
-     - creation_tables.txt : commandes SQL de création des tables (phpMyAdmin)
-     - app.js      : Utilise DB.* pour toutes les lectures/écritures de données
+   SOMMAIRE DES SECTIONS :
+     1.  Configuration & pont serveur PHP / MySQL
+     2.  Clés de stockage & requêtes API REST génériques
+     3.  Gestion de session locale (cache mémoire)
+     4.  Isolation par portée (`_userScope`) & options du jeu
+     5.  Progression des niveaux par matière
+     6.  Niveau scolaire & filière / voie d'études
+     7.  Authentification (connexion, inscription, déconnexion)
+     8.  Badges (succès débloqués)
+     9.  Potions & boosters consommables
+     10. Système de série (streak) & combos multiplicateurs
+     11. Comptes locaux & cryptographie (PBKDF2 / migration legacy)
+     12. Sécurité du panneau d'administration (verrou, anti-force brute, PIN, audit)
+     13. Gestion des membres & conformité RGPD
+     14. État audio multi-pages
+     15. Quêtes journalières isolées par compte
+     16. Suivi anti-triche des tentatives par niveau
+     17. Profil adaptatif, anti-répétition & export public
    ========================================================================== */
 
 const DB = (() => {
 
-    /* -----------------------------------------------------------------------
-       CONFIGURATION
-       -----------------------------------------------------------------------
-       API_URL : adresse de base de votre serveur backend.
-         - Si null  → mode localStorage (aucun serveur, tout en local).
-         - Si défini → mode API REST (toutes les fonctions envoient des requêtes
-                       HTTP vers votre serveur qui lit/écrit dans la base SQL).
+    /* =======================================================================
+       1. CONFIGURATION & PONT SERVEUR PHP / MySQL
+       =======================================================================
+       - `API_URL` : si défini, active le mode API REST externe (`USE_API`).
+       - `SERVER`  : renseigné automatiquement par les pages PHP via
+         `window.EDUQUEST_SERVER` ; `js/server-sync.js` hydrate alors le
+         localStorage et pousse les deltas vers `api/sync.php`, tandis que
+         l'authentification et les membres passent directement par `api/auth.php`
+         et `api/members.php`.
+       ======================================================================= */
+    // const API_URL = 'http://localhost/eduquest/api'; // ← Décommentez pour activer le mode API REST externe
+    const API_URL = null; // null = mode localStorage ou pont PHP/MySQL
 
-       Exemple pour activer :
-         const API_URL = 'http://localhost/eduquest/api';
-         const API_URL = 'https://mon-serveur.com/api';
-    ----------------------------------------------------------------------- */
-    // const API_URL = 'http://localhost/eduquest/api'; // ← Décommentez pour activer le mode SQL
-    const API_URL = null; // null = mode localStorage uniquement
-
-    // Booléen pratique : vrai si une API est configurée, faux sinon
+    // Booléen pratique : vrai uniquement si une API REST externe (API_URL) est configurée
     const USE_API = API_URL !== null;
 
-    /* -----------------------------------------------------------------------
-       MODE SERVEUR PHP / MySQL (v2.0.0)
-       -----------------------------------------------------------------------
-       Quand la page est servie par PHP (index.php, dashboard.php…), le serveur
-       injecte window.EDUQUEST_SERVER et js/server-sync.js recopie les données
-       de la base dans le localStorage puis renvoie chaque modification vers
-       api/sync.php. Les fonctions de lecture/écriture ci-dessous restent donc
-       identiques ; seules l'authentification et la gestion des membres
-       passent par l'API PHP (api/auth.php, api/members.php).
-    ----------------------------------------------------------------------- */
     const SERVER = (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.apiBase)
         ? window.EDUQUEST_SERVER
         : null;
+    // Cache mémoire de la dernière liste de membres renvoyée par api/members.php
     let _membersCache = [];
 
+    /**
+     * Envoie une requête POST JSON vers un endpoint PHP (`api/<file>`).
+     * Inclut les cookies de session (`same-origin`) et le jeton CSRF le plus
+     * récent (priorité à `window.EduSync.csrf` en cas de rotation après login/logout).
+     *
+     * @param {string} file - Nom du script PHP cible (ex. `'auth.php'`, `'members.php'`).
+     * @param {Object} [body={}] - Charge utile JSON sérialisée.
+     * @returns {Promise<{ok: boolean, data: any, error: string|null}>} Résultat normalisé.
+     */
     async function serverRequest(file, body = {}) {
         const csrf = (typeof window !== 'undefined' && window.EduSync) ? window.EduSync.csrf : SERVER.csrf;
         try {
@@ -88,49 +95,50 @@ const DB = (() => {
         }
     }
 
-    /** Ouvre la session locale à partir de la réponse de api/auth.php et applique l'état SQL. */
+    /**
+     * Ouvre la session locale à partir de la réponse de `api/auth.php`,
+     * applique la rotation du jeton CSRF et hydrate l'état SQL dans `EduSync`.
+     *
+     * @param {{user: {username: string, email: string, role?: string}, csrf?: string, state?: Object, generatedAt?: number}} d - Réponse serveur.
+     * @returns {{ok: true, username: string, role: string}} Résumé de connexion.
+     */
     function _applyServerLogin(d) {
         const u = d.user;
         const role = _normalizeRole(u.role);
+        if (d && typeof d.csrf === 'string' && d.csrf && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setCsrf === 'function') {
+            window.EduSync.setCsrf(d.csrf);
+        }
         _setSession({ token: 'php-session', server: true, username: u.username, email: u.email, role });
         if (typeof window !== 'undefined' && window.EduSync) window.EduSync.setUser(u, d.state, d.generatedAt);
         return { ok: true, username: u.username, role };
     }
 
-    /* -----------------------------------------------------------------------
-       CLÉS DE STOCKAGE localStorage
-       -----------------------------------------------------------------------
-       Toutes les clés utilisées dans le localStorage sont centralisées ici
-       pour éviter les fautes de frappe et faciliter les modifications futures.
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       2. CLÉS DE STOCKAGE & REQUÊTES API REST GÉNÉRIQUES
+       =======================================================================
+       Clés globales et legacy du localStorage centralisées ici (les données
+       spécifiques à un compte sont préfixées par `_userScope()`).
+       ======================================================================= */
     const KEYS = {
-        OPTIONS: 'eduquest_options',        // Objet JSON de toutes les options du jeu
-        NIVEAU: 'eduquest_niveau',          // Niveau scolaire sélectionné (ex: "6eme")
-        FILIERE: 'eduquest_filiere',        // Filière / voie sélectionnée (ex: "generale", "stmg", "sti2d", "ciel", "nsi_spe", "st2s")
-        TRACK: 'eduquest_current_track',   // Index de la piste audio en cours
-        MUSIC_TIME: 'eduquest_music_time',      // Position (secondes) dans la piste en cours
-        SESSION: 'eduquest_session',         // Session utilisateur connecté (token + username)
-        QUESTS: 'eduquest_daily_quests',    // Quêtes journalières
+        OPTIONS: 'eduquest_options',        // Objet JSON legacy / cache API des options
+        NIVEAU: 'eduquest_niveau',          // Niveau scolaire legacy (invité)
+        FILIERE: 'eduquest_filiere',        // Filière / voie legacy (invité)
+        TRACK: 'eduquest_current_track',    // Index de la piste audio en cours
+        MUSIC_TIME: 'eduquest_music_time',  // Position (secondes) dans la piste en cours
+        SESSION: 'eduquest_session',        // Session utilisateur connecté (token + infos)
+        QUESTS: 'eduquest_daily_quests',    // Quêtes journalières legacy (invité)
     };
 
-    /* -----------------------------------------------------------------------
-       UTILITAIRE — Requêtes HTTP vers l'API REST
-       -----------------------------------------------------------------------
-       Cette fonction centralise tous les appels réseau vers le serveur backend.
-       Elle ajoute automatiquement le token d'authentification dans les headers
-       si l'utilisateur est connecté.
-
-       Paramètres :
-         method   (string) : méthode HTTP — 'GET', 'POST', 'PUT', 'DELETE'
-         endpoint (string) : chemin relatif à API_URL — ex: '/auth/login'
-         body     (object) : données à envoyer en JSON (optionnel, pour POST/PUT)
-
-       Retourne toujours un objet :
-         { ok: boolean, data: any, error: string|null }
-         - ok    : true si la réponse HTTP est 2xx, false sinon
-         - data  : contenu JSON de la réponse du serveur
-         - error : message d'erreur si ok est false, ou si le serveur est inaccessible
-    ----------------------------------------------------------------------- */
+    /**
+     * Centralise les appels HTTP vers l'API REST externe (`API_URL`).
+     * Ajoute automatiquement le header `Authorization: Bearer <token>` si une
+     * session locale est active.
+     *
+     * @param {'GET'|'POST'|'PUT'|'DELETE'} method - Méthode HTTP.
+     * @param {string} endpoint - Chemin relatif à `API_URL` (ex. `'/auth/login'`).
+     * @param {Object|null} [body=null] - Données JSON pour POST/PUT.
+     * @returns {Promise<{ok: boolean, data: any, error: string|null}>} Résultat normalisé.
+     */
     async function apiRequest(method, endpoint, body = null) {
         const session = _getSession(); // Récupère la session locale (token JWT)
         const headers = { 'Content-Type': 'application/json' };
@@ -164,21 +172,24 @@ const DB = (() => {
         }
     }
 
-    /* -----------------------------------------------------------------------
-       GESTION DE SESSION (connexion locale)
-       -----------------------------------------------------------------------
-       La session est un petit objet JSON stocké dans localStorage contenant :
-         { token: "...", username: "...", email: "..." }
-
-       En mode API : le token est le JWT renvoyé par le serveur à la connexion.
-       En mode local : le token est une chaîne factice (ex: "local_1719999999").
-
-       _getSession()        → retourne l'objet session ou null si non connecté
-       _setSession(session) → sauvegarde la session (null = déconnexion)
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       3. GESTION DE SESSION LOCALE (cache mémoire)
+       =======================================================================
+       La session JSON persistée sous `KEYS.SESSION` contient :
+         `{ token, username, email, role, server?, adminProof? }`.
+       Un cache en mémoire évite des `JSON.parse()` répétés à chaque lecture de
+       portée `_userScope()` tout en comparant la chaîne brute pour rester
+       cohérent avec des écritures externes (ex. `server-sync.js` ou autre onglet).
+       ======================================================================= */
     let _sessionCacheRaw = undefined;
     let _sessionCacheVal = null;
 
+    /**
+     * Retourne une copie superficielle de l'objet session actif, ou `null`.
+     * La copie défensive protège le cache interne contre toute mutation externe.
+     *
+     * @returns {{token: string, username: string, email: string, role?: string, server?: boolean, adminProof?: string}|null}
+     */
     function _getSession() {
         try {
             const raw = localStorage.getItem(KEYS.SESSION);
@@ -195,6 +206,13 @@ const DB = (() => {
         }
     }
 
+    /**
+     * Enregistre la session dans `localStorage` et synchronise le cache mémoire.
+     * Passer `null` (ou une valeur falsy) déclenche la suppression de la session.
+     *
+     * @param {Object|null} session - Objet session à persister, ou `null` pour déconnecter.
+     * @returns {void}
+     */
     function _setSession(session) {
         if (session) {
             // Connexion : on sauvegarde le token et les infos du joueur
@@ -210,38 +228,22 @@ const DB = (() => {
         }
     }
 
-    /* -----------------------------------------------------------------------
-       OPTIONS DU JEU
-       -----------------------------------------------------------------------
-       Les options sont les préférences de l'utilisateur : volume, particules,
-       apparence, mode chrono, etc. Elles sont stockées en tant que paires clé/valeur.
-
-       Correspondance avec la base SQL :
-         Table "parametres" → colonnes : joueur_id, cle, valeur
-
-       En mode local, toutes les options sont dans un seul objet JSON sous
-       la clé localStorage "eduquest_options".
-
-       En mode API, les fonctions async (getOptionAsync, saveOptionAsync)
-       synchronisent avec le serveur. Les fonctions synchrones (getOption,
-       saveOption) utilisent un cache localStorage pour ne pas bloquer l'UI.
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       4. ISOLATION PAR PORTÉE (_userScope) & OPTIONS DU JEU
+       =======================================================================
+       Toutes les données joueur (options, progression, niveau, filière, quêtes,
+       boosters, streak, tentatives, profil adaptatif) sont cloisonnées par
+       portée `_userScope()` (`u_<email_nettoyé>` ou `'guest'`). Cela garantit
+       qu'un changement de compte sur le même appareil ne mélange jamais les
+       sauvegardes.
+       Correspondance SQL : table `parametres` (joueur_id, cle, valeur).
+       ======================================================================= */
 
     /**
-     * Récupère une option par son nom (version synchrone — utilise le cache local).
+     * Calcule l'identifiant de portée (namespace) du joueur courant pour
+     * cloisonner les clés `localStorage` entre comptes et profil invité.
      *
-     * @param {string} name - Nom de l'option (ex: 'volumeMusique', 'modeChrono')
-     * @returns {string|null} La valeur de l'option (toujours une chaîne), ou null si non définie
-     *
-     * Exemples de noms d'options et valeurs :
-     *   'volumeMusique' → '75'      (nombre entre 0 et 100, sous forme de string)
-     *   'modeChrono'    → 'true'    (booléen sous forme de string)
-     *   'particules'    → 'false'
-     *   'sonsActifs'    → 'true'
-     *   'musiqueActive' → 'true'
-     *   'effetsActifs'  → 'true'
-     *   'ecoMode'       → 'false'
-     *   'volumeEffets'  → '80'
+     * @returns {string} `'u_<email_alphanum>'` si connecté, sinon `'guest'`.
      */
     function _userScope() {
         const session = _getSession();
@@ -251,6 +253,11 @@ const DB = (() => {
         return 'guest';
     }
 
+    /**
+     * Construit la clé `localStorage` des options du joueur courant.
+     *
+     * @returns {string} Clé de la forme `'eduquest_opts_<scope>'`.
+     */
     function _optionsKey() {
         return 'eduquest_opts_' + _userScope();
     }
@@ -259,6 +266,14 @@ const DB = (() => {
     let _optsCacheRaw = undefined;
     let _optsCacheObj = null;
 
+    /**
+     * Lit et met en cache le dictionnaire d'options local pour une clé donnée.
+     * En portée `'guest'`, migre automatiquement l'ancienne clé globale
+     * `KEYS.OPTIONS` si la clé scopée n'existe pas encore.
+     *
+     * @param {string} key - Clé `localStorage` issue de `_optionsKey()`.
+     * @returns {Record<string, any>} Dictionnaire des options (jamais null).
+     */
     function _readLocalOptions(key) {
         let raw = localStorage.getItem(key);
         if (!raw && _userScope() === 'guest') {
@@ -278,6 +293,15 @@ const DB = (() => {
         return parsed;
     }
 
+    /**
+     * Récupère une option par son nom (lecture synchrone via cache local).
+     * Exemples de clés : `'volumeMusique'`, `'modeChrono'`, `'particules'`,
+     * `'sonsActifs'`, `'musiqueActive'`, `'effetsActifs'`, `'ecoMode'`,
+     * `'dash_xp'`, `'dash_coins'`, `'dash_badges'`.
+     *
+     * @param {string} name - Nom de l'option.
+     * @returns {string|null} Valeur de l'option, ou `null` si absente.
+     */
     function getOption(name) {
         if (USE_API) {
             const cache = _getOptionsCache();
@@ -291,8 +315,12 @@ const DB = (() => {
 
     /**
      * Sauvegarde une option (version synchrone).
-     * En mode API : mise à jour immédiate du cache local, puis sync async vers le serveur.
-     * En mode local : écriture directe dans le localStorage isolé par utilisateur.
+     * En mode API : met à jour le cache immédiatement puis synchronise en arrière-plan.
+     * En mode local : écrit dans la clé `localStorage` isolée par `_userScope()`.
+     *
+     * @param {string} name - Nom de l'option.
+     * @param {string} value - Valeur sérialisée à enregistrer.
+     * @returns {void}
      */
     function saveOption(name, value) {
         if (USE_API) {
@@ -315,8 +343,11 @@ const DB = (() => {
     }
 
     /**
-     * Sauvegarde plusieurs options en une seule lecture/écriture localStorage.
-     * @param {Record<string, string>} patch
+     * Sauvegarde plusieurs options en un seul cycle lecture/sérialisation/écriture
+     * afin de limiter les accès `localStorage` et les notifications `EduSync`.
+     *
+     * @param {Record<string, string>} patch - Paires clé/valeur à fusionner.
+     * @returns {void}
      */
     function saveOptions(patch) {
         if (!patch || typeof patch !== 'object') return;
@@ -344,12 +375,12 @@ const DB = (() => {
     }
 
     /**
-     * Sauvegarde une option côté serveur (version asynchrone, utilisable avec await).
-     * Utile si vous voulez attendre la confirmation du serveur avant de continuer.
+     * Sauvegarde une option côté serveur (version asynchrone).
+     * En mode local, délègue à `saveOption()` et résout immédiatement `{ ok: true }`.
      *
-     * @param {string} name  - Nom de l'option
-     * @param {string} value - Valeur à sauvegarder
-     * @returns {Promise<{ok: boolean}>}
+     * @param {string} name - Nom de l'option.
+     * @param {string} value - Valeur à sauvegarder.
+     * @returns {Promise<{ok: boolean, data?: any, error?: string|null}>}
      */
     async function saveOptionAsync(name, value) {
         if (!USE_API) {
@@ -362,11 +393,11 @@ const DB = (() => {
     }
 
     /**
-     * Récupère une option fraîche depuis le serveur (version asynchrone).
-     * Met à jour le cache local au passage.
+     * Récupère une option fraîche depuis le serveur (version asynchrone) et
+     * rafraîchit le cache local. Repli sur `getOption()` en mode local.
      *
-     * @param {string} name - Nom de l'option
-     * @returns {Promise<string|null>} La valeur de l'option, ou null si non trouvée
+     * @param {string} name - Nom de l'option.
+     * @returns {Promise<string|null>} Valeur de l'option, ou `null` si introuvable.
      */
     async function getOptionAsync(name) {
         if (!USE_API) return getOption(name); // Pas d'API → lecture locale
@@ -382,9 +413,10 @@ const DB = (() => {
     }
 
     /**
-     * Télécharge TOUTES les options depuis le serveur et met à jour le cache local.
-     * À appeler une fois après la connexion d'un utilisateur pour avoir ses préférences.
-     * N'a aucun effet en mode local.
+     * Télécharge l'ensemble des options depuis l'API REST et reconstruit le cache
+     * local. Sans effet lorsque `USE_API` est faux.
+     *
+     * @returns {Promise<void>}
      */
     async function syncOptionsFromServer() {
         if (!USE_API) return; // Rien à faire en mode local
@@ -397,54 +429,45 @@ const DB = (() => {
         }
     }
 
-    // --- Helpers internes pour le cache des options ---
+    // --- Helpers internes pour le cache des options (mode API REST uniquement) ---
 
-    /** Lit l'objet options depuis le localStorage (cache en mode API) */
+    /**
+     * Lit l'objet options global en cache `localStorage` (mode API REST).
+     *
+     * @returns {Record<string, any>}
+     */
     function _getOptionsCache() {
         try { return JSON.parse(localStorage.getItem(KEYS.OPTIONS) || '{}'); } catch { return {}; }
     }
 
-    /** Écrit l'objet options dans le localStorage (cache en mode API) */
+    /**
+     * Écrit l'objet options global en cache `localStorage` (mode API REST).
+     *
+     * @param {Record<string, any>} cache - Dictionnaire complet des options.
+     * @returns {void}
+     */
     function _setOptionsCache(cache) {
         try { localStorage.setItem(KEYS.OPTIONS, JSON.stringify(cache)); } catch { }
     }
 
-    /* -----------------------------------------------------------------------
-       PROGRESSION DES NIVEAUX
-       -----------------------------------------------------------------------
-       La progression représente l'avancement d'un joueur dans une matière
-       pour un niveau scolaire donné.
-
-       Format de l'objet "progress" :
-       {
-         levels: {
-           1: { unlocked: true,  stars: 3 },  // Niveau 1 terminé avec 3 étoiles
-           2: { unlocked: true,  stars: 1 },  // Niveau 2 terminé avec 1 étoile
-           3: { unlocked: true,  stars: 0 },  // Niveau 3 débloqué mais pas encore fait
-           4: { unlocked: false, stars: 0 },  // Niveaux 4-6 verrouillés
-           5: { unlocked: false, stars: 0 },
-           6: { unlocked: false, stars: 0 },
-         }
-       }
-
-       En mode local : stocké en localStorage sous la clé
-         "eduquest_<matiere>_<niveauScolaire>_progress"
-         Exemple : "eduquest_mathématiques_6eme_progress"
-
-       En mode API : chargé et sauvegardé via le serveur.
-         La sauvegarde locale reste TOUJOURS active (en parallèle de l'API)
-         comme cache et sécurité en cas de panne réseau.
-
-       Correspondance SQL : table "progression"
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       5. PROGRESSION DES NIVEAUX PAR MATIÈRE
+       =======================================================================
+       Structure d'un objet `progress` :
+         `{ levels: { 1: { unlocked: true, stars: 3 }, 2: { unlocked: true, stars: 1 }, ... } }`
+       Les clés locales sont cloisonnées par `_userScope()` :
+         `eduquest_prog_<scope>_<matiere>_<niveau>`
+       En mode API REST, l'écriture locale reste toujours effectuée en parallèle
+       comme cache de secours hors ligne. Correspondance SQL : table `progression`.
+       ======================================================================= */
 
     /**
-     * Génère la clé localStorage pour une matière et un niveau donnés.
-     * Utilisé en mode local pour trouver la progression sauvegardée.
+     * Génère la clé `localStorage` scopée pour la progression d'une matière et
+     * d'un niveau scolaire donnés.
      *
-     * @param {string} matiere - Nom de la matière (ex: 'Mathématiques')
-     * @param {string} niveau  - Niveau scolaire (ex: '6eme', '5eme')
-     * @returns {string} Clé localStorage (ex: 'eduquest_mathématiques_6eme_progress')
+     * @param {string} matiere - Identifiant ou libellé de la matière (ex. `'maths'`, `'Mathématiques'`).
+     * @param {string} niveau - Code niveau scolaire (ex. `'6eme'`, `'terminale'`, `'bts1'`).
+     * @returns {string} Clé `localStorage` (ex. `'eduquest_prog_guest_maths_6eme'`).
      */
     function _progressKey(matiere, niveau) {
         const mat = String(matiere || '').toLowerCase().trim();
@@ -454,6 +477,11 @@ const DB = (() => {
 
     /**
      * Charge la progression d'un joueur pour une matière et un niveau scolaire.
+     * En portée `'guest'`, migre automatiquement l'ancienne clé non scopée si présente.
+     *
+     * @param {string} matiere - Identifiant ou nom de la matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @returns {Promise<{levels?: Record<string|number, {unlocked: boolean, stars: number}>}|null>}
      */
     async function loadProgress(matiere, niveau) {
         if (USE_API) {
@@ -479,7 +507,13 @@ const DB = (() => {
     }
 
     /**
-     * Sauvegarde la progression d'un joueur.
+     * Sauvegarde la progression d'un joueur dans le stockage local isolé,
+     * puis vers l'API REST si `USE_API` est activé.
+     *
+     * @param {string} matiere - Identifiant ou nom de la matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @param {Object} data - Objet progression `{ levels: { ... } }`.
+     * @returns {Promise<{ok: boolean, data?: any, error?: string|null}>}
      */
     async function saveProgress(matiere, niveau, data) {
         try {
@@ -493,7 +527,12 @@ const DB = (() => {
     }
 
     /**
-     * Lecture synchrone de la progression (utilisé par le dashboard pour l'état des matières).
+     * Lecture synchrone de la progression locale (utilisée par le tableau de bord
+     * pour calculer instantanément étoiles, pourcentages et matières terminées).
+     *
+     * @param {string} matiere - Identifiant ou nom de la matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @returns {Object|null} Objet progression ou `null` si aucune sauvegarde.
      */
     function getProgressSync(matiere, niveau) {
         try {
@@ -510,21 +549,28 @@ const DB = (() => {
         } catch { return null; }
     }
 
-    /* -----------------------------------------------------------------------
-       NIVEAU SCOLAIRE SÉLECTIONNÉ
-       -----------------------------------------------------------------------
-       Détermine quel contenu est affiché (6ème → Terminale, BTS 1 & 2).
-       Sélectionné sur le tableau de bord (dashboard.php) ou dans les options.
-       Valeurs : '6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2'
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       6. NIVEAU SCOLAIRE & FILIÈRE / VOIE D'ÉTUDES
+       =======================================================================
+       - 9 niveaux officiels : `'6eme'`, `'5eme'`, `'4eme'`, `'3eme'`,
+         `'2nde'`, `'1ere'`, `'terminale'`, `'bts1'`, `'bts2'`.
+       - 18 filières officielles (Lycée & BTS) : `'generale'`, `'nsi_spe'`,
+         `'stmg'`, `'sti2d'`, `'ciel'`, `'st2s'`, `'stl'`, `'std2a'`, `'sthr'`,
+         `'stav'`, `'s2tmd'`, `'hlp_llce'`, `'sciences_spe'`, `'bts_sio'`,
+         `'bts_mco'`, `'bts_cg'`, `'bac_pro_melec'`, `'bac_pro_assp'`.
+       ======================================================================= */
 
+    /**
+     * Clé `localStorage` du niveau scolaire pour l'utilisateur courant.
+     * @returns {string}
+     */
     function _niveauKey() {
         return 'eduquest_niveau_' + _userScope();
     }
 
     /**
      * Retourne le niveau scolaire actuellement sélectionné pour l'utilisateur courant.
-     * @returns {string|null} Ex: '6eme', ou null si aucun niveau sélectionné
+     * @returns {string|null} Code niveau (ex. `'6eme'`), ou `null` si non encore choisi.
      */
     function getNiveau() {
         try {
@@ -537,9 +583,11 @@ const DB = (() => {
 
     /**
      * Sauvegarde le niveau scolaire sélectionné (isolé par utilisateur).
-     * En mode API, synchronise aussi l'option 'niveau_actuel' vers le serveur.
+     * Maintient également la clé legacy pour le profil invité et synchronise
+     * `'niveau_actuel'` vers l'API si active.
      *
-     * @param {string} niveau - Ex: '6eme', '5eme'
+     * @param {string} niveau - Code niveau scolaire (ex. `'6eme'`, `'1ere'`, `'bts1'`).
+     * @returns {void}
      */
     function setNiveau(niveau) {
         try {
@@ -554,20 +602,17 @@ const DB = (() => {
         }
     }
 
-    /* -----------------------------------------------------------------------
-       FILIÈRE / VOIE D'ÉTUDES SÉLECTIONNÉE (Lycée & BTS — 18 filières officielles)
-       Ex : 'generale', 'nsi_spe', 'stmg', 'sti2d', 'ciel', 'st2s', 'stl', 'std2a',
-            'sthr', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe', 'bts_sio',
-            'bts_mco', 'bts_cg', 'bac_pro_melec', 'bac_pro_assp'
-    ----------------------------------------------------------------------- */
-
+    /**
+     * Clé `localStorage` de la filière pour l'utilisateur courant.
+     * @returns {string}
+     */
     function _filiereKey() {
         return 'eduquest_filiere_' + _userScope();
     }
 
     /**
-     * Retourne la filière actuellement sélectionnée pour l'utilisateur courant.
-     * @returns {string} Ex: 'generale', 'stmg', 'sti2d', 'ciel', 'nsi_spe', 'st2s'
+     * Retourne la filière / voie d'études sélectionnée pour l'utilisateur courant.
+     * @returns {string} Identifiant filière (par défaut `'generale'`).
      */
     function getFiliere() {
         try {
@@ -581,8 +626,11 @@ const DB = (() => {
     }
 
     /**
-     * Sauvegarde la filière / voie d'études sélectionnée (isolée par utilisateur).
-     * @param {string} filiere
+     * Sauvegarde la filière / voie d'études sélectionnée (normalisée en minuscules
+     * et isolée par utilisateur).
+     *
+     * @param {string} filiere - Identifiant filière (ex. `'stmg'`, `'bts_sio'`).
+     * @returns {void}
      */
     function setFiliere(filiere) {
         const clean = String(filiere || 'generale').toLowerCase().trim() || 'generale';
@@ -597,47 +645,28 @@ const DB = (() => {
         }
     }
 
-    /* -----------------------------------------------------------------------
-       AUTHENTIFICATION (Connexion / Inscription / Déconnexion)
-       -----------------------------------------------------------------------
-       Gère les comptes utilisateurs du jeu.
-
-       En mode API :
-         - Le serveur valide les identifiants contre la table "joueurs"
-         - Le serveur retourne un token JWT sécurisé
-         - Toutes les données sont ensuite associées au compte du joueur
-
-       En mode local (démonstration) :
-         - Les comptes sont stockés dans le localStorage (NON sécurisé)
-         - Le "hash" du mot de passe est une simple obfuscation (usage démo)
-         - ⚠ En production, utilisez TOUJOURS le mode API avec bcrypt côté serveur
-
-       Correspondance SQL : table "joueurs"
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       7. AUTHENTIFICATION (Connexion / Inscription / Déconnexion)
+       =======================================================================
+       Gère les comptes utilisateurs selon le mode actif :
+       - Mode serveur PHP/MySQL (`SERVER`) : délégation à `api/auth.php`, session
+         HTTP + état SQL poussé via `window.EduSync`.
+       - Mode API REST (`USE_API`) : requêtes `/auth/login`, `/auth/register`,
+         `/auth/logout` avec JWT Bearer.
+       - Mode local : comptes stockés dans `eduquest_local_users` avec hash
+         PBKDF2-SHA256 salé (migration automatique des anciens formats) et
+         empreinte d'intégrité `adminProof` pour les administrateurs.
+       Correspondance SQL : table `joueurs`.
+       ======================================================================= */
 
     /**
-     * Connecte un utilisateur avec son email et son mot de passe.
+     * Connecte un utilisateur avec son e-mail et son mot de passe.
+     * Supporte les trois modes (PHP/MySQL, API REST, local PBKDF2 avec mise à
+     * niveau automatique des anciens formats de hash).
      *
-     * En mode API :
-     *   → POST /auth/login avec { email, password }
-     *   → Le serveur vérifie le hash bcrypt du mot de passe
-     *   → Retourne un token JWT qui sera envoyé dans tous les prochains appels
-     *
-     * En mode local :
-     *   → Cherche l'utilisateur dans le localStorage
-     *   → Vérifie avec un hash simplifié (non sécurisé — démo uniquement)
-     *
-     * @param {string} email    - Email de l'utilisateur
-     * @param {string} password - Mot de passe en clair (chiffré côté serveur en mode API)
-     * @returns {Promise<{ok: boolean, username?: string, error?: string}>}
-     *
-     * Exemple de gestion du retour dans app.js :
-     *   const result = await DB.login('test@mail.com', 'monmdp');
-     *   if (result.ok) {
-     *     console.log('Bonjour', result.username);
-     *   } else {
-     *     afficherErreur(result.error);
-     *   }
+     * @param {string} email - Adresse e-mail du compte (insensible à la casse).
+     * @param {string} password - Mot de passe en clair.
+     * @returns {Promise<{ok: boolean, username?: string, role?: string, error?: string}>}
      */
     async function login(email, password) {
         const cleanEmail = String(email || '').trim().toLowerCase();
@@ -693,21 +722,13 @@ const DB = (() => {
     }
 
     /**
-     * Crée un nouveau compte joueur.
+     * Crée un nouveau compte joueur (rôle `'eleve'` par défaut) et ouvre
+     * automatiquement sa session après validation des champs.
      *
-     * En mode API :
-     *   → POST /auth/register avec { email, username, password }
-     *   → Le serveur crée la ligne dans la table "joueurs" avec password hashé (bcrypt)
-     *   → Retourne un token de session pour connexion automatique après inscription
-     *
-     * En mode local :
-     *   → Vérifie que l'email n'est pas déjà pris (dans le localStorage)
-     *   → Ajoute l'utilisateur à la liste locale
-     *
-     * @param {string} email    - Email du nouveau joueur (doit être unique)
-     * @param {string} username - Pseudo affiché dans le jeu
-     * @param {string} password - Mot de passe en clair (minimum 6 caractères — validé dans app.js)
-     * @returns {Promise<{ok: boolean, username?: string, error?: string}>}
+     * @param {string} email - Adresse e-mail unique.
+     * @param {string} username - Pseudo affiché dans l'application.
+     * @param {string} password - Mot de passe en clair (6 caractères minimum).
+     * @returns {Promise<{ok: boolean, username?: string, role?: string, error?: string}>}
      */
     async function register(email, username, password) {
         const cleanEmail = String(email || '').trim().toLowerCase();
@@ -749,11 +770,11 @@ const DB = (() => {
 
     /**
      * Déconnecte l'utilisateur courant.
-     * Supprime la session locale et invalide le token côté serveur (si API active).
+     * En mode serveur PHP : pousse d'abord les dernières écritures (`EduSync.flush()`),
+     * ferme la session côté PHP, applique le nouveau jeton CSRF et verrouille le
+     * panneau administrateur.
      *
      * @returns {Promise<void>}
-     *
-     * Après un logout, getCurrentUser() retourne null et isLoggedIn() retourne false.
      */
     async function logout() {
         if (SERVER) {
@@ -761,8 +782,12 @@ const DB = (() => {
             if (typeof window !== 'undefined' && window.EduSync) {
                 try { await window.EduSync.flush(); } catch { }
             }
-            await serverRequest('auth.php', { action: 'logout' });
-            lockAdminPanelSession();
+            const res = await serverRequest('auth.php', { action: 'logout' });
+            if (res && res.data && typeof res.data.csrf === 'string' && res.data.csrf
+                && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setCsrf === 'function') {
+                window.EduSync.setCsrf(res.data.csrf);
+            }
+            lockAdminPanelSession(false);
             _setSession(null);
             if (typeof window !== 'undefined' && window.EduSync) window.EduSync.setUser(null);
             return;
@@ -776,15 +801,9 @@ const DB = (() => {
     }
 
     /**
-     * Retourne les informations de l'utilisateur actuellement connecté.
+     * Retourne les informations publiques de l'utilisateur connecté, ou `null`.
      *
-     * @returns {{ username: string, email: string } | null}
-     *   - null si personne n'est connecté
-     *   - Un objet avec username et email si connecté
-     *
-     * Utilisation typique dans app.js (affichage du pseudo) :
-     *   const user = DB.getCurrentUser();
-     *   if (user) afficherPseudo(user.username);
+     * @returns {{username: string, email: string, role: string}|null}
      */
     function getCurrentUser() {
         const session = _getSession();
@@ -793,35 +812,38 @@ const DB = (() => {
     }
 
     /**
-     * Vérifie rapidement si un utilisateur est connecté.
-     * @returns {boolean} true si une session est active, false sinon
+     * Indique si une session utilisateur est actuellement active.
+     *
+     * @returns {boolean} `true` si connecté, `false` en mode invité.
      */
     function isLoggedIn() {
         return _getSession() !== null;
     }
 
-    /* -----------------------------------------------------------------------
-       BADGES (SUCCÈS) — v2.1
-       -----------------------------------------------------------------------
-       Stockage simple : un tableau d'identifiants de badges débloqués,
-       persisté comme une option de plus (clé 'dash_badges'). La logique de
-       DÉBLOCAGE (à quel moment un badge est gagné) vit dans app.js
-       (initDashboard → checkBadges) ; db.js ne fait que stocker le résultat.
-
-       Ce découpage est volontairement le même que pour la progression/XP :
-       le jour où l'API sera branchée, seule la ligne `if (USE_API)` d'un
-       futur endpoint POST /badges/unlock changera, pas l'appelant.
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       8. BADGES (SUCCÈS DÉBLOQUÉS)
+       =======================================================================
+       Persistés sous la clé d'option `'dash_badges'` (tableau JSON d'IDs).
+       La logique d'évaluation des conditions de déblocage réside dans `app.js`
+       (`checkBadges`) ; `db.js` fournit uniquement la couche CRUD idempotente.
+       ======================================================================= */
 
     /**
-     * Liste des identifiants de badges déjà débloqués par le joueur.
-     * @returns {string[]}
+     * Retourne la liste des identifiants de badges déjà débloqués par le joueur.
+     *
+     * @returns {string[]} Tableau d'identifiants (vide en cas d'erreur JSON).
      */
     function getBadges() {
         try { return JSON.parse(getOption('dash_badges') || '[]'); }
         catch { return []; }
     }
 
+    /**
+     * Débloque un badge de manière idempotente.
+     *
+     * @param {string} badgeId - Identifiant du badge (ex. `'first_win'`).
+     * @returns {boolean} `true` si le badge vient d'être ajouté, `false` s'il était déjà acquis.
+     */
     function unlockBadge(badgeId) {
         const badges = getBadges();
         if (badges.includes(badgeId)) return false;
@@ -830,33 +852,68 @@ const DB = (() => {
         return true;
     }
 
+    /**
+     * Retire un badge débloqué (utilisé depuis le panneau d'administration).
+     *
+     * @param {string} badgeId - Identifiant du badge à retirer.
+     * @returns {boolean} Toujours `true` après écriture.
+     */
     function lockBadge(badgeId) {
         const badges = getBadges().filter(b => b !== badgeId);
         saveOption('dash_badges', JSON.stringify(badges));
         return true;
     }
 
+    /**
+     * Efface tous les badges débloqués du joueur courant.
+     *
+     * @returns {boolean} Toujours `true`.
+     */
     function resetBadges() {
         saveOption('dash_badges', JSON.stringify([]));
         return true;
     }
 
+    /**
+     * Remplace intégralement la liste des badges débloqués du joueur courant.
+     *
+     * @param {string[]} list - Nouvelle liste d'identifiants de badges.
+     * @returns {boolean} Toujours `true`.
+     */
     function setBadges(list) {
         saveOption('dash_badges', JSON.stringify(Array.isArray(list) ? list : []));
         return true;
     }
 
-    /* -----------------------------------------------------------------------
-       POTIONS ET BOOSTERS (Consommables)
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       9. POTIONS & BOOSTERS CONSOMMABLES
+       =======================================================================
+       Stocke l'inventaire courant (`{ [boosterId]: quantite }`) ainsi qu'un
+       historique cumulé `{ acquired, used }` utilisé pour le calcul des succès
+       liés aux consommables, le tout isolé par `_userScope()`.
+       ======================================================================= */
+
+    /**
+     * Clé `localStorage` de l'inventaire des potions/boosters du joueur courant.
+     * @returns {string}
+     */
     function _boostersKey() {
         return 'eduquest_boosters_' + _userScope();
     }
 
+    /**
+     * Clé `localStorage` de l'historique cumulé (acquis / consommés) des boosters.
+     * @returns {string}
+     */
     function _boostersHistoryKey() {
         return 'eduquest_boosters_history_' + _userScope();
     }
 
+    /**
+     * Retourne l'inventaire actuel des boosters consommables du joueur.
+     *
+     * @returns {Record<string, number>} Quantités par identifiant (ex. `{ 'pot-shield': 2 }`).
+     */
     function getBoosters() {
         try {
             return JSON.parse(localStorage.getItem(_boostersKey())) || {};
@@ -865,6 +922,11 @@ const DB = (() => {
         }
     }
 
+    /**
+     * Retourne l'historique cumulé des boosters acquis et consommés.
+     *
+     * @returns {{acquired: Record<string, number>, used: Record<string, number>}}
+     */
     function getBoostersHistory() {
         try {
             return JSON.parse(localStorage.getItem(_boostersHistoryKey())) || { acquired: {}, used: {} };
@@ -873,6 +935,14 @@ const DB = (() => {
         }
     }
 
+    /**
+     * Incrémente les compteurs cumulés d'acquisition ou de consommation d'un booster.
+     *
+     * @param {'acquired'|'used'} type - Type d'événement à journaliser.
+     * @param {string} id - Identifiant du booster.
+     * @param {number} [count=1] - Quantité entière strictement positive.
+     * @returns {void}
+     */
     function _recordBoosterHistory(type, id, count = 1) {
         try {
             const num = parseInt(count, 10);
@@ -889,10 +959,24 @@ const DB = (() => {
         } catch { }
     }
 
+    /**
+     * Indique si le joueur possède au moins un exemplaire du booster demandé.
+     *
+     * @param {string} id - Identifiant du booster.
+     * @returns {boolean}
+     */
     function hasBooster(id) {
         return (getBoosters()[id] || 0) > 0;
     }
 
+    /**
+     * Ajoute un ou plusieurs exemplaires d'un booster à l'inventaire et enregistre
+     * l'acquisition dans l'historique. Ignore les deltas non valides ou ≤ 0.
+     *
+     * @param {string} id - Identifiant du booster.
+     * @param {number} [count=1] - Quantité à ajouter.
+     * @returns {number} Nouvelle quantité disponible pour ce booster.
+     */
     function addBooster(id, count = 1) {
         const b = getBoosters();
         const delta = parseInt(count, 10);
@@ -903,6 +987,13 @@ const DB = (() => {
         return b[id];
     }
 
+    /**
+     * Consomme un exemplaire d'un booster si l'inventaire le permet et journalise
+     * son utilisation.
+     *
+     * @param {string} id - Identifiant du booster.
+     * @returns {boolean} `true` si un exemplaire a été consommé, `false` si stock épuisé.
+     */
     function useBooster(id) {
         const b = getBoosters();
         if ((b[id] || 0) > 0) {
@@ -914,13 +1005,28 @@ const DB = (() => {
         return false;
     }
 
-    /* -----------------------------------------------------------------------
-       SYSTÈME DE STREAK & COMBOS (Multiplicateurs de Score & XP)
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       10. SYSTÈME DE SÉRIE (STREAK) & COMBOS MULTIPLICATEURS
+       =======================================================================
+       Distinction métier :
+       - `combo` : suite de bonnes réponses consécutives (détermine le
+         multiplicateur de score et d'XP jusqu'à x2.5).
+       - `count` (streak) : suite de niveaux remportés sans erreur non protégée.
+       ======================================================================= */
+
+    /**
+     * Clé `localStorage` des données de série/combo du joueur courant.
+     * @returns {string}
+     */
     function _streakKey() {
         return 'eduquest_streak_' + _userScope();
     }
 
+    /**
+     * Lit l'état complet de la série et des combos (avec valeurs par défaut sûres).
+     *
+     * @returns {{count: number, best: number, combo: number, maxCombo: number, lastPlayedDate: string|null}}
+     */
     function getStreakData() {
         try {
             const raw = localStorage.getItem(_streakKey());
@@ -929,18 +1035,40 @@ const DB = (() => {
         return { count: 0, best: 0, combo: 0, maxCombo: 0, lastPlayedDate: null };
     }
 
+    /**
+     * Persiste l'objet série/combo dans `localStorage`.
+     *
+     * @param {Object} data - État série/combo complet.
+     * @returns {void}
+     */
     function _saveStreakData(data) {
         try { localStorage.setItem(_streakKey(), JSON.stringify(data)); } catch { }
     }
 
+    /**
+     * Retourne le nombre de victoires consécutives actuel.
+     * @returns {number}
+     */
     function getStreak() {
         return getStreakData().count || 0;
     }
 
+    /**
+     * Retourne le nombre de bonnes réponses consécutives actuel.
+     * @returns {number}
+     */
     function getCombo() {
         return getStreakData().combo || 0;
     }
 
+    /**
+     * Calcule le multiplicateur de score/XP à partir d'un combo donné (ou du
+     * combo courant si omis).
+     * Barème : ≤1 → 1.0 | 2 → 1.2 | 3 → 1.4 | 4 → 1.6 | 5-9 → 2.0 | ≥10 → 2.5.
+     *
+     * @param {number} [comboVal] - Valeur de combo à évaluer (facultatif).
+     * @returns {number} Coefficient multiplicateur.
+     */
     function getMultiplier(comboVal) {
         const c = typeof comboVal === 'number' ? comboVal : getCombo();
         if (c <= 1) return 1.0;
@@ -951,6 +1079,11 @@ const DB = (() => {
         return 2.5;
     }
 
+    /**
+     * Enregistre une bonne réponse : incrémente le combo et met à jour `maxCombo`.
+     *
+     * @returns {{combo: number, multiplier: number, maxCombo: number}}
+     */
     function recordCorrectAnswer() {
         const s = getStreakData();
         s.combo = (s.combo || 0) + 1;
@@ -963,6 +1096,14 @@ const DB = (() => {
         };
     }
 
+    /**
+     * Enregistre une mauvaise réponse.
+     * Si `protectedByShield` est vrai (potion bouclier active), préserve combo
+     * et série ; sinon remet les deux compteurs à zéro.
+     *
+     * @param {boolean} [protectedByShield=false] - Indique si un bouclier absorbe l'erreur.
+     * @returns {{combo: number, streak: number, multiplier: number, shieldSaved: boolean}}
+     */
     function recordWrongAnswer(protectedByShield = false) {
         const s = getStreakData();
         if (protectedByShield) {
@@ -984,6 +1125,12 @@ const DB = (() => {
         };
     }
 
+    /**
+     * Enregistre la victoire d'un niveau : incrémente la série (`count`), met à
+     * jour le record (`best`) et horodate `lastPlayedDate` (AAAA-MM-JJ).
+     *
+     * @returns {{streak: number, best: number, combo: number, maxCombo: number, multiplier: number}}
+     */
     function recordLevelVictory() {
         const s = getStreakData();
         s.count = (s.count || 0) + 1;
@@ -999,6 +1146,11 @@ const DB = (() => {
         };
     }
 
+    /**
+     * Réinitialise à zéro la série et le combo courants (conserve les records `best` et `maxCombo`).
+     *
+     * @returns {{count: number, best: number, combo: number, maxCombo: number, lastPlayedDate: string|null}}
+     */
     function resetStreak() {
         const s = getStreakData();
         s.count = 0;
@@ -1007,21 +1159,41 @@ const DB = (() => {
         return s;
     }
 
-    /* --- Helpers internes pour les comptes locaux (mode sans API) --- */
+    /* =======================================================================
+       11. COMPTES LOCAUX & CRYPTOGRAPHIE (PBKDF2 / MIGRATION LEGACY)
+       =======================================================================
+       Utilisé en mode local autonome (hors serveur PHP) et pour le code PIN
+       local : privilégie WebCrypto PBKDF2-SHA256 (100 000 itérations, sel
+       aléatoire 128 bits), avec repli dégradé en contexte HTTP non sécurisé
+       où `crypto.subtle` est indisponible.
+       ======================================================================= */
 
     /**
-     * Récupère la liste des comptes stockés localement (mode démo uniquement).
-     * Format : [ { email, username, password (hashé) }, … ]
+     * Récupère la liste des comptes stockés localement (`eduquest_local_users`).
+     *
+     * @returns {Array<{email: string, username: string, password: string, role?: string, created?: string}>}
      */
     function _getLocalUsers() {
         try { return JSON.parse(localStorage.getItem('eduquest_local_users') || '[]'); } catch { return []; }
     }
 
-    /** Sauvegarde la liste des comptes locaux. */
+    /**
+     * Sauvegarde la liste des comptes locaux dans `localStorage`.
+     *
+     * @param {Array<Object>} users - Liste complète des comptes.
+     * @returns {void}
+     */
     function _setLocalUsers(users) {
         try { localStorage.setItem('eduquest_local_users', JSON.stringify(users)); } catch { }
     }
 
+    /**
+     * Génère une chaîne hexadécimale aléatoire via `crypto.getRandomValues`
+     * (repli `Math.random` uniquement si WebCrypto est absent).
+     *
+     * @param {number} [byteLen=16] - Nombre d'octets aléatoires.
+     * @returns {string} Chaîne hexadécimale de longueur `2 * byteLen`.
+     */
     function _randomHex(byteLen = 16) {
         const bytes = new Uint8Array(byteLen);
         if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
@@ -1032,6 +1204,12 @@ const DB = (() => {
         return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
     }
 
+    /**
+     * Convertit une chaîne hexadécimale en tableau d'octets `Uint8Array`.
+     *
+     * @param {string} hex - Chaîne hexadécimale (paires de caractères).
+     * @returns {Uint8Array}
+     */
     function _hexToBytes(hex) {
         const clean = String(hex || '');
         const out = new Uint8Array(Math.floor(clean.length / 2));
@@ -1041,6 +1219,14 @@ const DB = (() => {
         return out;
     }
 
+    /**
+     * Comparaison de chaînes en temps constant (XOR accumulé) pour éviter les
+     * fuites temporelles lors de la vérification de hashes ou d'empreintes admin.
+     *
+     * @param {string} a - Première chaîne.
+     * @param {string} b - Seconde chaîne.
+     * @returns {boolean} `true` si strictement identiques.
+     */
     function _constantTimeEqual(a, b) {
         const sa = String(a || '');
         const sb = String(b || '');
@@ -1052,6 +1238,13 @@ const DB = (() => {
         return diff === 0;
     }
 
+    /**
+     * Calcule l'empreinte SHA-256 hexadécimale via `crypto.subtle.digest`.
+     * Retourne `null` si WebCrypto n'est pas disponible (contexte non sécurisé).
+     *
+     * @param {string} str - Texte à hacher.
+     * @returns {Promise<string|null>} Empreinte hexadécimale sur 64 caractères ou `null`.
+     */
     async function _sha256Hex(str) {
         if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
             try {
@@ -1063,6 +1256,14 @@ const DB = (() => {
         return null;
     }
 
+    /**
+     * Empreinte rapide 64 bits non cryptographique (double mélange FNV-1a / Murmur).
+     * Sert de repli lorsque `crypto.subtle` est bloqué (ex. HTTP LAN) et pour
+     * dériver l'empreinte de session admin locale `_computeAdminProof()`.
+     *
+     * @param {string} str - Chaîne source.
+     * @returns {string} Empreinte préfixée `'sh_fb_'`.
+     */
     function _fallbackHash(str) {
         let h1 = 0x811c9dc5, h2 = 0x6c62272e;
         const s = String(str || '');
@@ -1076,11 +1277,12 @@ const DB = (() => {
 
     /**
      * Hash sécurisé PBKDF2-SHA256 avec sel aléatoire par utilisateur (100 000 itérations).
-     * Repli propre vers SHA-256 salé / fallback en contexte HTTP non sécurisé.
+     * Repli propre vers SHA-256 salé (`sh2_`) puis fallback salé (`shfb2_`) en
+     * contexte HTTP non sécurisé.
      *
-     * @param {string} str - Secret / mot de passe en clair
-     * @param {string} [explicitSaltHex] - Sel hex optionnel (pour vérification)
-     * @returns {Promise<string>} Ex: 'pbkdf2_<salt>_<derivedHex>'
+     * @param {string} str - Secret ou mot de passe en clair.
+     * @param {string|null} [explicitSaltHex=null] - Sel hexadécimal imposé (vérification).
+     * @returns {Promise<string>} Hash formaté `'pbkdf2_<sel>_<dérivé>'` (ou repli).
      */
     async function _secureHash(str, explicitSaltHex = null) {
         const saltHex = explicitSaltHex || _randomHex(16);
@@ -1111,8 +1313,14 @@ const DB = (() => {
     }
 
     /**
-     * Vérifie un secret contre un hash stocké (PBKDF2, SHA-256 salé, SHA-256 legacy ou hash 32-bit legacy).
-     * Indique `needsUpgrade: true` si le hash provient d'un ancien format à migrer vers PBKDF2.
+     * Vérifie un secret en clair contre un hash stocké multi-formats :
+     * `pbkdf2_` (courant), `sh2_`, `shfb2_`, `sh_fb_`, `sh_`, `lh_` (legacy).
+     * Positionne `needsUpgrade: true` pour tout format antérieur à PBKDF2 afin
+     * que `login()` ré-encode silencieusement le mot de passe.
+     *
+     * @param {string} password - Secret fourni par l'utilisateur.
+     * @param {string} storedHash - Hash persisté dans le compte ou la config PIN.
+     * @returns {Promise<{ok: boolean, needsUpgrade: boolean}>}
      */
     async function _verifyPassword(password, storedHash) {
         const stored = String(storedHash || '');
@@ -1150,8 +1358,13 @@ const DB = (() => {
     }
 
     /**
-     * Empreinte d'intégrité de session admin liée à l'e-mail et au hash de mot de passe stocké.
-     * Empêche l'usurpation simple de `eduquest_session` par modification de `role: "admin"` en console.
+     * Calcule une empreinte d'intégrité de session admin liée à l'e-mail et au
+     * hash de mot de passe stocké. Empêche une élévation triviale en modifiant
+     * simplement `role: "admin"` dans `eduquest_session`.
+     *
+     * @param {string} email - E-mail du compte administrateur.
+     * @param {string} storedPasswordHash - Hash de mot de passe persisté.
+     * @returns {string} Empreinte de preuve à comparer en temps constant.
      */
     function _computeAdminProof(email, storedPasswordHash) {
         const cleanEmail = String(email || '').trim().toLowerCase();
@@ -1159,10 +1372,11 @@ const DB = (() => {
     }
 
     /**
-     * Hash legacy (32 bits) — conservé UNIQUEMENT pour la migration transparente.
-     * Ne jamais l'utiliser pour de nouveaux comptes.
-     * @param {string} str
-     * @returns {string} Ex: 'lh_1a2b3c'
+     * Hash legacy 32 bits — conservé UNIQUEMENT pour la migration transparente
+     * des anciens comptes locaux. Ne jamais utiliser pour de nouveaux comptes.
+     *
+     * @param {string} str - Mot de passe en clair.
+     * @returns {string} Empreinte préfixée `'lh_'`.
      */
     function _legacyHash(str) {
         let hash = 0;
@@ -1173,15 +1387,19 @@ const DB = (() => {
         return 'lh_' + Math.abs(hash).toString(16);
     }
 
-    /* -----------------------------------------------------------------------
-       SÉCURITÉ DU PANNEAU D'ADMINISTRATION (v1.30.1)
-       - Politique de mot de passe robuste pour les comptes admin (≥ 8 car., lettre + chiffre)
+    /* =======================================================================
+       12. SÉCURITÉ DU PANNEAU D'ADMINISTRATION
+       =======================================================================
+       Défense en profondeur côté client (et relais serveur en mode PHP) :
+       - Politique de mot de passe robuste (≥ 8 car., lettre + chiffre, liste noire)
        - Vérification croisée de la session admin (anti-usurpation localStorage)
-       - Session panneau isolée à l'onglet (sessionStorage) + verrouillage auto par inactivité
-       - Limitation anti-force brute avec blocage progressif (5 échecs → 60s / 5min / 15min)
-       - Code PIN secondaire d'administration optionnel (hashé PBKDF2, hors export AdminStore)
-       - Journal d'audit des connexions et opérations sensibles
-       ----------------------------------------------------------------------- */
+       - Verrou de session panneau isolé à l'onglet (`sessionStorage` + mémoire)
+         avec expiration automatique par inactivité (1 à 120 min)
+       - Anti-force brute progressif persistant (`localStorage` contre F5) :
+         5 échecs → 60 s (1er palier) / 5 min (2e) / 15 min (3e+)
+       - Code PIN secondaire optionnel hashé PBKDF2 (hors export AdminStore)
+       - Journal d'audit borné aux 50 derniers événements sensibles
+       ======================================================================= */
     const ADMIN_SEC_KEYS = {
         PANEL_LOCK: 'eduquest_admin_panel_lock', // sessionStorage uniquement (verrouillé à la fermeture de l'onglet)
         LOCKOUT: 'eduquest_admin_lockout',       // localStorage (persiste contre F5)
@@ -1189,8 +1407,13 @@ const DB = (() => {
         AUDIT: 'eduquest_admin_audit',           // localStorage (50 derniers événements)
     };
     const ADMIN_MAX_ATTEMPTS = 5;
+    // Repli en mémoire si sessionStorage est bloqué (navigation privée stricte / Node)
     let _memPanelLock = null;
 
+    /**
+     * Retourne `sessionStorage` si disponible et accessible, sinon `null`.
+     * @returns {Storage|null}
+     */
     function _getSessionStore() {
         try {
             if (typeof sessionStorage !== 'undefined' && sessionStorage) return sessionStorage;
@@ -1198,6 +1421,13 @@ const DB = (() => {
         return null;
     }
 
+    /**
+     * Valide la robustesse d'un mot de passe administrateur (≥ 8 caractères,
+     * au moins une lettre et un chiffre, absent de la liste noire triviale).
+     *
+     * @param {string} password - Mot de passe candidat.
+     * @returns {{ok: boolean, error?: string}}
+     */
     function validateAdminPassword(password) {
         const pw = String(password || '');
         if (pw.length < 8) {
@@ -1213,6 +1443,11 @@ const DB = (() => {
         return { ok: true };
     }
 
+    /**
+     * Lit la configuration brute de sécurité admin (incluant `pinHash`, usage interne).
+     *
+     * @returns {{pinEnabled: boolean, pinHash: string, inactivityMinutes: number}}
+     */
     function _readAdminSecurityRaw() {
         try {
             const parsed = JSON.parse(localStorage.getItem(ADMIN_SEC_KEYS.SECURITY) || '{}') || {};
@@ -1226,10 +1461,21 @@ const DB = (() => {
         }
     }
 
+    /**
+     * Persiste la configuration de sécurité admin dans `localStorage`.
+     *
+     * @param {{pinEnabled: boolean, pinHash: string, inactivityMinutes: number}} obj
+     * @returns {void}
+     */
     function _writeAdminSecurityRaw(obj) {
         try { localStorage.setItem(ADMIN_SEC_KEYS.SECURITY, JSON.stringify(obj)); } catch { }
     }
 
+    /**
+     * Retourne la vue publique de la configuration de sécurité admin (sans exposer `pinHash`).
+     *
+     * @returns {{pinEnabled: boolean, inactivityMinutes: number}}
+     */
     function getAdminSecurityConfig() {
         const raw = _readAdminSecurityRaw();
         return {
@@ -1238,6 +1484,13 @@ const DB = (() => {
         };
     }
 
+    /**
+     * Active ou met à jour le code PIN secondaire d'administration (4 à 32 car.,
+     * stocké uniquement sous forme de hash PBKDF2) et consigne l'action dans l'audit.
+     *
+     * @param {string} pin - Nouveau code PIN en clair.
+     * @returns {Promise<{ok: boolean, error?: string}>}
+     */
     async function setAdminPin(pin) {
         const clean = String(pin || '').trim();
         if (clean.length < 4 || clean.length > 32) {
@@ -1251,6 +1504,11 @@ const DB = (() => {
         return { ok: true };
     }
 
+    /**
+     * Désactive le code PIN administrateur et efface son hash.
+     *
+     * @returns {{ok: true}}
+     */
     function disableAdminPin() {
         const raw = _readAdminSecurityRaw();
         raw.pinHash = '';
@@ -1260,6 +1518,14 @@ const DB = (() => {
         return { ok: true };
     }
 
+    /**
+     * Vérifie le code PIN secondaire administrateur.
+     * En mode PHP (`SERVER`), délègue à `api/auth.php` (`verify_pin`) et applique
+     * l'état frais renvoyé par le serveur en cas de succès.
+     *
+     * @param {string} pin - Code PIN saisi.
+     * @returns {Promise<{ok: boolean, error?: string|null}>}
+     */
     async function verifyAdminPin(pin) {
         if (SERVER) {
             const res = await serverRequest('auth.php', { action: 'verify_pin', pin: String(pin || '').trim() });
@@ -1274,6 +1540,12 @@ const DB = (() => {
         return { ok: res.ok };
     }
 
+    /**
+     * Met à jour le délai de verrouillage automatique du panneau admin (borné entre 1 et 120 min).
+     *
+     * @param {number|string} mins - Durée d'inactivité autorisée en minutes.
+     * @returns {{ok: true, inactivityMinutes: number}}
+     */
     function setAdminInactivityMinutes(mins) {
         const n = Math.min(120, Math.max(1, parseInt(mins, 10) || 15));
         const raw = _readAdminSecurityRaw();
@@ -1283,7 +1555,15 @@ const DB = (() => {
         return { ok: true, inactivityMinutes: n };
     }
 
-    /** Vérifie de manière croisée que la session courante appartient réellement à un admin existant. */
+    /**
+     * Vérifie de manière croisée que la session courante appartient réellement à
+     * un compte administrateur légitime (anti-usurpation de `localStorage`) :
+     * - Mode API REST : contrôle de présence du token JWT.
+     * - Mode PHP/MySQL : recoupe le rôle et l'e-mail contre l'état serveur en mémoire (`EduSync.user`).
+     * - Mode local : vérifie l'existence du compte admin + `adminProof` en temps constant.
+     *
+     * @returns {{ok: boolean, user?: {username: string, email: string, role: 'admin'}, proof?: string, reason?: string}}
+     */
     function verifyAdminSession() {
         const session = _getSession();
         if (!session || session.role !== 'admin') {
@@ -1294,9 +1574,17 @@ const DB = (() => {
             return { ok: true, user: { username: session.username, email: session.email, role: 'admin' } };
         }
         if (SERVER) {
-            // Le rôle est fourni par la session PHP ; chaque route admin le revérifie côté serveur.
-            if (!session.server) return { ok: false, reason: 'invalid_account' };
-            return { ok: true, user: { username: session.username, email: session.email, role: 'admin' }, proof: 'server' };
+            // Le rôle est vérifié contre l'objet serveur en mémoire (non modifiable par localStorage).
+            const srvUser = (typeof window !== 'undefined' && window.EduSync)
+                ? window.EduSync.user
+                : (SERVER.user || null);
+            if (!session.server || !srvUser || _normalizeRole(srvUser.role) !== 'admin') {
+                return { ok: false, reason: 'invalid_account' };
+            }
+            if (String(srvUser.email || '').trim().toLowerCase() !== String(session.email || '').trim().toLowerCase()) {
+                return { ok: false, reason: 'invalid_account' };
+            }
+            return { ok: true, user: { username: srvUser.username, email: srvUser.email, role: 'admin' }, proof: 'server' };
         }
         const cleanEmail = String(session.email || '').trim().toLowerCase();
         const users = _getLocalUsers();
@@ -1311,6 +1599,10 @@ const DB = (() => {
         return { ok: true, user: { username: realUser.username, email: realUser.email, role: 'admin' }, proof: expectedProof };
     }
 
+    /**
+     * Lit le jeton de verrouillage du panneau admin dans `sessionStorage` (ou mémoire).
+     * @returns {{email: string, proof: string, token: string, openedAt: number, lastActivityAt: number}|null}
+     */
     function _readPanelLock() {
         const store = _getSessionStore();
         try {
@@ -1319,6 +1611,12 @@ const DB = (() => {
         } catch { return null; }
     }
 
+    /**
+     * Écrit ou supprime le jeton de verrouillage du panneau admin dans `sessionStorage`.
+     *
+     * @param {Object|null} obj - Objet verrou ou `null` pour verrouiller.
+     * @returns {void}
+     */
     function _writePanelLock(obj) {
         const serialized = obj ? JSON.stringify(obj) : null;
         const store = _getSessionStore();
@@ -1331,6 +1629,12 @@ const DB = (() => {
         } catch { }
     }
 
+    /**
+     * Déverrouille le panneau administrateur pour l'onglet courant après validation
+     * de `verifyAdminSession()`.
+     *
+     * @returns {{ok: boolean, user?: {username: string, email: string, role: 'admin'}, reason?: string}}
+     */
     function openAdminPanelSession() {
         const verified = verifyAdminSession();
         if (!verified.ok) return { ok: false, reason: verified.reason };
@@ -1345,10 +1649,27 @@ const DB = (() => {
         return { ok: true, user: verified.user };
     }
 
-    function lockAdminPanelSession() {
+    /**
+     * Verrouille immédiatement le panneau administrateur (supprime le verrou
+     * `sessionStorage`) et notifie `api/auth.php` (`lock_admin`) en mode serveur.
+     *
+     * @param {boolean} [notifyServer=true] - Si `false`, évite un appel serveur redondant (ex. lors de `logout()`).
+     * @returns {void}
+     */
+    function lockAdminPanelSession(notifyServer = true) {
+        const hadLock = Boolean(_readPanelLock());
         _writePanelLock(null);
+        if (SERVER && notifyServer && hadLock) {
+            serverRequest('auth.php', { action: 'lock_admin' }).catch(() => { });
+        }
     }
 
+    /**
+     * Met à jour l'horodatage `lastActivityAt` du verrou panneau pour repousser
+     * l'expiration automatique par inactivité.
+     *
+     * @returns {boolean} `true` si un verrou actif a été rafraîchi.
+     */
     function touchAdminPanelSession() {
         const lock = _readPanelLock();
         if (!lock) return false;
@@ -1357,6 +1678,13 @@ const DB = (() => {
         return true;
     }
 
+    /**
+     * Garde complet du panneau d'administration : vérifie la session admin, la
+     * correspondance e-mail/preuve du verrou d'onglet et le délai d'inactivité.
+     * Verrouille automatiquement et journalise `'lock_auto'` en cas d'expiration.
+     *
+     * @returns {{ok: boolean, user?: {username: string, email: string, role: 'admin'}, reason?: string}}
+     */
     function checkAdminPanelSession() {
         const verified = verifyAdminSession();
         if (!verified.ok) {
@@ -1380,6 +1708,10 @@ const DB = (() => {
         return { ok: true, user: verified.user };
     }
 
+    /**
+     * Lit l'état du compteur anti-force brute persisté dans `localStorage`.
+     * @returns {{attempts: number, strikes: number, lockedUntil: number}}
+     */
     function _readLockout() {
         try {
             const p = JSON.parse(localStorage.getItem(ADMIN_SEC_KEYS.LOCKOUT) || '{}') || {};
@@ -1393,10 +1725,20 @@ const DB = (() => {
         }
     }
 
+    /**
+     * Écrit l'état du compteur anti-force brute dans `localStorage`.
+     * @param {{attempts: number, strikes: number, lockedUntil: number}} obj
+     * @returns {void}
+     */
     function _writeLockout(obj) {
         try { localStorage.setItem(ADMIN_SEC_KEYS.LOCKOUT, JSON.stringify(obj)); } catch { }
     }
 
+    /**
+     * Retourne l'état courant du blocage anti-force brute pour la connexion admin.
+     *
+     * @returns {{locked: boolean, remainingMs: number, attempts: number, maxAttempts: number, strikes: number}}
+     */
     function getAdminLockoutStatus() {
         const st = _readLockout();
         const now = Date.now();
@@ -1410,6 +1752,13 @@ const DB = (() => {
         };
     }
 
+    /**
+     * Enregistre un échec d'authentification admin et applique un blocage
+     * progressif toutes les 5 tentatives (60 s → 300 s → 900 s), avec audit.
+     *
+     * @param {string} [email=''] - Adresse e-mail tentée (tronquée à 60 car. dans l'audit).
+     * @returns {{locked: boolean, remainingMs: number, attempts: number, maxAttempts: number, strikes: number}}
+     */
     function recordAdminLoginFailure(email = '') {
         const st = _readLockout();
         const now = Date.now();
@@ -1430,10 +1779,19 @@ const DB = (() => {
         return getAdminLockoutStatus();
     }
 
+    /**
+     * Réinitialise le compteur d'échecs et le verrou anti-force brute (après connexion réussie).
+     * @returns {void}
+     */
     function clearAdminLoginFailures() {
         try { localStorage.removeItem(ADMIN_SEC_KEYS.LOCKOUT); } catch { }
     }
 
+    /**
+     * Lit le journal d'audit administrateur (du plus récent au plus ancien, max 50 entrées).
+     *
+     * @returns {Array<{ts: string, actor: string, action: string, detail: string}>}
+     */
     function getAdminAuditLog() {
         try {
             const parsed = JSON.parse(localStorage.getItem(ADMIN_SEC_KEYS.AUDIT) || '[]');
@@ -1441,6 +1799,14 @@ const DB = (() => {
         } catch { return []; }
     }
 
+    /**
+     * Ajoute une entrée horodatée en tête du journal d'audit admin (tronquée à
+     * 50 entrées FIFO pour limiter l'empreinte `localStorage`).
+     *
+     * @param {string} action - Code d'action court (ex. `'login_ok'`, `'pin_enabled'`, `'lock_auto'`).
+     * @param {string} [detail=''] - Description lisible (tronquée à 200 caractères).
+     * @returns {void}
+     */
     function appendAdminAudit(action, detail = '') {
         try {
             const log = getAdminAuditLog();
@@ -1456,34 +1822,58 @@ const DB = (() => {
         } catch { }
     }
 
+    /**
+     * Vide intégralement le journal d'audit administrateur.
+     * @returns {void}
+     */
     function clearAdminAuditLog() {
         try { localStorage.removeItem(ADMIN_SEC_KEYS.AUDIT); } catch { }
     }
 
-    /* -----------------------------------------------------------------------
-       MEMBRES — Gestion des comptes locaux (panneau d'administration)
-       -----------------------------------------------------------------------
-       Ces fonctions sont utilisées par admin.php (mode local uniquement).
-       En mode API (USE_API = true), la gestion des comptes se fait côté
-       backend SQL : ces fonctions retournent une erreur explicite.
+    /* =======================================================================
+       13. GESTION DES MEMBRES & CONFORMITÉ RGPD
+       =======================================================================
+       Utilisée par `admin.php` (onglet Membres) et la modification du profil :
+       - En mode serveur PHP (`SERVER`), relaie vers `api/members.php` et `api/auth.php`.
+       - En mode local, manipule `eduquest_local_users` et les clés scopées.
+       - Invariant de sécurité : impossible de supprimer ou rétrograder le
+         dernier compte ayant le rôle `'admin'`.
+       ======================================================================= */
 
-       Rôles : 'eleve' (par défaut) ou 'admin' (accès au panneau).
-       Une protection empêche de supprimer ou rétrograder le DERNIER admin.
-    ----------------------------------------------------------------------- */
-
+    /**
+     * Normalise un rôle utilisateur vers la liste fermée `'admin' | 'eleve'`.
+     * @param {string} role
+     * @returns {'admin'|'eleve'}
+     */
     function _normalizeRole(role) {
         return role === 'admin' ? 'admin' : 'eleve';
     }
 
+    /**
+     * Compte le nombre de comptes disposant du rôle `'admin'` dans un tableau.
+     * @param {Array<{role?: string}>} users
+     * @returns {number}
+     */
     function _countAdmins(users) {
         return users.filter(u => (u.role || 'eleve') === 'admin').length;
     }
 
+    /**
+     * Calcule l'identifiant de portée `localStorage` associé à une adresse e-mail.
+     * @param {string} email
+     * @returns {string} Ex. `'u_alice_edu_fr'`.
+     */
     function _scopeForEmail(email) {
         return 'u_' + String(email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
     }
 
-    /** Lit les statistiques locales (classe, filière, XP, pièces, badges) d'un compte donné. */
+    /**
+     * Lit les statistiques d'un compte donné (classe, filière, XP, pièces, nombre de badges).
+     * En mode serveur PHP, consulte `_membersCache` alimenté par `listLocalMembers()`.
+     *
+     * @param {string} email - Adresse e-mail du membre.
+     * @returns {{niveau: string, filiere: string, xp: number, coins: number, badgesCount: number}}
+     */
     function getLocalMemberStats(email) {
         if (SERVER) {
             const mail = String(email || '').trim().toLowerCase();
@@ -1516,6 +1906,15 @@ const DB = (() => {
         };
     }
 
+    /**
+     * Purge les clés `localStorage` rattachées à une portée utilisateur :
+     * - `includeOptions = true` : effacement RGPD complet lors de la suppression d'un compte.
+     * - `includeOptions = false` : réinitialisation de la progression ludique tout en conservant les métadonnées compte.
+     *
+     * @param {string} scope - Portée issue de `_scopeForEmail()`.
+     * @param {boolean} [includeOptions=true] - Inclure options, niveau et filière.
+     * @returns {void}
+     */
     function _purgeLocalScope(scope, includeOptions = true) {
         try {
             const remove = [];
@@ -1541,7 +1940,15 @@ const DB = (() => {
         } catch { }
     }
 
-    /** Met à jour la classe, la filière, l'XP ou les pièces d'un compte local (panneau admin). */
+    /**
+     * Met à jour la classe, la filière, l'XP, les pièces ou réinitialise la
+     * progression d'un compte depuis le panneau d'administration.
+     * Attention : retourne une `Promise` en mode `SERVER`, ou un objet synchrone en mode local.
+     *
+     * @param {string} email - E-mail du membre cible.
+     * @param {{niveau?: string, filiere?: string, xp?: number, coins?: number, resetProgress?: boolean}} [patch={}]
+     * @returns {{ok: boolean, stats?: Object, error?: string}|Promise<{ok: boolean, stats?: Object, error?: string}>}
+     */
     function updateLocalMemberData(email, patch = {}) {
         if (SERVER) {
             // Version asynchrone (Promise) : admin.js l'attend avec await
@@ -1569,6 +1976,8 @@ const DB = (() => {
                     opts.dash_xp = '0';
                     opts.dash_coins = '30';
                     opts.dash_badges = '[]';
+                    opts.dash_progress = '{}';
+                    opts.dash_total_score = '0';
                     _purgeLocalScope(scope, false);
                 } else {
                     if (patch.xp !== undefined) opts.dash_xp = String(Math.max(0, parseInt(patch.xp, 10) || 0));
@@ -1582,7 +1991,14 @@ const DB = (() => {
         return { ok: true, stats: getLocalMemberStats(target.email) };
     }
 
-    /** Liste des comptes locaux (sans le mot de passe, avec rôle, création et statistiques). */
+    /**
+     * Retourne la liste des membres (sans mot de passe) enrichie de leurs
+     * statistiques. En mode serveur PHP pour un visiteur non connecté admin,
+     * synthétise des placeholders afin que `admin.js` sache s'il existe déjà
+     * un premier administrateur sans divulguer d'adresses e-mail.
+     *
+     * @returns {Promise<{ok: boolean, data?: Array<Object>, error?: string}>}
+     */
     async function listLocalMembers() {
         if (SERVER) {
             const r = await serverRequest('members.php', { action: 'list' });
@@ -1613,7 +2029,15 @@ const DB = (() => {
         return { ok: true, data };
     }
 
-    /** Crée un compte local (email unique, mot de passe ≥ 6 caractères). */
+    /**
+     * Crée un compte membre (e-mail unique, mot de passe ≥ 6 caractères, rôle `'eleve'|'admin'`).
+     *
+     * @param {string} email - Adresse e-mail unique.
+     * @param {string} username - Pseudo affiché.
+     * @param {string} password - Mot de passe en clair.
+     * @param {'eleve'|'admin'} [role='eleve'] - Rôle attribué.
+     * @returns {Promise<{ok: boolean, data?: {email: string, username: string, role: string}, error?: string}>}
+     */
     async function createLocalMember(email, username, password, role = 'eleve') {
         if (SERVER) {
             const r = await serverRequest('members.php', { action: 'create', email, username, password, role: _normalizeRole(role) });
@@ -1632,7 +2056,14 @@ const DB = (() => {
         return { ok: true, data: { email: mail, username: pseudo, role: _normalizeRole(role) } };
     }
 
-    /** Modifie un compte local (pseudo, mot de passe, rôle). email = identifiant. */
+    /**
+     * Modifie les informations d'identité/rôle d'un membre existant.
+     * Empêche la rétrogradation du dernier administrateur.
+     *
+     * @param {string} email - E-mail identifiant le membre.
+     * @param {{username?: string, password?: string, role?: 'eleve'|'admin'}} [patch={}]
+     * @returns {Promise<{ok: boolean, data?: {email: string, username: string, role: string}, error?: string}>}
+     */
     async function updateLocalMember(email, patch = {}) {
         if (SERVER) {
             const r = await serverRequest('members.php', { action: 'update', email, patch });
@@ -1666,7 +2097,13 @@ const DB = (() => {
         return { ok: true, data: { email: user.email, username: user.username, role: user.role || 'eleve' } };
     }
 
-    /** Supprime un compte local et purge ses données locales (RGPD — droit à l'effacement). */
+    /**
+     * Supprime un compte membre et purge intégralement ses données locales
+     * (conformité RGPD — droit à l'effacement). Protège le dernier administrateur.
+     *
+     * @param {string} email - E-mail du compte à supprimer.
+     * @returns {Promise<{ok: boolean, error?: string}>}
+     */
     async function deleteLocalMember(email) {
         if (SERVER) {
             const r = await serverRequest('members.php', { action: 'delete', email });
@@ -1697,7 +2134,13 @@ const DB = (() => {
         return { ok: true };
     }
 
-    /** Met à jour le profil du membre connecté (pseudo / mot de passe). */
+    /**
+     * Met à jour le profil (pseudo et/ou mot de passe) de l'utilisateur
+     * actuellement connecté et recalcule `adminProof` si le compte est admin.
+     *
+     * @param {{username?: string, password?: string}} [patch={}]
+     * @returns {Promise<{ok: boolean, data?: {username: string, email: string, role: string}, error?: string}>}
+     */
     async function updateProfile(patch = {}) {
         if (SERVER) {
             const r = await serverRequest('auth.php', { action: 'profile', patch });
@@ -1736,22 +2179,17 @@ const DB = (() => {
         return { ok: true, data: { username: user.username, email: user.email, role: user.role || 'eleve' } };
     }
 
-    /* -----------------------------------------------------------------------
-       ÉTAT AUDIO — Persistance de la musique entre les pages
-       -----------------------------------------------------------------------
-       Quand l'utilisateur navigue d'une page à l'autre, le navigateur recharge
-       la page et la musique s'arrête. On sauvegarde la piste et la position
-       pour reprendre exactement où on s'était arrêté.
-
-       Stockage : deux entrées dans localStorage (KEYS.TRACK et KEYS.MUSIC_TIME)
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       14. ÉTAT AUDIO MULTI-PAGES
+       =======================================================================
+       Persiste l'index de piste et la position (en secondes) lors des
+       changements de page pour assurer une continuité sonore fluide.
+       ======================================================================= */
 
     /**
      * Récupère l'état de la musique sauvegardé (piste et position).
      *
-     * @returns {{ track: number, time: number }}
-     *   - track : index de la piste dans la playlist (0 à 5)
-     *   - time  : position en secondes dans la piste
+     * @returns {{track: number, time: number}} Index dans la playlist et position (s).
      */
     function getMusicState() {
         try {
@@ -1765,11 +2203,12 @@ const DB = (() => {
     }
 
     /**
-     * Sauvegarde l'état actuel de la musique (appelé lors de chaque changement
-     * de piste et avant de quitter la page via l'événement 'beforeunload').
+     * Sauvegarde l'état actuel de la musique (appelé à chaque changement de
+     * piste et sur `beforeunload`).
      *
-     * @param {number} track - Index de la piste courante dans la playlist
-     * @param {number} time  - Position en secondes dans la piste courante
+     * @param {number} track - Index de la piste courante dans la playlist.
+     * @param {number} time - Position en secondes dans la piste courante.
+     * @returns {void}
      */
     function setMusicState(track, time) {
         try {
@@ -1778,17 +2217,26 @@ const DB = (() => {
         } catch { }
     }
 
-    /* -----------------------------------------------------------------------
-       EXPORT PUBLIC — Interface de DB accessible depuis app.js et les pages HTML
-       -----------------------------------------------------------------------
-       Seules les fonctions listées ci-dessous sont accessibles depuis l'extérieur.
-       Les fonctions préfixées par _ (ex: _getSession, _simpleHash) sont privées
-       et ne doivent pas être appelées directement depuis app.js.
-    ----------------------------------------------------------------------- */
+    /* =======================================================================
+       15. QUÊTES JOURNALIÈRES ISOLÉES PAR COMPTE
+       =======================================================================
+       Sauvegarde l'avancement quotidien des quêtes (avec migration legacy
+       transparente pour le profil invité).
+       ======================================================================= */
+
+    /**
+     * Clé `localStorage` des quêtes journalières du joueur courant.
+     * @returns {string}
+     */
     function _questsKey() {
         return 'eduquest_quests_' + _userScope();
     }
 
+    /**
+     * Lit l'objet des quêtes journalières pour l'utilisateur courant.
+     *
+     * @returns {Object|null} État des quêtes du jour, ou `null` si absent.
+     */
     function getDailyQuests() {
         try {
             const key = _questsKey();
@@ -1803,6 +2251,13 @@ const DB = (() => {
         } catch { return null; }
     }
 
+    /**
+     * Sauvegarde l'état des quêtes journalières (maintient aussi la clé legacy
+     * en portée invité).
+     *
+     * @param {Object} questsObj - État complet des quêtes du jour.
+     * @returns {void}
+     */
     function saveDailyQuests(questsObj) {
         try {
             localStorage.setItem(_questsKey(), JSON.stringify(questsObj));
@@ -1812,15 +2267,33 @@ const DB = (() => {
         } catch { }
     }
 
-    /* -----------------------------------------------------------------------
-       SUIVI ANTI-TRICHE DES TENTATIVES PAR NIVEAU (v1.27.0)
-       Persiste les erreurs et le sel de réinitialisation des questions par
-       niveau pour empêcher de récupérer 3 étoiles via retour de page / F5.
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       16. SUIVI ANTI-TRICHE DES TENTATIVES PAR NIVEAU
+       =======================================================================
+       Persiste le nombre d'erreurs, l'utilisation d'un bouclier, le sel de
+       régénération (`questionSalt`) et jusqu'à 20 signatures de questions
+       ratées par triplet `(matière, niveau, numéroDeNiveau)`.
+       Invariants anti-triche :
+       - Empêche d'effacer une erreur via retour page / F5 pour obtenir 3 étoiles.
+       - Force le moteur de questions à varier l'énoncé après chaque échec.
+       ======================================================================= */
+
+    /**
+     * Clé `localStorage` de la table des tentatives du joueur courant.
+     * @returns {string}
+     */
     function _attemptsKey() {
         return 'eduquest_attempts_' + _userScope();
     }
 
+    /**
+     * Construit l'identifiant normalisé d'un créneau de niveau (`matiere::niveau::num`).
+     *
+     * @param {string} subjectKey - Identifiant de matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @param {number|string} levelNum - Numéro de niveau dans la carte.
+     * @returns {string}
+     */
     function _attemptSlot(subjectKey, niveau, levelNum) {
         const s = String(subjectKey || '').toLowerCase().trim();
         const n = String(niveau || '6eme').toLowerCase().trim();
@@ -1828,15 +2301,30 @@ const DB = (() => {
         return s + '::' + n + '::' + l;
     }
 
+    /**
+     * Lit le dictionnaire complet des tentatives locales.
+     * @returns {Record<string, Object>}
+     */
     function _readAttemptsMap() {
         try { return JSON.parse(localStorage.getItem(_attemptsKey()) || '{}') || {}; }
         catch { return {}; }
     }
 
+    /**
+     * Écrit le dictionnaire complet des tentatives locales.
+     * @param {Record<string, Object>} map
+     * @returns {void}
+     */
     function _writeAttemptsMap(map) {
         try { localStorage.setItem(_attemptsKey(), JSON.stringify(map || {})); } catch { }
     }
 
+    /**
+     * Normalise une entrée de tentative brute avec valeurs par défaut sûres.
+     *
+     * @param {Object|null|undefined} entry - Entrée stockée pour un créneau.
+     * @returns {{fails: number, usedShield: boolean, questionSalt: number, failedSignatures: string[], lastFailedSig: string|null, lastProviderId: string|null}}
+     */
     function _parseAttemptEntry(entry) {
         if (!entry || typeof entry !== 'object') {
             return { fails: 0, usedShield: false, questionSalt: 0, failedSignatures: [], lastFailedSig: null, lastProviderId: null };
@@ -1854,11 +2342,30 @@ const DB = (() => {
         };
     }
 
+    /**
+     * Récupère l'état anti-triche courant pour un niveau précis d'une matière.
+     *
+     * @param {string} subjectKey - Identifiant de matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @param {number|string} levelNum - Numéro de niveau.
+     * @returns {{fails: number, usedShield: boolean, questionSalt: number, failedSignatures: string[], lastFailedSig: string|null, lastProviderId: string|null}}
+     */
     function getLevelAttempt(subjectKey, niveau, levelNum) {
         const map = _readAttemptsMap();
         return _parseAttemptEntry(map[_attemptSlot(subjectKey, niveau, levelNum)]);
     }
 
+    /**
+     * Enregistre un échec sur un niveau : incrémente `fails` et `questionSalt`,
+     * mémorise la signature de la question ratée (fenêtre glissante de 20) et
+     * note si un bouclier a absorbé l'erreur.
+     *
+     * @param {string} subjectKey - Identifiant de matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @param {number|string} levelNum - Numéro de niveau.
+     * @param {{failedSignature?: string, questionSig?: string, usedShield?: boolean, shieldAbsorbed?: boolean, providerId?: string}} [opts={}]
+     * @returns {Object} Entrée mise à jour et persistée.
+     */
     function recordLevelFailure(subjectKey, niveau, levelNum, opts = {}) {
         const map = _readAttemptsMap();
         const slot = _attemptSlot(subjectKey, niveau, levelNum);
@@ -1883,6 +2390,14 @@ const DB = (() => {
         return updated;
     }
 
+    /**
+     * Efface le compteur d'échecs d'un niveau précis (appelé après réussite complète).
+     *
+     * @param {string} subjectKey - Identifiant de matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @param {number|string} levelNum - Numéro de niveau.
+     * @returns {void}
+     */
     function clearLevelAttempt(subjectKey, niveau, levelNum) {
         const map = _readAttemptsMap();
         const slot = _attemptSlot(subjectKey, niveau, levelNum);
@@ -1892,6 +2407,14 @@ const DB = (() => {
         }
     }
 
+    /**
+     * Efface toutes les tentatives enregistrées pour une matière et un niveau
+     * scolaire donnés (ex. réinitialisation de la matière).
+     *
+     * @param {string} subjectKey - Identifiant de matière.
+     * @param {string} niveau - Code niveau scolaire.
+     * @returns {void}
+     */
     function clearSubjectAttempts(subjectKey, niveau) {
         const map = _readAttemptsMap();
         const prefix = String(subjectKey || '').toLowerCase().trim() + '::' + String(niveau || '6eme').toLowerCase().trim() + '::';
@@ -1905,24 +2428,41 @@ const DB = (() => {
         if (changed) _writeAttemptsMap(map);
     }
 
-    /* -----------------------------------------------------------------------
-       PROFIL ADAPTATIF & HISTORIQUE ANTI-RÉPÉTITION (v1.27.0)
-       ----------------------------------------------------------------------- */
+    /* =======================================================================
+       17. PROFIL ADAPTATIF, ANTI-RÉPÉTITION & EXPORT PUBLIC
+       =======================================================================
+       Stocke l'historique des questions récentes et le profil de maîtrise par
+       compétence utilisé par `js/adaptive-engine.js`, puis expose l'API `DB`.
+       ======================================================================= */
+
+    /**
+     * Clé `localStorage` du profil adaptatif du joueur courant.
+     * @returns {string}
+     */
     function _adaptiveKey() {
         return 'eduquest_adaptive_' + _userScope();
     }
 
+    /**
+     * Lit l'état complet du moteur adaptatif (maîtrise par compétence & signatures récentes).
+     * @returns {Object}
+     */
     function getAdaptiveState() {
         try { return JSON.parse(localStorage.getItem(_adaptiveKey()) || '{}') || {}; }
         catch { return {}; }
     }
 
+    /**
+     * Sauvegarde l'état du moteur adaptatif dans `localStorage`.
+     * @param {Object} data - État sérialisable du moteur adaptatif.
+     * @returns {void}
+     */
     function saveAdaptiveState(data) {
         try { localStorage.setItem(_adaptiveKey(), JSON.stringify(data || {})); } catch { }
     }
 
     /* -----------------------------------------------------------------------
-       EXPORT PUBLIC — Interface de DB accessible depuis app.js et les pages HTML
+       EXPORT PUBLIC — Interface `DB` (seules ces méthodes sont publiques)
        ----------------------------------------------------------------------- */
     return {
         // --- Options du jeu ---
@@ -1941,7 +2481,7 @@ const DB = (() => {
         // --- Niveau scolaire & Filière ---
         getNiveau,              // Lecture du niveau scolaire actuel
         setNiveau,              // Changement du niveau scolaire actuel
-        getFiliere,             // Lecture de la filière / voie actuelle (Générale, STMG, STI2D, CIEL, NSI, ST2S)
+        getFiliere,             // Lecture de la filière / voie actuelle (18 filières officielles)
         setFiliere,             // Changement de la filière / voie actuelle
 
         // --- Authentification ---
@@ -1983,13 +2523,13 @@ const DB = (() => {
         getDailyQuests,
         saveDailyQuests,
 
-        // --- Anti-triche tentatives & réinitialisation questions (v1.27.0) ---
+        // --- Anti-triche tentatives & réinitialisation questions ---
         getLevelAttempt,
         recordLevelFailure,
         clearLevelAttempt,
         clearSubjectAttempts,
 
-        // --- Profil adaptatif & anti-répétition (v1.27.0) ---
+        // --- Profil adaptatif & anti-répétition ---
         getAdaptiveState,
         saveAdaptiveState,
 
@@ -2002,7 +2542,7 @@ const DB = (() => {
         deleteLocalMember,      // Supprime un compte (protège le dernier admin)
         updateProfile,          // Modifie le profil du membre connecté
 
-        // --- Sécurité du panneau d'administration (v1.30.1) ---
+        // --- Sécurité du panneau d'administration ---
         validateAdminPassword,
         verifyAdminSession,
         openAdminPanelSession,
@@ -2029,6 +2569,7 @@ const DB = (() => {
 
 })();
 
+// Export universel (navigateur, globalThis, CommonJS/Node pour les tests unitaires)
 if (typeof window !== 'undefined') window.DB = DB;
 if (typeof globalThis !== 'undefined') globalThis.DB = DB;
 if (typeof module !== 'undefined' && module.exports) module.exports = DB;

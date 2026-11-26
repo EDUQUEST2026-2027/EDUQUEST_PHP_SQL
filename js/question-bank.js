@@ -1,27 +1,46 @@
 /* =============================================================================
-   QUESTION-BANK.JS — EDUQUEST v1.30.0
-   Banque de questions et générateur procédural pour les 43 matières officielles
-   et les 9 niveaux scolaires (18 filières au lycée & BTS) :
-   - 6ème, 5ème, 4ème, 3ème (Collège)
-   - 2nde, 1ère, Terminale, BTS 1ère année, BTS 2ème année (Lycée & Post-Bac)
+   QUESTION-BANK.JS — EDUQUEST v2.1.2
+   Banque de questions et moteur de génération procédurale pour les 43 matières
+   officielles et les 9 niveaux scolaires (18 filières au lycée & BTS) :
+   - Collège : 6ème, 5ème, 4ème, 3ème
+   - Lycée & Post-Bac : 2nde, 1ère, Terminale, BTS 1ère année, BTS 2ème année
 
-   CAPACITÉS CLÉS :
-   1. Couverture complète des 43 matières jusqu'à 100 niveaux chacune :
-      - Banques de faits ciblés par classe (FACT_BANKS) + générateurs procéduraux
-        déterministes (Maths collège/lycée/BTS, Français, Anglais, Allemand, Espagnol, Physique,
-        Chimie, Technologie, NSI, SES, HGGSP, SI, STMG, STI2D, CIEL, ST2S, STL, STD2A,
-        STHR, STAV, S2TMD, HLP, LLCE, Biopathologie, SPCL, RH & Comm, Architecture &
-        Habitat, PSE, BTS SIO/MCO/CG, Bac Pro MELEC/ASSP…).
-   2. Différenciation stricte par classe et cycle (jamais de mélange Collège ↔ Lycée).
-   3. Variété multi-types : QCM (4 choix mélangés déterministes), Vrai/Faux, Réponse courte.
-   4. Absence de répétition consécutive grâce aux decks stables, variantes paresseuses
-      (lazy getters) et mémoire adaptative dans js/core/adaptive-engine.js.
+   RÔLE ARCHITECTURAL :
+   - Fournit un vivier reproductible et sans répétition jusqu'à 100 niveaux par
+     matière, combinant banques factuelles ciblées par classe (`FACT_BANKS`) et
+     générateurs procéduraux déterministes (42 générateurs + Maths 100 % procédural).
+   - Garantit l'étanchéité stricte des cycles (aucun mélange Collège ↔ Lycée/BTS)
+     et l'unicité des 4 propositions QCM (anti-doublons numériques et textuels).
+   - Optimise le temps de démarrage via des variantes paresseuses (`variants`
+     définies par getter sur chaque leçon lors de `extend()`).
+
+   INTERACTIONS & EXPORTS :
+   - Consommé par `js/app.js` (`ensureSubjectsLoaded`, quiz carte & dashboard)
+     et `js/core/adaptive-engine.js` (sélection anti-répétition / remédiation).
+   - Exports universels : `window.QuestionBank`, `globalThis.QuestionBank`,
+     et `module.exports` (compatibilité tests unitaires Node.js).
+
+   SOMMAIRE :
+   0. PRNG déterministe (Mulberry32), normalisation, tirage & accords français
+   1. Générateurs procéduraux par matière (Collège / Lycée / BTS)
+   2. Banques de faits ciblées par classe (`FACT_BANKS`)
+   3. Filtrage par cycle, caches, sélection non-répétitive & variantes lazy
+   4. API publique (`generateOne`, `extend`, `getLesson`) & exports universels
    ============================================================================= */
 
 const QuestionBank = (() => {
 
-    /* ================= PRNG déterministe (mulberry32) ================= */
+    /* ==========================================================================
+       0. PRNG DÉTERMINISTE, NORMALISATION, TIRAGE & ACCORDS TYPOGRAPHIQUES
+       ========================================================================== */
 
+    /**
+     * Calcule une graine entière non signée sur 32 bits à partir d'une chaîne
+     * (hachage polynomial ×31) afin de rendre toute génération reproductible.
+     *
+     * @param {string} str - Clé textuelle de graine (ex. "maths:6eme:0:v0").
+     * @returns {number} Entier non signé 32 bits utilisable par `seededRng`.
+     */
     function hashSeed(str) {
         let h = 0;
         for (let i = 0; i < str.length; i++) {
@@ -30,6 +49,13 @@ const QuestionBank = (() => {
         return h >>> 0;
     }
 
+    /**
+     * Crée un générateur pseudo-aléatoire déterministe basé sur l'algorithme
+     * Mulberry32, produisant des flottants uniformes dans l'intervalle [0, 1[.
+     *
+     * @param {number} seed - Graine numérique 32 bits (issue de `hashSeed`).
+     * @returns {function(): number} Fonction renvoyant le tirage suivant dans [0, 1[.
+     */
     function seededRng(seed) {
         let a = seed >>> 0;
         return function () {
@@ -40,7 +66,14 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Normalise l'identifiant du niveau scolaire. */
+    /**
+     * Normalise tout libellé ou identifiant de classe vers l'une des 9 clés
+     * canoniques du moteur (`6eme`..`3eme`, `2nde`, `1ere`, `terminale`,
+     * `bts1`, `bts2`). Repli par défaut sur `'6eme'`.
+     *
+     * @param {string|number} n - Niveau brut (ex. "3ème", "Terminale", "BTS 2").
+     * @returns {string} Clé canonique normalisée.
+     */
     function normalizeNiveau(n) {
         const str = String(n || '').toLowerCase()
             .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -57,14 +90,28 @@ const QuestionBank = (() => {
         return '6eme';
     }
 
-    /** Détermine la bande générale (collège / lycée). */
+    /**
+     * Détermine le cycle scolaire général (`'college'` ou `'lycee'`, incluant BTS)
+     * associé à un niveau donné. Utilisé pour garantir l'étanchéité entre cycles.
+     *
+     * @param {string} niveau - Niveau brut ou normalisé.
+     * @returns {'college'|'lycee'} Bande de cycle correspondante.
+     */
     function bandForNiveau(niveau) {
         const norm = normalizeNiveau(niveau);
         const lyceeGrades = ['2nde', '1ere', 'terminale', 'bts1', 'bts2'];
         return lyceeGrades.includes(norm) ? 'lycee' : 'college';
     }
 
-    /** Mélange les options d'un QCM et recalcule l'index de la bonne réponse. */
+    /**
+     * Mélange de façon déterministe (Fisher-Yates) les options d'un QCM et
+     * recalcule le nouvel indice de la bonne réponse.
+     *
+     * @param {Array<string>} opts - Liste initiale des propositions.
+     * @param {number} correctIndex - Indice de la réponse exacte dans `opts`.
+     * @param {function(): number} rng - Fonction PRNG dans [0, 1[.
+     * @returns {{ opts: Array<string>, correct: number }} Options mélangées et nouvel indice.
+     */
     function shuffleOptions(opts, correctIndex, rng) {
         const order = opts.map((_, i) => i);
         for (let i = order.length - 1; i > 0; i--) {
@@ -77,10 +124,22 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Ré-ordonne de façon déterministe les options des leçons écrites en dur (clone défensif). */
+    /**
+     * Ré-ordonne de manière déterministe les options des leçons écrites en dur
+     * (via un clone superficiel défensif). Préserve intactes les questions validées
+     * côté serveur (`serverValidated`) afin de ne pas désynchroniser l'index attendu
+     * par `api/quiz.php`, ainsi que les types non-QCM.
+     *
+     * @param {Object} lesson - Objet leçon source.
+     * @param {string} subjectId - Identifiant de la matière.
+     * @param {number} index - Indice du niveau (0-based).
+     * @returns {Object} Leçon clonée avec options mélangées si applicable.
+     */
     function reshuffleHandWritten(lesson, subjectId, index) {
         if (!lesson || typeof lesson !== 'object') return lesson;
         const copy = { ...lesson };
+        // Ne jamais permuter un QCM corrigé côté serveur : l'index est vérifié par api/quiz.php
+        if (copy.serverValidated) return copy;
         if (copy.type && copy.type !== 'qcm') return copy;
         if (!Array.isArray(copy.opts) || copy.opts.length === 0) return copy;
         const safeCorrect = (Number.isInteger(copy.correct) && copy.correct >= 0 && copy.correct < copy.opts.length)
@@ -90,6 +149,16 @@ const QuestionBank = (() => {
         return { ...copy, opts, correct };
     }
 
+    /**
+     * Construit exactement 3 distracteurs numériques entiers uniques et distincts
+     * de `correct`. Si la liste `candidates` ne fournit pas 3 valeurs valides,
+     * complète par oscillation autour de `correct` (+1, -1, +2, -2…).
+     *
+     * @param {number} correct - Valeur numérique exacte à exclure des distracteurs.
+     * @param {Array<number>} candidates - Propositions fausses plausibles prioritaires.
+     * @param {boolean} allowNegative - Autorise les distracteurs strictement négatifs.
+     * @returns {Array<number>} Tableau de 3 entiers distincts.
+     */
     function uniqueWrongs(correct, candidates, allowNegative) {
         const seen = new Set([correct]);
         const result = [];
@@ -107,7 +176,16 @@ const QuestionBank = (() => {
         return result;
     }
 
-    /** Garantit 3 distracteurs textuels uniques et distincts de la bonne réponse. */
+    /**
+     * Garantit exactement 3 distracteurs textuels uniques et distincts de
+     * `correctStr` (dédoublonnage insensible à la casse et aux espaces externes),
+     * avec vivier de secours optionnel puis repli générique.
+     *
+     * @param {string} correctStr - Bonne réponse à exclure.
+     * @param {Array<string>} candidates - Distracteurs prioritaires.
+     * @param {Array<string>} [fallbackPool] - Distracteurs secondaires en cas de doublon.
+     * @returns {Array<string>} Tableau garanti de 3 chaînes uniques.
+     */
     function uniqueStringWrongs(correctStr, candidates, fallbackPool) {
         const normKey = (s) => String(s ?? '').trim().toLowerCase();
         const seen = new Set([normKey(correctStr)]);
@@ -130,7 +208,15 @@ const QuestionBank = (() => {
         return result.slice(0, 3);
     }
 
-    /** Mélange déterministe (Fisher-Yates) d'une liste pour tirage sans répétition. */
+    /**
+     * Effectue un mélange déterministe non destructif (Fisher-Yates) d'un tableau
+     * à partir d'une graine textuelle, utilisé pour les decks de tirage sans répétition.
+     *
+     * @template T
+     * @param {Array<T>} arr - Tableau source (non muté).
+     * @param {string} seedStr - Graine textuelle.
+     * @returns {Array<T>} Nouvelle copie mélangée de façon reproductible.
+     */
     function seededShuffle(arr, seedStr) {
         const out = arr.slice();
         const rng = seededRng(hashSeed(seedStr));
@@ -141,13 +227,38 @@ const QuestionBank = (() => {
         return out;
     }
 
-    /** Indice séquentiel pour les générateurs procéduraux (évite la collision de parité quand (index+variant)%2===1). */
+    /**
+     * Calcule un indice séquentiel dense pour la rotation des sous-types dans les
+     * générateurs procéduraux.
+     *
+     * INVARIANT DE COHÉRENCE DE PARITÉ :
+     * `generateBankLesson()` n'invoque les générateurs procéduraux que lorsque
+     * `(index + variant) % 2 === 1`. Utiliser directement `(index + variant) % 2`
+     * ou `% 4` dans un générateur bloquerait définitivement les cas pairs (0 et 2).
+     * La division entière par 2 restaure toutes les classes de congruence (0, 1, 2, 3…),
+     * tandis que `+ variant` décale le sous-type entre les variantes d'un même niveau.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {number} variant - Numéro de variante (0, 1, 2…).
+     * @returns {number} Indice séquentiel sans biais de parité.
+     */
     function procIdx(index, variant) {
         return Math.floor((index + variant) / 2) + variant;
     }
 
-    /** Helpers d'accords et contractions typographiques françaises. */
+    /**
+     * Helpers d'élision et de contractions typographiques françaises
+     * (évite « de le », « à le », « que il », « je ai » dans les énoncés générés).
+     */
     const VOWEL_OR_H_MUET_RE = /^[aàâäeéèêëiîïoôöuùûüyœæ]|^h(?!(aut|ar|ér|ou|ib|ol|ur|uit))/i;
+
+    /**
+     * Contracte la préposition « de » devant un groupe nominal (« de le » → « du »,
+     * « de les » → « des », élision « d' » devant voyelle ou h muet).
+     *
+     * @param {string} s - Groupe nominal ou nom propre.
+     * @returns {string} Syntagme prépositionnel accordé.
+     */
     function deNom(s) {
         const str = String(s || '');
         if (/^le\s+/i.test(str)) return 'du ' + str.slice(3);
@@ -155,32 +266,97 @@ const QuestionBank = (() => {
         if (/^(la\s+|l['’])/i.test(str)) return 'de ' + str;
         return VOWEL_OR_H_MUET_RE.test(str) ? "d'" + str : 'de ' + str;
     }
+
+    /**
+     * Applique l'élision « de » / « d' » devant un verbe à l'infinitif.
+     *
+     * @param {string} s - Groupe infinitif.
+     * @returns {string} Forme élidée (« de … » ou « d'… »).
+     */
     function deInf(s) {
         const str = String(s || '');
         return VOWEL_OR_H_MUET_RE.test(str) ? "d'" + str : 'de ' + str;
     }
+
+    /**
+     * Applique l'élision « que » / « qu' » devant une proposition subordonnée.
+     *
+     * @param {string} s - Début de proposition subordonnée.
+     * @returns {string} Conjonction élidée suivie de la proposition.
+     */
     function queClause(s) {
         const str = String(s || '');
         return /^[aàâäeéèêëiîïoôöuùûüyœæ]/i.test(str) ? "qu'" + str : 'que ' + str;
     }
+
+    /**
+     * Accorde « au » / « à l' » devant un nom masculin ou commençant par voyelle/h muet.
+     *
+     * @param {string} s - Nom sans article.
+     * @returns {string} Forme contractée.
+     */
     function auNom(s) {
         const str = String(s || '');
         return VOWEL_OR_H_MUET_RE.test(str) ? "à l'" + str : 'au ' + str;
     }
+
+    /**
+     * Formate un nom de temps grammatical en minuscule (« à l'imparfait », « au présent »).
+     *
+     * @param {string} tense - Temps verbal ('présent', 'imparfait', 'futur').
+     * @returns {string} Locution prépositionnelle en minuscule.
+     */
     function auTemps(tense) {
         return tense === 'imparfait' ? "à l'imparfait" : 'au ' + tense;
     }
+
+    /**
+     * Variante capitalisée de `auTemps` pour les débuts de phrase d'explication.
+     *
+     * @param {string} tense - Temps verbal ('présent', 'imparfait', 'futur').
+     * @returns {string} Locution prépositionnelle avec majuscule initiale.
+     */
     function auTempsCap(tense) {
         return tense === 'imparfait' ? "À l'imparfait" : 'Au ' + tense;
     }
+
+    /**
+     * Élise le pronom « je » en « j' » devant une forme verbale commençant par une voyelle.
+     *
+     * @param {string} person - Pronom sujet.
+     * @param {string} form - Forme verbale conjuguée.
+     * @returns {string} Syntagme sujet + verbe correctement élidé.
+     */
     function jeForm(person, form) {
         if (person === 'je' && /^[aàâäeéèêëiîïoôöuùûüyœæ]/i.test(form)) return "j'" + form;
         return person + ' ' + form;
     }
 
-    /* ================= 1. Générateurs procéduraux ================= */
+    /* ==========================================================================
+       1. GÉNÉRATEURS PROCÉDURAUX PAR MATIÈRE (COLLÈGE / LYCÉE / BTS)
+       Chaque générateur produit un QCM déterministe à 4 propositions distinctes
+       sans collision, indexé par (index, norm, variant, rng).
+       ========================================================================== */
 
-    /** Générateur procédural pour les mathématiques */
+    /* --- 1.1 Tronc commun Collège & Lycée --- */
+
+    /**
+     * Générateur procédural complet pour les Mathématiques (matière 100 % procédurale).
+     * Adapte strictement le programme aux 7 paliers scolaires :
+     * - 6ème : opérations, fractions, périmètre/aire rectangle, conversions
+     * - 5ème : relatifs, priorités, fractions même dénominateur, triangle, symétrie
+     * - 4ème : puissances, produit de relatifs, Pythagore, distributivité, √, vitesse, cosinus
+     * - 3ème : équations, pourcentages, probabilités, identités, Thalès, affine, nombres premiers
+     * - 2nde : images f(x), taux d'évolution, équation produit, milieu, racines, vecteurs, inéquations
+     * - 1ère : discriminant Δ, dérivées, suites arithmétiques/géométriques, produit scalaire, trigo
+     * - Terminale : exp, ln, dérivées composées, primitives, limites, probas conditionnelles, binomiale
+     * - BTS 1/2 : déterminants 2×2, module complexe, modulo, espérance binomiale, dérivée/intégrale, finance
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} niveau - Niveau scolaire brut ou normalisé.
+     * @param {number} [variant=0] - Numéro de variante (0, 1, 2…).
+     * @returns {{ type: 'qcm', title: string, q: string, opts: string[], correct: number, exp: string }} Leçon QCM générée.
+     */
     function generateMathLesson(index, niveau, variant = 0) {
         const norm = normalizeNiveau(niveau);
         const rng = seededRng(hashSeed('maths:' + norm + ':' + index + ':v' + variant));
@@ -826,7 +1002,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural de conjugaison et langue pour le français (sans doublons d'options) */
+    /**
+     * Générateur procédural de conjugaison pour le Français (présent, imparfait, futur).
+     * Utilise `uniqueStringWrongs` pour garantir 4 formes distinctes malgré les formes homophones.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de conjugaison française.
+     */
     function generateFrenchLesson(index, norm, variant, rng) {
         const verbs = [
             { inf: "chanter", pres: ["chante", "chantes", "chante", "chantons", "chantez", "chantent"], imp: ["chantais", "chantais", "chantait", "chantions", "chantiez", "chantaient"], fut: ["chanterai", "chanteras", "chantera", "chanterons", "chanterez", "chanteront"] },
@@ -868,7 +1053,18 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour l'anglais (deck déterministe anti-répétition) */
+    /* --- 1.2 Langues vivantes (Anglais, Espagnol, Allemand) & Sciences Humaines / Sciences --- */
+
+    /**
+     * Générateur procédural pour l'Anglais : verbes irréguliers (prétérit et participe passé)
+     * tirés depuis un deck mélangé de façon déterministe pour éviter toute répétition consécutive.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de conjugaison anglaise.
+     */
     function generateEnglishLesson(index, norm, variant, rng) {
         const irregulars = [
             { inf: "to speak", pret: "spoke", pp: "spoken", fr: "parler" },
@@ -940,7 +1136,16 @@ const QuestionBank = (() => {
         }
     }
 
-    /** Générateur procédural pour la géographie (deck déterministe anti-répétition) */
+    /**
+     * Générateur procédural pour la Géographie : capitales mondiales tirées d'un deck
+     * déterministe avec distracteurs géographiquement plausibles du même pays.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de géographie.
+     */
     function generateGeoLesson(index, norm, variant, rng) {
         const capitals = [
             { country: "l'Italie", cap: "Rome", wrongs: ["Milan", "Venise", "Naples"] },
@@ -976,7 +1181,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour la physique (sans doublons d'options) */
+    /**
+     * Générateur procédural pour la Physique : loi d'Ohm (U = R·I), puissance électrique
+     * (P = U·I), poids (P = m·g) et cinématique (d = v·t). Rotation équilibrée via `procIdx`.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de physique appliquée.
+     */
     function generatePhysicsLesson(index, norm, variant, rng) {
         const kinds = ['ohm', 'puissance', 'cinetique', 'poids'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -1040,7 +1254,16 @@ const QuestionBank = (() => {
         }
     }
 
-    /** Générateur procédural pour la chimie (sans doublons d'options) */
+    /**
+     * Générateur procédural pour la Chimie : tableau périodique (alternance symbole
+     * chimique et numéro atomique Z sur un deck déterministe de 20 éléments clés).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de chimie.
+     */
     function generateChemistryLesson(index, norm, variant, rng) {
         const elements = [
             { name: "l'Hydrogène", sym: "H", z: 1 },
@@ -1096,7 +1319,16 @@ const QuestionBank = (() => {
         }
     }
 
-    /** Générateur procédural enrichi pour la technologie (binaire, octets, échelles, énergie) */
+    /**
+     * Générateur procédural pour la Technologie (Collège) : binaire 4 bits, conversion
+     * octets/bits, échelles de plan technique et énergie électrique (Wh).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de technologie.
+     */
     function generateTechnoLesson(index, norm, variant, rng) {
         const kinds = ['bin4', 'octets_bits', 'echelle', 'energie_temps'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -1159,7 +1391,17 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour l'histoire (dates plausibles, jamais dans le futur) */
+    /**
+     * Générateur procédural pour l'Histoire : repères chronologiques majeurs
+     * (de l'Antiquité à l'époque contemporaine). Les décalages de distracteurs sont
+     * calibrés selon l'époque et bornés à `<= 2024` (aucune date future ni an 0).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'histoire.
+     */
     function generateHistoryLesson(index, norm, variant, rng) {
         const events = [
             { event: "la prise de la Bastille", year: 1789, era: "Révolution française" },
@@ -1215,7 +1457,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour NSI & Numérique (Lycée) */
+    /**
+     * Générateur procédural pour NSI & Numérique (Lycée) : conversions binaire ↔ décimal,
+     * hexadécimal → décimal, indexation de listes Python et capacité de codage (2^n).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de NSI.
+     */
     function generateNsiLesson(index, norm, variant, rng) {
         const kinds = ['bin2dec', 'dec2bin', 'hex2dec', 'python_list', 'bytes'];
         const kind = kinds[(index + variant) % kinds.length];
@@ -1296,7 +1547,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour SES (Lycée) */
+    /**
+     * Générateur procédural pour les SES (Lycée) : chiffre d'affaires, valeur ajoutée,
+     * taux de variation et part de marché.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de SES.
+     */
     function generateSesLesson(index, norm, variant, rng) {
         const kinds = ['ca', 'va', 'taux_var', 'part_marche'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -1361,7 +1621,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour les SVT (deck déterministe anti-répétition) */
+    /**
+     * Générateur procédural pour les SVT : physiologie humaine (organes, systèmes et rôles)
+     * tirée d'un deck déterministe anti-répétition.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de SVT.
+     */
     function generateSvtLesson(index, norm, variant, rng) {
         const organs = [
             { organ: "le cœur", system: "le système cardiovasculaire", role: "propulser le sang dans tout l'organisme", wrongs: ["digérer les aliments", "filtrer l'urine", "produire l'insuline"] },
@@ -1391,7 +1660,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour l'EMC (deck déterministe anti-répétition) */
+    /**
+     * Générateur procédural pour l'EMC : numéros d'urgence et lignes citoyennes en France
+     * (15, 17, 18, 112, 3018, 119, 114, 115, 3919, 196).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'EMC.
+     */
     function generateEmcLesson(index, norm, variant, rng) {
         const items = [
             { num: "15", service: "le SAMU (urgences médicales graves)" },
@@ -1420,7 +1698,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour la philosophie (Terminale, deck déterministe anti-répétition) */
+    /**
+     * Générateur procédural pour la Philosophie (Terminale) : attribution de citations
+     * philosophiques majeures (Socrate à Camus) sur deck déterministe.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de philosophie.
+     */
     function generatePhiloLesson(index, norm, variant, rng) {
         const quotes = [
             { quote: "« Connais-toi toi-même. »", author: "Socrate", wrongs: ["Aristote", "Épicure", "Nietzsche"] },
@@ -1454,7 +1741,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour l'Espagnol (LV2 : conjugaison + vocabulaire) */
+    /**
+     * Générateur procédural pour l'Espagnol (LV2) : alterne via `procIdx` entre
+     * conjugaison au présent de l'indicatif et vocabulaire fondamental.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'espagnol.
+     */
     function generateEspagnolLesson(index, norm, variant, rng) {
         if (procIdx(index, variant) % 2 === 0) {
             const verbs = [
@@ -1514,7 +1810,20 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour l'Allemand (LV1 / bilangue / LV2 / BTS : conjugaison, déclinaisons, Perfekt, lexique) */
+    /**
+     * Générateur procédural pour l'Allemand (LV1 / bilangue / LV2 / BTS).
+     * Alterne sur 4 modes via `procIdx(index, variant) % 4` :
+     * - mode 0 : conjugaison au présent (réguliers, forts, modaux)
+     * - mode 1 : articles nominatifs (6e/5e) ou déclinaisons Accusatif/Datif/Génitif (4e → BTS)
+     * - mode 2 : choix de l'auxiliaire du Perfekt (`haben` vs `sein`)
+     * - mode 3 : lexique et connecteurs adaptés au cycle (`vocabCollege` vs `vocabLycee`)
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'allemand.
+     */
     function generateAllemandLesson(index, norm, variant, rng) {
         const mode = procIdx(index, variant) % 4;
         const isLycee = bandForNiveau(norm) === 'lycee';
@@ -1679,7 +1988,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Histoire des Arts & Culture */
+    /**
+     * Générateur procédural pour Histoire des Arts & Culture : association d'œuvres
+     * patrimoniales (peinture, sculpture, musique) à leurs auteurs.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'histoire des arts.
+     */
     function generateArtsLesson(index, norm, variant, rng) {
         const works = [
             { work: "La Joconde", artist: "Léonard de Vinci", wrongs: ["Michel-Ange", "Raphaël", "Botticelli"] },
@@ -1711,7 +2029,18 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Sciences de l'Ingénieur (SI) */
+    /* --- 1.3 Spécialités Lycée Général & Séries Technologiques (SI, STMG, STI2D, CIEL, STL, ST2S, STD2A, STHR, STAV, S2TMD, HLP, HGGSP, LLCE) --- */
+
+    /**
+     * Générateur procédural pour Sciences de l'Ingénieur (SI) : rapport d'engrenages,
+     * puissance mécanique en rotation (P = C·ω), rendement et puissance en translation (P = F·v).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de sciences de l'ingénieur.
+     */
     function generateSiLesson(index, norm, variant, rng) {
         const kinds = ['rapport_engrenage', 'puissance_meca', 'rendement', 'energie_meca'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -1778,7 +2107,17 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour MSGN / Mercatique & Gestion-Finance (STMG / BTS) */
+    /**
+     * Générateur procédural partagé pour MSGN et Mercatique / Gestion-Finance (STMG / BTS) :
+     * TVA/TTC, marge commerciale, seuil de rentabilité en volume, taux de marque et résultat net.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @param {string} modeTag - Étiquette de matière ('msgn' ou 'mercatique') décalant la rotation.
+     * @returns {Object} Leçon QCM de gestion/mercatique.
+     */
     function generateStmgCalcLesson(index, norm, variant, rng, modeTag) {
         const kinds = ['tva', 'marge', 'seuil_rentabilite', 'taux_marque', 'resultat_net'];
         const kind = kinds[(index + variant + (modeTag === 'msgn' ? 2 : 0)) % kinds.length];
@@ -1858,7 +2197,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour I2D (STI2D : énergie, CO2, thermique, rendement) */
+    /**
+     * Générateur procédural pour I2D (STI2D) : production électrique en kWh, rendement
+     * photovoltaïque, résistance thermique (R = e/λ) et bilan carbone CO₂.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'I2D.
+     */
     function generateI2dLesson(index, norm, variant, rng) {
         const kinds = ['energie_kwh', 'rendement_pv', 'r_thermique', 'bilan_co2'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -1924,7 +2272,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour SIN (STI2D : CAN, débit, PWM, binaire/logique) */
+    /**
+     * Générateur procédural pour SIN (STI2D) : résolution CAN (2^N), tension moyenne PWM,
+     * temps de transfert réseau (Mo vs Mbit/s) et portes logiques booléennes.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de SIN.
+     */
     function generateSinLesson(index, norm, variant, rng) {
         const kinds = ['can_niveaux', 'pwm_moy', 'debit_temps', 'porte_logique'];
         const pIdx = procIdx(index, variant);
@@ -1998,7 +2355,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Cybersécurité (CIEL / NSI / BTS) */
+    /**
+     * Générateur procédural pour Cybersécurité (CIEL / NSI / BTS) : scénarios d'attaques
+     * (SQLi, XSS, phishing, DDoS, ransomware), triade CID, hachage, MFA, RGPD/CNIL/ANSSI.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de cybersécurité.
+     */
     function generateCyberLesson(index, norm, variant, rng) {
         const scenarios = [
             { q: "Un attaquant injecte `' OR '1'='1` dans un formulaire de connexion pour contourner l'authentification. De quelle attaque s'agit-il ?", ans: "Injection SQL (SQLi)", wrongs: ["Attaque DDoS", "Phishing", "Man-in-the-Middle"], exp: "L'injection SQL exploite une mauvaise validation des entrées utilisateur dans une requête SQL." },
@@ -2028,7 +2394,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Réseaux & Systèmes (CIEL / NSI / BTS : ports, CIDR, OSI, Linux) */
+    /**
+     * Générateur procédural pour Réseaux & Systèmes (CIEL / NSI / BTS) : ports TCP/UDP
+     * standards, calcul d'hôtes et masques CIDR IPv4, couches du modèle OSI et commandes Linux.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de réseaux et systèmes.
+     */
     function generateReseauxLesson(index, norm, variant, rng) {
         const kinds = ['ports', 'cidr_hosts', 'osi_layers', 'linux_cmd'];
         const pIdx = procIdx(index, variant);
@@ -2144,7 +2519,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Électronique & Systèmes Embarqués (CIEL / STI2D / BTS) */
+    /**
+     * Générateur procédural pour Électronique & Systèmes Embarqués (CIEL / STI2D / BTS) :
+     * résistances en série et en parallèle, résistance de protection LED et pont diviseur.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'électronique.
+     */
     function generateElectroniqueLesson(index, norm, variant, rng) {
         const kinds = ['res_serie', 'res_parallele', 'led_res', 'pont_diviseur'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -2208,7 +2592,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Biotechnologies & Labo (STL / ASSP) */
+    /**
+     * Générateur procédural pour Biotechnologies & Labo (STL / ASSP) : facteur de dilution,
+     * grossissement au microscope optique, amplification PCR (2^n) et concentration massique.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de biotechnologies.
+     */
     function generateBiotechLesson(index, norm, variant, rng) {
         const kinds = ['dilution', 'microscope', 'pcr_cycles', 'concentration'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -2272,7 +2665,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Design & Arts Appliqués (STD2A) */
+    /**
+     * Générateur procédural pour Design & Arts Appliqués (STD2A) : échelles architecturales,
+     * couleurs complémentaires (cercle d'Itten), formats ISO 216 (A1–A5) et résolution DPI.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de design.
+     */
     function generateDesignLesson(index, norm, variant, rng) {
         const kinds = ['echelle', 'complementaire', 'format_a', 'ergonomie'];
         const pIdx = procIdx(index, variant);
@@ -2353,7 +2755,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Hôtellerie & Gastronomie (STHR) */
+    /**
+     * Générateur procédural pour Hôtellerie & Gastronomie (STHR) : taux d'occupation,
+     * coefficient multiplicateur, RevPAR et TVA restauration (10 %).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'hôtellerie-restauration.
+     */
     function generateHotellerieLesson(index, norm, variant, rng) {
         const kinds = ['taux_occ', 'cout_matiere', 'revpar', 'tva_restau'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -2418,7 +2829,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Agronomie & Écologie (STAV) */
+    /**
+     * Générateur procédural pour Agronomie & Écologie (STAV) : rendement agricole (q/ha → t),
+     * conversion hectares/m², volume d'eau de pluie (mm → m³/ha) et pH des sols.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'agronomie.
+     */
     function generateAgronomieLesson(index, norm, variant, rng) {
         const kinds = ['rendement', 'surface_ha', 'eau_irrigation', 'ph_sol'];
         const pIdx = procIdx(index, variant);
@@ -2487,7 +2907,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Arts de la Scène & Culture (S2TMD) */
+    /**
+     * Générateur procédural pour Arts de la Scène & Culture (S2TMD) : solfège, danse
+     * classique/contemporaine et vocabulaire du théâtre sur deck déterministe.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'arts de la scène.
+     */
     function generateSpectacleLesson(index, norm, variant, rng) {
         const items = [
             { q: "En musique, combien de doubles-croches équivalent à une noire ?", ans: "4", wrongs: ["2", "8", "3"], exp: "1 noire = 2 croches = 4 doubles-croches." },
@@ -2515,7 +2944,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Humanités & Littérature (HLP) */
+    /**
+     * Générateur procédural pour Humanités, Littérature & Philosophie (HLP) : rhétorique
+     * d'Aristote, figures de style, humanisme, Lumières et thèmes HLP.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de HLP.
+     */
     function generateHlpLesson(index, norm, variant, rng) {
         const items = [
             { q: "Dans la rhétorique d'Aristote, quel pilier de la persuasion s'appuie sur la raison et la logique des arguments ?", ans: "le logos", wrongs: ["le pathos", "l'éthos", "l'hybris"], exp: "Aristote distingue l'éthos (crédibilité de l'orateur), le pathos (émotions) et le logos (raisonnement logique)." },
@@ -2543,7 +2981,18 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Développement & BDD (BTS SIO) */
+    /* --- 1.4 Filières BTS (SIO, MCO, CG) & Bac Pro / Spécialités complémentaires --- */
+
+    /**
+     * Générateur procédural pour Développement & BDD (BTS SIO) : clauses SQL,
+     * codes de statut HTTP REST, commandes Git et principes POO/MVC.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de développement/BDD.
+     */
     function generateDevBddLesson(index, norm, variant, rng) {
         const kinds = ['sql_clause', 'http_code', 'git_cmd', 'oop_concept'];
         const pIdx = procIdx(index, variant);
@@ -2636,7 +3085,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Relation Client & Commerce (BTS MCO) */
+    /**
+     * Générateur procédural pour Relation Client & Commerce (BTS MCO) : panier moyen,
+     * taux de transformation, marge commerciale unitaire et indice de vente.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de commerce.
+     */
     function generateCommerceLesson(index, norm, variant, rng) {
         const kinds = ['panier_moyen', 'taux_transfo', 'marge_comm', 'indice_vente'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -2701,7 +3159,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Comptabilité & Finance (BTS CG) */
+    /**
+     * Générateur procédural pour Comptabilité & Finance (BTS CG) : calcul TTC (TVA 20 %),
+     * TVA à décaisser, annuité d'amortissement linéaire et résultat net (produits − charges).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de comptabilité.
+     */
     function generateComptabiliteLesson(index, norm, variant, rng) {
         const kinds = ['tva_20', 'tva_due', 'amortissement', 'resultat_net'];
         const kind = kinds[procIdx(index, variant) % kinds.length];
@@ -2767,7 +3234,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Électrotechnique & Énergie (Bac Pro MELEC) */
+    /**
+     * Générateur procédural pour Électrotechnique & Énergie (Bac Pro MELEC) : puissance active
+     * monophasée, intensité circuit 230 V, énergie en kWh et habilitations NF C 18-510.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'électrotechnique.
+     */
     function generateElectrotechLesson(index, norm, variant, rng) {
         const kinds = ['puissance_mono', 'courant_disj', 'energie_kwh', 'triphase_u'];
         const pIdx = procIdx(index, variant);
@@ -2838,7 +3314,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour HGGSP (Géopolitique & Sciences Politiques) */
+    /**
+     * Générateur procédural pour HGGSP (Géopolitique & Sciences Politiques) : droit maritime,
+     * ONU, hard/soft power, Guerre froide, Bandung, Rome, Nuremberg et conquête spatiale.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de HGGSP.
+     */
     function generateHggspLesson(index, norm, variant, rng) {
         const items = [
             { q: "En droit maritime international (Montego Bay, 1982), quelle est la largeur maximale des eaux territoriales d'un État côtier ?", ans: "12 milles marins", wrongs: ["200 milles marins", "50 milles marins", "350 milles marins"], exp: "La souveraineté complète s'exerce sur la mer territoriale (12 milles), suivie de la ZEE jusqu'à 200 milles." },
@@ -2866,7 +3351,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Droit & Économie (STMG / CIEL / BTS CEJM) */
+    /**
+     * Générateur procédural pour Droit & Économie (STMG / CIEL / BTS CEJM) : taux de chômage,
+     * pouvoir d'achat (revenu nominal − inflation), compétences juridictionnelles et notions CEJM.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de droit-économie.
+     */
     function generateDroitEcoLesson(index, norm, variant, rng) {
         const kinds = ['taux_chomage', 'pouvoir_achat', 'juridiction', 'contrat_clause'];
         const pIdx = procIdx(index, variant);
@@ -2944,7 +3438,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour STSS (Sciences et Techniques Sanitaires et Sociales — ST2S / ASSP) */
+    /**
+     * Générateur procédural pour STSS (ST2S / ASSP) : prévalence, incidence épidémiologique,
+     * prévention OMS (primaire/secondaire/tertiaire) et branches de la Sécurité sociale.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de STSS.
+     */
     function generateStssLesson(index, norm, variant, rng) {
         const kinds = ['prevalence', 'incidence', 'prevention_type', 'risque_social'];
         const pIdx = procIdx(index, variant);
@@ -3020,7 +3523,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Biologie & Physiopathologie Humaines (BPH — ST2S / ASSP / STL) */
+    /**
+     * Générateur procédural pour Biologie & Physiopathologie Humaines (BPH — ST2S / ASSP / STL) :
+     * débit cardiaque (FC × VES), débit de perfusion (mL/h), terminologie médicale et imagerie.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de BPH.
+     */
     function generateBiopathologieLesson(index, norm, variant, rng) {
         const kinds = ['debit_cardiaque', 'debit_perfusion', 'terme_medical', 'imagerie_med'];
         const pIdx = procIdx(index, variant);
@@ -3106,7 +3618,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Sciences & Chimie de Labo (SPCL — STL / Spé Sciences) */
+    /**
+     * Générateur procédural pour Sciences Physiques et Chimiques en Laboratoire (SPCL — STL) :
+     * titrage à l'équivalence, rapport frontal CCM (R_f), grandissement optique et Beer-Lambert.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de SPCL.
+     */
     function generateSpclLesson(index, norm, variant, rng) {
         const kinds = ['titrage_eq', 'ccm_rf', 'grandissement', 'beer_lambert'];
         const pIdx = procIdx(index, variant);
@@ -3192,7 +3713,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour RH & Communication (STMG / BTS MCO / BTS CG / STHR) */
+    /**
+     * Générateur procédural pour Ressources Humaines & Communication (STMG / BTS MCO / CG / STHR) :
+     * turn-over, absentéisme, coût global employeur et concepts/instances RH (Herzberg, Rogers, GEPP, CSE).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de RH et communication.
+     */
     function generateRhCommLesson(index, norm, variant, rng) {
         const kinds = ['turnover', 'absenteisme', 'cout_salaire', 'motivation'];
         const pIdx = procIdx(index, variant);
@@ -3264,7 +3794,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Architecture & Habitat Durable (AC — STI2D / STD2A / MELEC) */
+    /**
+     * Générateur procédural pour Architecture & Habitat Durable (AC — STI2D / STD2A / MELEC) :
+     * résistance thermique (R = e/λ), flux thermique déperditif, charge sur dalle et normes bâtiment (BIM, RE2020).
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM d'architecture et habitat.
+     */
     function generateArchitectureHabitatLesson(index, norm, variant, rng) {
         const kinds = ['res_thermique', 'flux_thermique', 'charge_dalle', 'norme_bat'];
         const pIdx = procIdx(index, variant);
@@ -3344,7 +3883,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Langues, Littératures & Cultures Étrangères (LLCE) */
+    /**
+     * Générateur procédural pour Langues, Littératures & Cultures Étrangères (LLCE) :
+     * repères littéraires et civilisationnels anglophones et hispanophones sur deck déterministe.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de LLCE.
+     */
     function generateLlceLesson(index, norm, variant, rng) {
         const items = [
             { q: "En littérature anglophone (LLCE), quel dramaturge élisabéthain est l'auteur de « Hamlet », « Macbeth » et « Romeo and Juliet » ?", ans: "William Shakespeare", wrongs: ["Charles Dickens", "Oscar Wilde", "John Steinbeck"], exp: "William Shakespeare (1564-1616) est la figure tutélaire du théâtre anglais au Globe Theatre." },
@@ -3372,7 +3920,16 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Générateur procédural pour Prévention, Santé & Environnement (PSE — Bac Pro / STHR / STAV / CIEL) */
+    /**
+     * Générateur procédural pour Prévention, Santé & Environnement (PSE — Bac Pro / STHR / STAV / CIEL) :
+     * acoustique (+3 dB par doublement), étapes SST (Protéger→Secourir), hiérarchie L4121-2 et gestion de l'eau.
+     *
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} variant - Numéro de variante.
+     * @param {function(): number} rng - PRNG déterministe.
+     * @returns {Object} Leçon QCM de PSE.
+     */
     function generatePseLesson(index, norm, variant, rng) {
         const kinds = ['bruit_db', 'sst_etape', 'risque_pro', 'eau_conso'];
         const pIdx = procIdx(index, variant);
@@ -3448,7 +4005,18 @@ const QuestionBank = (() => {
         };
     }
 
-    /* ================= 2. Banques de questions étendues ================= */
+    /* ==========================================================================
+       2. BANQUES DE FAITS CIBLÉES PAR CLASSE (FACT_BANKS)
+       Regroupe 42 matières factuelles (Maths étant 100 % procédural).
+       Schéma d'entrée :
+       - `q`       : énoncé de la question
+       - `type`    : 'qcm' (défaut) | 'vrai_faux' | 'reponse_courte'
+       - `correct` : bonne réponse (string ou boolean pour vrai_faux)
+       - `wrongs`  : distracteurs QCM (3+)
+       - `accepted`: variantes acceptées pour 'reponse_courte'
+       - `levels`  : classes autorisées (ex. ['6eme','5eme'] ou ['1ere','terminale'])
+       - `exp`     : explication pédagogique affichée après validation
+       ========================================================================== */
 
     const FACT_BANKS = {
         francais: [
@@ -4642,8 +5210,15 @@ const QuestionBank = (() => {
         ]
     };
 
+    /* ==========================================================================
+       3. FILTRAGE PAR CYCLE, CACHES, SÉLECTION NON-RÉPÉTITIVE & VARIANTES LAZY
+       ========================================================================== */
+
+    /** Ensembles disjoints des niveaux par cycle (invariants d'étanchéité Collège ↔ Lycée/BTS). */
     const COLLEGE_LEVEL_SET = new Set(['6eme', '5eme', '4eme', '3eme']);
     const LYCEE_LEVEL_SET = new Set(['2nde', '1ere', 'terminale', 'bts1', 'bts2']);
+
+    /** Matières disposant d'un générateur procédural alternant avec `FACT_BANKS`. */
     const HAS_PROCEDURAL_SET = new Set([
         'francais', 'anglais', 'allemand', 'espagnol', 'arts', 'histoire', 'geo', 'svt',
         'physique', 'chimie', 'techno', 'emc', 'philo', 'nsi', 'ses', 'hggsp',
@@ -4653,9 +5228,18 @@ const QuestionBank = (() => {
         'electrotech', 'biopathologie', 'spcl', 'rh_comm', 'architecture_habitat',
         'llce', 'pse',
     ]);
+
+    /** Caches mémoire internes : viviers filtrés par (matière, niveau) et decks mélangés (plafonnés à 500 clés). */
     const _niveauBankCache = new Map();
     const _shuffledDeckCache = new Map();
 
+    /**
+     * Normalise les alias historiques d'identifiants de matière vers leur clé
+     * canonique interne (`technologie` → `techno`, `deutsch` → `allemand`).
+     *
+     * @param {string} subjectId - Identifiant brut de la matière.
+     * @returns {string} Clé canonique dans `FACT_BANKS` et `HAS_PROCEDURAL_SET`.
+     */
     function canonicalSubjectId(subjectId) {
         const s = String(subjectId || '');
         if (s === 'technologie') return 'techno';
@@ -4664,10 +5248,14 @@ const QuestionBank = (() => {
     }
 
     /**
-     * Filtre la banque de questions pour un niveau scolaire donné.
-     * Garantit un vivier riche (≥ 18 questions quand disponible) en priorisant
-     * strictement la classe exacte puis le même cycle (collège ou lycée) afin
-     * d'éliminer les répétitions rapides sans jamais mélanger collège et lycée.
+     * Filtre la banque factuelle (`FACT_BANKS`) pour un niveau scolaire donné avec mise en cache.
+     * Garantit un vivier riche (seuil >= 18 questions quand disponible) en priorisant
+     * strictement la classe exacte puis le même cycle (`COLLEGE_LEVEL_SET` ou
+     * `LYCEE_LEVEL_SET`) afin d'éviter les boucles courtes sans jamais mélanger Collège et Lycée.
+     *
+     * @param {string} subjectId - Identifiant ou alias de la matière.
+     * @param {string} niveau - Niveau scolaire cible (brut ou normalisé).
+     * @returns {Array<Object>} Liste des entrées factuelles éligibles pour ce niveau.
      */
     function getQuestionsForNiveau(subjectId, niveau) {
         const canonId = canonicalSubjectId(subjectId);
@@ -4704,7 +5292,13 @@ const QuestionBank = (() => {
         return res;
     }
 
-    /** Calcule une signature normalisée unique d'une question pour éviter les répétitions. */
+    /**
+     * Calcule une signature textuelle normalisée (minuscules, sans accents ni ponctuation)
+     * permettant d'identifier de manière fiable deux questions équivalentes pour l'anti-répétition.
+     *
+     * @param {Object} lesson - Objet leçon (`type`, `q`, `textWithBlanks`).
+     * @returns {string} Signature normalisée, ou chaîne vide si entrée invalide.
+     */
     function questionSignature(lesson) {
         if (!lesson || typeof lesson !== 'object') return '';
         const raw = [
@@ -4719,7 +5313,18 @@ const QuestionBank = (() => {
             .trim();
     }
 
-    /** Générateur unifié avec alternance procédurale / questions de cours sans répétition */
+    /**
+     * Génère une leçon pour toute matière hors Mathématiques en alternant de manière
+     * déterministe entre générateur procédural (`(safeIndex + safeVariant) % 2 === 1`)
+     * et deck factuel mélangé par passe (`_shuffledDeckCache`, éviction FIFO à 500 entrées).
+     * Supporte les formats `qcm`, `vrai_faux` et `reponse_courte`.
+     *
+     * @param {string} subjectId - Identifiant de la matière.
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} niveau - Niveau scolaire brut ou normalisé.
+     * @param {number} [variant=0] - Numéro de variante.
+     * @returns {Object} Leçon prête pour le moteur de quiz.
+     */
     function generateBankLesson(subjectId, index, niveau, variant = 0) {
         const canonId = canonicalSubjectId(subjectId);
         const norm = normalizeNiveau(niveau);
@@ -4848,7 +5453,18 @@ const QuestionBank = (() => {
         };
     }
 
-    /** Génère une variante distincte de toutes les questions déjà présentes dans `forbiddenSet`. */
+    /**
+     * Génère une variante dont l'énoncé (`q`) n'appartient pas encore à `forbiddenSet`.
+     * Sonde jusqu'à 24 décalages déterministes (d'abord sur la variante, puis sur
+     * l'index de niveau au-delà de 12 essais) afin de garantir la diversité des niveaux.
+     *
+     * @param {string} subjectId - Identifiant de la matière.
+     * @param {number} idx - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @param {number} startVar - Indice de variante initial.
+     * @param {Set<string>} forbiddenSet - Ensemble des énoncés déjà utilisés à éviter.
+     * @returns {Object} Leçon distincte (ou meilleur candidat si vivier épuisé).
+     */
     function generateDistinctVariant(subjectId, idx, norm, startVar, forbiddenSet) {
         let candidate = QuestionBank.generateOne(subjectId, idx, norm, startVar);
         if (!forbiddenSet || !candidate || !candidate.q || !forbiddenSet.has(candidate.q)) {
@@ -4865,7 +5481,18 @@ const QuestionBank = (() => {
         return candidate;
     }
 
-    /** Attache des variantes paresseuses (lazy) garanties distinctes : 3x plus rapide au démarrage, 100 % rétrocompatible. */
+    /**
+     * Attache une propriété `variants` paresseuse (getter/setter mis en cache) sur
+     * une leçon. Au premier accès, génère 2 variantes supplémentaires garanties
+     * distinctes de la question de base (`[lesson, l1, l2]`), divisant par ~3 le coût
+     * CPU de `extend()` au chargement tout en restant 100 % rétrocompatible.
+     *
+     * @param {Object} lesson - Leçon de base (variante 0).
+     * @param {string} subjectId - Identifiant de la matière.
+     * @param {number} index - Indice du niveau (0-based).
+     * @param {string} norm - Niveau scolaire normalisé.
+     * @returns {Object} La leçon enrichie de son getter `variants`.
+     */
     function attachLazyVariants(lesson, subjectId, index, norm) {
         if (lesson.variants && lesson.variants.length > 0) return lesson;
         let cachedVariants = null;
@@ -4889,7 +5516,9 @@ const QuestionBank = (() => {
         return lesson;
     }
 
-    /* ================= API publique ================= */
+    /* ==========================================================================
+       4. API PUBLIQUE & EXPORTS UNIVERSELS
+       ========================================================================== */
 
     return {
         normalizeNiveau,
@@ -4898,7 +5527,15 @@ const QuestionBank = (() => {
         questionSignature,
 
         /**
-         * Génère UNE seule leçon pour une matière, un numéro, un niveau et une variante.
+         * Génère UNE seule leçon déterministe pour une matière, un numéro de niveau,
+         * une classe et un indice de variante (aiguille `maths` vers `generateMathLesson`
+         * et les 42 autres matières vers `generateBankLesson`).
+         *
+         * @param {string} subjectId - Identifiant de la matière.
+         * @param {number} index - Indice du niveau (0-based).
+         * @param {string} niveau - Niveau scolaire brut ou normalisé.
+         * @param {number} [variant=0] - Indice de variante.
+         * @returns {Object} Leçon générée (`qcm`, `vrai_faux` ou `reponse_courte`).
          */
         generateOne(subjectId, index, niveau, variant = 0) {
             const norm = normalizeNiveau(niveau);
@@ -4910,10 +5547,14 @@ const QuestionBank = (() => {
         },
 
         /**
-         * Étend une matière (objet DASH_SUBJECTS) jusqu'à `totalCount` niveaux,
-         * avec un contenu adapté au niveau scolaire (`niveau`) pour les 100 niveaux,
-         * tout en évitant la répétition des questions d'un niveau ou d'une variante à l'autre.
-         * Optimisé via variantes paresseuses (génération à la demande).
+         * Étend une définition de matière (`DASH_SUBJECTS`) jusqu'à `totalCount` niveaux
+         * (typiquement 100) adaptés à la classe `niveau`, en évitant toute répétition
+         * d'énoncé d'un niveau à l'autre et en attachant des variantes paresseuses (`lazy`).
+         *
+         * @param {Object} subject - Objet matière source (`id`, `lessons`, métadonnées).
+         * @param {number} totalCount - Nombre total de niveaux souhaités.
+         * @param {string} niveau - Niveau scolaire cible.
+         * @returns {Object} Clone de `subject` dont `lessons` contient `totalCount` entrées.
          */
         extend(subject, totalCount, niveau) {
             const norm = normalizeNiveau(niveau);
@@ -4936,8 +5577,15 @@ const QuestionBank = (() => {
         },
 
         /**
-         * Récupère une leçon / variante spécifique du niveau.
-         * Si `variant >= variants.length`, génère dynamiquement une nouvelle variante inédite.
+         * Récupère une leçon ou l'une de ses variantes pour un niveau donné.
+         * Si `variant >= lesson.variants.length`, génère dynamiquement à la volée une
+         * variante supplémentaire via `generateOne` (utile en cas de tentatives multiples).
+         *
+         * @param {Object|string} subjectOrId - Objet matière déjà étendu ou identifiant brut.
+         * @param {number} index - Indice du niveau (0-based).
+         * @param {string} niveau - Niveau scolaire cible.
+         * @param {number} [variant=0] - Numéro de variante demandée.
+         * @returns {Object} Leçon sélectionnée ou générée.
          */
         getLesson(subjectOrId, index, niveau, variant = 0) {
             const norm = normalizeNiveau(niveau);
@@ -4959,6 +5607,7 @@ const QuestionBank = (() => {
     };
 })();
 
+/* Exposition universelle : navigateur (`window` / `globalThis`) et Node.js (`module.exports`) */
 if (typeof window !== 'undefined') window.QuestionBank = QuestionBank;
 if (typeof globalThis !== 'undefined') globalThis.QuestionBank = QuestionBank;
 if (typeof module !== 'undefined' && module.exports) module.exports = QuestionBank;

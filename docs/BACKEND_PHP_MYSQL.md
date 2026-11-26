@@ -1,299 +1,275 @@
-# Backend PHP & MySQL — EDUQUEST v2.0.0
+# Backend PHP 8 & MySQL — EDUQUEST v2.1.2
 
-Ce document explique **tout le fonctionnement serveur** d'EDUQUEST : comment le jeu (écrit en JavaScript) est relié à la base MySQL, quelles tables sont utilisées, quelles routes d'API existent, comment la sécurité est assurée et comment le site est déployé sur AlwaysData.
+Ce document décrit en détail l'architecture serveur d'EDUQUEST : comment le moteur de jeu JavaScript est relié à la base MySQL, quelles tables et vues existent, l'ensemble des 6 routes d'API JSON/multipart, les contrôles de sécurité/anti-triche, l'environnement local VS Code + XAMPP et le déploiement continu sur AlwaysData.
 
-> Tout le code est open source et commitable. Les **seules** informations qui ne sont jamais dans le dépôt sont les identifiants MySQL (voir [§ 8](#8-ce-qui-nest-pas-dans-le-dépôt-et-pourquoi)).
+> Tout le code est open source (GPL-3.0-or-later) et versionné. Les **seules** données absentes du dépôt sont les identifiants MySQL (`includes/config.local.json` ou `includes/config.local.php`, ignorés par `.gitignore`).
 
 ---
 
 ## Sommaire
 
 1. [Vue d'ensemble](#1-vue-densemble)
-2. [Arborescence du backend](#2-arborescence-du-backend)
-3. [Cycle de vie d'une page](#3-cycle-de-vie-dune-page)
-4. [Base de données](#4-base-de-données)
-5. [Correspondance clés du jeu ⇄ tables](#5-correspondance-clés-du-jeu--tables)
-6. [Routes d'API](#6-routes-dapi)
-7. [Sécurité](#7-sécurité)
-8. [Ce qui n'est pas dans le dépôt (et pourquoi)](#8-ce-qui-nest-pas-dans-le-dépôt-et-pourquoi)
+2. [Arborescence complète du backend](#2-arborescence-complète-du-backend)
+3. [Cycle de vie d'une page PHP](#3-cycle-de-vie-dune-page-php)
+4. [Schéma de base de données MySQL](#4-schéma-de-base-de-données-mysql)
+5. [Correspondance clés du jeu ⇄ tables SQL](#5-correspondance-clés-du-jeu--tables-sql)
+6. [Catalogue complet des routes d'API](#6-catalogue-complet-des-routes-dapi)
+7. [Sécurité & anti-triche](#7-sécurité--anti-triche)
+8. [Configuration & fichiers exclus de Git](#8-configuration--fichiers-exclus-de-git)
 9. [Déploiement GitHub → AlwaysData](#9-déploiement-github--alwaysdata)
-10. [Développement en local](#10-développement-en-local)
+10. [Développement en local (XAMPP & VS Code)](#10-développement-en-local-xampp--vs-code)
 11. [Intégration n8n](#11-intégration-n8n)
-12. [Dépannage](#12-dépannage)
+12. [Dépannage & diagnostic CLI](#12-dépannage--diagnostic-cli)
 
 ---
 
 ## 1. Vue d'ensemble
 
-Le moteur du jeu (`js/app.js`, `js/db.js`, …) a été conçu pour lire et écrire ses données dans le `localStorage` du navigateur. Plutôt que de réécrire ces ~1 Mo de JavaScript, le backend PHP **alimente** ce `localStorage` depuis MySQL et **récupère** chaque modification :
+Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit son état dans le `localStorage` cloisonné par compte. Le backend PHP 8 + MySQL **hydrate** ce stockage à chaque chargement de page et **synchronise** chaque mutation via une file persistée, tout en exécutant côté serveur les opérations sensibles (authentification, correction des quiz SQL/IA, appels Multi-IA, téléversements d'images et validation anti-triche) :
 
 ```text
-                ┌──────────────────────────── Navigateur ────────────────────────────┐
-                │                                                                     │
- MySQL ──PHP──▶ │ window.EDUQUEST_SERVER ──▶ js/server-sync.js ──▶ localStorage ◀──▶ jeu (app.js, db.js…)
-   ▲            │   (état du joueur)          (hydratation)          │                 │
-   │            │                                                    │ setItem()        │
-   │            │                          js/server-sync.js ◀───────┘ (interception)   │
-   │            └──────────────────────────────────┬──────────────────────────────────┘
-   │                                               │ POST api/sync.php (file d'attente)
-   └────────────── includes/state.php ◀────────────┘
+                ┌────────────────────────────── Navigateur ──────────────────────────────┐
+                │                                                                        │
+ MySQL ──PHP──▶ │ window.EDUQUEST_SERVER ──▶ js/server-sync.js ──▶ localStorage ◀──▶ Jeu │
+   ▲            │   (état + CSRF + quiz)       (hydratation)          │                  │
+   │            │                                                     │ setItem/remove   │
+   │            │                            js/server-sync.js ◀──────┘ (interception)   │
+   │            └─────────────┬────────────────────┬────────────────────┬────────────────┘
+   │                          │                    │                    │
+   │            POST api/sync.php     POST api/quiz.php    POST api/ai.php (+ auth/members/upload)
+   └─────── includes/state.php ◀──── includes/questions.php ◀───────────┘
 ```
 
-- **Joueur connecté** : ses données sont lues dans MySQL à chaque page et toute modification y est renvoyée.
-- **Invité** (non connecté) : le jeu reste jouable, les données restent dans le navigateur (aucune synchronisation).
-- **Base indisponible** : le site bascule automatiquement en mode local (comme la version 1.x).
+- **Joueur connecté :** hydratation depuis MySQL à chaque page, sauvegarde incrémentale transactionnelle vers `api/sync.php`, correction serveur des questions SQL (`api/quiz.php`) et IA (`api/ai.php`).
+- **Invité (non connecté) :** expérience 100 % fonctionnelle dans le navigateur (aucune écriture en base).
+- **Base indisponible :** bascule automatique en mode hors-ligne local (PWA + `localStorage`) avec avertissement discret en console.
 
 ---
 
-## 2. Arborescence du backend
+## 2. Arborescence complète du backend
 
 ```text
-├── index.php, dashboard.php, map.php,      # Pages : require includes/bootstrap.php
-│   admin.php, credits.php, legal.php       #         + eq_head_bridge() dans le <head>
-├── creation_tables.txt                     # Commandes SQL de création des tables (phpMyAdmin)
-├── .htaccess                               # index.php par défaut, fichiers sensibles interdits, redirections .html → .php
-├── .github/workflows/deploy.yml            # Déploiement automatique sur AlwaysData
-├── outils/diagnostic.php                   # Vérification de la liaison à la base (SSH uniquement)
-├── includes/                               # Code PHP non accessible depuis le web (includes/.htaccess)
-│   ├── config.php                          # Lecture de la configuration (aucun mot de passe dedans)
+├── index.php, dashboard.php, map.php,      # 6 pages PHP : require includes/bootstrap.php
+│   admin.php, credits.php, legal.php       #               + eq_head_bridge() dans <head>
+├── media.php                               # Service sécurisé des images de la table `medias`
+├── creation_tables.txt                     # Script SQL idempotent (12 tables, 3 vues, amorçage)
+├── .htaccess                               # Règles Apache (fichiers interdits, headers, 301 .html→.php)
+├── .github/workflows/deploy.yml            # CI/CD SSH AlwaysData + génération config.local.json
+├── outils/                                 # Scripts CLI / dev (bloqué du web par outils/.htaccess)
+│   ├── dev-router.php                      # Routeur de sécurité pour `php -S 127.0.0.1:8000`
+│   └── diagnostic.php                      # Diagnostic CLI PHP / config / PDO / tables / admins
+├── includes/                               # Bibliothèque serveur (bloquée du web par includes/.htaccess)
+│   ├── config.php                          # Résolution de configuration (défauts → env → .json → .php)
 │   ├── config.local.example.php            # Modèle de configuration locale
-│   ├── db.php                              # Connexion PDO MySQL, eq_query(), eq_upsert(), compteurs kv_counters
-│   ├── bootstrap.php                       # Session, CSRF, utilisateur connecté, réponses JSON, eq_head_bridge()
-│   ├── accounts.php                        # Création de compte, vérification / hachage des mots de passe
-│   ├── state.php                           # Correspondance clés du jeu ⇄ tables (lecture et écriture)
-│   └── questions.php                       # Lecture de questions_bank → leçons du jeu
-├── api/
-│   ├── auth.php                            # Connexion, inscription, déconnexion, profil, code PIN admin
-│   ├── members.php                         # Gestion des comptes (panneau admin)
-│   ├── sync.php                            # Enregistrement des données modifiées par le jeu
-│   └── upload.php                          # Envoi d'une image (admin) → table medias
-├── media.php                               # Affiche une image de la table medias
+│   ├── db.php                              # Singleton PDO, eq_query(), eq_upsert(), kv_counters
+│   ├── accounts.php                        # Création de compte, bcrypt, anti-énumération
+│   ├── bootstrap.php                       # Session durcie, CSRF, CSP/headers, PIN/inactivité, eq_head_bridge()
+│   ├── state.php                           # Mapping localStorage ⇄ SQL + garde-fous anti-triche
+│   └── questions.php                       # Lecture publique questions_bank + correction serveur Levenshtein
+├── api/                                    # 6 routes JSON / multipart (POST + CSRF obligatoire)
+│   ├── auth.php                            # login, register, logout, lock_admin, me, profile, verify_pin
+│   ├── members.php                         # CRUD membres + resetProgress (admin uniquement)
+│   ├── sync.php                            # Synchronisation transactionnelle localStorage → MySQL
+│   ├── quiz.php                            # Correction serveur des questions de `questions_bank`
+│   ├── ai.php                              # Proxy serveur Multi-IA anti-SSRF + coffre-fort de réponses
+│   └── upload.php                          # Upload sécurisé d'images admin → table `medias`
 └── js/
-    ├── server-sync.js                      # Pont localStorage ⇄ MySQL (chargé avant les scripts du jeu)
-    └── db.js                               # Bascule auth / membres / PIN vers l'API PHP quand le serveur est présent
+    ├── server-sync.js                      # Pont hydratation + file d'envoi persistée (`eduquest_sync_pending`)
+    ├── ai-provider.js                      # Délègue au proxy `api/ai.php` dès que le serveur est actif
+    └── db.js                               # Bascule auth / membres / PIN / suppression vers les routes PHP
 ```
 
 ---
 
-## 3. Cycle de vie d'une page
+## 3. Cycle de vie d'une page PHP
 
-1. **`includes/bootstrap.php`** (première ligne de chaque page) : ouvre la session PHP (`EDUQUESTSID`, HttpOnly, SameSite=Lax, Secure en HTTPS), crée le jeton CSRF, envoie `Cache-Control: no-store`.
-2. **`eq_head_bridge()`** dans le `<head>` : construit l'état du joueur (`eq_build_state()`) et l'injecte :
-   ```js
-   window.EDUQUEST_SERVER = {
-     apiBase: 'api/', csrf: '…', user: { id, email, username, role } | null,
-     state: { 'eduquest_opts_u_…': '…', 'eduquest_prog_u_…_maths_6eme': '…', … },
-     generatedAt: 1764080000000,      // horodatage serveur (ms)
-     questions: [ { m: 'maths', l: '6eme', q: { type: 'qcm', … } } ]   // dashboard.php et map.php
-   };
-   ```
-3. **`js/server-sync.js`** (chargé juste après) :
-   - recopie `state` dans le `localStorage` (les clés du joueur absentes côté serveur sont supprimées) ;
-   - écrit la session (`eduquest_session`) à partir de `user` ;
-   - intercepte `localStorage.setItem/removeItem` : chaque clé synchronisable modifiée est mise dans une **file d'attente persistée** (`eduquest_sync_pending`) puis envoyée à `api/sync.php` (regroupée, ~0,7 s après la dernière modification, et à la fermeture de la page).
-4. Les scripts du jeu démarrent et lisent le `localStorage` comme avant.
-
-**Protection contre la perte de données :**
-- une clé en attente d'envoi n'est **jamais écrasée** par la version du serveur ; elle est renvoyée au chargement suivant ;
-- une page plus ancienne que les dernières données reçues (ex. servie depuis le cache hors-ligne) est détectée grâce à `generatedAt` / `eduquest_sync_stamp` et n'écrase rien ;
-- à la déconnexion, les modifications en attente sont envoyées avant la fermeture de la session.
-
----
-
-## 4. Base de données
-
-Les tables du site se créent en collant [`creation_tables.txt`](../creation_tables.txt) dans l'onglet **SQL** de phpMyAdmin (idempotent : `IF NOT EXISTS`, `INSERT IGNORE`).
-
-| Table | Rôle |
-|---|---|
-| `joueurs` | Comptes : `email`, `username`, `password_hash` (bcrypt), `role` (`eleve` / `admin`), `niveau`, `filiere`, `xp`, `coins`, `streak`, `max_streak`, `cree_le`, `derniere_cnx` |
-| `parametres` | Options de jeu (une ligne par option ; `type_valeur` = `string` ou `json`) |
-| `progression` | Une ligne par niveau débloqué ou réussi : `matiere`, `niveau` (classe), `niveau_num` (1–100), `etoiles` (0–3), `debloque`, `termine_le` |
-| `quetes_journalieres` | État complet des missions du jour (JSON) par date, `bonus_reclame` |
-| `inventaire` | Potions (`categorie = 'booster'`, `quantite`) et articles achetés (`categorie = 'article'`, `equipe`) |
-| `donnees_joueur` | Données JSON : `streak`, `boosters_history`, `attempts` (anti-triche), `adaptive` (anti-répétition) |
-| `configuration_globale` | Configuration complète du panneau admin (`admin_data`), sécurité admin (`admin_security`), journal d'audit (`admin_audit`) |
-| `configuration_site` / `configuration_ia` | Copies lisibles de `siteConfig` / `aiConfig`, mises à jour à chaque enregistrement admin |
-| `matieres_config` / `lecons_manuelles` | Référentiel des 43 matières officielles |
-| `medias` | Images envoyées depuis le panneau admin (photos des crédits), servies par `media.php?id=…` |
-| Vues `v_progression_joueur`, `v_resume_joueur`, `v_classement_general` | Requêtes prêtes à l'emploi pour phpMyAdmin |
-
-Les colonnes de clé (`parametres.cle`, `progression.matiere/niveau`, `inventaire.item_id`) sont en `utf8mb4_bin` (sensibles à la casse) pour éviter les collisions entre clés du jeu.
-
-Tables du workflow n8n (déjà présentes, non créées par le site) : `profils`, `questions_bank`, `questions_historique`, `session_logs`, `kv_counters`, `kv_cache` — voir [§ 11](#11-intégration-n8n).
+1. **`includes/bootstrap.php`** (ligne 1 de chaque page) :
+   - masque `display_errors` si `debug` est faux ;
+   - démarre la session `EDUQUESTSID` (`HttpOnly`, `SameSite=Lax`, `Secure` en HTTPS, `use_strict_mode=1`) ;
+   - envoie les en-têtes de sécurité HTTP (`Cache-Control: no-store`, `CSP`, `X-Frame-Options: DENY`, `HSTS` en HTTPS…) ;
+   - crée le jeton CSRF 256 bits (`$_SESSION['csrf']`) s'il est absent.
+2. **`eq_head_bridge($withQuestions)`** dans le `<head>` (`$withQuestions = true` sur `dashboard.php` et `map.php`) :
+   - construit `window.EDUQUEST_SERVER` :
+     ```js
+     window.EDUQUEST_SERVER = {
+       apiBase: 'api/',
+       csrf: '…',
+       user: { id, email, username, role } | null,
+       state: { 'eduquest_opts_u_…': '…', 'eduquest_prog_u_…_maths_6eme': '…', … },
+       generatedAt: 1764080000000,
+       version: '2.1.2',
+       hasServerAi: true | false,
+       questions: [ { m: 'maths', l: '6eme', q: { type: 'qcm', title, q, opts, bankId, serverValidated: true } } ]
+     };
+     ```
+   - charge immédiatement `js/server-sync.js`.
+3. **`js/server-sync.js`** :
+   - vérifie la fraîcheur (`generatedAt` vs `eduquest_sync_stamp`) pour ignorer une page périmée ;
+   - hydrate `localStorage` sans jamais écraser une clé encore présente dans `eduquest_sync_pending` ;
+   - intercepte `localStorage.setItem` / `removeItem` et groupe les envois vers `api/sync.php` (~700 ms de debounce + flush sur `pagehide` / déconnexion).
 
 ---
 
-## 5. Correspondance clés du jeu ⇄ tables
+## 4. Schéma de base de données MySQL
 
-`<scope>` = `u_` + e-mail en minuscules, chaque caractère non alphanumérique remplacé par `_` (même règle que `_userScope()` dans `js/db.js`). Implémentation : `includes/state.php`.
+Le script [`creation_tables.txt`](../creation_tables.txt) crée de façon idempotente **12 tables** et **3 vues** (collation `utf8mb4_unicode_ci`, clés techniques en `utf8mb4_bin` sensibles à la casse) :
 
-| Clé `localStorage` | Lecture (`eq_build_state`) / écriture (`eq_apply_change`) |
+| Table / Vue | Rôle principal |
 |---|---|
-| `eduquest_opts_<scope>` | `parametres` (remplacement complet) + `joueurs.xp` / `joueurs.coins` (depuis `dash_xp` / `dash_coins`) + miroir `inventaire` des articles (`dash_ownedSkins`, `dash_equipped*`) |
-| `eduquest_niveau_<scope>` | `joueurs.niveau` (+ mise à jour de `profils`) |
-| `eduquest_filiere_<scope>` | `joueurs.filiere` (+ mise à jour de `profils`) |
-| `eduquest_prog_<scope>_<matière>_<classe>` | `progression` (lignes ajoutées / modifiées / supprimées ; `termine_le` conservé) |
-| `eduquest_quests_<scope>` | `quetes_journalieres` (ligne de la date du jour ; lecture = date la plus récente) |
-| `eduquest_boosters_<scope>` | `inventaire` (`categorie = 'booster'`) |
-| `eduquest_streak_<scope>` | `donnees_joueur.streak` + `joueurs.streak` / `joueurs.max_streak` |
+| `joueurs` | Comptes : `email` (UNIQUE), `username`, `password_hash` (bcrypt), `role` (`eleve`/`admin`), `niveau`, `filiere`, `xp`, `coins`, `streak`, `max_streak`, `cree_le`, `derniere_cnx` |
+| `parametres` | Options du joueur (1 ligne par clé autorisée ; `type_valeur` = `string` ou `json`) |
+| `progression` | 1 ligne par `(joueur_id, matiere, niveau, niveau_num)` débloqué ou réussi (`etoiles` 0–3, `debloque`, `termine_le`) |
+| `quetes_journalieres` | État JSON complet des 3 missions quotidiennes par `(joueur_id, date_quete)` et flag `bonus_reclame` |
+| `inventaire` | Potions consommables (`categorie = 'booster'`, `quantite`) et articles boutique (`categorie = 'article'`, `equipe`) |
+| `donnees_joueur` | Blocs JSON : `streak`, `boosters_history`, `attempts` (anti-triche), `adaptive` (anti-répétition 240 signatures) |
+| `configuration_globale` | Blocs admin JSON : `admin_data`, `admin_security` (PIN hash + délai d'inactivité), `admin_audit` (100 derniers événements) |
+| `configuration_site`, `configuration_ia` | Miroirs lisibles dans phpMyAdmin de `siteConfig` et `aiConfig` (clés API masquées en `***`) |
+| `matieres_config`, `lecons_manuelles` | Référentiel des 43 matières officielles (amorcé par `INSERT IGNORE`) et leçons manuelles |
+| `medias` | Images téléversées en admin (`nom`, `type_mime`, `taille`, `donnees` `MEDIUMBLOB`, `joueur_id`), servies par `media.php?id=N` |
+| `v_progression_joueur`, `v_resume_joueur`, `v_classement_general` | Vues analytiques SQL prêtes pour le suivi pédagogique et phpMyAdmin |
+
+---
+
+## 5. Correspondance clés du jeu ⇄ tables SQL
+
+`<scope>` = `u_` + e-mail en minuscules, tout caractère non alphanumérique remplacé par `_` (`eq_scope()` dans `includes/state.php` = `_userScope()` dans `js/db.js`).
+
+| Clé `localStorage` | Lecture (`eq_build_state`) / Écriture (`eq_apply_change`) |
+|---|---|
+| `eduquest_opts_<scope>` | `parametres` (liste blanche 30 clés) + `joueurs.xp` / `joueurs.coins` + miroir `inventaire` (`article`) |
+| `eduquest_niveau_<scope>` | `joueurs.niveau` (+ synchronisation `profils`) |
+| `eduquest_filiere_<scope>` | `joueurs.filiere` (+ synchronisation `profils`) |
+| `eduquest_prog_<scope>_<matiere>_<classe>` | `progression` (continuité niveau N-1, saut ≤ 5, étoiles monotones, `termine_le` conservé) |
+| `eduquest_quests_<scope>` | `quetes_journalieres` (date du jour à l'écriture ; dernière date connue à la lecture) |
+| `eduquest_boosters_<scope>` | `inventaire` (`categorie = 'booster'`, pile ≤ 99, gain ≤ 10/sync) |
+| `eduquest_streak_<scope>` | `donnees_joueur.streak` + `joueurs.streak` / `joueurs.max_streak` (saut ≤ 5/sync) |
 | `eduquest_boosters_history_<scope>` | `donnees_joueur.boosters_history` |
-| `eduquest_attempts_<scope>` | `donnees_joueur.attempts` |
+| `eduquest_attempts_<scope>` | `donnees_joueur.attempts` (suppression interdite aux élèves) |
 | `eduquest_adaptive_<scope>` | `donnees_joueur.adaptive` |
-| `eduquest_admin_data` *(admin)* | `configuration_globale.admin_data` + `configuration_site` + `configuration_ia` |
-| `eduquest_admin_security` *(admin)* | `configuration_globale.admin_security` (le hash du PIN n'est jamais renvoyé au navigateur : il est remplacé par le marqueur `server`) |
-| `eduquest_admin_audit` *(admin)* | `configuration_globale.admin_audit` |
-
-Une valeur `null` (clé supprimée par le jeu) supprime les lignes correspondantes.
+| `eduquest_admin_data` *(admin)* | `configuration_globale.admin_data` (préservation `__SERVER_SECRET__`) + `configuration_site` + `configuration_ia` |
+| `eduquest_admin_security` *(admin)* | `configuration_globale.admin_security` (`pinHash` masqué en `'server'` à la lecture) |
+| `eduquest_admin_audit` *(admin)* | `configuration_globale.admin_audit` (plafonné à 100 entrées) |
 
 ---
 
-## 6. Routes d'API
+## 6. Catalogue complet des routes d'API
 
-Toutes les routes sont en **POST JSON** et exigent le jeton CSRF (en-tête `X-CSRF-Token` ou champ `csrf`). Réponse : `{ ok: true, … }` ou `{ ok: false, error: "message" }` avec un code HTTP adapté (400, 401, 403, 404, 409, 419 session expirée, 429 trop de tentatives, 503 base indisponible).
+Toutes les routes exigent `POST` + jeton CSRF valide (`X-CSRF-Token` ou champ `csrf`). Format de réponse uniforme : `{ ok: true, … }` ou `{ ok: false, error: "…" }` (codes HTTP `400`, `401`, `403`, `404`, `405`, `409`, `413`, `419`, `429`, `500`, `503`).
 
-### `api/auth.php`
-
-| `action` | Corps | Réponse |
+### A. `api/auth.php`
+| `action` | Paramètres | Effet / Réponse |
 |---|---|---|
-| `login` | `{ email, password }` | `{ user, username, role, pinRequired, state, generatedAt }` |
-| `register` | `{ email, username, password }` | idem `login` (refusé si `siteConfig.allowRegistration === false`) |
-| `logout` | `{}` | `{ ok: true }` (le jeton CSRF reste valide) |
-| `me` | `{}` | `{ user, state, generatedAt }` |
-| `profile` | `{ patch: { username?, password? } }` | `{ data: user }` |
-| `verify_pin` | `{ pin }` | `{ state, generatedAt }` — valide le code PIN admin pour la session |
+| `login` | `{ email, password }` | Vérifie le compte (rate-limit 8/mail, 30/IP), régénère session + CSRF, renvoie `{ user, role, pinRequired, state, generatedAt }` |
+| `register` | `{ email, username, password }` | Crée un compte `eleve` (si `allowRegistration !== false`, rate-limit 10/IP/h) et ouvre la session |
+| `logout` | `{}` | Détruit la session joueur, régénère l'ID et fait tourner le jeton `{ ok: true, csrf }` |
+| `lock_admin` | `{}` | Verrouille immédiatement la session admin (`unset pin_ok, admin_last_active`) |
+| `me` | `{}` | Retourne l'utilisateur courant et son `state` actualisé |
+| `profile` | `{ patch: { username?, password?, currentPassword? } }` | Modifie pseudo et/ou mot de passe (mot de passe actuel exigé pour un élève ; PIN + politique robuste pour un admin) |
+| `verify_pin` | `{ pin }` | Vérifie le code PIN admin (PBKDF2/SHA-256, max 5 essais) et déverrouille la session admin |
 
-### `api/members.php` (administrateur)
-
-| `action` | Corps | Effet |
+### B. `api/members.php` *(administrateur requis)*
+| `action` | Paramètres | Effet |
 |---|---|---|
-| `list` | `{}` | Liste des comptes avec classe, filière, XP, pièces, nombre de succès. Un non-admin ne reçoit que `adminCount`. |
-| `create` | `{ email, username, password, role }` | Crée un compte élève ou admin (mot de passe admin : 8 car. min., lettre + chiffre) |
-| `update` | `{ email, patch: { username?, password?, role? } }` | Impossible de rétrograder le dernier admin |
-| `update_data` | `{ email, patch: { niveau?, filiere?, xp?, coins?, resetProgress? } }` | `resetProgress` vide progression, quêtes, potions et données de jeu |
-| `delete` | `{ email }` | Supprime le compte (cascade) + ses lignes `profils` / `questions_historique` |
+| `list` | `{}` | Liste complète des membres + statistiques (non-admin : retourne uniquement `data: []` et `adminCount: 0|1`) |
+| `create` | `{ email, username, password, role }` | Crée un compte `eleve` ou `admin` (politique mot de passe robuste si `admin`) + audit |
+| `update` | `{ email, patch: { username?, password?, role? } }` | Met à jour le compte (interdit de rétrograder son propre compte ou le dernier admin) |
+| `update_data` | `{ email, patch: { niveau?, filiere?, xp?, coins?, resetProgress? } }` | Modifie les données de jeu en transaction (`resetProgress` vide progression, quêtes, boosters, `donnees_joueur` et remet XP/pièces/badges/score à l'état initial) |
+| `delete` | `{ email }` | Suppression transactionnelle RGPD (`ON DELETE CASCADE`) + purge des tables n8n `profils` et `questions_historique` |
 
-### `api/upload.php` (administrateur)
+### C. `api/sync.php` *(joueur connecté)*
+- **Corps :** `{ csrf, changes: { "<clé eduquest_*>": "<valeur>" | null } }` (max 50 clés élève / 200 admin, rate-limit 60 req/min).
+- **Réponse :** `{ ok: true, applied: string[], ignored: string[], serverTime: int }`. Chaque clé s'exécute dans sa propre transaction PDO via `eq_apply_change()`.
 
-`POST multipart/form-data`, champ `image` (PNG, JPEG, GIF ou WebP, 2 Mo max, type vérifié dans le contenu du fichier) → `{ ok: true, url: "media.php?id=12" }`. Utilisé par l'onglet Crédits : seule l'adresse de l'image est enregistrée dans la configuration, ce qui évite de saturer le stockage du navigateur (environ 5 Mo).
+### D. `api/quiz.php` *(correction serveur `questions_bank`)*
+- **Corps :** `{ action: 'check', bankId: int, answer: mixed }` (rate-limit 60 req/min).
+- **Réponse :** `{ ok: true, isCorrect: bool, explanation: string, answerKey: object }`. Journalise optionnellement dans `questions_historique` (n8n) si la table est présente.
 
-### `api/sync.php` (joueur connecté)
+### E. `api/ai.php` *(proxy Multi-IA anti-SSRF & coffre-fort de réponses)*
+| `action` | Accès | Effet |
+|---|---|---|
+| `fetch` | Joueur / Visiteur (30 req/min) | Sélectionne un fournisseur actif (`make_webhook`, `openai_compatible`, `gemini`), génère une question, stocke sa correction en `$_SESSION['ai_pending'][$qid]` et renvoie uniquement l'énoncé public |
+| `validate` | Joueur / Visiteur | Consomme `$_SESSION['ai_pending'][$qid]` (usage unique), corrige côté serveur (ou via `validateEndpoint` Make) et renvoie `{ isCorrect, explanation, answerKey }` |
+| `test` | Administrateur | Mesure la latence et valide le format de réponse d'un fournisseur précis (`providerId`) |
 
-```json
-{ "csrf": "…", "changes": { "eduquest_opts_u_eleve_ecole_fr": "{\"dash_xp\":\"120\"}", "eduquest_boosters_u_eleve_ecole_fr": null } }
-```
-Réponse : `{ ok, applied: [clés enregistrées], ignored: [clés refusées ou invalides], serverTime }`. Chaque clé est traitée dans sa propre transaction ; une clé qui n'appartient pas au joueur connecté (ou une clé admin envoyée par un non-admin) est ignorée.
-
----
-
-## 7. Sécurité
-
-| Sujet | Mesure |
-|---|---|
-| Mots de passe | `password_hash()` (bcrypt), jamais stockés ni renvoyés en clair. Rehachage automatique si l'algorithme évolue. |
-| Premier admin créé à la main | Un mot de passe saisi en clair dans phpMyAdmin est accepté **une fois** puis remplacé par son hash bcrypt (`eq_check_password`, `includes/accounts.php`). |
-| Création d'admins | Aucun écran public : seul un admin connecté peut créer d'autres comptes admin (onglet Membres). |
-| Sessions | Cookie `EDUQUESTSID` HttpOnly, SameSite=Lax, Secure en HTTPS, identifiant régénéré à la connexion / déconnexion. |
-| CSRF | Jeton aléatoire de 256 bits vérifié par `hash_equals` sur chaque route d'API. |
-| Force brute | `kv_counters` : 8 échecs par e-mail et 30 par IP sur 15 min, 5 essais de PIN admin. |
-| Droits admin | Revérifiés côté serveur à chaque requête (`eq_is_admin`) ; si un code PIN est activé, il doit être validé par `verify_pin` pour la session. |
-| Injection SQL | Requêtes préparées PDO partout (`eq_query`, `eq_upsert`). |
-| XSS | Contenus injectés en JSON avec `JSON_HEX_TAG` ; les questions sont échappées par `QuizEngine`. |
-| Fichiers | `includes/` et `tests/` interdits par `.htaccess` ; `.git`, fichiers cachés, `*.sql`, `*.md`, `*.zip`, `package.json`, `creation_tables.txt` interdits depuis le web. |
-| Cache | Pages en `Cache-Control: no-store` ; le service worker ne met jamais `api/` en cache. |
+### F. `api/upload.php` *(administrateur)* & `media.php`
+- `POST api/upload.php` (`multipart/form-data`, champ `image`, max 2 Mo, PNG/JPEG/GIF/WebP, double contrôle MIME + ré-encodage GD) → `{ ok: true, url: "media.php?id=12" }`.
+- `GET media.php?id=12` sert le blob avec cache immuable 1 an et `CSP: default-src 'none'; sandbox`.
 
 ---
 
-## 8. Ce qui n'est pas dans le dépôt (et pourquoi)
+## 7. Sécurité & anti-triche
 
-| Fichier ignoré (`.gitignore`) | Raison |
+L'analyse complète (modèle de menace, headers CSP/HSTS, anti-SSRF, bornes anti-triche, hachage bcrypt/PBKDF2, PIN, audit et isolation PWA) est détaillée dans **[SECURITE.md](SECURITE.md)**.
+
+---
+
+## 8. Configuration & fichiers exclus de Git
+
+| Fichier ignoré (`.gitignore`) | Rôle |
 |---|---|
-| `includes/config.local.json` | Contient le mot de passe MySQL. **Généré sur le serveur** par le workflow à partir des secrets GitHub. |
-| `includes/config.local.php` | Configuration facultative pour travailler en local (copie de `config.local.example.php` avec vos identifiants). |
-| `*.zip` | Archives et sauvegardes locales (l'historique git suffit). |
+| `includes/config.local.json` | Généré sur AlwaysData par `.github/workflows/deploy.yml` depuis les Secrets GitHub (`umask 077`). |
+| `includes/config.local.php` | Surcharge locale manuelle pour XAMPP / WAMP / MAMP (copie de `includes/config.local.example.php`). |
+| `*.zip` | Archives locales. |
 
-Tout le reste (code, schéma SQL, workflow, documentation) est versionné.
-
-**Ordre de lecture de la configuration** (`includes/config.php`) : valeurs par défaut → variables d'environnement `EDUQUEST_DB_HOST/PORT/NAME/USER/PASS`, `EDUQUEST_DEBUG` → `config.local.json` → `config.local.php`.
+**Ordre de résolution effectif dans `includes/config.php` :**
+1. Valeurs par défaut (`127.0.0.1:3306`, base `eduquest`, utilisateur `root`, mot de passe vide)
+2. Variables d'environnement (`EDUQUEST_DB_HOST`, `EDUQUEST_DB_PORT`, `EDUQUEST_DB_NAME`, `EDUQUEST_DB_USER`, `EDUQUEST_DB_PASS`, `EDUQUEST_DEBUG`)
+3. `includes/config.local.json`
+4. `includes/config.local.php` *(prioritaire)*
 
 ---
 
 ## 9. Déploiement GitHub → AlwaysData
 
-Le serveur AlwaysData contient un **clone git** du dépôt. Le workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), déclenché par un push sur `main` (ou manuellement) :
-1. se connecte en SSH (`appleboy/ssh-action`) ;
-2. exécute `git fetch origin main` puis `git reset --hard origin/main` dans `DEPLOY_PATH` ;
-3. écrit `includes/config.local.json` à partir des secrets (le fichier étant ignoré par git, le `reset` ne l'efface pas).
-
-**Secrets GitHub** (*Settings → Secrets and variables → Actions*) :
-
-| Secret | Contenu |
-|---|---|
-| `ALWAYSDATA_HOST`, `ALWAYSDATA_USER`, `ALWAYSDATA_SSH_KEY`, `DEPLOY_PATH` | Connexion SSH et dossier du site |
-| `DB_HOST` | ex. `mysql-moncompte.alwaysdata.net` |
-| `DB_NAME` | ex. `moncompte_eduquest` |
-| `DB_USER` | utilisateur MySQL |
-| `DB_PASSWORD` | mot de passe MySQL |
-| `DB_PORT` *(facultatif)* | si différent de 3306 |
-
-`DB_HOST`, `DB_NAME`, `DB_USER` et `DB_PORT` peuvent aussi être déclarés en **Variables**.
-
-**Première mise en ligne :**
-1. Créer les secrets ci-dessus, puis pousser sur `main`.
-2. phpMyAdmin → sélectionner la base → onglet **SQL** → coller `creation_tables.txt` → Exécuter.
-3. Créer le premier administrateur (requête en commentaire à la fin de `creation_tables.txt`), puis se connecter immédiatement sur `admin.php`.
+Le workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) (déclenché sur `push` vers `main` ou manuellement) :
+1. Vérifie les 8 secrets obligatoires (`ALWAYSDATA_HOST`, `ALWAYSDATA_USER`, `ALWAYSDATA_SSH_KEY`, `DEPLOY_PATH`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, plus `DB_PORT` optionnel).
+2. Exécute `git fetch origin main && git reset --hard origin/main` en SSH dans `DEPLOY_PATH`.
+3. Écrit `includes/config.local.json` en `umask 077` depuis les secrets.
+4. Exécute `php outils/diagnostic.php` pour valider la liaison MySQL immédiatement après déploiement.
 
 ---
 
-## 10. Développement en local
+## 10. Développement en local (XAMPP & VS Code)
 
-Prérequis : PHP ≥ 8.0 avec `pdo_mysql` et `mbstring`, MySQL ou MariaDB (XAMPP, WAMP, MAMP, Laragon…).
+L'espace de travail est préconfiguré dans `.vscode/` pour lancer PHP immédiatement sous Windows/XAMPP :
+- **`.vscode/settings.json`** : pointe sur `C:\xampp\php\php.exe` (PHP 8.2.12), active `intelephense`, configure `phpserver` sur `127.0.0.1:8000` avec `outils/dev-router.php` et active `EDUQUEST_DEBUG=true` dans le terminal intégré.
+- **`.vscode/tasks.json`** :
+  - `PHP : Démarrer le serveur local (http://127.0.0.1:8000)` *(tâche de build par défaut, `Ctrl+Shift+B`)* — lance `php -S 127.0.0.1:8000 outils/dev-router.php` ;
+  - `MySQL : Démarrer XAMPP MySQL` ;
+  - `PHP : Vérifier la syntaxe (php -l)` ;
+  - `Tests : Suite unitaire Node.js` *(tâche de test par défaut)*.
+- **`.vscode/launch.json`** : lance Chrome ou Edge directement sur `http://127.0.0.1:8000/index.php`, écoute Xdebug sur le port `9003` ou exécute le script PHP courant en CLI.
+- **`.vscode/extensions.json`** : recommande `intelephense`, `phpserver`, `php-debug`, `vscode-mysql-client2` et `eslint`.
 
-1. Placer le dépôt dans le dossier web (ex. `htdocs/eduquest`).
-2. Créer une base vide `eduquest` dans phpMyAdmin et y exécuter `creation_tables.txt`.
-3. Copier `includes/config.local.example.php` en `includes/config.local.php` et renseigner les identifiants (souvent `root` / mot de passe vide ; MAMP : `root` / `root`, port 8889).
-4. Ouvrir `http://localhost/eduquest/`.
-
-Alternative sans fichier : définir les variables d'environnement `EDUQUEST_DB_*`.
-
-Tests JavaScript : `npm test` (Node ≥ 18) et `npm run check`. Ces tests chargent les modules sans navigateur : `window.EDUQUEST_SERVER` est absent, ils couvrent donc le mode local.
+**Mise en route rapide :**
+1. Démarrer MySQL (tâche VS Code ou panneau XAMPP), créer la base `eduquest` et exécuter `creation_tables.txt`.
+2. Copier `includes/config.local.example.php` en `includes/config.local.php` (ou laisser les valeurs XAMPP par défaut).
+3. Lancer `Ctrl+Shift+B` (ou `php -S 127.0.0.1:8000 outils/dev-router.php`) puis ouvrir `http://127.0.0.1:8000/index.php`.
 
 ---
 
 ## 11. Intégration n8n
 
-| Table n8n | Utilisation par le site |
+| Table n8n (optionnelle) | Usage côté EDUQUEST |
 |---|---|
-| `questions_bank` | **Lue** sur `dashboard.php` et `map.php` (`includes/questions.php`) : les questions `actif = 1` sont ajoutées **après** les questions intégrées de la matière, pour la classe `level`, dans la limite de 100 niveaux. Correspondance de la matière par identifiant (`maths`) ou par nom (`Mathématiques`), sans tenir compte des accents ni de la casse. 3000 questions maximum par page. |
-| `profils` | **Écrite** : une ligne par joueur (`user_id` = `joueurs.id`), `niveau_global` et `preferences` (`username`, `niveau`, `filiere`) mis à jour quand ils changent. Les compteurs (`nb_sessions_total`, `taux_reussite_30j`…) restent gérés par n8n. |
-| `questions_historique` | Purgée à la suppression d'un compte (RGPD). |
-| `kv_counters` | Partagée : le site y stocke ses compteurs anti force brute (clés préfixées `eq_`). |
-| `session_logs`, `kv_cache` | Non utilisées par le site. |
-
-Conversion des questions (`eq_bank_to_lesson`) :
-
-| `type` | Champs utilisés | Leçon produite |
-|---|---|---|
-| `qcm` (défaut) | `options` (JSON array), `bonne_reponse` (texte de l'option, lettre `A`–`Z` ou index 0) | `{ type: 'qcm', opts, correct }` |
-| `vrai_faux` | `bonne_reponse` : `vrai/true/1/oui` ou `faux/false/0/non` | `{ type: 'vrai_faux', correct }` |
-| `ouvert`, `reponse_courte` | `bonne_reponse` + `reponses_acceptees` (JSON array) | `{ type: 'reponse_courte', accepted }` |
-
-`chapitre` devient le titre du niveau et `explication` l'explication affichée après la réponse. Une ligne inexploitable (bonne réponse introuvable…) est ignorée.
+| `questions_bank` | Lue sur `dashboard.php` et `map.php` (`eq_bank_questions_public()`, max 3 000 questions `actif = 1`). Les bonnes réponses restent côté serveur et sont évaluées via `api/quiz.php`. Types supportés : `qcm`, `vrai_faux`, `ouvert` / `reponse_courte`. |
+| `profils` | Synchronisée par `eq_sync_profil()` (`user_id = joueurs.id`, `niveau_global`, `preferences`). |
+| `questions_historique` | Enrichie à chaque correction `api/quiz.php` (si compatible) et purgée à la suppression de compte (RGPD). |
+| `kv_counters` | Partagée pour le rate-limiting serveur (clés préfixées `eq_`, repli session PHP si absente). |
+| `session_logs`, `kv_cache` | Réservées aux workflows n8n (non modifiées par EDUQUEST). |
 
 ---
 
-## 12. Dépannage
+## 12. Dépannage & diagnostic CLI
 
-**Premier réflexe :** en SSH sur le serveur, depuis le dossier du site :
 ```bash
 php outils/diagnostic.php
 ```
-Le script (utilisable uniquement en ligne de commande, `outils/` est interdit depuis le web) vérifie PHP, la présence de `includes/config.local.json`, les valeurs de connexion utilisées (sans afficher le mot de passe), la connexion MySQL avec le message d'erreur exact et l'explication, puis les tables et les comptes admin.
 
-| Symptôme | Cause probable |
+| Symptôme | Cause probable et action |
 |---|---|
-| Console : « Base de données indisponible : le jeu fonctionne en mode local » | Identifiants MySQL incorrects, `config.local.json` absent (secrets manquants : voir le log du workflow) ou tables non créées. |
-| « Session expirée : rechargez la page » (419) | La session PHP a expiré : recharger la page renouvelle le jeton CSRF. |
-| « Trop de tentatives de connexion » (429) | Attendre 15 min, ou vider les lignes `eq_login_%` de `kv_counters`. |
-| Le premier admin ne peut pas se connecter | Vérifier `role = 'admin'` et que l'e-mail saisi correspond (la casse n'a pas d'importance). |
-| Les questions de `questions_bank` n'apparaissent pas | Vérifier `actif = 1`, que `matiere` correspond à l'identifiant ou au nom de la matière et que `level` correspond à la classe choisie (`6eme`, `5eme`, … `terminale`, `bts1`, `bts2`). |
+| Console : « Base de données indisponible : le jeu fonctionne en mode local » | Identifiants MySQL incorrects, service MySQL arrêté, `config.local.json`/`php` absent ou `creation_tables.txt` non exécuté. |
+| HTTP `419` « Session expirée : rechargez la page » | Expiration de session PHP ou onglet resté ouvert longtemps : recharger la page renouvelle le jeton CSRF. |
+| HTTP `429` « Trop de tentatives » | Limiteur anti-force brute actif : attendre la fin de la fenêtre ou purger la clé `eq_*` correspondante dans `kv_counters`. |
+| HTTP `403` sur `api/members.php` ou `api/upload.php` | Compte non admin, code PIN non validé (`verify_pin`) ou délai d'inactivité admin expiré. |
+| Questions `questions_bank` absentes | Vérifier `actif = 1`, la correspondance `matiere` (id ou nom) et `level` (`6eme` … `terminale`, `bts1`, `bts2`). |

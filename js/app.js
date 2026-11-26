@@ -1,14 +1,66 @@
 /* ==========================================================================
-   APP.JS — EDUQUEST v1.30.0
-   Contrôleur principal du jeu : cycle de vie des vues, apparence, audio,
-   chronomètre, anti-triche, moteur adaptatif / multi-IA, HUD et modales.
+   APP.JS — EDUQUEST v2.1.2
+   Contrôleur principal de l'application (front-end multi-vues).
+
+   RÔLE ARCHITECTURAL :
+   - Orchestre le cycle de vie de toutes les vues de jeu :
+     * `index.php` (`initAccueil`, `initConnexion`)
+     * `dashboard.php` (`initDashboard` : Matières, Bilan & Compétences,
+       Boutique, Succès, Quêtes journalières, Aperçu carte & Quiz modal)
+     * `map.php` (`initMap` : piste sinueuse jusqu'à 100 niveaux, sélecteur
+       d'avatar, progression étoilée et quiz avec correction serveur/locale)
+   - Injecte et synchronise la modale Options unifiée sur place (`ensureOptionsModal`
+     + `initOptions`) sans quitter la page courante.
+   - Applique l'apparence globale (thèmes boutique + dérivation dynamique de
+     palette CSS, luminosité & couleur des boutons), les effets environnementaux,
+     les confettis Canvas (`Celebrate`), les badges (`checkBadges`) et l'anti-triche.
+
+   DÉPENDANCES AMONT (chargées avant app.js selon les vues) :
+   - `DB` (js/db.js), `AdminStore` (js/admin-store.js), `QuestionBank` (js/question-bank.js)
+   - `GameRules`, `QuizEngine`, `QuizSession`, `QuizTimer`, `AiProvider`,
+     `AdaptiveEngine`, `AudioManager`, `EduIcons`, `SkillsSummary`, `DailyQuests`, `EduCookies`
+   - `window.EDUQUEST_SERVER` (questions issues de MySQL `questions_bank` via PHP)
+
+   EXPORTS SUR `window` :
+   - `Celebrate`, `checkBadges`, `comboTierName`
+   - `_openLoginModal`, `_openOptionsModal`, `_closeOptionsModal`, `_syncOptionsModalUI`
+   - `_showStatHelp`, `_toggleQuizHint`, et handlers d'actions `_dash*`
+
+   SOMMAIRE :
+   0. Gestionnaire d'erreurs global (PWA / résilience UI)
+   1. Utilitaires partagés, apparence, thèmes boutique & environnement
+   2. Système audio global (délégation AudioManager)
+   3. Notifications & page d'accueil (`initAccueil`)
+   4. Authentification & compte (`initConnexion`)
+   5. Modale Options unifiée sur place (`ensureOptionsModal`, `initOptions`)
+   6. Moteur de célébrations & confettis Canvas (`Celebrate`)
+   7. Helpers transverses Quiz, indices, série/combo & boutique
+   8. Carte interactive des matières & quiz de carte (`initMap`)
+   9. Catalogues partagés, matières effectives & moteur de badges (`checkBadges`)
+   10. Tableau de bord interactif (`initDashboard`)
+   11. Initialisation globale (`DOMContentLoaded` & Service Worker PWA)
    ========================================================================== */
 
 /* ==========================================================================
-   GESTIONNAIRE D'ERREUR GLOBAL (PWA / Audit v1.30)
-   Capture les erreurs fatales pour afficher une UI élégante plutôt qu'un écran blanc.
-========================================================================== */
+   0. GESTIONNAIRE D'ERREURS GLOBAL (EDUQUEST v2.1.2)
+   Capture les erreurs JS synchrones et promesses rejetées fatales pour afficher
+   une UI de récupération élégante plutôt qu'un écran blanc figé.
+   ========================================================================== */
+
+/**
+ * Installe les écouteurs globaux `error` et `unhandledrejection` sur `window`.
+ * Filtre les erreurs navigateur bénignes (ResizeObserver, autoplay audio, réseau
+ * transitoire) afin de n'afficher l'écran de secours qu'en cas de panne réelle.
+ *
+ * @returns {void}
+ */
 function setupGlobalErrorHandler() {
+    /**
+     * Échappe les entités HTML d'un message d'erreur avant injection dans l'overlay.
+     *
+     * @param {*} str - Valeur brute à assainir.
+     * @returns {string} Chaîne échappée contre les injections HTML.
+     */
     function sanitize(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -18,6 +70,14 @@ function setupGlobalErrorHandler() {
             .replace(/'/g, '&#39;');
     }
 
+    /**
+     * Détermine si une erreur capturée correspond à un incident bénin connu des
+     * navigateurs/PWA (ne nécessitant pas de bloquer l'interface).
+     *
+     * @param {string} msg - Message de l'erreur.
+     * @param {*} err - Objet Error ou raison de rejet associée.
+     * @returns {boolean} `true` si l'erreur peut être ignorée pour l'écran de crash.
+     */
     function isBenignError(msg, err) {
         const text = String(msg || '') + ' ' + String(err && err.message ? err.message : '');
         // Erreurs non fatales fréquentes dans les navigateurs ou PWA
@@ -32,6 +92,14 @@ function setupGlobalErrorHandler() {
         );
     }
 
+    /**
+     * Monte un écran modal plein écran (`#eduquest-crash-screen`) permettant à
+     * l'utilisateur de recharger la page ou d'ignorer l'erreur. Idempotent.
+     *
+     * @param {string} msg - Description technique affichée dans le bloc `<code>`.
+     * @param {boolean} [isPromise=false] - Indique si l'erreur provient d'une promesse rejetée.
+     * @returns {void}
+     */
     function showErrorScreen(msg, isPromise = false) {
         if (!document.body) {
             document.addEventListener('DOMContentLoaded', () => showErrorScreen(msg, isPromise), { once: true });
@@ -105,22 +173,49 @@ setupGlobalErrorHandler();
    Fonctions simples utilisées sur plusieurs pages.
    ========================================================================== */
 
-/** Version de l'application — affichée dans le footer de toutes les pages. */
+/** Version interne héritée de l'application — affichée dans le footer lorsqu'aucun crédit n'est défini. */
 const APP_VERSION = '1.30.0';
 
-/** Helpers d'icônes SVG unifiées (Astral & Or — js/core/icons.js). */
+/**
+ * Rend une icône SVG issue du catalogue unifié `window.EduIcons` (js/core/icons.js).
+ *
+ * @param {string} name - Identifiant symbolique de l'icône.
+ * @param {number} [size=16] - Taille en pixels.
+ * @param {string} [tone=''] - Teinte CSS optionnelle ('gold', 'cyan', 'emerald', 'danger', 'muted'…).
+ * @param {string} [className=''] - Classes CSS additionnelles.
+ * @returns {string} Balise `<svg>` prête à l'insertion, ou chaîne vide si `EduIcons` est absent.
+ */
 function eqIcon(name, size = 16, tone = '', className = '') {
     if (typeof window !== 'undefined' && window.EduIcons && typeof window.EduIcons.svg === 'function') {
         return window.EduIcons.svg(name, { size, tone, className });
     }
     return '';
 }
+
+/**
+ * Convertit un emoji ou nom symbolique en icône SVG unifiée (repli échappé HTML si absent).
+ *
+ * @param {string} val - Emoji source ou nom d'icône.
+ * @param {number} [size=16] - Taille en pixels.
+ * @param {string} [tone=''] - Teinte CSS optionnelle.
+ * @param {string} [className=''] - Classes CSS additionnelles.
+ * @returns {string} HTML de l'icône SVG ou texte échappé.
+ */
 function eqEmoji(val, size = 16, tone = '', className = '') {
     if (typeof window !== 'undefined' && window.EduIcons && typeof window.EduIcons.fromEmoji === 'function') {
         return window.EduIcons.fromEmoji(val, { size, tone, className });
     }
     return escapeHtml(val || '');
 }
+
+/**
+ * Génère le rendu d'une rangée d'étoiles pleines/vides (bornée entre 1 et 5 étoiles max).
+ *
+ * @param {number} count - Nombre d'étoiles obtenues.
+ * @param {number} [max=3] - Nombre maximal d'étoiles affichées.
+ * @param {number} [size=14] - Taille en pixels de chaque étoile.
+ * @returns {string} HTML SVG ou chaîne Unicode `★`/`☆` de secours.
+ */
 function eqStars(count, max = 3, size = 14) {
     const m = Math.max(1, Math.min(5, Number(max) || 3));
     const c = Math.max(0, Math.min(m, Number(count) || 0));
@@ -129,16 +224,41 @@ function eqStars(count, max = 3, size = 14) {
     }
     return '★'.repeat(c) + '☆'.repeat(m - c);
 }
+
+/**
+ * Retire un éventuel emoji en tête de libellé afin d'éviter les doublons visuels
+ * lorsqu'une icône SVG `EduIcons` est affichée devant le texte.
+ *
+ * @param {string} text - Libellé brut.
+ * @returns {string} Libellé nettoyé.
+ */
 function eqStripEmoji(text) {
     if (typeof window !== 'undefined' && window.EduIcons && typeof window.EduIcons.stripLeadingEmoji === 'function') {
         return window.EduIcons.stripLeadingEmoji(text);
     }
     return String(text || '');
 }
+
+/**
+ * Valide qu'une couleur est au format hexadécimal CSS strict (`#rgb` ou `#rrggbb`)
+ * afin d'empêcher toute injection CSS dans un attribut `style="..."`.
+ *
+ * @param {*} val - Couleur candidate.
+ * @param {string} [fallback='#c8a84b'] - Couleur de repli sûre.
+ * @returns {string} Couleur hexadécimale validée.
+ */
 function safeHexColor(val, fallback = '#c8a84b') {
     const s = String(val || '').trim();
     return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : fallback;
 }
+
+/**
+ * Vérifie qu'une URL externe (site web, GitHub…) n'utilise pas de schéma dangereux
+ * (`javascript:`, `vbscript:`, `data:`, URL protocol-relative `//`).
+ *
+ * @param {*} raw - URL brute saisie en administration.
+ * @returns {boolean} `true` si l'URL peut être utilisée dans un lien `href`.
+ */
 function isSafeExternalUrl(raw) {
     const s = String(raw || '').trim();
     if (!s) return false;
@@ -148,8 +268,11 @@ function isSafeExternalUrl(raw) {
 }
 
 /**
- * Calcule une couleur de texte à fort contraste (#0b1220 ou #f0f4ff) selon
- * la luminance relative WCAG 2.1 d'une couleur hexadécimale #rrggbb.
+ * Calcule une couleur de texte à fort contraste (`#0b1220` ou `#f0f4ff`) selon
+ * la luminance relative WCAG 2.1 d'une couleur hexadécimale `#rrggbb`.
+ *
+ * @param {string} hex - Couleur de fond au format `#rrggbb`.
+ * @returns {'#0b1220'|'#f0f4ff'} Couleur de texte garantissant la lisibilité.
  */
 function _contrastTextForHex(hex) {
     const clean = String(hex || '').replace('#', '');
@@ -162,7 +285,11 @@ function _contrastTextForHex(hex) {
     return lum > 0.179 ? '#0b1220' : '#f0f4ff';
 }
 
-/** Helper sûr pour lire la configuration globale du site pilotée depuis admin.php. */
+/**
+ * Lit de façon défensive la configuration globale du site pilotée depuis `admin.php`.
+ *
+ * @returns {Object} Configuration `AdminStore.siteConfig`, ou objet vide si indisponible.
+ */
 function getSiteConfigSafe() {
     return (typeof AdminStore !== 'undefined' && typeof AdminStore.getSiteConfig === 'function')
         ? (AdminStore.getSiteConfig() || {})
@@ -170,7 +297,10 @@ function getSiteConfigSafe() {
 }
 
 /**
- * Applique l'identité visuelle textuelle (titre, textes de sortie) configurée dans admin.php.
+ * Applique l'identité visuelle textuelle (titre d'onglet, texte alternatif du logo,
+ * messages de sortie) configurée dans `admin.php`.
+ *
+ * @returns {void}
  */
 function applySiteBranding() {
     if (typeof document === 'undefined') return;
@@ -194,9 +324,15 @@ function applySiteBranding() {
 }
 
 /**
- * Affiche une transition dynamique d'expulsion lors d'un changement de classe ou
- * d'accès à une matière hors programme, puis exécute `onComplete` ou redirige.
- * Pilotable via `AdminStore.siteConfig.showExpulsionTransition`.
+ * Affiche une transition dynamique d'expulsion lors d'un changement de classe/filière
+ * ou d'un accès à une matière hors programme, puis exécute `onComplete` ou redirige.
+ * Désactivable via `AdminStore.siteConfig.showExpulsionTransition === false`.
+ *
+ * @param {string} newNiveauLabel - Libellé du niveau cible affiché par défaut.
+ * @param {string} [reasonText=''] - Message explicatif personnalisé (échappé HTML).
+ * @param {string|null} [targetUrl='dashboard.php'] - URL de redirection si `onComplete` est absent.
+ * @param {function(): void|null} [onComplete=null] - Callback exécuté à l'issue de l'animation (850 ms).
+ * @returns {void}
  */
 function triggerClassChangeExpulsion(newNiveauLabel, reasonText = '', targetUrl = 'dashboard.php', onComplete = null) {
     const cfg = getSiteConfigSafe();
@@ -251,26 +387,39 @@ function triggerClassChangeExpulsion(newNiveauLabel, reasonText = '', targetUrl 
     }, 850);
 }
 
-/**
- * Applique globalement les réglages d'apparence (thème boutique, couleur
- * de l'interface, couleur des boutons, luminosité des boutons) sur TOUTES
- * les pages du site. Respecte les valeurs par défaut et verrouillages admin.
- */
 /* ---------------------------------------------------------------------------
- * COULEUR DES THÈMES DE LA BOUTIQUE (v2.0.0)
- * Les thèmes intégrés ont une palette CSS fixe ([data-theme="…"] dans global.css).
- * Quand l'administrateur crée un thème ou change la couleur d'un thème existant,
- * une palette complète est dérivée de cette couleur et appliquée par variables CSS
- * (attribut data-theme-custom sur <html>). Déclenché à chaque changement de data-theme.
+ * COULEUR DES THÈMES DE LA BOUTIQUE (EDUQUEST v2.1.2)
+ * Les thèmes intégrés ont une palette CSS fixe (`[data-theme="…"]` dans global.css).
+ * Lorsqu'un administrateur crée un thème ou modifie la couleur d'un thème existant,
+ * une palette complète est dérivée de cette couleur et appliquée via variables CSS
+ * (`data-theme-custom` sur `<html>`). Déclenché automatiquement par `MutationObserver`
+ * à chaque changement de `data-theme`.
  * --------------------------------------------------------------------------- */
 const SHOP_THEME_VARS = ['--c-gold', '--dash-skin', '--c-blue', '--c-ocean', '--c-deep', '--c-night', '--theme-glow'];
 
+/**
+ * Interpole linéairement deux couleurs hexadécimales `#rrggbb` selon `ratio` (0..1)
+ * pour dériver les teintes sombres de fond d'un thème personnalisé.
+ *
+ * @param {string} hex - Couleur d'accent source (`#rrggbb`).
+ * @param {string} targetHex - Couleur cible de mélange (ex. `#000000`).
+ * @param {number} ratio - Proportion de `targetHex` dans [0, 1].
+ * @returns {string} Couleur hexadécimale `#rrggbb` résultante.
+ */
 function mixHexColor(hex, targetHex, ratio) {
     const parse = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const a = parse(hex), b = parse(targetHex);
     return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * ratio).toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Dérive et injecte les variables CSS de palette (`SHOP_THEME_VARS`) sur `<html>`
+ * lorsque le thème actif (`data-theme`) est un thème personnalisé ou dont la couleur
+ * catalogue a été surchargée en administration. Retire les variables inline si le
+ * thème intégré utilise sa palette CSS native.
+ *
+ * @returns {void}
+ */
 function applyShopThemeColor() {
     if (typeof document === 'undefined' || !document.documentElement) return;
     const root = document.documentElement;
@@ -297,11 +446,22 @@ function applyShopThemeColor() {
     root.setAttribute('data-theme-custom', '');
 }
 
+// Observe toute modification de l'attribut `data-theme` pour resynchroniser la palette dérivée
 if (typeof document !== 'undefined' && document.documentElement && typeof MutationObserver !== 'undefined') {
     new MutationObserver(applyShopThemeColor)
         .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 
+/**
+ * Applique globalement les 4 couches de réglages d'apparence sur `<html>` :
+ * 1. Thème de la boutique (`data-theme`), en vérifiant la possession effective du thème
+ * 2. Luminosité des boutons (`--btn-brightness`, bornée entre 45 % et 110 %)
+ * 3. Couleur personnalisée de l'interface (`data-ui-custom`, `--ui-bg-tint`, `--ui-accent`)
+ * 4. Couleur personnalisée des boutons (`data-btn-custom`, contraste texte WCAG auto)
+ * Respecte les valeurs par défaut et le verrouillage admin (`allowClientAppearance`).
+ *
+ * @returns {void}
+ */
 function applyAppearanceSettings() {
     if (typeof document === 'undefined' || !document.documentElement) return;
     const root = document.documentElement;
@@ -362,6 +522,7 @@ function applyAppearanceSettings() {
         root.style.removeProperty('--ui-bg-tint');
         root.style.removeProperty('--ui-accent');
         root.style.removeProperty('--c-gold');
+        applyShopThemeColor();
     }
 
     // 4. Couleur personnalisée des boutons
@@ -667,11 +828,23 @@ function createEnvironment() {
     }
     const starsContainer = document.getElementById('stars') || document.getElementById('stars-bg');
     const cloudsContainer = document.getElementById('clouds');
-    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const width = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const isMobile = width <= 768;
+    const isSmallPhone = width <= 480;
+    const saveData = Boolean(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
+    const reducedMotion = Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-    // Génération des étoiles (densité allégée sur mobile pour de meilleures performances)
+    // Respecte le mode économie de données / mouvement réduit pour préserver batterie et fluidité mobile
+    if (saveData || reducedMotion) {
+        applyParticulesSetting();
+        applyEcoModeSetting();
+        applyAnimationsSetting();
+        return;
+    }
+
+    // Génération des étoiles (densité progressive selon la taille d'écran pour 60 FPS sur smartphone)
     if (starsContainer && starsContainer.children.length === 0) {
-        const starCount = isMobile ? 36 : 72;
+        const starCount = isSmallPhone ? 22 : (isMobile ? 32 : 72);
         const frag = document.createDocumentFragment();
         for (let i = 0; i < starCount; i++) {
             const star = document.createElement('div');
@@ -692,7 +865,7 @@ function createEnvironment() {
 
     // Génération des nuages (répartis dès la 1ère frame grâce aux délais négatifs)
     if (cloudsContainer && cloudsContainer.children.length === 0) {
-        const cloudCount = isMobile ? 3 : 5;
+        const cloudCount = isSmallPhone ? 2 : (isMobile ? 3 : 5);
         const frag = document.createDocumentFragment();
         for (let j = 0; j < cloudCount; j++) {
             const cloud = document.createElement('div');
@@ -715,6 +888,16 @@ function createEnvironment() {
     applyParticulesSetting();
     applyEcoModeSetting();
     applyAnimationsSetting();
+
+    // Pause toutes les animations CSS lorsque l'onglet est masqué (0 % GPU / batterie en arrière-plan)
+    if (typeof document !== 'undefined' && !window._eqVisibilityHooked) {
+        window._eqVisibilityHooked = true;
+        const syncTabVisibility = () => {
+            if (document.body) document.body.classList.toggle('tab-hidden', Boolean(document.hidden));
+        };
+        document.addEventListener('visibilitychange', syncTabVisibility);
+        syncTabVisibility();
+    }
 }
 
 /**
@@ -1077,6 +1260,29 @@ function initConnexion() {
     }
 
     const modalLogin = document.getElementById('modalLogin');
+    // Soumission au clavier (touche Entrée) dans les champs Connexion / Inscription
+    ['loginEmail', 'loginPassword'].forEach(id => {
+        const inp = document.getElementById(id);
+        if (inp && classicLogin) {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!classicLogin.disabled) classicLogin.click();
+                }
+            });
+        }
+    });
+    ['regEmail', 'regUsername', 'regPassword', 'regConfirm'].forEach(id => {
+        const inp = document.getElementById(id);
+        if (inp && registerBtn) {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!registerBtn.disabled) registerBtn.click();
+                }
+            });
+        }
+    });
     const closeLoginX = document.getElementById('closeLoginX');
     const closeLoginModal = () => {
         if (modalLogin) modalLogin.hidden = true;
@@ -1130,7 +1336,7 @@ function ensureOptionsModal() {
                         <input type="checkbox" id="sonsActifs" checked>
                         <span class="checkbox-mark">✓</span>
                     </span>
-                    <span class="option-label">${eqIcon('volume', 17, 'gold')} Sons globaux (musique et bruitages)</span>
+                    <span class="option-label">${eqIcon('volumeOn', 17, 'gold')} Sons globaux (musique et bruitages)</span>
                 </label>
             </div>
 
@@ -1155,7 +1361,7 @@ function ensureOptionsModal() {
             </div>
 
             <div class="option-group">
-                <label class="option-label" for="volumeMusique">${eqIcon('volume', 17, 'gold')} Volume Musique</label>
+                <label class="option-label" for="volumeMusique">${eqIcon('volumeOn', 17, 'gold')} Volume Musique</label>
                 <div class="slider-container">
                     <input type="range" min="0" max="100" value="75" class="slider" id="volumeMusique">
                     <span class="volume-value" id="valueMusiqueDisplay">75%</span>
@@ -1163,7 +1369,7 @@ function ensureOptionsModal() {
             </div>
 
             <div class="option-group">
-                <label class="option-label" for="volumeEffets">${eqIcon('volume', 17, 'cyan')} Volume Effets Sonores</label>
+                <label class="option-label" for="volumeEffets">${eqIcon('volumeLow', 17, 'cyan')} Volume Effets Sonores</label>
                 <div class="slider-container">
                     <input type="range" min="0" max="100" value="80" class="slider" id="volumeEffets">
                     <span class="volume-value" id="valueEffetsDisplay">80%</span>
@@ -2492,7 +2698,7 @@ function isSafeAvatarImgSrc(src) {
     if (!clean || clean.startsWith('//') || clean.includes('..')) return false;
     if (/^(javascript|vbscript):/i.test(clean)) return false;
     if (/^data:/i.test(clean)) {
-        return /^data:image\/(png|webp|jpeg|jpg|gif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(clean);
+        return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(clean);
     }
     return /^(\/?Image\/|https?:\/\/)/i.test(clean) || /^media\.php\?id=\d+$/i.test(clean);
 }
@@ -2592,6 +2798,7 @@ function initMap() {
         : niveauActuel;
 
     const mapGradeBadge = document.getElementById('mapGradeBadge');
+    let currentFiliereObj = null;
     function updateMapGradeBadge() {
         niveauLabel = (typeof AdminStore !== 'undefined' && typeof AdminStore.levelLabel === 'function')
             ? AdminStore.levelLabel(niveauActuel)
@@ -2599,13 +2806,14 @@ function initMap() {
         const isFiliereUsed = (typeof AdminStore !== 'undefined' && typeof AdminStore.isFiliereApplicable === 'function')
             ? AdminStore.isFiliereApplicable(niveauActuel)
             : false;
-        const filiereObj = (isFiliereUsed && typeof AdminStore !== 'undefined' && typeof AdminStore.getFiliere === 'function')
+        currentFiliereObj = (isFiliereUsed && typeof AdminStore !== 'undefined' && typeof AdminStore.getFiliere === 'function')
             ? AdminStore.getFiliere(filiereActuelle)
             : null;
         if (mapGradeBadge) {
-            const badgeTxt = filiereObj
-                ? `${niveauLabel} · ${filiereObj.shortLabel || filiereObj.label}`
+            const badgeTxt = currentFiliereObj
+                ? `${niveauLabel} · ${currentFiliereObj.shortLabel || currentFiliereObj.label}`
                 : `${niveauLabel}`;
+            mapGradeBadge.title = badgeTxt;
             mapGradeBadge.innerHTML = `${eqIcon('gradCap', 15, 'gold')} <span>${escapeHtml(badgeTxt)}</span>`;
         }
     }
@@ -2661,7 +2869,7 @@ function initMap() {
                 ? AdminStore.isSubjectAllowedForNiveau(matchedRaw, niveauActuel, filiereActuelle)
                 : false;
             if (!allowed) {
-                const trackSuffix = filiereObj ? ` (${filiereObj.shortLabel || filiereObj.label})` : '';
+                const trackSuffix = currentFiliereObj ? ` (${currentFiliereObj.shortLabel || currentFiliereObj.label})` : '';
                 triggerExpulsionToDashboard(
                     `La matière « ${matchedRaw.name} » ne fait pas partie du programme de ${niveauLabel}${trackSuffix}. Retour dynamique vers le tableau de bord…`
                 );
@@ -2720,7 +2928,11 @@ function initMap() {
     /* --- Mise à jour des éléments visuels d'en-tête --- */
     const titleEl = document.querySelector('h1');
     const iconEl  = document.querySelector('.subject-icon');
-    if (titleEl) titleEl.textContent = carteSubject ? carteSubject.name : subject;
+    if (titleEl) {
+        const displayTitle = carteSubject ? carteSubject.name : subject;
+        titleEl.textContent = displayTitle;
+        titleEl.title = displayTitle;
+    }
 
     const resolveIslandUrl = (src) => {
         if (!src || typeof src !== 'string') return '';
@@ -3679,7 +3891,11 @@ function initMap() {
     document.querySelectorAll('.star-choice').forEach(btn => {
         btn.addEventListener('click', () => {
             if (!currentModalLevel) return;
-            const stars = parseInt(btn.dataset.stars, 10);
+            // Anti-triche : interdit la validation libre si ce niveau possède un vrai quiz
+            if (carteSubject && Array.isArray(carteSubject.lessons) && carteSubject.lessons[currentModalLevel - 1]) {
+                return;
+            }
+            const stars = Math.min(3, Math.max(0, parseInt(btn.dataset.stars, 10) || 0));
             unlockNextAndSave(stars, null, { skipRewards: true });
             modal.hidden = true;
             showNotification('Progression sauvegardée.');
@@ -3704,12 +3920,13 @@ function initMap() {
         filiereActuelle = nextFil;
         updateMapGradeBadge();
         DASH_SUBJECTS = getEffectiveSubjects(niveauActuel, filiereActuelle);
-        const stillAllowed = DASH_SUBJECTS.some(s => (carteSubject && s.id === carteSubject.id) || s.name === subject);
-        if (!stillAllowed) {
+        const refreshedSubject = DASH_SUBJECTS.find(s => (carteSubject && s.id === carteSubject.id) || s.name === subject);
+        if (!refreshedSubject) {
             if (typeof window._closeOptionsModal === 'function') window._closeOptionsModal();
             triggerExpulsionToDashboard(`« ${subject} » ne fait pas partie du programme de ${niveauLabel}. Retour vers le tableau de bord…`);
             return;
         }
+        carteSubject = refreshedSubject;
         loadProgress().then(loaded => {
             progress = loaded;
             renderLevels(progress);
@@ -4872,6 +5089,7 @@ function initDashboard() {
             ownedSkins:     getOwnedSkinsSafe(),
             shopCategory:   'all',
             subjectFilter:  'all',
+            skillsFilter:   'all',
             badgeShowAll:   false,
             badgeFiliereFilter: 'mine', // 'mine' | 'all' | 'universal' | 'college' | <filiereId>
             badgeStatusFilter:  'all',  // 'all' | 'unlocked' | 'locked'
@@ -4914,6 +5132,9 @@ function initDashboard() {
             ? 'avatar'
             : (window.location.hash === '#boutique-themes' ? 'theme' : 'all');
         try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch { /* ignore */ }
+    } else if (window.location.hash === '#bilan' || window.location.hash === '#competences' || window.location.hash === '#skills') {
+        state.view = 'skills';
+        try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch { /* ignore */ }
     }
     // Initialise la progression pour les matières qui n'ont pas encore de données
     DASH_SUBJECTS.forEach(s => {
@@ -4955,6 +5176,7 @@ function initDashboard() {
             getOption('dash_equippedTheme') || 'default',
             getOption('dash_equippedAvatar') || 'robot',
             getOption('dash_equippedAura') || 'aurore',
+            getOption('dash_equippedTitle') || '',
         ].join('|');
     }
 
@@ -4976,6 +5198,7 @@ function initDashboard() {
             ${renderHud()}
             ${renderTabs()}
             ${state.view === 'dashboard' ? renderDashboard() : ''}
+            ${state.view === 'skills' ? renderSkills() : ''}
             ${state.view === 'map' ? renderMap() : ''}
             ${state.view === 'shop' ? renderShop() : ''}
             ${state.view === 'badges' ? renderBadges() : ''}
@@ -4986,7 +5209,9 @@ function initDashboard() {
 
     function renderHeader() {
         const user = DB.getCurrentUser();
-        const greeting = user ? `<span class="dash-user-greeting">Salut, ${escapeHtml(user.username)} ${eqIcon('wave', 15, 'gold')}</span>` : '';
+        const greeting = user
+            ? `<span class="dash-user-greeting" title="${escapeHtml(user.username)}"><span class="dash-user-greeting-text">Salut, ${escapeHtml(user.username)}</span> ${eqIcon('wave', 15, 'gold')}</span>`
+            : '';
 
         // --- Sélecteur de classe (6ème → Terminale + BTS) ---
         const niveaux = (window.AdminStore && typeof AdminStore.getNiveauxScolaires === 'function')
@@ -5040,7 +5265,7 @@ function initDashboard() {
 
         return `<header class="dash-header">
             <div class="dash-header-left">
-                <div class="dash-brand">${brandHtml}</div>
+                <div class="dash-brand" title="${escapeHtml(brandTitle)}">${brandHtml}</div>
                 <div class="dash-header-controls" ${hideControlsDuringQuiz ? 'style="display:none;"' : ''}>
                     <select class="dash-grade-select" id="dashGradeSelect" ${state.quiz ? 'disabled title="Changement de classe verrouillé pendant un exercice"' : ''} onchange="window._dashChangeNiveau(this.value)" aria-label="Choisir sa classe">
                         ${optionsHtml}
@@ -5059,8 +5284,9 @@ function initDashboard() {
         const titleIconName = (equippedTitleObj && typeof window !== 'undefined' && window.EduIcons)
             ? window.EduIcons.iconFromLabel(equippedTitleObj.name, 'tag')
             : 'tag';
+        const cleanEquippedTitle = equippedTitleObj ? eqStripEmoji(equippedTitleObj.name) : '';
         const titleBadge = equippedTitleObj
-            ? `<span class="dash-hud-title-badge" style="color:${titleColor}; border: 1px solid ${titleColor}44; background: rgba(0,0,0,0.3); padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-left: 6px;">${eqIcon(titleIconName, 12)} ${escapeHtml(eqStripEmoji(equippedTitleObj.name))}</span>`
+            ? `<span class="dash-hud-title-badge" style="--title-color:${titleColor};" title="${escapeHtml(cleanEquippedTitle)}">${eqIcon(titleIconName, 12)} <span class="dash-hud-title-text">${escapeHtml(cleanEquippedTitle)}</span></span>`
             : '';
 
         const streakData = (typeof DB !== 'undefined' && DB.getStreakData) ? DB.getStreakData() : { count: 0, combo: 0 };
@@ -5070,7 +5296,11 @@ function initDashboard() {
         return `<div class="dash-hud">
             <div class="dash-avatar" style="--dash-skin:${safeHexColor(skinColor(state.equippedAura), '#4fd8c4')}">${hudAvatarImg ? `<img src="${escapeHtml(hudAvatarImg)}" alt="Avatar" decoding="async">` : `N${level()}`}</div>
             <div class="dash-hud-mid">
-                <div class="dash-hud-level">Niveau ${level()} <span class="mono">· ${pct}/100 XP</span> ${titleBadge}</div>
+                <div class="dash-hud-level">
+                    <span>Niveau ${level()} <span class="mono">· ${pct}/100 XP</span></span>
+                    ${titleBadge}
+                    <button type="button" class="dash-hud-bilan-btn ${state.view === 'skills' ? 'active' : ''}" onclick="window._dashGoSkills()" title="Voir la synthèse complète de ton niveau et de tes compétences">${eqIcon('chart', 12, 'cyan')} Bilan</button>
+                </div>
                 <div class="dash-xp-track"><div class="dash-xp-fill" style="width:${pct}%"></div></div>
             </div>
             <div class="dash-hud-right">
@@ -5105,6 +5335,7 @@ function initDashboard() {
         <!-- Onglets bureau classiques -->
         <nav class="dash-tabs" aria-label="Navigation principale">
             <button type="button" class="dash-tab ${state.view === 'dashboard' || state.view === 'map' ? 'active' : ''}" onclick="window._dashGoDashboard()">${eqIcon('island', 16, 'gold')} Matières</button>
+            <button type="button" class="dash-tab ${state.view === 'skills' ? 'active' : ''}" onclick="window._dashGoSkills()">${eqIcon('chart', 16, 'cyan')} Bilan &amp; Compétences</button>
             ${showShop ? `<button type="button" class="dash-tab ${state.view === 'shop' ? 'active' : ''}" onclick="window._dashGoShop()">${eqIcon('shop', 16, 'gold')} Boutique</button>` : ''}
             ${showBadges ? `<button type="button" class="dash-tab ${state.view === 'badges' ? 'active' : ''}" onclick="window._dashGoBadges()">${eqIcon('trophy', 16, 'gold')} Succès (${myUnlockedCount}/${myCatalog.length})</button>` : ''}
         </nav>
@@ -5114,6 +5345,10 @@ function initDashboard() {
             <button type="button" class="dash-bnav-item ${state.view === 'dashboard' || state.view === 'map' ? 'active' : ''}" onclick="window._dashGoDashboard()" aria-label="Matières">
                 <span class="dash-bnav-icon">${eqIcon('island', 20)}</span>
                 <span class="dash-bnav-label">Matières</span>
+            </button>
+            <button type="button" class="dash-bnav-item ${state.view === 'skills' ? 'active' : ''}" onclick="window._dashGoSkills()" aria-label="Bilan et compétences">
+                <span class="dash-bnav-icon">${eqIcon('chart', 20)}</span>
+                <span class="dash-bnav-label">Bilan</span>
             </button>
             ${showShop ? `<button type="button" class="dash-bnav-item ${state.view === 'shop' ? 'active' : ''}" onclick="window._dashGoShop()" aria-label="Boutique">
                 <span class="dash-bnav-icon">${eqIcon('shop', 20)}</span>
@@ -5140,6 +5375,308 @@ function initDashboard() {
             </button>
         </nav>
         ${navHidden ? `<button type="button" class="dash-bnav-reopen-btn" onclick="window._dashToggleBottomNav(false)" aria-label="Afficher le menu du bas">${eqIcon('menu', 16, 'gold')} Menu</button>` : ''}`;
+    }
+
+    /** Construit la synthèse complète du niveau et des compétences à partir des stats réelles. */
+    function buildSkillsSnapshot() {
+        const curNiv = currentNiveau();
+        const curFil = currentFiliere();
+        const nivLabel = (typeof AdminStore !== 'undefined' && typeof AdminStore.levelLabel === 'function')
+            ? AdminStore.levelLabel(curNiv) : curNiv;
+        const isFilUsed = (typeof AdminStore !== 'undefined' && typeof AdminStore.isFiliereApplicable === 'function')
+            ? AdminStore.isFiliereApplicable(curNiv) : false;
+        const filObj = (isFilUsed && typeof AdminStore !== 'undefined' && typeof AdminStore.getFiliere === 'function')
+            ? AdminStore.getFiliere(curFil) : null;
+        const trackLabel = filObj ? `${nivLabel} · ${filObj.shortLabel || filObj.label}` : nivLabel;
+
+        const adaptiveMap = (typeof DB !== 'undefined' && typeof DB.getAdaptiveState === 'function')
+            ? (DB.getAdaptiveState() || {})
+            : {};
+        const normNiv = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
+            ? QuestionBank.normalizeNiveau(curNiv)
+            : String(curNiv || '6eme').toLowerCase();
+
+        const subjectsInput = DASH_SUBJECTS.map(s => {
+            const progObj = (typeof DB !== 'undefined' && typeof DB.getProgressSync === 'function')
+                ? DB.getProgressSync(s.name, curNiv)
+                : null;
+            const parsed = (typeof SkillsSummary !== 'undefined' && typeof SkillsSummary.parseProgressLevels === 'function')
+                ? SkillsSummary.parseProgressLevels(progObj, state.progress[s.id] || 0)
+                : { completedLevels: state.progress[s.id] || 0, starsEarned: 0, threeStarLevels: 0, twoStarLevels: 0, oneStarLevels: 0 };
+
+            const bucketKey = `${String(s.id || '').toLowerCase()}::${normNiv}`;
+            const bucket = adaptiveMap[bucketKey] || null;
+            const tierInfo = (typeof AdaptiveEngine !== 'undefined' && typeof AdaptiveEngine.getTierInfo === 'function')
+                ? AdaptiveEngine.getTierInfo(s.id, curNiv)
+                : null;
+
+            return {
+                id: s.id,
+                name: s.name,
+                icon: s.icon || '',
+                islandSrc: getSubjectIslandSrc(s) || '',
+                isSpecialty: Boolean(s._isSpecialty),
+                totalLevels: Array.isArray(s.lessons) ? s.lessons.length : 0,
+                completedLevels: parsed.completedLevels,
+                starsEarned: parsed.starsEarned,
+                threeStarLevels: parsed.threeStarLevels,
+                adaptive: {
+                    tier: (tierInfo && tierInfo.id) || (bucket && bucket.tier) || 'standard',
+                    recentResults: (bucket && Array.isArray(bucket.recentResults)) ? bucket.recentResults : [],
+                },
+            };
+        });
+
+        const streakData = (typeof DB !== 'undefined' && typeof DB.getStreakData === 'function')
+            ? DB.getStreakData() : { count: 0, best: 0, combo: 0, maxCombo: 0 };
+        const allBadges = getBadgesCatalog();
+        const myBadges = allBadges.filter(b => isBadgeForCurrentTrack(b, curNiv, curFil));
+        const unlockedIds = (typeof DB !== 'undefined' && typeof DB.getBadges === 'function') ? DB.getBadges() : state.badges;
+        const unlockedSet = new Set(unlockedIds);
+        const unlockedInTrack = myBadges.filter(b => unlockedSet.has(b.id)).length;
+
+        const qData = (typeof DailyQuests !== 'undefined' && typeof DailyQuests.get === 'function') ? DailyQuests.get() : null;
+        const qList = (qData && Array.isArray(qData.quests)) ? qData.quests : [];
+        const questsClaimed = qList.filter(q => q && q.claimed).length;
+
+        const totalScore = parseInt(getOption('dash_total_score') || '0', 10) || 0;
+        const summary = (typeof SkillsSummary !== 'undefined' && typeof SkillsSummary.compute === 'function')
+            ? SkillsSummary.compute({
+                xp: state.xp,
+                coins: state.coins,
+                totalScore,
+                subjects: subjectsInput,
+                streak: streakData,
+                badges: {
+                    unlockedInTrack,
+                    totalInTrack: myBadges.length,
+                    unlockedGlobal: unlockedIds.length,
+                    totalGlobal: allBadges.length,
+                },
+                quests: {
+                    claimed: questsClaimed,
+                    total: qList.length,
+                },
+            })
+            : null;
+
+        return { summary, trackLabel, nivLabel, filObj, isFilUsed };
+    }
+
+    /** Vue "Bilan & Compétences" : synthèse du niveau, radar des 5 piliers, forces, axes de progrès et matrice par matière. */
+    function renderSkills() {
+        const { summary, trackLabel, filObj, isFilUsed } = buildSkillsSnapshot();
+        if (!summary) {
+            return `<section class="dash-section"><div class="dash-badges-empty">Synthèse de compétences momentanément indisponible.</div></section>`;
+        }
+
+        const { levelInfo, globalMasteryPct, pillars, totals, strengths, toConsolidate, nextAction, subjectSkills } = summary;
+        const rank = levelInfo.rank;
+        const rankColor = safeHexColor(rank.color, '#ffd166');
+        const filter = state.skillsFilter || 'all';
+        const hasSpecialties = isFilUsed && subjectSkills.some(s => s.isSpecialty);
+
+        const filteredSubjects = subjectSkills.filter(s => {
+            if (filter === 'specialty') return s.isSpecialty;
+            if (filter === 'consolidate') return s.status.id === 'consolidate' || s.status.id === 'unstarted';
+            if (filter === 'mastered') return s.status.id === 'mastered' || s.status.id === 'expert';
+            return true;
+        });
+
+        const radarSvg = (typeof SkillsSummary !== 'undefined' && typeof SkillsSummary.renderRadarSvg === 'function')
+            ? SkillsSummary.renderRadarSvg(pillars) : '';
+
+        const pillarBarsHtml = pillars.map(p => `
+            <div class="dash-skills-pillar-row">
+                <div class="dash-skills-pillar-top">
+                    <span class="dash-skills-pillar-name">${escapeHtml(p.label)}</span>
+                    <span class="dash-skills-pillar-detail">${escapeHtml(p.detail)}</span>
+                    <span class="dash-skills-pillar-val mono" style="color:${safeHexColor(p.color, '#ffd166')}">${p.score}%</span>
+                </div>
+                <div class="dash-skills-bar-track">
+                    <div class="dash-skills-bar-fill" style="width:${p.score}%; background:${safeHexColor(p.color, '#ffd166')};"></div>
+                </div>
+            </div>
+        `).join('');
+
+        const strengthsHtml = strengths.length > 0
+            ? strengths.map(s => `
+                <button type="button" class="dash-skills-mini-item is-strength" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)">
+                    <div class="dash-skills-mini-main">
+                        <span class="dash-skills-mini-name" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
+                        <span class="dash-skills-mini-sub">${s.completedLevels} niveau${s.completedLevels > 1 ? 'x' : ''} · ${s.avgStars}/3 ★ · ${escapeHtml(s.tier.label)}</span>
+                    </div>
+                    <span class="dash-skills-pill is-emerald mono">${s.masteryScore}%</span>
+                </button>`).join('')
+            : `<div class="dash-skills-empty-hint">Complète quelques niveaux avec 2★ ou 3★ pour faire apparaître tes matières phares ici.</div>`;
+
+        const consolidateHtml = toConsolidate.length > 0
+            ? toConsolidate.map(s => `
+                <div class="dash-skills-mini-item is-focus">
+                    <div class="dash-skills-mini-main">
+                        <span class="dash-skills-mini-name" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
+                        <span class="dash-skills-mini-sub">${escapeHtml(s.reason)}</span>
+                    </div>
+                    <button type="button" class="dash-skills-action-btn" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)">S’entraîner</button>
+                </div>`).join('')
+            : `<div class="dash-skills-empty-hint">Bravo ! Aucune matière en difficulté détectée sur ton programme actuel.</div>`;
+
+        const subjectRowsHtml = filteredSubjects.map(s => {
+            const thumb = s.islandSrc
+                ? `<img src="${escapeHtml(s.islandSrc)}" alt="" class="dash-skills-subj-img" loading="lazy" decoding="async">`
+                : `<span class="dash-skills-subj-emoji">${eqEmoji(s.icon || 'book', 20, 'gold')}</span>`;
+            const specTag = s.isSpecialty
+                ? `<span class="dash-skills-spec-tag">${eqIcon('starFilled', 10, 'gold')} Spé</span>`
+                : '';
+            const accuracyTxt = s.recentAccuracyPct !== null ? ` · Précision ${s.recentAccuracyPct}%` : '';
+            const starsTxt = s.completedLevels > 0 ? `${s.avgStars}/3 ★` : 'Pas encore commencé';
+            return `
+                <button type="button" class="dash-skills-subject-row" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)">
+                    <div class="dash-skills-subj-left">
+                        <div class="dash-skills-subj-thumb">${thumb}</div>
+                        <div class="dash-skills-subj-info">
+                            <div class="dash-skills-subj-title-line">
+                                <span class="dash-skills-subj-name" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
+                                ${specTag}
+                            </div>
+                            <div class="dash-skills-subj-meta">
+                                <span>${s.completedLevels}/${s.totalLevels} niveaux</span>
+                                <span>· ${starsTxt}${accuracyTxt}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="dash-skills-subj-right">
+                        <div class="dash-skills-subj-badges">
+                            <span class="dash-skills-pill is-${escapeHtml(s.status.tone)}">${escapeHtml(s.status.label)}</span>
+                            ${s.completedLevels > 0 ? `<span class="dash-skills-tier-tag is-${escapeHtml(s.tier.tone)}">${escapeHtml(s.tier.label)}</span>` : ''}
+                        </div>
+                        <div class="dash-skills-subj-meter">
+                            <div class="dash-skills-bar-track"><div class="dash-skills-bar-fill is-${escapeHtml(s.status.tone)}" style="width:${s.masteryScore}%;"></div></div>
+                            <span class="dash-skills-subj-pct mono">${s.masteryScore}%</span>
+                        </div>
+                    </div>
+                </button>`;
+        }).join('');
+
+        const trackIconSvg = filObj ? eqEmoji(filObj.icon || 'compass', 14, 'cyan') : eqIcon('gradCap', 14, 'gold');
+
+        return `<section class="dash-section dash-skills-section">
+            <div class="dash-skills-head">
+                <div>
+                    <div class="dash-eyebrow">Synthèse de compétences · ${trackIconSvg} ${escapeHtml(trackLabel)}</div>
+                    <h2 class="dash-section-title">Ton niveau et ton bilan détaillé</h2>
+                </div>
+                <button type="button" class="dash-badge-filter-btn" onclick="window._dashCopySkillsReport()" title="Copier un résumé texte de ta progression">
+                    ${eqIcon('clipboard', 15, 'gold')} Copier le bilan
+                </button>
+            </div>
+
+            <div class="dash-skills-hero">
+                <article class="dash-skills-card dash-skills-rank-card" style="--rank-color:${rankColor};">
+                    <div class="dash-skills-rank-top">
+                        <div class="dash-skills-rank-emblem">${eqIcon(rank.icon || 'compass', 28)}</div>
+                        <div class="dash-skills-rank-headings">
+                            <div class="dash-skills-rank-eyebrow">Rang actuel (${rank.index + 1}/${rank.totalRanks})</div>
+                            <h3 class="dash-skills-rank-title" title="${escapeHtml(rank.title)}">${escapeHtml(rank.title)}</h3>
+                            <p class="dash-skills-rank-desc">${escapeHtml(rank.desc)}</p>
+                        </div>
+                    </div>
+
+                    <div class="dash-skills-level-box">
+                        <div class="dash-skills-level-row">
+                            <span class="dash-skills-level-num">Niveau ${levelInfo.level}</span>
+                            <span class="mono">${levelInfo.xp} XP · encore ${levelInfo.xpToNext} XP pour Niv. ${levelInfo.level + 1}</span>
+                        </div>
+                        <div class="dash-skills-bar-track is-lg">
+                            <div class="dash-skills-bar-fill" style="width:${levelInfo.xpInLevel}%; background:linear-gradient(90deg, var(--c-green-light), var(--c-gold));"></div>
+                        </div>
+                    </div>
+
+                    <div class="dash-skills-level-box">
+                        <div class="dash-skills-level-row">
+                            <span>Indice de maîtrise globale</span>
+                            <span class="mono" style="color:${rankColor}; font-weight:800;">${globalMasteryPct} %</span>
+                        </div>
+                        <div class="dash-skills-bar-track is-lg">
+                            <div class="dash-skills-bar-fill" style="width:${globalMasteryPct}%; background:${rankColor};"></div>
+                        </div>
+                        <div class="dash-skills-next-rank">${escapeHtml(rank.nextHint)}</div>
+                    </div>
+
+                    <div class="dash-skills-coach">
+                        ${eqIcon('bulb', 16, 'gold')}
+                        <span>${escapeHtml(nextAction)}</span>
+                    </div>
+                </article>
+
+                <article class="dash-skills-card dash-skills-radar-card">
+                    <div class="dash-skills-card-title">${eqIcon('target', 16, 'cyan')} Profil des 5 compétences clés</div>
+                    <div class="dash-skills-radar-layout">
+                        <div class="dash-skills-radar-wrap">${radarSvg}</div>
+                        <div class="dash-skills-pillars">${pillarBarsHtml}</div>
+                    </div>
+                </article>
+            </div>
+
+            <div class="dash-skills-kpis">
+                <div class="dash-skills-kpi">
+                    <div class="dash-skills-kpi-label">${eqIcon('check', 14, 'emerald')} Réussite</div>
+                    <div class="dash-skills-kpi-val mono">${totals.overallAccuracyPct !== null ? `${totals.overallAccuracyPct}%` : '—'}</div>
+                    <div class="dash-skills-kpi-sub">${totals.accuracySource === 'adaptive' ? `Sur ${totals.adaptiveAnswersTotal} réponses récentes` : (totals.totalCompleted > 0 ? 'Estimée via les étoiles' : 'Joue un quiz pour mesurer')}</div>
+                </div>
+                <div class="dash-skills-kpi">
+                    <div class="dash-skills-kpi-label">${eqIcon('starFilled', 14, 'gold')} Qualité (étoiles)</div>
+                    <div class="dash-skills-kpi-val mono">${totals.totalCompleted > 0 ? `${totals.avgStars}/3` : '—'}</div>
+                    <div class="dash-skills-kpi-sub">${totals.threeStarCount} parfait${totals.threeStarCount > 1 ? 's' : ''} (3★) · ${totals.totalStars} ★</div>
+                </div>
+                <div class="dash-skills-kpi">
+                    <div class="dash-skills-kpi-label">${eqIcon('island', 14, 'cyan')} Avancement</div>
+                    <div class="dash-skills-kpi-val mono">${totals.totalCompleted}</div>
+                    <div class="dash-skills-kpi-sub">${totals.startedSubjects}/${totals.totalSubjects} matières explorées</div>
+                </div>
+                <div class="dash-skills-kpi">
+                    <div class="dash-skills-kpi-label">${eqIcon('flame', 14, 'fire')} Série &amp; Combo</div>
+                    <div class="dash-skills-kpi-val mono">${totals.streakBest}</div>
+                    <div class="dash-skills-kpi-sub">En cours : ${totals.streakCount} · Combo max x${totals.maxCombo}</div>
+                </div>
+                <div class="dash-skills-kpi">
+                    <div class="dash-skills-kpi-label">${eqIcon('trophy', 14, 'gold')} Succès filière</div>
+                    <div class="dash-skills-kpi-val mono">${totals.badgesUnlockedInTrack}/${totals.badgesTotalInTrack}</div>
+                    <div class="dash-skills-kpi-sub">${totals.badgesUnlockedGlobal}/${totals.badgesTotalGlobal} au total</div>
+                </div>
+                <div class="dash-skills-kpi">
+                    <div class="dash-skills-kpi-label">${eqIcon('sparkle', 14, 'violet')} Score cumulé</div>
+                    <div class="dash-skills-kpi-val mono">${levelInfo.totalScore}</div>
+                    <div class="dash-skills-kpi-sub">${levelInfo.coins} pièces · ${totals.masteredSubjects} maîtrisée${totals.masteredSubjects > 1 ? 's' : ''}</div>
+                </div>
+            </div>
+
+            <div class="dash-skills-insights">
+                <article class="dash-skills-card">
+                    <div class="dash-skills-card-title">${eqIcon('medal', 16, 'emerald')} Tes points forts</div>
+                    <div class="dash-skills-mini-list">${strengthsHtml}</div>
+                </article>
+                <article class="dash-skills-card">
+                    <div class="dash-skills-card-title">${eqIcon('trendUp', 16, 'gold')} Axes de progrès prioritaires</div>
+                    <div class="dash-skills-mini-list">${consolidateHtml}</div>
+                </article>
+            </div>
+
+            <article class="dash-skills-card dash-skills-matrix">
+                <div class="dash-skills-matrix-head">
+                    <div class="dash-skills-card-title">${eqIcon('bookOpen', 16, 'gold')} Détail par matière (${filteredSubjects.length}/${subjectSkills.length})</div>
+                    <div class="dash-subject-filters" role="tablist" aria-label="Filtrer les compétences par matière">
+                        <button type="button" class="dash-filter-chip ${filter === 'all' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('all')">Toutes (${subjectSkills.length})</button>
+                        ${hasSpecialties ? `<button type="button" class="dash-filter-chip ${filter === 'specialty' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('specialty')">${eqIcon('starFilled', 11, 'gold')} Spécialités</button>` : ''}
+                        <button type="button" class="dash-filter-chip ${filter === 'consolidate' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('consolidate')">À travailler</button>
+                        <button type="button" class="dash-filter-chip ${filter === 'mastered' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('mastered')">Maîtrisées (${totals.masteredSubjects})</button>
+                    </div>
+                </div>
+                <div class="dash-skills-subject-list">
+                    ${subjectRowsHtml || '<div class="dash-skills-empty-hint">Aucune matière ne correspond à ce filtre pour le moment.</div>'}
+                </div>
+            </article>
+        </section>`;
     }
 
     /** Vue "Succès" : filtrée par filière/classe par défaut, avec bouton « Tout voir » et tri complet. */
@@ -5262,7 +5799,7 @@ function initDashboard() {
             return `<div class="dash-skin-card dash-badge-card ${unlocked ? 'is-unlocked' : 'locked'} ${!mine ? 'is-other-filiere' : ''}">
                 <span class="dash-badge-scope-pill ${isGlobalScope ? 'is-global' : ''}">${eqIcon(scopeIconName, 12)} ${escapeHtml(eqStripEmoji(scopeLbl))}</span>
                 <div class="dash-badge-icon">${unlocked ? eqEmoji(badge.icon, 30, 'gold') : eqIcon('lock', 26, 'muted')}</div>
-                <div class="dash-skin-name">${escapeHtml(badge.name)}</div>
+                <div class="dash-skin-name" title="${escapeHtml(badge.name)}">${escapeHtml(badge.name)}</div>
                 <div class="dash-badge-desc">${escapeHtml(badge.desc)}</div>
                 <div class="dash-badge-status" style="margin-top:auto; padding-top:8px; font-size:0.75rem; font-weight:700; color:${unlocked ? '#4ade80' : '#8fa1d0'};">
                     ${unlocked ? `${eqIcon('check', 13, 'emerald')} DÉBLOQUÉ` : `${eqIcon('lock', 13, 'muted')} VERROUILLÉ`}
@@ -5362,7 +5899,7 @@ function initDashboard() {
                 ${specBadge}
                 <span class="dash-pct mono">${done}/${total}</span>
                 ${iconHtml}
-                <h3>${escapeHtml(s.name)}</h3>
+                <h3 title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</h3>
                 <div class="dash-progress-track"><div class="dash-progress-fill" style="width:${pct}%"></div></div>
             </div>`;
         }).join('');
@@ -5497,7 +6034,17 @@ function initDashboard() {
             state.currentSubject = null;
             return renderDashboard();
         }
-        const done = state.progress[subject.id] || 0;
+        const curNiv = currentNiveau();
+        let done = 0;
+        const progData = (typeof DB !== 'undefined' && typeof DB.getProgressSync === 'function')
+            ? DB.getProgressSync(subject.name, curNiv)
+            : null;
+        if (progData && progData.levels) {
+            for (const key in progData.levels) {
+                if (progData.levels[key] && progData.levels[key].stars > 0) done++;
+            }
+        }
+        if (done === 0) done = state.progress[subject.id] || 0;
         const MAX_VISIBLE = 12;
         const visibleLessons = (subject.lessons || []).slice(0, MAX_VISIBLE);
         const positions = nodePositions(visibleLessons.length);
@@ -5519,12 +6066,15 @@ function initDashboard() {
                 </circle>`;
             }
             const glyph = completed ? '✓' : (locked ? '×' : (i + 1));
+            const rawNodeTitle = String(lesson.title || ('Niveau ' + (i + 1))).trim();
+            const shortNodeTitle = rawNodeTitle.length > 15 ? (rawNodeTitle.slice(0, 14).trimEnd() + '…') : rawNodeTitle;
             return `
                 ${ring}
                 <g class="dash-node-group" data-subject-id="${escapeHtml(subject.id)}" data-lesson-idx="${i}" onclick="${locked ? '' : 'window._dashOpenQuiz(this.dataset.subjectId, Number(this.dataset.lessonIdx))'}" style="${locked ? 'cursor:default;' : ''}">
+                    <title>${escapeHtml(rawNodeTitle)}</title>
                     <circle cx="${p.x}" cy="${p.y}" r="16" fill="${fill}" stroke="var(--c-night)" stroke-width="2"/>
                     <text x="${p.x}" y="${p.y + 5}" text-anchor="middle" font-size="12" font-weight="700" fill="${locked ? 'rgba(255,255,255,0.35)' : 'var(--c-night)'}">${glyph}</text>
-                    <text x="${p.x}" y="${p.y + (i % 2 === 0 ? -26 : 34)}" text-anchor="middle" class="dash-node-label">${escapeHtml(lesson.title)}</text>
+                    <text x="${p.x}" y="${p.y + (i % 2 === 0 ? -26 : 34)}" text-anchor="middle" class="dash-node-label">${escapeHtml(shortNodeTitle)}</text>
                 </g>`;
         }).join('');
 
@@ -5600,7 +6150,7 @@ function initDashboard() {
                 visualHtml = `<div class="dash-skin-orb" style="--sc:${safeColor}"><img src="${escapeHtml(s.img)}" alt="${escapeHtml(cleanName)}" loading="lazy" decoding="async"></div>`;
             } else if (isTitle) {
                 const titleIco = (typeof window !== 'undefined' && window.EduIcons) ? window.EduIcons.iconFromLabel(s.name, 'tag') : 'tag';
-                visualHtml = `<div class="dash-shop-title-preview" style="color:${safeColor}; border: 1px dashed ${safeColor}88; background: rgba(0,0,0,0.3); border-radius: 4px; padding: 10px 6px; margin: 0 auto 12px; max-width: 150px; font-weight: 700; font-size: 13px; display:flex; align-items:center; justify-content:center; gap:5px;">${eqIcon(titleIco, 14)} <span>${escapeHtml(cleanName)}</span></div>`;
+                visualHtml = `<div class="dash-shop-title-preview" style="--title-color:${safeColor};" title="${escapeHtml(cleanName)}">${eqIcon(titleIco, 14)} <span class="dash-shop-title-text">${escapeHtml(cleanName)}</span></div>`;
             } else if (isTheme) {
                 visualHtml = `<div class="dash-shop-theme-preview" style="display: flex; gap: 6px; justify-content: center; margin: 0 auto 12px; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 6px;">
                     <div style="width: 16px; height: 16px; border-radius: 50%; background: ${safeColor}; box-shadow: 0 0 6px ${safeColor};"></div>
@@ -5641,7 +6191,7 @@ function initDashboard() {
 
             return `<div class="dash-skin-card ${owned ? 'is-owned' : ''} ${isEquipped ? 'is-equipped' : ''}">
                 ${visualHtml}
-                <div class="dash-skin-name">${escapeHtml(cleanName)}</div>
+                <div class="dash-skin-name" title="${escapeHtml(cleanName)}">${escapeHtml(cleanName)}</div>
                 ${s.desc ? `<div class="dash-skin-desc" style="font-size: 11px; color: rgba(255,255,255,0.6); margin-bottom: 8px; line-height: 1.3;">${escapeHtml(s.desc)}</div>` : ''}
                 <div class="dash-skin-cost">${s.cost === 0 ? 'Offert' : `${s.cost} pièces`}</div>
                 ${btn}
@@ -6078,6 +6628,34 @@ function initDashboard() {
         navigateToView('dashboard');
     };
 
+    window._dashGoSkills = function () {
+        triggerBadgesCheck();
+        state.badges = DB.getBadges();
+        navigateToView('skills');
+    };
+
+    window._dashSetSkillsFilter = function (filter) {
+        state.skillsFilter = filter || 'all';
+        render();
+    };
+
+    window._dashCopySkillsReport = function () {
+        const { summary, trackLabel } = buildSkillsSnapshot();
+        if (!summary || typeof SkillsSummary === 'undefined' || typeof SkillsSummary.formatPlainTextReport !== 'function') return;
+        const user = DB.getCurrentUser();
+        const report = SkillsSummary.formatPlainTextReport(summary, {
+            username: user ? user.username : '',
+            trackLabel,
+        });
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(report)
+                .then(() => showNotification('Bilan de compétences copié dans le presse-papiers !'))
+                .catch(() => showNotification('Impossible de copier automatiquement le bilan.', 'error'));
+        } else {
+            showNotification('Copie non supportée par ce navigateur.', 'error');
+        }
+    };
+
     window._dashGoShop = function () {
         navigateToView('shop');
     };
@@ -6175,7 +6753,16 @@ function initDashboard() {
         const { subjectId, lessonIndex, attempts } = state.quiz;
         const usedShield = Boolean(state.quiz.usedShield);
         const stars = GameRules.starsFor(attempts, usedShield);
-        const isFirstSuccess = lessonIndex === (state.progress[subjectId] || 0);
+        const subjectObj = DASH_SUBJECTS.find(s => s.id === subjectId) || null;
+        const curNiv = currentNiveau();
+        const existingMapProg = (subjectObj && typeof DB !== 'undefined' && typeof DB.getProgressSync === 'function')
+            ? DB.getProgressSync(subjectObj.name, curNiv)
+            : null;
+        const mapLevelNum = lessonIndex + 1;
+        const existingLvlStars = (existingMapProg && existingMapProg.levels && existingMapProg.levels[mapLevelNum])
+            ? (parseInt(existingMapProg.levels[mapLevelNum].stars, 10) || 0)
+            : 0;
+        const isFirstSuccess = existingLvlStars === 0 && lessonIndex >= (state.progress[subjectId] || 0);
 
         // Anti-triche 3★ pilotable en admin (conserve le plafond si erreur et mode strict actif)
         const strictAntiCheat = getSiteConfigSafe().strictStarsAntiCheat !== false;
@@ -6199,7 +6786,7 @@ function initDashboard() {
         let nextTotalScore = parseInt(getOption('dash_total_score') || '0', 10);
 
         if (isFirstSuccess) {
-            state.progress[subjectId] = (state.progress[subjectId] || 0) + 1;
+            state.progress[subjectId] = Math.max(state.progress[subjectId] || 0, lessonIndex + 1);
 
             const rewards = (typeof AdminStore !== 'undefined' && typeof AdminStore.getRewardsConfig === 'function')
                 ? AdminStore.getRewardsConfig()
@@ -6242,6 +6829,22 @@ function initDashboard() {
         state.quiz = null;
         const overlay = document.getElementById('dashQuizOverlay');
         if (overlay) overlay.remove();
+        // Synchronise également la progression détaillée par classe avec map.php (étoiles & déblocage)
+        if (subjectObj && typeof DB !== 'undefined' && typeof DB.saveProgress === 'function') {
+            const totalLevels = Array.isArray(subjectObj.lessons) ? Math.max(6, subjectObj.lessons.length) : 6;
+            const nextLevels = {};
+            for (let lvl = 1; lvl <= totalLevels; lvl++) {
+                const prev = (existingMapProg && existingMapProg.levels && existingMapProg.levels[lvl]) || null;
+                nextLevels[lvl] = {
+                    unlocked: Boolean(prev && prev.unlocked) || lvl === 1 || lvl <= mapLevelNum + 1,
+                    stars: prev ? Math.max(0, Math.min(3, parseInt(prev.stars, 10) || 0)) : 0,
+                };
+            }
+            if (stars > nextLevels[mapLevelNum].stars) nextLevels[mapLevelNum].stars = stars;
+            nextLevels[mapLevelNum].unlocked = true;
+            if (mapLevelNum + 1 <= totalLevels) nextLevels[mapLevelNum + 1].unlocked = true;
+            DB.saveProgress(subjectObj.name, curNiv, { levels: nextLevels });
+        }
         // Persiste XP/pièces/progression AVANT de vérifier les succès (évite un décalage d'un niveau)
         persistState();
 

@@ -1,8 +1,19 @@
 <?php
 /* =============================================================================
-   DB.PHP — Connexion PDO MySQL / MariaDB et petits utilitaires SQL
+   DB.PHP — EDUQUEST v2.1.2 — Connexion PDO MySQL / MariaDB & utilitaires SQL
+   -----------------------------------------------------------------------------
+   - Connexion singleton PDO en mode strict (exceptions, UTF-8 utf8mb4,
+     requêtes préparées natives : ATTR_EMULATE_PREPARES = false).
+   - Validation stricte des identifiants SQL (eq_sql_ident) et helper eq_upsert.
+   - Compteurs de limitation de débit (rate-limiting) sur table kv_counters
+     avec repli transparent en session PHP si la table n8n est absente.
    ============================================================================= */
 
+/**
+ * Retourne (avec mise en cache statique) la configuration MySQL résolue par config.php.
+ *
+ * @return array{host: string, port: int, database: string, username: string, password: string, debug: bool}
+ */
 function eq_config(): array
 {
     static $cfg = null;
@@ -44,6 +55,15 @@ function eq_now(): string
     return date('Y-m-d H:i:s');
 }
 
+/** Valide strictement un identifiant SQL (table / colonne) sans jamais le modifier silencieusement. */
+function eq_sql_ident(string $name): string
+{
+    if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/', $name)) {
+        throw new InvalidArgumentException('Identifiant SQL invalide.');
+    }
+    return '`' . $name . '`';
+}
+
 /**
  * INSERT … ON DUPLICATE KEY UPDATE (insère ou met à jour si la clé existe déjà).
  *
@@ -54,15 +74,14 @@ function eq_now(): string
  */
 function eq_upsert(string $table, array $data, array $keyCols, ?array $updateCols = null): void
 {
-    $q = fn(string $c) => '`' . str_replace('`', '', $c) . '`';
     $cols = array_keys($data);
     $updateCols = $updateCols ?? array_values(array_diff($cols, $keyCols));
     if (!$updateCols) {
         $updateCols = [$keyCols[0]];
     }
-    $sql = 'INSERT INTO ' . $q($table) . ' (' . implode(', ', array_map($q, $cols)) . ') VALUES ('
+    $sql = 'INSERT INTO ' . eq_sql_ident($table) . ' (' . implode(', ', array_map('eq_sql_ident', $cols)) . ') VALUES ('
         . implode(', ', array_fill(0, count($cols), '?')) . ') ON DUPLICATE KEY UPDATE '
-        . implode(', ', array_map(fn($c) => $q($c) . ' = VALUES(' . $q($c) . ')', $updateCols));
+        . implode(', ', array_map(fn($c) => eq_sql_ident((string)$c) . ' = VALUES(' . eq_sql_ident((string)$c) . ')', $updateCols));
     eq_pdo()->prepare($sql)->execute(array_values($data));
 }
 
@@ -78,7 +97,7 @@ function eq_query(string $sql, array $params = []): PDOStatement
 function eq_table_exists(string $table): bool
 {
     try {
-        eq_pdo()->query('SELECT 1 FROM `' . str_replace('`', '', $table) . '` LIMIT 1');
+        eq_pdo()->query('SELECT 1 FROM ' . eq_sql_ident($table) . ' LIMIT 1');
         return true;
     } catch (Throwable $e) {
         return false;
@@ -86,27 +105,69 @@ function eq_table_exists(string $table): bool
 }
 
 /**
- * Compteur à fenêtre fixe (table kv_counters, partagée avec n8n).
+ * Compteur à fenêtre fixe (table kv_counters, avec repli sûr en session PHP si la table n8n est absente).
  * Incrémente la clé et renvoie la nouvelle valeur ; la fenêtre redémarre à expiration.
  */
 function eq_counter_hit(string $key, int $windowSeconds): int
 {
     $now = time();
-    eq_query('DELETE FROM kv_counters WHERE `key` = ? AND expires_at <= ?', [$key, $now]);
-    eq_query(
-        'INSERT INTO kv_counters (`key`, `value`, expires_at) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE `value` = `value` + 1',
-        [$key, $now + $windowSeconds]
-    );
-    return eq_counter_get($key);
+    $windowSeconds = max(1, $windowSeconds);
+    try {
+        eq_query('DELETE FROM kv_counters WHERE `key` = ? AND expires_at <= ?', [$key, $now]);
+        eq_query(
+            'INSERT INTO kv_counters (`key`, `value`, expires_at) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE `value` = `value` + 1',
+            [$key, $now + $windowSeconds]
+        );
+        return eq_counter_get($key);
+    } catch (Throwable $e) {
+        // Repli en session si la table optionnelle kv_counters n'est pas encore installée
+        if (!isset($_SESSION['eq_rl']) || !is_array($_SESSION['eq_rl'])) {
+            $_SESSION['eq_rl'] = [];
+        }
+        $entry = $_SESSION['eq_rl'][$key] ?? null;
+        if (!is_array($entry) || (int)($entry['exp'] ?? 0) <= $now) {
+            $_SESSION['eq_rl'][$key] = ['val' => 1, 'exp' => $now + $windowSeconds];
+            return 1;
+        }
+        $_SESSION['eq_rl'][$key]['val'] = (int)$entry['val'] + 1;
+        return (int)$_SESSION['eq_rl'][$key]['val'];
+    }
 }
 
+/**
+ * Lit la valeur courante d'un compteur de limitation de débit non expiré (0 si absent ou expiré).
+ *
+ * @param string $key Clé de compteur (ex. eq_login_ip:<sha1>)
+ * @return int Nombre d'occurrences dans la fenêtre active
+ */
 function eq_counter_get(string $key): int
 {
-    $v = eq_query('SELECT `value` FROM kv_counters WHERE `key` = ? AND expires_at > ?', [$key, time()])->fetchColumn();
-    return $v === false ? 0 : (int)$v;
+    $now = time();
+    try {
+        $v = eq_query('SELECT `value` FROM kv_counters WHERE `key` = ? AND expires_at > ?', [$key, $now])->fetchColumn();
+        return $v === false ? 0 : (int)$v;
+    } catch (Throwable $e) {
+        $entry = $_SESSION['eq_rl'][$key] ?? null;
+        if (!is_array($entry) || (int)($entry['exp'] ?? 0) <= $now) {
+            return 0;
+        }
+        return (int)($entry['val'] ?? 0);
+    }
 }
 
+/**
+ * Réinitialise un compteur de limitation de débit en base (kv_counters) et en session PHP.
+ *
+ * @param string $key Clé de compteur à supprimer
+ */
 function eq_counter_clear(string $key): void
 {
-    eq_query('DELETE FROM kv_counters WHERE `key` = ?', [$key]);
+    try {
+        eq_query('DELETE FROM kv_counters WHERE `key` = ?', [$key]);
+    } catch (Throwable $e) {
+        // Table absente : nettoyage du repli session ci-dessous
+    }
+    if (isset($_SESSION['eq_rl']) && is_array($_SESSION['eq_rl'])) {
+        unset($_SESSION['eq_rl'][$key]);
+    }
 }

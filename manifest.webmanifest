@@ -1,7 +1,7 @@
 {
   "name": "EDUQUEST",
   "short_name": "EDUQUEST",
-  "description": "Le jeu de révision Collège, Lycée & BTS. 36 matières officielles sur 18 filières, 100 niveaux par matière.",
+  "description": "Le jeu de révision Collège, Lycée & BTS. 43 matières officielles sur 18 filières, 100 niveaux par matière.",
   "start_url": "index.php",
   "display": "standalone",
   "background_color": "#070b1a",

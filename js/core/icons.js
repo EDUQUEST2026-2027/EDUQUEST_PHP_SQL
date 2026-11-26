@@ -1,9 +1,20 @@
 /* =============================================================================
-   ICONS.JS — EDUQUEST v1.30.0
-   Système unifié d'icônes SVG (Thème Astral & Or — Duotone vectoriel).
-   Remplace les emojis hétérogènes par des icônes vectorielles cohérentes,
-   nettes sur tous les écrans, 100 % hors-ligne et accessibles.
-   Compatible navigateur (window.EduIcons) et Node.js (module.exports).
+   ICONS.JS — EDUQUEST v2.1.2
+   Système unifié d'icônes SVG vectorielles (Thème Astral & Or — Duotone).
+
+   RÔLE ARCHITECTURAL :
+   - Remplace les emojis système hétérogènes par une bibliothèque d'icônes SVG
+     cohérentes, nettes sur tout DPI, 100 % hors-ligne et accessibles (ARIA).
+   - Convertit à la volée les emojis provenant de données configurées (AdminStore,
+     quêtes, succès, boutique, personas IA) vers le glyphe SVG correspondant.
+
+   DÉPENDANCES : Aucune (module autonome pur)
+   EXPORTS UMD : window.EduIcons, globalThis.EduIcons, module.exports
+
+   SOMMAIRE :
+   1. Catalogue des glyphes SVG (PATHS)
+   2. Table de correspondance Emoji → nom interne (EMOJI_MAP)
+   3. Fonctions de rendu, résolution & utilitaires de libellés
    ============================================================================= */
 (function (root, factory) {
     const api = factory();
@@ -12,6 +23,8 @@
     if (typeof window !== 'undefined') window.EduIcons = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+
+    /* ================= 1. CATALOGUE DES GLYPHES SVG ================= */
 
     /**
      * Glyphes SVG sur grille 24x24, trait 1.8px, coins arrondis, léger remplissage
@@ -122,6 +135,8 @@
         flag: '<path d="M5 3v18M5 4h11l-2 4 2 4H5" fill="currentColor" fill-opacity="0.2"/>',
     });
 
+    /* ================= 2. TABLE DE CORRESPONDANCE EMOJI → SVG ================= */
+
     /**
      * Table de correspondance Emoji -> nom d'icône SVG unifiée.
      * Permet de convertir automatiquement toute icône issue d'AdminStore,
@@ -169,10 +184,16 @@
         '🇬🇧': 'flag', '🇪🇸': 'flag', '🇩🇪': 'flag', '▶': 'play',
     });
 
+    /* ================= 3. RENDU, RÉSOLUTION & UTILITAIRES ================= */
+
     /**
-     * Génère un <svg> propre et cohérent pour le nom d'icône donné.
-     * @param {string} name
-     * @param {{ size?: number, className?: string, tone?: string, label?: string }} [opts]
+     * Génère une balise `<svg>` sécurisée et accessible pour le nom d'icône demandé.
+     * Assainit `tone`, `className` et échappe `label`/`title` pour prévenir toute
+     * injection d'attribut HTML.
+     *
+     * @param {string} name - Identifiant présent dans `PATHS` (repli sur `'sparkle'`).
+     * @param {{ size?: number, className?: string, tone?: string, label?: string, title?: string }} [opts] - Options de rendu.
+     * @returns {string} Balise SVG prête à l'insertion dans le DOM.
      */
     function svg(name, opts) {
         const o = opts || {};
@@ -188,7 +209,14 @@
         return `<svg class="${classes.join(' ')}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${aria}>${body}</svg>`;
     }
 
-    /** Résout le nom d'icône depuis un nom interne ou un emoji. */
+    /**
+     * Résout un nom interne d'icône depuis un identifiant direct ou un emoji Unicode
+     * (en normalisant le sélecteur de variation `\uFE0F` si présent).
+     *
+     * @param {string} iconOrEmoji - Nom interne (ex. `'trophy'`) ou emoji (ex. `'🏆'`).
+     * @param {string} [fallback='sparkle'] - Icône de secours si aucune correspondance n'existe.
+     * @returns {string} Clé valide de `PATHS`.
+     */
     function resolveName(iconOrEmoji, fallback) {
         const raw = String(iconOrEmoji || '').trim();
         if (PATHS[raw]) return raw;
@@ -201,8 +229,12 @@
 
     /**
      * Rend un emoji ou un nom d'icône en SVG unifié.
-     * Si la chaîne est un court sigle alphabétique (ex: "Aa", "En", "Es"),
-     * le renvoie proprement dans un badge typographique cohérent.
+     * Si la chaîne est un court sigle alphanumérique de 1 à 3 caractères
+     * (ex. `"Aa"`, `"En"`, `"Es"`), renvoie un badge typographique `.eq-icon-mono`.
+     *
+     * @param {string} iconOrEmoji - Emoji, nom interne ou sigle court.
+     * @param {{ size?: number, className?: string, tone?: string, label?: string, fallback?: string }} [opts] - Options de rendu.
+     * @returns {string} Fragment HTML (`<svg>` ou `<span class="eq-icon-mono">`).
      */
     function fromEmoji(iconOrEmoji, opts) {
         const raw = String(iconOrEmoji || '').trim();
@@ -213,7 +245,14 @@
         return svg(resolveName(raw, opts && opts.fallback), opts);
     }
 
-    /** Rend une rangée d'étoiles SVG (count pleines, max - count vides). */
+    /**
+     * Génère une rangée d'étoiles SVG (`count` pleines dorées, `max - count` vides).
+     *
+     * @param {number} count - Nombre d'étoiles obtenues (borné entre 0 et `max`).
+     * @param {number} [max=3] - Nombre maximal d'étoiles affichées (borné entre 1 et 5).
+     * @param {number} [size=14] - Taille en pixels de chaque étoile.
+     * @returns {string} Balise `<span class="eq-stars-row">` contenant les étoiles SVG.
+     */
     function stars(count, max, size) {
         const m = Math.max(1, Math.min(5, Number(max) || 3));
         const c = Math.max(0, Math.min(m, Number(count) || 0));
@@ -229,7 +268,12 @@
         return `<span class="eq-stars-row" aria-hidden="true">${out}</span>`;
     }
 
-    /** Retire un emoji décoratif en préfixe d'un intitulé (ex: "🧪 Potion Double XP" -> "Potion Double XP"). */
+    /**
+     * Retire un emoji décoratif en préfixe d'un intitulé (ex. `"🧪 Potion Double XP"` → `"Potion Double XP"`).
+     *
+     * @param {string} text - Intitulé brut potentiellement préfixé par un emoji.
+     * @returns {string} Libellé nettoyé sans son emoji initial.
+     */
     function stripLeadingEmoji(text) {
         const s = String(text || '');
         const trimmed = s.trim();
@@ -241,7 +285,13 @@
         return s;
     }
 
-    /** Extrait le nom d'icône SVG du préfixe emoji d'un intitulé (ou fallback). */
+    /**
+     * Extrait le nom d'icône SVG associé au préfixe emoji d'un intitulé.
+     *
+     * @param {string} text - Intitulé à analyser.
+     * @param {string} [fallback='sparkle'] - Nom d'icône retourné si aucun préfixe reconnu.
+     * @returns {string} Clé valide de `PATHS`.
+     */
     function iconFromLabel(text, fallback) {
         const trimmed = String(text || '').trim();
         for (const key of Object.keys(EMOJI_MAP)) {
@@ -250,6 +300,11 @@
         return (fallback && PATHS[fallback]) ? fallback : 'sparkle';
     }
 
+    /**
+     * Retourne la liste complète des noms d'icônes disponibles dans `PATHS`.
+     *
+     * @returns {string[]} Tableau des identifiants SVG enregistrés.
+     */
     function names() {
         return Object.keys(PATHS);
     }

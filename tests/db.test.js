@@ -1,3 +1,20 @@
+/* =============================================================================
+   TESTS/DB.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : gestion des boosters, système de combos/séries et isolation
+   stricte des données par compte local.
+
+   MODULE TESTÉ :
+   - js/db.js (DB)
+
+   CAS COUVERTS :
+   1. Ajout, consommation, historique (`acquired`/`used`) et blocage hors stock des boosters.
+   2. Progression du combo et du multiplicateur (`x1.0` → `x1.4`), maintien via bouclier,
+      remise à zéro sur erreur non protégée et incrémentation de la série sur victoire.
+   3. Cloisonnement complet (options, classe, progression, quêtes) entre comptes locaux.
+
+   EXÉCUTION : node --test tests/db.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper.js');

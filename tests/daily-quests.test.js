@@ -1,3 +1,23 @@
+/* =============================================================================
+   TESTS/DAILY-QUESTS.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : tirage déterministe, progression, réclamation, coffre bonus,
+   renouvellement à minuit et pilotage des récompenses par AdminStore.
+
+   MODULES TESTÉS :
+   - js/features/daily-quests.js (DailyQuests)
+   - js/db.js (persistance XP / pièces / quêtes journalières)
+
+   CAS COUVERTS :
+   1. Tirage Fisher-Yates déterministe par date (`_seededPick`) et types distincts.
+   2. Structure des 4 quêtes quotidiennes (dont `q_login` pré-validée).
+   3. Réclamation sécurisée (anti-double crédit) et suivi plafonné via `track()`.
+   4. Déblocage du coffre bonus uniquement après 100 % des quêtes réclamées.
+   5. Renouvellement automatique lors du passage au jour suivant (`_setClock`).
+   6. Multiplicateur dynamique AdminStore et préservation stricte de `dailyChestCoins = 0`.
+
+   EXÉCUTION : node --test tests/daily-quests.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper.js');

@@ -1,3 +1,21 @@
+/* =============================================================================
+   TESTS/AUDIO-MANAGER.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : contrôle global de la musique et garantie anti-réactivation.
+
+   MODULES TESTÉS :
+   - js/core/audio-manager.js
+   - js/db.js (persistance des options `sonsActifs` et `musiqueActive`)
+
+   CAS COUVERTS :
+   1. Autorisation par défaut lorsque son global et musique sont activés.
+   2. Coupure stricte dès que `sonsActifs` ou `musiqueActive` vaut `'false'`.
+   3. Persistance du mute manuel et immunité face à `syncWithOptions(false)`.
+   4. Arrêt définitif via `stopAll()` (action Quitter).
+   5. Intégrité de la playlist intégrée (6 pistes MP3).
+
+   EXÉCUTION : node --test tests/audio-manager.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper.js');

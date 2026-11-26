@@ -1,0 +1,12 @@
+{
+    "recommendations": [
+        "bmewburn.vscode-intelephense-client",
+        "brapifra.phpserver",
+        "xdebug.php-debug",
+        "cweijan.vscode-mysql-client2",
+        "dbaeumer.vscode-eslint"
+    ],
+    "unwantedRecommendations": [
+        "zobo.php-intellisense"
+    ]
+}

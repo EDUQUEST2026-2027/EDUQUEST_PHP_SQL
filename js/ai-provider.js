@@ -1,6 +1,6 @@
 /* =============================================================================
-   AI-PROVIDER.JS — EDUQUEST v1.29.1
-   Orchestrateur Multi-IA & Repli Adaptatif Local.
+   AI-PROVIDER.JS — EDUQUEST v2.1.2
+   Orchestrateur Multi-IA (proxy serveur api/ai.php anti-SSRF) & Repli Local.
 
    CAPACITÉS :
    1. Pool Multi-IA : accepte plusieurs fournisseurs IA simultanément
@@ -31,11 +31,11 @@
      * Lot par défaut de personas IA pédagogiques locales (surchargé par AdminStore.getAiConfig().localPersonas).
      */
     const AI_POOL = Object.freeze([
-        { id: 'ai-athena',  name: 'IA Athéna',   role: 'Analytique & Académique',    icon: '🧠', color: '#4cc9f0', variantOffset: 0, hintPrefix: 'Analyse méthodique (Athéna) : ', enabled: true },
-        { id: 'ai-socrate', name: 'IA Socrate',  role: 'Maïeutique & Guidée',        icon: '🏛️', color: '#ffd166', variantOffset: 1, hintPrefix: 'Piste de réflexion (Socrate) : ', enabled: true },
-        { id: 'ai-chronos', name: 'IA Chronos',  role: 'Défi & Réflexes',            icon: '⚡', color: '#ff9f43', variantOffset: 2, hintPrefix: 'Astuce rapide (Chronos) : ', enabled: true },
-        { id: 'ai-davinci', name: 'IA Da Vinci', role: 'Créative & Contextuelle',    icon: '🎨', color: '#b388ff', variantOffset: 3, hintPrefix: 'Intuition visuelle (Da Vinci) : ', enabled: true },
-        { id: 'ai-turing',  name: 'IA Turing',   role: 'Algorithmique & Adaptative', icon: '💻', color: '#3ddc97', variantOffset: 4, hintPrefix: 'Décomposition logique (Turing) : ', enabled: true },
+        { id: 'ai-athena', name: 'IA Athéna', role: 'Analytique & Académique', icon: '🧠', color: '#4cc9f0', variantOffset: 0, hintPrefix: 'Analyse méthodique (Athéna) : ', enabled: true },
+        { id: 'ai-socrate', name: 'IA Socrate', role: 'Maïeutique & Guidée', icon: '🏛️', color: '#ffd166', variantOffset: 1, hintPrefix: 'Piste de réflexion (Socrate) : ', enabled: true },
+        { id: 'ai-chronos', name: 'IA Chronos', role: 'Défi & Réflexes', icon: '⚡', color: '#ff9f43', variantOffset: 2, hintPrefix: 'Astuce rapide (Chronos) : ', enabled: true },
+        { id: 'ai-davinci', name: 'IA Da Vinci', role: 'Créative & Contextuelle', icon: '🎨', color: '#b388ff', variantOffset: 3, hintPrefix: 'Intuition visuelle (Da Vinci) : ', enabled: true },
+        { id: 'ai-turing', name: 'IA Turing', role: 'Algorithmique & Adaptative', icon: '💻', color: '#3ddc97', variantOffset: 4, hintPrefix: 'Décomposition logique (Turing) : ', enabled: true },
     ]);
 
     let roundRobinCursor = 0;
@@ -187,7 +187,47 @@
         return active;
     }
 
+    function getServerConfig() {
+        const w = (typeof window !== 'undefined') ? window : root;
+        const srv = w && w.EDUQUEST_SERVER;
+        return (srv && typeof srv.apiBase === 'string' && srv.apiBase) ? srv : null;
+    }
+
+    function getServerCsrf(srv) {
+        const w = (typeof window !== 'undefined') ? window : root;
+        if (w && w.EduSync && w.EduSync.csrf) return w.EduSync.csrf;
+        return (srv && srv.csrf) ? srv.csrf : '';
+    }
+
+    async function postServerApi(file, body, timeoutMs = FETCH_TIMEOUT_MS) {
+        const srv = getServerConfig();
+        if (!srv) throw new Error('Serveur PHP indisponible');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const csrf = getServerCsrf(srv);
+            const res = await fetch(srv.apiBase + file, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': csrf,
+                },
+                body: JSON.stringify(Object.assign({ csrf }, body || {})),
+                signal: controller.signal,
+            });
+            let data = null;
+            try { data = await res.json(); } catch (_) { data = null; }
+            if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+            return data;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     function isConfigured() {
+        const srv = getServerConfig();
+        if (srv && srv.hasServerAi) return true;
         return getActiveProviders().length > 0;
     }
 
@@ -441,8 +481,47 @@
             ? ae.getAvoidQuestions(subjectId, norm, 12)
             : [];
 
+        const srv = getServerConfig();
         const activeProviders = getActiveProviders();
-        if (activeProviders.length > 0 && opts.forceLocal !== true) {
+        if (srv && (srv.hasServerAi || activeProviders.length > 0) && opts.forceLocal !== true) {
+            const difficultyTier = conf.adaptiveMode ? tierInfo.id : 'standard';
+            try {
+                const data = await postServerApi('ai.php', {
+                    action: 'fetch',
+                    subjectId,
+                    subjectName: opts.subjectName || (opts.subject && opts.subject.name) || subjectId,
+                    index,
+                    niveau: norm,
+                    niveauBand,
+                    difficultyTier,
+                    avoidQuestions,
+                    excludeProviderId: opts.excludeProviderId || null,
+                    salt,
+                }, conf.timeout);
+                if (data && data.ok && data.lesson) {
+                    const sig = (ae && typeof ae.signatureOf === 'function')
+                        ? ae.signatureOf(data.lesson)
+                        : ((qb && qb.questionSignature) ? qb.questionSignature(data.lesson) : '');
+                    if (!sig || !excludedSet.has(sig)) {
+                        if (ae && typeof ae.markSeen === 'function') {
+                            ae.markSeen(subjectId, norm, data.lesson);
+                        }
+                        return {
+                            lesson: data.lesson,
+                            questionId: data.questionId || data.lesson.aiQuestionId || null,
+                            source: 'ai',
+                            providerId: data.providerId || 'server-ai',
+                            providerName: data.providerName || 'IA distante',
+                            difficultyTier,
+                            tierInfo,
+                            signature: sig,
+                        };
+                    }
+                }
+            } catch (err) {
+                console.warn('[AiProvider] Proxy IA serveur indisponible, repli adaptatif local.', err);
+            }
+        } else if (!srv && activeProviders.length > 0 && opts.forceLocal !== true) {
             const ordered = selectProvidersOrder(activeProviders, conf.selectionStrategy, opts.excludeProviderId || null);
             const ctx = {
                 subjectId,
@@ -567,8 +646,61 @@
      */
     async function submitAnswer(questionId, lesson, rawAnswer) {
         const conf = getConfig();
+        const srv = getServerConfig();
+
+        // Validation côté serveur pour les questions de la banque SQL (questions_bank)
+        if (srv && lesson && lesson.serverValidated && lesson.bankId) {
+            try {
+                const data = await postServerApi('quiz.php', {
+                    action: 'check',
+                    bankId: lesson.bankId,
+                    answer: rawAnswer,
+                }, conf.timeout);
+                if (data && typeof data.isCorrect === 'boolean') {
+                    return {
+                        isCorrect: data.isCorrect,
+                        explanation: data.explanation || '',
+                        answerKey: data.answerKey || {},
+                    };
+                }
+            } catch (err) {
+                console.warn('[AiProvider] Vérification serveur (quiz.php) indisponible.', err);
+            }
+            return {
+                isCorrect: false,
+                explanation: 'Vérification serveur indisponible. Réessaie dans un instant.',
+                answerKey: {},
+            };
+        }
+
+        // Validation côté serveur pour les questions générées via le proxy IA (api/ai.php)
+        const aiQid = (lesson && lesson.aiQuestionId) || (questionId && String(questionId).startsWith('ai_') ? String(questionId) : '');
+        if (srv && aiQid && (lesson && lesson.serverValidated)) {
+            try {
+                const data = await postServerApi('ai.php', {
+                    action: 'validate',
+                    questionId: aiQid,
+                    answer: rawAnswer,
+                }, conf.timeout);
+                if (data && typeof data.isCorrect === 'boolean') {
+                    return {
+                        isCorrect: data.isCorrect,
+                        explanation: data.explanation || '',
+                        answerKey: data.answerKey || {},
+                    };
+                }
+            } catch (err) {
+                console.warn('[AiProvider] Vérification IA serveur (ai.php) indisponible.', err);
+            }
+            return {
+                isCorrect: false,
+                explanation: 'Vérification IA serveur indisponible. Réessaie dans un instant.',
+                answerKey: {},
+            };
+        }
+
         const validateUrl = (questionId && validationEndpointsByQuestionId.get(questionId)) || conf.validateWebhookUrl;
-        if (questionId && validateUrl) {
+        if (!srv && questionId && validateUrl) {
             try {
                 const data = await postJSON(validateUrl, { questionId, answer: rawAnswer }, conf.timeout);
                 if (data && typeof data.isCorrect === 'boolean') {
@@ -587,6 +719,26 @@
     /** Teste un fournisseur IA précis depuis admin.php. */
     async function testProvider(provider, sampleCtx = {}) {
         const conf = getConfig();
+        const srv = getServerConfig();
+        const started = Date.now();
+        if (srv && provider && provider.id) {
+            try {
+                const data = await postServerApi('ai.php', {
+                    action: 'test',
+                    providerId: provider.id,
+                }, conf.timeout);
+                if (data && data.ok) {
+                    return { ok: true, latencyMs: data.latencyMs || (Date.now() - started), lesson: data.lesson || { q: 'OK' } };
+                }
+                return {
+                    ok: false,
+                    latencyMs: (data && data.latencyMs) || (Date.now() - started),
+                    error: (data && data.error) || 'Échec du test serveur.',
+                };
+            } catch (err) {
+                return { ok: false, latencyMs: Date.now() - started, error: err && err.message ? err.message : String(err) };
+            }
+        }
         const ctx = {
             subjectId: sampleCtx.subjectId || 'maths',
             subjectName: sampleCtx.subjectName || 'Mathématiques',
@@ -597,7 +749,6 @@
             avoidQuestions: [],
             salt: Date.now() % 1000,
         };
-        const started = Date.now();
         try {
             const res = await invokeSingleProvider(provider, ctx, conf.timeout);
             return { ok: true, latencyMs: Date.now() - started, lesson: res.lesson };

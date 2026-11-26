@@ -1,3 +1,26 @@
+/* =============================================================================
+   TESTS/FILIERES-AND-IMPROVEMENTS.TEST.JS — EDUQUEST v2.1.2
+   Suite exhaustive : 18 filières officielles, 43 matières (Collège, Lycée & BTS),
+   anti-répétition, assets SVG / PWA, filtrage des succès et non-régressions.
+
+   MODULES & FICHIERS TESTÉS :
+   - js/db.js, js/admin-store.js, js/question-bank.js, js/core/adaptive-engine.js,
+     js/quiz-engine.js, js/core/game-rules.js, js/core/quiz-session.js
+   - Contrôles croisés : js/app.js, index.php, map.php, css/global.css, css/style.css,
+     service-worker.js, Image/logo.svg, Image/ile/*.svg (43), Image/personnages/*.svg (27)
+
+   CAS COUVERTS :
+   1. Persistance/isolation de la filière et règles officielles des 18 filières & 43 matières.
+   2. Intégrité QuestionBank (25 niveaux × 43 matières + Maths BTS1/BTS2, zéro doublon).
+   3. Anti-répétition sur 16 niveaux consécutifs pour 38 couples matière/classe.
+   4. Validation XML/SVG et pré-cache PWA du logo, des 43 îles et des 27 avatars (0 `.webp`).
+   5. Filtrage des 79 succès par filière, pilotage admin intégral (98 articles, 15 thèmes)
+      et gestion des comptes locaux.
+   6. Non-régression FACT_BANKS, `hasSubjectCustomizations`, rendu `[___]` et garde `boost-combo`.
+
+   EXÉCUTION : node --test tests/filieres-and-improvements.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -35,6 +58,11 @@ const ALL_43_SUBJECTS = [
     'biopathologie', 'spcl', 'rh_comm', 'architecture_habitat', 'llce', 'pse',
 ];
 
+/**
+ * Vide le stockage mémoire isolé et invalide le cache interne d'AdminStore
+ * afin d'assurer l'indépendance de chaque scénario de test.
+ * @returns {void}
+ */
 function resetStorage() {
     store.clear();
     if (typeof AdminStore.invalidateCache === 'function') AdminStore.invalidateCache();

@@ -1,3 +1,23 @@
+/* =============================================================================
+   TESTS/ADAPTIVE-AND-MULTI-AI.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : curriculum strict, anti-triche étoiles, moteur adaptatif,
+   pool Multi-IA et intégrité des QCM procéduraux.
+
+   MODULES TESTÉS :
+   - js/db.js, js/admin-store.js, js/question-bank.js, js/quiz-engine.js
+   - js/core/adaptive-engine.js, js/ai-provider.js
+   - js/core/game-rules.js, js/core/quiz-session.js
+
+   CAS COUVERTS :
+   1. Exclusion stricte de SES, Philosophie et NSI au collège ; Philosophie en Terminale.
+   2. Persistance des échecs dans DB + plafonnement anti-triche à 2 étoiles max.
+   3. Anti-répétition sur 12 niveaux, renouvellement après échec et paliers adaptatifs.
+   4. Pool Multi-IA : tirage pondéré, bascule en cascade, repli local et personas admin.
+   5. Intégrité QCM QuestionBank : options uniques et absence de dates futures en histoire.
+
+   EXÉCUTION : node --test tests/adaptive-and-multi-ai.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper.js');

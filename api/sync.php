@@ -1,9 +1,14 @@
 <?php
 /* =============================================================================
-   API/SYNC.PHP — Enregistre en base les données modifiées par le jeu
+   API/SYNC.PHP — EDUQUEST v2.1.2 — Synchronisation client localStorage → MySQL
+   -----------------------------------------------------------------------------
    Requête : POST JSON { csrf, changes: { "<clé eduquest_*>": "<valeur>" | null } }
-   Réponse : { ok, applied: [...], ignored: [...], serverTime }
-   Envoyé automatiquement par js/server-sync.js (voir includes/state.php).
+   Réponse : { ok: true, applied: string[], ignored: string[], serverTime: int }
+   Sécurité :
+     - Authentification obligatoire + limitation de débit (60 req/min hors admin)
+     - Plafond de clés par lot (50 élève / 200 admin)
+     - Chaque clé est appliquée dans sa propre transaction PDO via eq_apply_change()
+       qui vérifie la portée utilisateur et tous les invariants anti-triche.
    ============================================================================= */
 
 declare(strict_types=1);
@@ -17,9 +22,20 @@ if (!$user) {
     eq_fail('Non connecté.', 401, ['loggedOut' => true]);
 }
 
+$isAdmin = eq_is_admin($user);
+$rlKey = 'eq_sync:' . (int)$user['id'];
+if (!$isAdmin && eq_counter_hit($rlKey, 60) > 60) {
+    eq_fail('Trop de synchronisations rapprochées. Réessayez dans un instant.', 429);
+}
+
 $changes = eq_input()['changes'] ?? null;
 if (!is_array($changes)) {
     eq_fail('Format invalide.');
+}
+
+$maxKeys = $isAdmin ? 200 : 50;
+if (count($changes) > $maxKeys) {
+    eq_fail('Trop de clés dans une même synchronisation.', 413);
 }
 
 $applied = [];
@@ -28,7 +44,7 @@ $pdo = eq_pdo();
 
 foreach ($changes as $key => $value) {
     $key = (string)$key;
-    if (strncmp($key, 'eduquest_', 9) !== 0 || ($value !== null && !is_string($value))) {
+    if (strlen($key) > 220 || strncmp($key, 'eduquest_', 9) !== 0 || ($value !== null && !is_string($value))) {
         $ignored[] = $key;
         continue;
     }

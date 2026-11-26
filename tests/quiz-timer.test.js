@@ -1,3 +1,23 @@
+/* =============================================================================
+   TESTS/QUIZ-TIMER.TEST.JS — EDUQUEST v2.1.2
+   Suite unitaire : chronomètre unifié de quiz, configuration admin/client,
+   enchaînement des exercices et rendu HTML.
+
+   MODULES TESTÉS :
+   - js/core/quiz-timer.js (QuizTimer)
+   - js/db.js & js/admin-store.js (`siteConfig.quizTimerSeconds`, `enableChrono`)
+
+   CAS COUVERTS :
+   1. Lecture dynamique de la durée configurée depuis `AdminStore.siteConfig`.
+   2. Hiérarchie d'activation (`chronoEnabledByDefault`, choix client `modeChrono`,
+      désactivation globale `enableChrono: false` prioritaire).
+   3. Démarrage, arrêt et redémarrage enchaînés sans fuite d'intervalle.
+   4. Déclenchement unique de `onExpire` à l'expiration réelle et appels `onTick`.
+   5. Rendu de la barre chrono (`renderBarHtml`) avec icône SVG et temps initial.
+
+   EXÉCUTION : node --test tests/quiz-timer.test.js
+   ============================================================================= */
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestEnv } = require('./test-helper.js');

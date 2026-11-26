@@ -1,28 +1,14 @@
 <?php
 /* =============================================================================
-   STATE.PHP — Correspondance « clés du jeu » ⇄ tables SQL
+   STATE.PHP — EDUQUEST v2.1.2 — Correspondance clés localStorage ⇄ tables SQL
    -----------------------------------------------------------------------------
-   Le moteur JavaScript du jeu (js/app.js, js/db.js…) lit et écrit ses données
-   sous forme de clés « eduquest_* ». Ce fichier fait le lien avec la base :
-
-     eduquest_opts_<scope>              → table parametres (1 ligne par option)
-                                           + joueurs.xp / joueurs.coins
-                                           + inventaire (articles achetés)
-     eduquest_niveau_<scope>            → joueurs.niveau   (+ profils n8n)
-     eduquest_filiere_<scope>           → joueurs.filiere  (+ profils n8n)
-     eduquest_prog_<scope>_<mat>_<niv>  → table progression (1 ligne par niveau)
-     eduquest_quests_<scope>            → table quetes_journalieres
-     eduquest_boosters_<scope>          → table inventaire (categorie 'booster')
-     eduquest_streak_<scope>            → donnees_joueur 'streak' + joueurs.streak
-     eduquest_boosters_history_<scope>  → donnees_joueur 'boosters_history'
-     eduquest_attempts_<scope>          → donnees_joueur 'attempts'
-     eduquest_adaptive_<scope>          → donnees_joueur 'adaptive'
-     eduquest_admin_data                → configuration_globale (+ configuration_site / _ia)
-     eduquest_admin_security            → configuration_globale (hash du PIN jamais renvoyé)
-     eduquest_admin_audit               → configuration_globale
-
-   <scope> = « u_ » + e-mail en minuscules, caractères non alphanumériques → « _ »
-   (même règle que _userScope() dans js/db.js).
+   SÉCURITÉ & ANTI-TRICHE :
+   - Les clés API et webhooks IA privés ne sont JAMAIS renvoyés aux élèves / visiteurs
+     (masqués même pour l'admin par le marqueur __SERVER_SECRET__).
+   - Validation stricte et garde-fous anti-triche côté serveur sur les options
+     (liste blanche EQ_ALLOWED_OPTION_KEYS), XP, pièces, progression (continuité
+     & monotonie des étoiles), boosters, articles boutique gratuits/payants,
+     séries et tailles maximales des payloads JSON.
    ============================================================================= */
 
 const EQ_DATA_KEYS = [
@@ -33,7 +19,61 @@ const EQ_DATA_KEYS = [
 ];
 
 const EQ_MAX_LEVEL = 100;
+const EQ_SECRET_MASK = '__SERVER_SECRET__';
 
+// Bornes anti-triche pour les joueurs non-admin (par synchronisation)
+const EQ_MAX_XP_TOTAL = 5000000;
+const EQ_MAX_COINS_TOTAL = 5000000;
+const EQ_MAX_XP_DELTA_PER_SYNC = 2500;
+const EQ_MAX_COINS_DELTA_PER_SYNC = 1500;
+const EQ_MAX_LEVEL_JUMP_PER_SYNC = 5;
+const EQ_MAX_BOOSTER_STACK = 99;
+const EQ_MAX_BOOSTER_GAIN_PER_SYNC = 10;
+const EQ_MAX_STREAK_JUMP_PER_SYNC = 5;
+
+// Options autorisées dans la table parametres (empêche le flooding arbitraire)
+const EQ_ALLOWED_OPTION_KEYS = [
+    'sonsActifs',
+    'musiqueActive',
+    'effetsActifs',
+    'volumeMusique',
+    'volumeEffets',
+    'modeChrono',
+    'particules',
+    'animationsActives',
+    'ecoMode',
+    'uiPreset',
+    'uiColor',
+    'uiAccent',
+    'btnPreset',
+    'btnColor',
+    'btnBrightness',
+    'dash_xp',
+    'dash_coins',
+    'dash_total_score',
+    'dash_badges',
+    'dash_progress',
+    'dash_ownedSkins',
+    'dash_equippedSkin',
+    'dash_equippedAura',
+    'dash_equippedAvatar',
+    'dash_equippedTitle',
+    'dash_equippedTheme',
+    'dash_quests_collapsed',
+    'mobile_bottom_nav_hidden',
+    'niveau_actuel',
+    'filiere_actuelle',
+];
+
+const EQ_FREE_STARTER_ITEMS = ['aurore', 'robot', 'david-martinez', 'default'];
+
+/**
+ * Calcule le préfixe d'isolation localStorage d'un utilisateur (`u_<email_normalise>`).
+ * Doit rester strictement identique à `_userScope()` dans js/db.js.
+ *
+ * @param string $email Adresse e-mail du joueur
+ * @return string Identifiant de portée sûr pour les clés localStorage
+ */
 function eq_scope(string $email): string
 {
     $lower = function_exists('mb_strtolower') ? mb_strtolower(trim($email), 'UTF-8') : strtolower(trim($email));
@@ -41,43 +81,151 @@ function eq_scope(string $email): string
 }
 
 /* ---------------------------------------------------------------------------
-   Configuration globale (clé → JSON)
+   Configuration globale (table configuration_globale : clé → JSON brut)
    --------------------------------------------------------------------------- */
 
+/**
+ * Lit la chaîne brute stockée dans `configuration_globale` pour la clé demandée (ou null),
+ * avec cache statique par requête HTTP pour éviter les lectures SQL répétitives.
+ */
 function eq_get_global_raw(string $cle): ?string
 {
+    if (!isset($GLOBALS['eq_global_cache']) || !is_array($GLOBALS['eq_global_cache'])) {
+        $GLOBALS['eq_global_cache'] = [];
+    }
+    if (array_key_exists($cle, $GLOBALS['eq_global_cache'])) {
+        return $GLOBALS['eq_global_cache'][$cle];
+    }
     try {
         $row = eq_query('SELECT valeur FROM configuration_globale WHERE cle = ?', [$cle])->fetch();
     } catch (Throwable $e) {
         return null;
     }
-    return $row ? (string)$row['valeur'] : null;
+    $val = $row ? (string)$row['valeur'] : null;
+    $GLOBALS['eq_global_cache'][$cle] = $val;
+    return $val;
 }
 
+/** Décode en tableau associatif la valeur JSON stockée dans `configuration_globale` (ou null). */
 function eq_get_global_json(string $cle)
 {
     $raw = eq_get_global_raw($cle);
     return $raw === null ? null : json_decode($raw, true);
 }
 
+/** Enregistre ou supprime (si $valeur === null) une entrée dans `configuration_globale` et met à jour le cache mémoire. */
 function eq_set_global(string $cle, ?string $valeur): void
 {
+    if (!isset($GLOBALS['eq_global_cache']) || !is_array($GLOBALS['eq_global_cache'])) {
+        $GLOBALS['eq_global_cache'] = [];
+    }
     if ($valeur === null) {
         eq_query('DELETE FROM configuration_globale WHERE cle = ?', [$cle]);
+        $GLOBALS['eq_global_cache'][$cle] = null;
         return;
     }
     eq_upsert('configuration_globale', ['cle' => $cle, 'valeur' => $valeur, 'modifie_le' => eq_now()], ['cle']);
+    $GLOBALS['eq_global_cache'][$cle] = $valeur;
 }
 
 /** Lit un réglage de siteConfig (configuration du panneau admin). */
 function eq_site_config(string $key, $default = null)
 {
     $data = eq_get_global_json('admin_data');
-    if (is_array($data) && isset($data['siteConfig']) && is_array($data['siteConfig'])
-        && array_key_exists($key, $data['siteConfig'])) {
+    if (
+        is_array($data) && isset($data['siteConfig']) && is_array($data['siteConfig'])
+        && array_key_exists($key, $data['siteConfig'])
+    ) {
         return $data['siteConfig'][$key];
     }
     return $default;
+}
+
+/** Indique si au moins un fournisseur IA distant ou webhook Make est actif côté serveur. */
+function eq_has_server_ai(): bool
+{
+    $data = eq_get_global_json('admin_data');
+    if (!is_array($data) || !isset($data['aiConfig']) || !is_array($data['aiConfig'])) {
+        return false;
+    }
+    $ai = $data['aiConfig'];
+    if (!empty($ai['generateWebhookUrl']) && is_string($ai['generateWebhookUrl'])) {
+        return true;
+    }
+    if (isset($ai['providers']) && is_array($ai['providers'])) {
+        foreach ($ai['providers'] as $p) {
+            if (!is_array($p) || (isset($p['enabled']) && $p['enabled'] === false)) {
+                continue;
+            }
+            $type = (string)($p['type'] ?? '');
+            if ($type === 'gemini' && (!empty($p['apiKey']) || !empty($p['endpoint']))) {
+                return true;
+            }
+            if (!empty($p['endpoint'])) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * Nettoie admin_data avant envoi au navigateur :
+ * - Ne divulgue JAMAIS les clés API (providers[].apiKey) ni aux visiteurs ni dans le HTML.
+ * - Pour les non-admins : masque également les URLs privées d'endpoints/webhooks IA.
+ */
+function eq_sanitize_admin_data_for_client(string $rawJson, bool $isAdmin): string
+{
+    $data = json_decode($rawJson, true);
+    if (!is_array($data)) {
+        return $rawJson;
+    }
+    if (isset($data['aiConfig']) && is_array($data['aiConfig'])) {
+        if (!$isAdmin) {
+            // Les élèves / visiteurs ne voient jamais les URLs de webhooks privés ni les clés API
+            $data['aiConfig']['generateWebhookUrl'] = '';
+            $data['aiConfig']['validateWebhookUrl'] = '';
+        }
+        if (isset($data['aiConfig']['providers']) && is_array($data['aiConfig']['providers'])) {
+            foreach ($data['aiConfig']['providers'] as $i => $p) {
+                if (!is_array($p)) {
+                    continue;
+                }
+                $hasKey = !empty($p['apiKey']) && is_string($p['apiKey']);
+                if ($isAdmin) {
+                    $data['aiConfig']['providers'][$i]['apiKey'] = $hasKey ? EQ_SECRET_MASK : '';
+                } else {
+                    $data['aiConfig']['providers'][$i]['apiKey'] = '';
+                    $data['aiConfig']['providers'][$i]['endpoint'] = '';
+                    $data['aiConfig']['providers'][$i]['validateEndpoint'] = '';
+                }
+            }
+        }
+    }
+    return (string)json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+}
+
+/** Ajoute une entrée horodatée au journal d'audit côté serveur (résistant à la falsification client). */
+function eq_append_server_audit(string $actor, string $action, string $detail = ''): void
+{
+    try {
+        $log = eq_get_global_json('admin_audit');
+        if (!is_array($log)) {
+            $log = [];
+        }
+        array_unshift($log, [
+            'ts'     => gmdate('Y-m-d\TH:i:s\Z'),
+            'actor'  => eq_str_sub($actor ?: 'anonyme', 0, 80),
+            'action' => eq_str_sub($action ?: 'event', 0, 40),
+            'detail' => eq_str_sub($detail, 0, 200),
+        ]);
+        if (count($log) > 100) {
+            $log = array_slice($log, 0, 100);
+        }
+        eq_set_global('admin_audit', json_encode($log, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    } catch (Throwable $e) {
+        // Ne bloque jamais la requête principale en cas d'erreur d'audit
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -90,11 +238,12 @@ function eq_site_config(string $key, $default = null)
 function eq_build_state(?array $user): array
 {
     $state = [];
+    $isAdmin = $user && eq_is_admin($user);
 
-    // --- Données globales (configuration administrateur) ---
+    // --- Données globales (configuration administrateur filtrée sans secrets) ---
     $adminData = eq_get_global_raw('admin_data');
     if ($adminData !== null) {
-        $state['eduquest_admin_data'] = $adminData;
+        $state['eduquest_admin_data'] = eq_sanitize_admin_data_for_client($adminData, $isAdmin);
     }
     $sec = eq_get_global_json('admin_security');
     if (is_array($sec)) {
@@ -105,7 +254,7 @@ function eq_build_state(?array $user): array
             'inactivityMinutes' => (int)($sec['inactivityMinutes'] ?? 15),
         ]);
     }
-    if ($user && eq_is_admin($user)) {
+    if ($isAdmin) {
         $audit = eq_get_global_raw('admin_audit');
         if ($audit !== null) {
             $state['eduquest_admin_audit'] = $audit;
@@ -185,6 +334,30 @@ function eq_build_state(?array $user): array
    ÉCRITURE : applique une modification envoyée par le navigateur
    --------------------------------------------------------------------------- */
 
+/** Liste des identifiants d'articles gratuits (offerts d'origine ou coût 0 en admin). */
+function eq_free_shop_item_ids(): array
+{
+    $free = EQ_FREE_STARTER_ITEMS;
+    $admin = eq_get_global_json('admin_data');
+    if (is_array($admin) && isset($admin['shop']) && is_array($admin['shop'])) {
+        foreach (['overrides', 'customs'] as $section) {
+            if (!isset($admin['shop'][$section]) || !is_array($admin['shop'][$section])) {
+                continue;
+            }
+            foreach ($admin['shop'][$section] as $id => $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $itemId = is_string($id) && $section === 'overrides' ? $id : (string)($item['id'] ?? '');
+                if ($itemId !== '' && array_key_exists('cost', $item) && (int)$item['cost'] === 0) {
+                    $free[] = $itemId;
+                }
+            }
+        }
+    }
+    return array_values(array_unique($free));
+}
+
 /**
  * @return bool true si la clé a été enregistrée, false si elle est ignorée (non autorisée / invalide)
  */
@@ -192,22 +365,26 @@ function eq_apply_change(array $user, string $key, ?string $value): bool
 {
     $uid = (int)$user['id'];
     $s = eq_scope($user['email']);
+    $isAdmin = eq_is_admin($user);
 
     // --- Clés globales : réservées à l'administrateur ---
     if (in_array($key, ['eduquest_admin_data', 'eduquest_admin_security', 'eduquest_admin_audit'], true)) {
-        if (!eq_is_admin($user)) {
+        if (!$isAdmin) {
             return false;
         }
         return eq_save_admin_key($key, $value);
     }
 
     if ($key === 'eduquest_opts_' . $s) {
-        return eq_save_options($uid, $value);
+        return eq_save_options($uid, $value, $isAdmin);
     }
     if ($key === 'eduquest_niveau_' . $s || $key === 'eduquest_filiere_' . $s) {
         $col = $key === 'eduquest_niveau_' . $s ? 'niveau' : 'filiere';
-        $clean = $value === null ? null : substr(trim($value), 0, 50);
-        eq_query("UPDATE joueurs SET $col = ? WHERE id = ?", [$clean === '' ? null : $clean, $uid]);
+        $clean = $value === null ? null : eq_str_sub(trim($value), 0, 50);
+        if ($clean !== null && $clean !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $clean)) {
+            return false;
+        }
+        eq_query("UPDATE joueurs SET `$col` = ? WHERE id = ?", [$clean === '' ? null : $clean, $uid]);
         eq_sync_profil($uid);
         return true;
     }
@@ -215,11 +392,11 @@ function eq_apply_change(array $user, string $key, ?string $value): bool
         return eq_save_quests($uid, $value);
     }
     if ($key === 'eduquest_boosters_' . $s) {
-        return eq_save_boosters($uid, $value);
+        return eq_save_boosters($uid, $value, $isAdmin);
     }
     foreach (EQ_DATA_KEYS as $cle => $prefix) {
         if ($key === $prefix . $s) {
-            return eq_save_data($uid, $cle, $value);
+            return eq_save_data($uid, $cle, $value, $isAdmin);
         }
     }
     $progPrefix = 'eduquest_prog_' . $s . '_';
@@ -229,87 +406,232 @@ function eq_apply_change(array $user, string $key, ?string $value): bool
         if ($pos === false || $pos === 0) {
             return false;
         }
-        return eq_save_progress($uid, substr($rest, 0, $pos), substr($rest, $pos + 1), $value);
+        return eq_save_progress($uid, substr($rest, 0, $pos), substr($rest, $pos + 1), $value, $isAdmin);
     }
     return false;
 }
 
-function eq_save_options(int $uid, ?string $value): bool
+/**
+ * Enregistre les options du joueur (`eduquest_opts_<scope>`) dans `parametres`,
+ * met à jour `joueurs.xp/coins` et synchronise le miroir d'articles dans `inventaire`.
+ * Applique la liste blanche EQ_ALLOWED_OPTION_KEYS et les garde-fous anti-triche
+ * (plafond de delta XP/pièces par sync, blocage des achats boutique sans débit de pièces).
+ *
+ * @param int         $uid     Identifiant du joueur
+ * @param string|null $value   JSON encodé des options ou null pour effacement (admin seul)
+ * @param bool        $isAdmin Si true, lève les plafonds anti-triche pour la modération
+ * @return bool true si persisté, false si rejeté
+ */
+function eq_save_options(int $uid, ?string $value, bool $isAdmin = false): bool
 {
     if ($value === null) {
+        if (!$isAdmin) {
+            // Un élève ne peut pas effacer ses propres paramètres/compteurs d'un coup via sync
+            return false;
+        }
         eq_query('DELETE FROM parametres WHERE joueur_id = ?', [$uid]);
         return true;
+    }
+    if (strlen($value) > 131072) { // 128 Ko max pour les options d'un joueur
+        return false;
     }
     $opts = json_decode($value);
     if (!($opts instanceof stdClass)) {
         return false;
     }
-    $now = eq_now();
-    eq_query('DELETE FROM parametres WHERE joueur_id = ?', [$uid]);
-    $ins = eq_pdo()->prepare('INSERT INTO parametres (joueur_id, cle, valeur, type_valeur, modifie_le) VALUES (?, ?, ?, ?, ?)'
-        . ' ON DUPLICATE KEY UPDATE valeur = VALUES(valeur), type_valeur = VALUES(type_valeur)');
-    foreach (get_object_vars($opts) as $cle => $v) {
-        $cle = (string)$cle;
-        if ($cle === '' || strlen($cle) > 100) {
-            continue;
+
+    // Lecture de l'état courant en base pour contrôle anti-triche et mise à jour différentielle de l'inventaire
+    $currentPlayer = eq_query('SELECT xp, coins FROM joueurs WHERE id = ?', [$uid])->fetch();
+    $oldXp = $currentPlayer ? (int)$currentPlayer['xp'] : 0;
+    $oldCoins = $currentPlayer ? (int)$currentPlayer['coins'] : 30;
+    $existingArticleRows = eq_query(
+        "SELECT item_id, equipe FROM inventaire WHERE joueur_id = ? AND categorie = 'article'",
+        [$uid]
+    )->fetchAll();
+    $existingArticleEquipped = [];
+    foreach ($existingArticleRows as $ar) {
+        $existingArticleEquipped[(string)$ar['item_id']] = (int)$ar['equipe'];
+    }
+    $existingArticles = array_keys($existingArticleEquipped);
+
+    $xp = isset($opts->dash_xp) ? max(0, min(EQ_MAX_XP_TOTAL, (int)$opts->dash_xp)) : $oldXp;
+    $coins = isset($opts->dash_coins) ? max(0, min(EQ_MAX_COINS_TOTAL, (int)$opts->dash_coins)) : $oldCoins;
+
+    if (!$isAdmin) {
+        // Garde-fou anti-triche XP / pièces : bloque les injections arbitraires (ex. +999999 en console)
+        if ($xp - $oldXp > EQ_MAX_XP_DELTA_PER_SYNC || $xp < 0) {
+            error_log("[EDUQUEST anti-cheat] XP suspect refusé pour joueur #$uid ($oldXp -> $xp)");
+            $xp = $oldXp;
+            $opts->dash_xp = (string)$oldXp;
         }
-        if (is_string($v)) {
-            $ins->execute([$uid, $cle, $v, 'string', $now]);
-        } else {
-            $ins->execute([$uid, $cle, json_encode($v, JSON_UNESCAPED_UNICODE), 'json', $now]);
+        if ($coins - $oldCoins > EQ_MAX_COINS_DELTA_PER_SYNC || $coins < 0) {
+            error_log("[EDUQUEST anti-cheat] Pièces suspectes refusées pour joueur #$uid ($oldCoins -> $coins)");
+            $coins = $oldCoins;
+            $opts->dash_coins = (string)$oldCoins;
         }
     }
 
-    // Colonnes lisibles dans joueurs (classement, panneau admin)
-    $xp = isset($opts->dash_xp) ? max(0, (int)$opts->dash_xp) : null;
-    $coins = isset($opts->dash_coins) ? max(0, (int)$opts->dash_coins) : null;
-    if ($xp !== null || $coins !== null) {
-        eq_query('UPDATE joueurs SET xp = COALESCE(?, xp), coins = COALESCE(?, coins) WHERE id = ?', [$xp, $coins, $uid]);
-    }
-
-    // Miroir des articles de boutique possédés dans la table inventaire
+    // Vérification des articles de boutique possédés (empêche le déblocage gratuit massif)
+    $validatedIds = null;
     if (isset($opts->dash_ownedSkins) && is_string($opts->dash_ownedSkins)) {
         $owned = json_decode($opts->dash_ownedSkins, true);
         if (is_array($owned)) {
             $isList = $owned === [] || array_keys($owned) === range(0, count($owned) - 1);
             $ids = $isList ? $owned : array_keys(array_filter($owned));
-            $ids = array_values(array_unique(array_filter(array_map('strval', array_filter($ids, 'is_scalar')), fn($id) => $id !== '' && strlen($id) <= 100)));
-            $equipped = [];
-            foreach (['dash_equippedSkin', 'dash_equippedAura', 'dash_equippedAvatar', 'dash_equippedTitle', 'dash_equippedTheme'] as $f) {
-                if (isset($opts->$f) && is_string($opts->$f) && $opts->$f !== '') {
-                    $equipped[$opts->$f] = true;
+            $ids = array_values(array_unique(array_filter(
+                array_map('strval', array_filter($ids, 'is_scalar')),
+                static fn($id) => preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $id) === 1
+            )));
+            if (count($ids) > 250) {
+                $ids = array_slice($ids, 0, 250);
+            }
+            if (!$isAdmin) {
+                $freeSet = array_flip(eq_free_shop_item_ids());
+                $existingSet = array_flip($existingArticles);
+                $newlyAddedPaid = [];
+                foreach ($ids as $id) {
+                    if (!isset($existingSet[$id]) && !isset($freeSet[$id])) {
+                        $newlyAddedPaid[] = $id;
+                    }
+                }
+                // Si un élève ajoute des articles payants SANS baisse de pièces (ou > 5 d'un coup), on refuse l'ajout
+                if (count($newlyAddedPaid) > 0 && ($coins >= $oldCoins || count($newlyAddedPaid) > 5)) {
+                    error_log("[EDUQUEST anti-cheat] Déblocage boutique suspect refusé pour joueur #$uid (" . implode(',', $newlyAddedPaid) . ')');
+                    $ids = array_values(array_diff($ids, $newlyAddedPaid));
+                    $opts->dash_ownedSkins = json_encode($ids, JSON_UNESCAPED_UNICODE);
                 }
             }
-            $existing = eq_query("SELECT item_id FROM inventaire WHERE joueur_id = ? AND categorie = 'article'", [$uid])->fetchAll(PDO::FETCH_COLUMN);
-            foreach ($ids as $id) {
-                if (in_array($id, $existing, true)) {
-                    eq_query('UPDATE inventaire SET equipe = ? WHERE joueur_id = ? AND item_id = ?', [isset($equipped[$id]) ? 1 : 0, $uid, $id]);
-                } else {
-                    eq_upsert('inventaire', [
-                        'joueur_id' => $uid, 'item_id' => $id, 'categorie' => 'article',
-                        'quantite' => 1, 'equipe' => isset($equipped[$id]) ? 1 : 0, 'obtenu_le' => eq_now(),
-                    ], ['joueur_id', 'item_id'], ['equipe']);
+            $validatedIds = $ids;
+        }
+    }
+
+    $now = eq_now();
+    $allowedSet = array_flip(EQ_ALLOWED_OPTION_KEYS);
+    $keptKeys = [];
+    $ins = eq_pdo()->prepare(
+        'INSERT INTO parametres (joueur_id, cle, valeur, type_valeur, modifie_le) VALUES (?, ?, ?, ?, ?)'
+            . ' ON DUPLICATE KEY UPDATE valeur = VALUES(valeur), type_valeur = VALUES(type_valeur), modifie_le = VALUES(modifie_le)'
+    );
+
+    $writtenCount = 0;
+    foreach (get_object_vars($opts) as $cle => $v) {
+        $cle = (string)$cle;
+        if ($cle === '' || strlen($cle) > 100 || !isset($allowedSet[$cle])) {
+            continue;
+        }
+        if (++$writtenCount > 60) {
+            break;
+        }
+        if (is_string($v)) {
+            if (strlen($v) > 32768) {
+                continue;
+            }
+            $ins->execute([$uid, $cle, $v, 'string', $now]);
+        } else {
+            $encoded = json_encode($v, JSON_UNESCAPED_UNICODE);
+            if (!is_string($encoded) || strlen($encoded) > 32768) {
+                continue;
+            }
+            $ins->execute([$uid, $cle, $encoded, 'json', $now]);
+        }
+        $keptKeys[] = $cle;
+    }
+
+    if ($keptKeys) {
+        $placeholders = implode(', ', array_fill(0, count($keptKeys), '?'));
+        eq_query(
+            "DELETE FROM parametres WHERE joueur_id = ? AND cle NOT IN ($placeholders)",
+            array_merge([$uid], $keptKeys)
+        );
+    } else {
+        eq_query('DELETE FROM parametres WHERE joueur_id = ?', [$uid]);
+    }
+
+    // Colonnes lisibles dans joueurs (classement, panneau admin)
+    if (isset($opts->dash_xp) || isset($opts->dash_coins)) {
+        eq_query('UPDATE joueurs SET xp = ?, coins = ? WHERE id = ?', [$xp, $coins, $uid]);
+    }
+
+    // Miroir des articles de boutique possédés dans la table inventaire
+    if ($validatedIds !== null) {
+        $equipped = [];
+        foreach (['dash_equippedSkin', 'dash_equippedAura', 'dash_equippedAvatar', 'dash_equippedTitle', 'dash_equippedTheme'] as $f) {
+            if (isset($opts->$f) && is_string($opts->$f) && $opts->$f !== '') {
+                $equipped[$opts->$f] = true;
+            }
+        }
+        foreach ($validatedIds as $id) {
+            $wantEquipped = isset($equipped[$id]) ? 1 : 0;
+            if (array_key_exists($id, $existingArticleEquipped)) {
+                // Mise à jour différentielle : n'exécute UPDATE que si le statut équipé a réellement changé
+                if ($existingArticleEquipped[$id] !== $wantEquipped) {
+                    eq_query('UPDATE inventaire SET equipe = ? WHERE joueur_id = ? AND item_id = ?', [$wantEquipped, $uid, $id]);
                 }
+            } else {
+                eq_upsert('inventaire', [
+                    'joueur_id' => $uid,
+                    'item_id' => $id,
+                    'categorie' => 'article',
+                    'quantite' => 1,
+                    'equipe' => $wantEquipped,
+                    'obtenu_le' => $now,
+                ], ['joueur_id', 'item_id'], ['equipe']);
             }
-            foreach (array_diff($existing, $ids) as $gone) {
-                eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND item_id = ? AND categorie = 'article'", [$uid, $gone]);
-            }
+        }
+        foreach (array_diff($existingArticles, $validatedIds) as $gone) {
+            eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND item_id = ? AND categorie = 'article'", [$uid, $gone]);
         }
     }
     return true;
 }
 
-function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $value): bool
+/**
+ * Enregistre la progression d'une matière pour une classe (`eduquest_prog_<scope>_<matiere>_<niveau>`).
+ * Impose côté serveur : saut maximal par sync (EQ_MAX_LEVEL_JUMP_PER_SYNC), continuité des niveaux
+ * (niveau N-1 réussi avant N) et monotonie des étoiles (un élève ne peut pas réduire ses étoiles).
+ *
+ * @param int         $uid     Identifiant du joueur
+ * @param string      $matiere Identifiant de matière (ex. 'maths', 'allemand')
+ * @param string      $niveau  Identifiant de classe (ex. '6eme', 'terminale')
+ * @param string|null $value   JSON `{ levels: { "1": { unlocked, stars }, ... } }` ou null (admin seul)
+ * @param bool        $isAdmin Autorise les sauts / suppressions manuelles depuis admin.php
+ * @return bool true si persisté, false si rejeté
+ */
+function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $value, bool $isAdmin = false): bool
 {
-    $matiere = substr($matiere, 0, 100);
-    $niveau = substr($niveau, 0, 50);
+    $matiere = eq_str_sub(trim($matiere), 0, 100);
+    $niveau = eq_str_sub(trim($niveau), 0, 50);
+    if ($matiere === '' || $niveau === '' || preg_match('/[\x00-\x1F]/', $matiere . $niveau)) {
+        return false;
+    }
     if ($value === null) {
+        if (!$isAdmin) {
+            return false; // Un élève ne peut pas supprimer sa progression via API sync
+        }
         eq_query('DELETE FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ?', [$uid, $matiere, $niveau]);
         return true;
+    }
+    if (strlen($value) > 65536) {
+        return false;
     }
     $data = json_decode($value, true);
     if (!is_array($data) || !isset($data['levels']) || !is_array($data['levels'])) {
         return false;
+    }
+
+    $existing = [];
+    $maxExistingUnlocked = 1;
+    foreach (
+        eq_query(
+            'SELECT niveau_num, etoiles, debloque, termine_le FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ?',
+            [$uid, $matiere, $niveau]
+        )->fetchAll() as $r
+    ) {
+        $num = (int)$r['niveau_num'];
+        $existing[$num] = $r;
+        if ((int)$r['debloque'] === 1 && $num > $maxExistingUnlocked) {
+            $maxExistingUnlocked = $num;
+        }
     }
 
     $wanted = [];
@@ -318,30 +640,37 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
         if ($n < 1 || $n > EQ_MAX_LEVEL || !is_array($lvl)) {
             continue;
         }
+        // Anti-triche saut de niveaux : empêche un élève de débloquer le niveau 100 d'un seul coup
+        if (!$isAdmin && $n > $maxExistingUnlocked + EQ_MAX_LEVEL_JUMP_PER_SYNC) {
+            continue;
+        }
         $stars = max(0, min(3, (int)($lvl['stars'] ?? 0)));
         $unlocked = !empty($lvl['unlocked']) || $stars > 0;
         if ($unlocked) {
+            // Vérifie la continuité : pour gagner des étoiles au niveau N>1, le niveau N-1 doit être réussi
+            if (!$isAdmin && $n > 1 && $stars > 0) {
+                $prevStars = isset($wanted[$n - 1])
+                    ? $wanted[$n - 1]['stars']
+                    : (isset($existing[$n - 1]) ? (int)$existing[$n - 1]['etoiles'] : 0);
+                if ($prevStars <= 0 && !isset($existing[$n])) {
+                    continue;
+                }
+            }
             $wanted[$n] = ['stars' => $stars, 'unlocked' => 1];
         }
-    }
-
-    $existing = [];
-    foreach (eq_query(
-        'SELECT niveau_num, etoiles, debloque, termine_le FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ?',
-        [$uid, $matiere, $niveau]
-    )->fetchAll() as $r) {
-        $existing[(int)$r['niveau_num']] = $r;
     }
 
     $now = eq_now();
     foreach ($wanted as $n => $w) {
         if (isset($existing[$n])) {
             $old = $existing[$n];
-            if ((int)$old['etoiles'] !== $w['stars'] || (int)$old['debloque'] !== 1) {
-                $termine = $old['termine_le'] ?: ($w['stars'] > 0 ? $now : null);
+            // Un joueur ne peut pas baisser frauduleusement ses étoiles déjà enregistrées (monotone)
+            $finalStars = $isAdmin ? $w['stars'] : max((int)$old['etoiles'], $w['stars']);
+            if ((int)$old['etoiles'] !== $finalStars || (int)$old['debloque'] !== 1) {
+                $termine = $old['termine_le'] ?: ($finalStars > 0 ? $now : null);
                 eq_query(
                     'UPDATE progression SET etoiles = ?, debloque = 1, termine_le = ?, modifie_le = ? WHERE joueur_id = ? AND matiere = ? AND niveau = ? AND niveau_num = ?',
-                    [$w['stars'], $termine, $now, $uid, $matiere, $niveau, $n]
+                    [$finalStars, $termine, $now, $uid, $matiere, $niveau, $n]
                 );
             }
         } else {
@@ -351,17 +680,29 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
             );
         }
     }
-    foreach (array_diff_key($existing, $wanted) as $n => $_) {
-        eq_query('DELETE FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ? AND niveau_num = ?', [$uid, $matiere, $niveau, $n]);
+    if ($isAdmin) {
+        foreach (array_diff_key($existing, $wanted) as $n => $_) {
+            eq_query('DELETE FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ? AND niveau_num = ?', [$uid, $matiere, $niveau, $n]);
+        }
     }
     return true;
 }
 
+/**
+ * Enregistre l'état JSON des missions quotidiennes du joueur dans `quetes_journalieres`.
+ *
+ * @param int         $uid   Identifiant du joueur
+ * @param string|null $value JSON des quêtes du jour (ou null pour purge)
+ * @return bool true si enregistré, false si payload invalide ou trop volumineux (> 32 Ko)
+ */
 function eq_save_quests(int $uid, ?string $value): bool
 {
     if ($value === null) {
         eq_query('DELETE FROM quetes_journalieres WHERE joueur_id = ?', [$uid]);
         return true;
+    }
+    if (strlen($value) > 32768) {
+        return false;
     }
     $data = json_decode($value, true);
     if (!is_array($data)) {
@@ -379,57 +720,141 @@ function eq_save_quests(int $uid, ?string $value): bool
     return true;
 }
 
-function eq_save_boosters(int $uid, ?string $value): bool
+/**
+ * Enregistre le stock de potions/boosters (`eduquest_boosters_<scope>`) dans `inventaire`.
+ * Plafonne chaque pile à EQ_MAX_BOOSTER_STACK et limite les gains par synchronisation
+ * à EQ_MAX_BOOSTER_GAIN_PER_SYNC pour les joueurs non-administrateurs.
+ *
+ * @param int         $uid     Identifiant du joueur
+ * @param string|null $value   JSON `{ "boost-xp": 2, ... }` ou null pour vider
+ * @param bool        $isAdmin Lève la limite de gain si true
+ * @return bool true si enregistré, false si invalide
+ */
+function eq_save_boosters(int $uid, ?string $value, bool $isAdmin = false): bool
 {
     if ($value === null) {
         eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND categorie = 'booster'", [$uid]);
         return true;
     }
+    if (strlen($value) > 16384) {
+        return false;
+    }
     $map = json_decode($value, true);
     if (!is_array($map)) {
         return false;
     }
+
+    $existingRows = eq_query(
+        "SELECT item_id, quantite FROM inventaire WHERE joueur_id = ? AND categorie = 'booster'",
+        [$uid]
+    )->fetchAll();
+    $existingMap = [];
+    foreach ($existingRows as $r) {
+        $existingMap[(string)$r['item_id']] = (int)$r['quantite'];
+    }
+
     $keep = [];
+    $totalGain = 0;
     foreach ($map as $id => $qty) {
         $id = (string)$id;
-        if ($id === '' || strlen($id) > 100) {
+        if (!preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $id)) {
             continue;
+        }
+        $cleanQty = max(0, min(EQ_MAX_BOOSTER_STACK, (int)$qty));
+        $oldQty = $existingMap[$id] ?? 0;
+        if (!$isAdmin && $cleanQty > $oldQty) {
+            $gain = $cleanQty - $oldQty;
+            if ($totalGain + $gain > EQ_MAX_BOOSTER_GAIN_PER_SYNC) {
+                error_log("[EDUQUEST anti-cheat] Gain de boosters suspect refusé pour joueur #$uid ($id: $oldQty -> $cleanQty)");
+                $cleanQty = $oldQty;
+            } else {
+                $totalGain += $gain;
+            }
         }
         $keep[] = $id;
         eq_upsert('inventaire', [
-            'joueur_id' => $uid, 'item_id' => $id, 'categorie' => 'booster',
-            'quantite' => max(0, (int)$qty), 'equipe' => 0, 'obtenu_le' => eq_now(),
+            'joueur_id' => $uid,
+            'item_id' => $id,
+            'categorie' => 'booster',
+            'quantite' => $cleanQty,
+            'equipe' => 0,
+            'obtenu_le' => eq_now(),
         ], ['joueur_id', 'item_id'], ['categorie', 'quantite']);
     }
-    $existing = eq_query("SELECT item_id FROM inventaire WHERE joueur_id = ? AND categorie = 'booster'", [$uid])->fetchAll(PDO::FETCH_COLUMN);
-    foreach (array_diff($existing, $keep) as $gone) {
+    foreach (array_diff(array_keys($existingMap), $keep) as $gone) {
         eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND item_id = ? AND categorie = 'booster'", [$uid, $gone]);
     }
     return true;
 }
 
-function eq_save_data(int $uid, string $cle, ?string $value): bool
+/**
+ * Enregistre un bloc JSON structuré dans `donnees_joueur` (`streak`, `boosters_history`,
+ * `attempts`, `adaptive`). Protège la table anti-triche `attempts` contre l'effacement élève
+ * et borne les sauts de série (`EQ_MAX_STREAK_JUMP_PER_SYNC`) avant miroir dans `joueurs`.
+ *
+ * @param int         $uid     Identifiant du joueur
+ * @param string      $cle     Clé de bloc (`streak` | `boosters_history` | `attempts` | `adaptive`)
+ * @param string|null $value   Chaîne JSON (≤ 256 Ko) ou null pour suppression
+ * @param bool        $isAdmin Autorise les opérations privilégiées (reset admin)
+ * @return bool true si enregistré, false si refusé
+ */
+function eq_save_data(int $uid, string $cle, ?string $value, bool $isAdmin = false): bool
 {
     if ($value === null) {
+        if (!$isAdmin && $cle === 'attempts') {
+            // Un élève ne peut pas purger la table anti-triche des erreurs via sync
+            return false;
+        }
         eq_query('DELETE FROM donnees_joueur WHERE joueur_id = ? AND cle = ?', [$uid, $cle]);
         if ($cle === 'streak') {
             eq_query('UPDATE joueurs SET streak = 0 WHERE id = ?', [$uid]);
         }
         return true;
     }
+    if (strlen($value) > 262144) { // 256 Ko max par bloc JSON joueur
+        return false;
+    }
     $decoded = json_decode($value, true);
     if ($decoded === null && trim($value) !== 'null') {
         return false;
     }
-    eq_upsert('donnees_joueur', ['joueur_id' => $uid, 'cle' => $cle, 'valeur' => $value, 'modifie_le' => eq_now()], ['joueur_id', 'cle']);
     if ($cle === 'streak' && is_array($decoded)) {
-        eq_query('UPDATE joueurs SET streak = ?, max_streak = ? WHERE id = ?', [
-            max(0, (int)($decoded['count'] ?? 0)), max(0, (int)($decoded['best'] ?? 0)), $uid,
-        ]);
+        $oldRow = eq_query('SELECT streak, max_streak FROM joueurs WHERE id = ?', [$uid])->fetch();
+        $oldStreak = $oldRow ? (int)$oldRow['streak'] : 0;
+        $oldBest = $oldRow ? (int)$oldRow['max_streak'] : 0;
+        $newCount = max(0, (int)($decoded['count'] ?? 0));
+        $newBest = max(0, (int)($decoded['best'] ?? 0));
+        if (!$isAdmin) {
+            if ($newCount - $oldStreak > EQ_MAX_STREAK_JUMP_PER_SYNC) {
+                $newCount = $oldStreak;
+                $decoded['count'] = $newCount;
+            }
+            if ($newBest - $oldBest > EQ_MAX_STREAK_JUMP_PER_SYNC) {
+                $newBest = max($oldBest, $newCount);
+                $decoded['best'] = $newBest;
+            }
+            $value = (string)json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        eq_upsert('donnees_joueur', ['joueur_id' => $uid, 'cle' => $cle, 'valeur' => $value, 'modifie_le' => eq_now()], ['joueur_id', 'cle']);
+        eq_query('UPDATE joueurs SET streak = ?, max_streak = ? WHERE id = ?', [$newCount, max($newBest, $oldBest), $uid]);
+        return true;
     }
+
+    eq_upsert('donnees_joueur', ['joueur_id' => $uid, 'cle' => $cle, 'valeur' => $value, 'modifie_le' => eq_now()], ['joueur_id', 'cle']);
     return true;
 }
 
+/**
+ * Persiste une clé de configuration globale réservée aux administrateurs
+ * (`eduquest_admin_data`, `eduquest_admin_security` ou `eduquest_admin_audit`).
+ * Préserve les clés API déjà stockées si le client renvoie le marqueur EQ_SECRET_MASK,
+ * met à jour les tables miroirs lisibles (`configuration_site`, `configuration_ia`),
+ * valide le format cryptographique du hash PIN et plafonne le journal d'audit à 100 entrées.
+ *
+ * @param string      $key   Nom de la clé globale
+ * @param string|null $value JSON sérialisé ou null pour réinitialisation
+ * @return bool true si enregistré, false si invalide
+ */
 function eq_save_admin_key(string $key, ?string $value): bool
 {
     if ($key === 'eduquest_admin_data') {
@@ -437,12 +862,40 @@ function eq_save_admin_key(string $key, ?string $value): bool
             eq_set_global('admin_data', null);
             return true;
         }
+        if (strlen($value) > EQ_MAX_API_BYTES_ADMIN) {
+            return false;
+        }
         $data = json_decode($value, true);
         if (!is_array($data)) {
             return false;
         }
+
+        // Préserve les clés API existantes si l'interface admin renvoie le marqueur __SERVER_SECRET__
+        $oldData = eq_get_global_json('admin_data');
+        $oldKeysById = [];
+        if (is_array($oldData) && isset($oldData['aiConfig']['providers']) && is_array($oldData['aiConfig']['providers'])) {
+            foreach ($oldData['aiConfig']['providers'] as $op) {
+                if (is_array($op) && !empty($op['id']) && !empty($op['apiKey']) && is_string($op['apiKey'])) {
+                    $oldKeysById[(string)$op['id']] = $op['apiKey'];
+                }
+            }
+        }
+        if (isset($data['aiConfig']['providers']) && is_array($data['aiConfig']['providers'])) {
+            foreach ($data['aiConfig']['providers'] as $idx => $np) {
+                if (!is_array($np)) {
+                    continue;
+                }
+                $pid = (string)($np['id'] ?? '');
+                $sentKey = isset($np['apiKey']) ? (string)$np['apiKey'] : '';
+                if ($sentKey === EQ_SECRET_MASK && isset($oldKeysById[$pid])) {
+                    $data['aiConfig']['providers'][$idx]['apiKey'] = $oldKeysById[$pid];
+                }
+            }
+            $value = (string)json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        }
+
         eq_set_global('admin_data', $value);
-        // Copies lisibles dans configuration_site / configuration_ia
+        // Copies lisibles dans configuration_site / configuration_ia (clés API masquées dans configuration_ia)
         foreach (['siteConfig' => 'configuration_site', 'aiConfig' => 'configuration_ia'] as $field => $table) {
             if (!isset($data[$field]) || !is_array($data[$field])) {
                 continue;
@@ -451,8 +904,21 @@ function eq_save_admin_key(string $key, ?string $value): bool
                 if (strlen((string)$cle) > 100) {
                     continue;
                 }
+                if ($field === 'aiConfig' && $cle === 'providers' && is_array($v)) {
+                    $v = array_map(static function ($p) {
+                        if (!is_array($p)) {
+                            return $p;
+                        }
+                        $p['apiKey'] = !empty($p['apiKey']) ? '***' : '';
+                        return $p;
+                    }, $v);
+                }
                 $str = is_bool($v) ? ($v ? 'true' : 'false') : (is_scalar($v) ? (string)$v : json_encode($v, JSON_UNESCAPED_UNICODE));
-                eq_upsert($table, ['cle' => (string)$cle, 'valeur' => (string)$str, 'modifie_le' => eq_now()], ['cle'], ['valeur', 'modifie_le']);
+                try {
+                    eq_upsert($table, ['cle' => (string)$cle, 'valeur' => (string)$str, 'modifie_le' => eq_now()], ['cle'], ['valeur', 'modifie_le']);
+                } catch (Throwable $e) {
+                    // Table miroir optionnelle
+                }
             }
         }
         return true;
@@ -473,7 +939,12 @@ function eq_save_admin_key(string $key, ?string $value): bool
         if ($hash === 'server') {
             $hash = $oldHash; // le navigateur ne connaît que le marqueur
         } elseif ($hash !== '' && $hash !== $oldHash) {
+            // Valide que le format du hash PIN est bien pbkdf2_ ou sh2_ (jamais du texte brut)
+            if (!preg_match('/^(pbkdf2|sh2)_[0-9a-f]{16,64}_[0-9a-f]{32,128}$/i', $hash)) {
+                return false;
+            }
             $_SESSION['pin_ok'] = true; // l'admin qui vient de définir le PIN est déjà authentifié
+            $_SESSION['admin_last_active'] = time();
         }
         eq_set_global('admin_security', json_encode([
             'pinEnabled'        => !empty($new['pinEnabled']) && $hash !== '',
@@ -483,40 +954,71 @@ function eq_save_admin_key(string $key, ?string $value): bool
         return true;
     }
 
-    // eduquest_admin_audit
-    if ($value !== null && !is_array(json_decode($value, true))) {
+    // eduquest_admin_audit : validation stricte et plafonnement
+    if ($value === null) {
+        eq_set_global('admin_audit', null);
+        return true;
+    }
+    $decoded = json_decode($value, true);
+    if (!is_array($decoded)) {
         return false;
     }
-    eq_set_global('admin_audit', $value);
+    $clean = [];
+    foreach (array_slice($decoded, 0, 100) as $ev) {
+        if (!is_array($ev)) {
+            continue;
+        }
+        $clean[] = [
+            'ts'     => eq_str_sub((string)($ev['ts'] ?? gmdate('Y-m-d\TH:i:s\Z')), 0, 40),
+            'actor'  => eq_str_sub((string)($ev['actor'] ?? 'anonyme'), 0, 80),
+            'action' => eq_str_sub((string)($ev['action'] ?? 'event'), 0, 40),
+            'detail' => eq_str_sub((string)($ev['detail'] ?? ''), 0, 200),
+        ];
+    }
+    eq_set_global('admin_audit', json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     return true;
 }
 
-/** Met à jour la table profils (workflow n8n) : user_id = id du joueur. */
+/** Met à jour la table profils (workflow n8n) : user_id = id du joueur (tolère l'absence de la table n8n). */
 function eq_sync_profil(int $uid): void
 {
-    $u = eq_query('SELECT username, niveau, filiere FROM joueurs WHERE id = ?', [$uid])->fetch();
-    if (!$u) {
-        return;
+    try {
+        $u = eq_query('SELECT username, niveau, filiere FROM joueurs WHERE id = ?', [$uid])->fetch();
+        if (!$u) {
+            return;
+        }
+        $prefs = json_encode([
+            'username' => $u['username'],
+            'niveau'   => $u['niveau'],
+            'filiere'  => $u['filiere'],
+        ], JSON_UNESCAPED_UNICODE);
+        eq_upsert('profils', [
+            'user_id'       => (string)$uid,
+            'niveau_global' => $u['niveau'],
+            'preferences'   => $prefs,
+        ], ['user_id'], ['niveau_global', 'preferences']);
+    } catch (Throwable $e) {
+        // Table profils (n8n) facultative
     }
-    $prefs = json_encode([
-        'username' => $u['username'],
-        'niveau'   => $u['niveau'],
-        'filiere'  => $u['filiere'],
-    ], JSON_UNESCAPED_UNICODE);
-    eq_upsert('profils', [
-        'user_id'       => (string)$uid,
-        'niveau_global' => $u['niveau'],
-        'preferences'   => $prefs,
-    ], ['user_id'], ['niveau_global', 'preferences']);
 }
 
 /* ---------------------------------------------------------------------------
    Membres (panneau d'administration)
    --------------------------------------------------------------------------- */
 
+/**
+ * Formate une ligne SQL `joueurs` pour le tableau Membres du panneau d'administration
+ * en y adjoignant le nombre de succès débloqués (`dash_badges`).
+ *
+ * @param array $j Ligne issue de la table `joueurs`
+ * @return array{email: string, username: string, role: string, created: ?string, niveau: string, filiere: string, xp: int, coins: int, badgesCount: int}
+ */
 function eq_member_row(array $j): array
 {
-    $badges = eq_query("SELECT valeur FROM parametres WHERE joueur_id = ? AND cle = 'dash_badges'", [(int)$j['id']])->fetchColumn();
+    // Utilise la colonne jointe `badges_raw` si présente (évite toute requête N+1 lors du listing)
+    $badges = array_key_exists('badges_raw', $j)
+        ? $j['badges_raw']
+        : eq_query("SELECT valeur FROM parametres WHERE joueur_id = ? AND cle = 'dash_badges'", [(int)$j['id']])->fetchColumn();
     $list = $badges ? json_decode((string)$badges, true) : [];
     return [
         'email'       => $j['email'],
@@ -538,7 +1040,7 @@ function eq_reset_progress(int $uid): void
     eq_query('DELETE FROM quetes_journalieres WHERE joueur_id = ?', [$uid]);
     eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND categorie = 'booster'", [$uid]);
     eq_query('DELETE FROM donnees_joueur WHERE joueur_id = ?', [$uid]);
-    foreach (['dash_xp' => '0', 'dash_coins' => '30', 'dash_badges' => '[]'] as $cle => $v) {
+    foreach (['dash_xp' => '0', 'dash_coins' => '30', 'dash_badges' => '[]', 'dash_progress' => '{}', 'dash_total_score' => '0'] as $cle => $v) {
         eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => $cle, 'valeur' => $v, 'type_valeur' => 'string', 'modifie_le' => eq_now()], ['joueur_id', 'cle']);
     }
     eq_query('UPDATE joueurs SET xp = 0, coins = 30, streak = 0, max_streak = 0 WHERE id = ?', [$uid]);
