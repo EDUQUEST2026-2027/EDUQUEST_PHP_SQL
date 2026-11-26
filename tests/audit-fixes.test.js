@@ -273,4 +273,12 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
 
         assert.ok(!fs.existsSync(path.join(ROOT, 'test.html')), 'L’ancien test.html redondant doit être supprimé');
     });
+
+    test('createEnvironment ne provoque jamais de récursion infinie sous prefers-reduced-motion ou saveData', () => {
+        const appJs = read('js/app.js');
+        assert.ok(appJs.includes('function isEnvironmentSuppressedByDevice()'));
+        assert.ok(appJs.includes('let _creatingEnvironment = false;'));
+        assert.ok(appJs.includes('applyParticulesSetting(true);'));
+        assert.ok(appJs.includes('applyEcoModeSetting(true);'));
+    });
 });

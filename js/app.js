@@ -126,7 +126,7 @@ function setupGlobalErrorHandler() {
         `;
         crashScreen.innerHTML = `
             <div style="margin-bottom: 15px; color: #ff6b81;">${alertSvg}</div>
-            <h1 style="color: #ff4757; margin-bottom: 12px; font-size: 1.8rem;">Oups... Une anicroche technique !</h1>
+            <h1 style="color: #ff4757; margin-bottom: 12px; font-size: 1.8rem;">Oups... Une coquille s'est glissée !</h1>
             <p style="color: #a4b0be; max-width: 600px; margin-bottom: 25px; line-height: 1.5; font-size: 0.95rem;">
                 Le jeu a rencontré un problème inattendu.<br>
                 <code style="display: block; margin-top: 12px; padding: 10px; background: #2f3542; color: #ff6b81; border-radius: 6px; font-family: monospace; font-size: 0.85rem; word-break: break-all;">${sanitize(msg)}</code>
@@ -749,11 +749,21 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+/** Indique si l'appareil demande de désactiver les décors animés (Économie de données ou Mouvement réduit). */
+function isEnvironmentSuppressedByDevice() {
+    const saveData = Boolean(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
+    const reducedMotion = Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return saveData || reducedMotion;
+}
+
+let _creatingEnvironment = false;
+
 /**
  * Active ou désactive l'affichage des particules (nuages, étoiles scintillantes et confettis).
  * Garantit que le réglage s'applique immédiatement et proprement sur toutes les pages.
+ * @param {boolean} [skipCreate=false] - Empêche toute récursion vers createEnvironment().
  */
-function applyParticulesSetting() {
+function applyParticulesSetting(skipCreate = false) {
     const val = getOption('particules');
     const disabled = (val === 'false');
     if (document.body) {
@@ -771,7 +781,7 @@ function applyParticulesSetting() {
         if (typeof Celebrate !== 'undefined' && typeof Celebrate.clear === 'function') {
             Celebrate.clear();
         }
-    } else if (getOption('ecoMode') !== 'true' && ((clouds && clouds.children.length === 0) || (stars && stars.children.length === 0))) {
+    } else if (!skipCreate && !_creatingEnvironment && !isEnvironmentSuppressedByDevice() && getOption('ecoMode') !== 'true' && ((clouds && clouds.children.length === 0) || (stars && stars.children.length === 0))) {
         createEnvironment();
     }
 }
@@ -779,8 +789,9 @@ function applyParticulesSetting() {
 /**
  * Active ou désactive le mode Économie d'énergie.
  * Ajoute une classe CSS sur <body> pour couper les animations et particules.
+ * @param {boolean} [skipCreate=false] - Empêche toute récursion vers createEnvironment().
  */
-function applyEcoModeSetting() {
+function applyEcoModeSetting(skipCreate = false) {
     const val = getOption('ecoMode');
     const isEco = (val === 'true');
     if (document.body) {
@@ -790,7 +801,7 @@ function applyEcoModeSetting() {
         if (typeof Celebrate !== 'undefined' && typeof Celebrate.clear === 'function') {
             Celebrate.clear();
         }
-    } else if (getOption('particules') !== 'false') {
+    } else if (!skipCreate && !_creatingEnvironment && !isEnvironmentSuppressedByDevice() && getOption('particules') !== 'false') {
         const clouds = document.getElementById('clouds');
         const stars = document.getElementById('stars') || document.getElementById('stars-bg');
         if ((clouds && clouds.children.length === 0) || (stars && stars.children.length === 0)) {
@@ -817,86 +828,82 @@ function applyAnimationsSetting() {
 /**
  * Génère et insère les éléments visuels de l'environnement (étoiles + nuages).
  * Optimisé : utilise DocumentFragment (1 seul reflow), adapte la densité sur mobile,
- * saute la création DOM si Particules désactivées ou Mode Éco actif.
+ * saute la création DOM si Particules désactivées, Mode Éco, saveData ou reducedMotion actif.
  */
 function createEnvironment() {
-    if (getOption('particules') === 'false' || getOption('ecoMode') === 'true') {
-        applyParticulesSetting();
-        applyEcoModeSetting();
-        applyAnimationsSetting();
-        return;
-    }
-    const starsContainer = document.getElementById('stars') || document.getElementById('stars-bg');
-    const cloudsContainer = document.getElementById('clouds');
-    const width = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const isMobile = width <= 768;
-    const isSmallPhone = width <= 480;
-    const saveData = Boolean(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
-    const reducedMotion = Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (_creatingEnvironment) return;
+    _creatingEnvironment = true;
+    try {
+        const suppressed = getOption('particules') === 'false'
+            || getOption('ecoMode') === 'true'
+            || isEnvironmentSuppressedByDevice();
 
-    // Respecte le mode économie de données / mouvement réduit pour préserver batterie et fluidité mobile
-    if (saveData || reducedMotion) {
-        applyParticulesSetting();
-        applyEcoModeSetting();
-        applyAnimationsSetting();
-        return;
-    }
+        if (!suppressed) {
+            const starsContainer = document.getElementById('stars') || document.getElementById('stars-bg');
+            const cloudsContainer = document.getElementById('clouds');
+            const width = typeof window !== 'undefined' ? window.innerWidth : 1024;
+            const isMobile = width <= 768;
+            const isSmallPhone = width <= 480;
 
-    // Génération des étoiles (densité progressive selon la taille d'écran pour 60 FPS sur smartphone)
-    if (starsContainer && starsContainer.children.length === 0) {
-        const starCount = isSmallPhone ? 22 : (isMobile ? 32 : 72);
-        const frag = document.createDocumentFragment();
-        for (let i = 0; i < starCount; i++) {
-            const star = document.createElement('div');
-            star.className = 'star';
-            const size = (Math.random() * 2.5 + 1).toFixed(1) + 'px';
-            star.style.width = size;
-            star.style.height = size;
-            star.style.left = (Math.random() * 100).toFixed(2) + '%';
-            star.style.top = (Math.random() * 62).toFixed(2) + '%';
-            const dur = (2.4 + Math.random() * 2.6).toFixed(2) + 's';
-            const delay = (-Math.random() * 3).toFixed(2) + 's';
-            star.style.setProperty('--dur', dur);
-            star.style.setProperty('--delay', delay);
-            frag.appendChild(star);
+            // Génération des étoiles (densité progressive selon la taille d'écran pour 60 FPS sur smartphone)
+            if (starsContainer && starsContainer.children.length === 0) {
+                const starCount = isSmallPhone ? 22 : (isMobile ? 32 : 72);
+                const frag = document.createDocumentFragment();
+                for (let i = 0; i < starCount; i++) {
+                    const star = document.createElement('div');
+                    star.className = 'star';
+                    const size = (Math.random() * 2.5 + 1).toFixed(1) + 'px';
+                    star.style.width = size;
+                    star.style.height = size;
+                    star.style.left = (Math.random() * 100).toFixed(2) + '%';
+                    star.style.top = (Math.random() * 62).toFixed(2) + '%';
+                    const dur = (2.4 + Math.random() * 2.6).toFixed(2) + 's';
+                    const delay = (-Math.random() * 3).toFixed(2) + 's';
+                    star.style.setProperty('--dur', dur);
+                    star.style.setProperty('--delay', delay);
+                    frag.appendChild(star);
+                }
+                starsContainer.appendChild(frag);
+            }
+
+            // Génération des nuages (répartis dès la 1ère frame grâce aux délais négatifs)
+            if (cloudsContainer && cloudsContainer.children.length === 0) {
+                const cloudCount = isSmallPhone ? 2 : (isMobile ? 3 : 5);
+                const frag = document.createDocumentFragment();
+                for (let j = 0; j < cloudCount; j++) {
+                    const cloud = document.createElement('div');
+                    cloud.className = 'cloud';
+                    const width = Math.round(Math.random() * 180 + 110);
+                    const height = Math.round(Math.random() * 52 + 38);
+                    const duration = 26 + Math.random() * 18;
+                    cloud.style.width = width + 'px';
+                    cloud.style.height = height + 'px';
+                    cloud.style.left = '-320px';
+                    cloud.style.top = (18 + (j / cloudCount) * 52 + Math.random() * 6).toFixed(1) + '%';
+                    cloud.style.animationDuration = duration.toFixed(1) + 's';
+                    // Délai négatif : chaque nuage démarre déjà réparti dans le ciel sans jamais s'empiler au bord
+                    cloud.style.animationDelay = (-(j / cloudCount) * duration).toFixed(1) + 's';
+                    frag.appendChild(cloud);
+                }
+                cloudsContainer.appendChild(frag);
+            }
         }
-        starsContainer.appendChild(frag);
-    }
 
-    // Génération des nuages (répartis dès la 1ère frame grâce aux délais négatifs)
-    if (cloudsContainer && cloudsContainer.children.length === 0) {
-        const cloudCount = isSmallPhone ? 2 : (isMobile ? 3 : 5);
-        const frag = document.createDocumentFragment();
-        for (let j = 0; j < cloudCount; j++) {
-            const cloud = document.createElement('div');
-            cloud.className = 'cloud';
-            const width = Math.round(Math.random() * 180 + 110);
-            const height = Math.round(Math.random() * 52 + 38);
-            const duration = 26 + Math.random() * 18;
-            cloud.style.width = width + 'px';
-            cloud.style.height = height + 'px';
-            cloud.style.left = '-320px';
-            cloud.style.top = (18 + (j / cloudCount) * 52 + Math.random() * 6).toFixed(1) + '%';
-            cloud.style.animationDuration = duration.toFixed(1) + 's';
-            // Délai négatif : chaque nuage démarre déjà réparti dans le ciel sans jamais s'empiler au bord
-            cloud.style.animationDelay = (-(j / cloudCount) * duration).toFixed(1) + 's';
-            frag.appendChild(cloud);
+        applyParticulesSetting(true);
+        applyEcoModeSetting(true);
+        applyAnimationsSetting();
+
+        // Pause toutes les animations CSS lorsque l'onglet est masqué (0 % GPU / batterie en arrière-plan)
+        if (typeof document !== 'undefined' && !window._eqVisibilityHooked) {
+            window._eqVisibilityHooked = true;
+            const syncTabVisibility = () => {
+                if (document.body) document.body.classList.toggle('tab-hidden', Boolean(document.hidden));
+            };
+            document.addEventListener('visibilitychange', syncTabVisibility);
+            syncTabVisibility();
         }
-        cloudsContainer.appendChild(frag);
-    }
-
-    applyParticulesSetting();
-    applyEcoModeSetting();
-    applyAnimationsSetting();
-
-    // Pause toutes les animations CSS lorsque l'onglet est masqué (0 % GPU / batterie en arrière-plan)
-    if (typeof document !== 'undefined' && !window._eqVisibilityHooked) {
-        window._eqVisibilityHooked = true;
-        const syncTabVisibility = () => {
-            if (document.body) document.body.classList.toggle('tab-hidden', Boolean(document.hidden));
-        };
-        document.addEventListener('visibilitychange', syncTabVisibility);
-        syncTabVisibility();
+    } finally {
+        _creatingEnvironment = false;
     }
 }
 
