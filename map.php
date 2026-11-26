@@ -36,9 +36,9 @@ require __DIR__ . '/includes/bootstrap.php';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
-    <link rel="stylesheet" href="css/global.css">
-    <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet" href="css/quests.css">
+    <link rel="stylesheet" href="css/global.css?v=<?= eq_e(EQ_VERSION) ?>">
+    <link rel="stylesheet" href="css/style.css?v=<?= eq_e(EQ_VERSION) ?>">
+    <link rel="stylesheet" href="css/quests.css?v=<?= eq_e(EQ_VERSION) ?>">
     <link rel="manifest" href="manifest.webmanifest">
 </head>
 
@@ -280,20 +280,20 @@ require __DIR__ . '/includes/bootstrap.php';
         </div>
     </footer>
 
-    <script src="js/core/icons.js"></script>
-    <script src="js/db.js"></script>
-    <script src="js/admin-store.js"></script>
-    <script src="js/quiz-engine.js"></script>
-    <script src="js/question-bank.js"></script>
-    <script src="js/core/audio-manager.js"></script>
-    <script src="js/core/quiz-timer.js"></script>
-    <script src="js/core/adaptive-engine.js"></script>
-    <script src="js/ai-provider.js"></script>
-    <script src="js/core/game-rules.js"></script>
-    <script src="js/core/quiz-session.js"></script>
-    <script src="js/features/daily-quests.js"></script>
-    <script src="js/app.js"></script>
-    <script src="js/cookies.js"></script>
+    <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/quiz-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/question-bank.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/quiz-timer.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/adaptive-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/ai-provider.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/game-rules.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/quiz-session.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/features/daily-quests.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/app.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
 </body>
 
 </html>

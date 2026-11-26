@@ -1,15 +1,18 @@
 <?php
 /* =============================================================================
-   API/UPLOAD.PHP — EDUQUEST v2.1.2 — Téléversement sécurisé d'images (admin)
+   API/UPLOAD.PHP — EDUQUEST v2.1.6 — Téléversement sécurisé d'images (admin)
    -----------------------------------------------------------------------------
-   Requête : POST multipart/form-data, champ « image », en-tête X-CSRF-Token
-   Réponse : { ok: true, url: "media.php?id=12" }
+   Requête :
+     - POST multipart/form-data : champ « image » (+ X-CSRF-Token ou champ `csrf`)
+     - OU POST JSON (repli automatique) : { csrf, imageDataUrl, filename }
+   Réponse : { ok: true, id: 12, url: "media.php?id=12" }
    Mesures de sécurité :
      - Réservé aux administrateurs authentifiés (session + PIN validé)
      - Taille bornée à 2 Mo et dimensions validées (1..4096 px)
-     - Double vérification MIME binaire (`getimagesize` + `finfo`)
+     - Double vérification MIME binaire (`getimagesizefromstring` + `finfo` normalisé)
      - Ré-encodage propre via GD si présent (purge EXIF & polyglots)
-     - Traçabilité dans le journal d'audit serveur (`media_upload`)
+     - Capture immédiate de `lastInsertId()` AVANT l'écriture du journal d'audit
+     - Auto-création robuste de la table `medias` (avec repli sans clé étrangère)
    ============================================================================= */
 
 declare(strict_types=1);
@@ -31,24 +34,56 @@ const EQ_UPLOAD_TYPES = [
     IMAGETYPE_WEBP => 'image/webp',
 ];
 
-$file = $_FILES['image'] ?? null;
-if (!is_array($file) || !isset($file['error']) || is_array($file['error'])) {
-    eq_fail('Aucune image reçue.');
-}
-if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
-    eq_fail('Image trop lourde pour le serveur (2 Mo maximum).');
-}
-if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) {
-    eq_fail('Échec de l\'envoi de l\'image (code ' . (int)$file['error'] . ').');
-}
-if ((int)$file['size'] <= 0 || (int)$file['size'] > EQ_UPLOAD_MAX) {
-    eq_fail('Image invalide ou trop lourde (2 Mo maximum).');
+/** Normalise les alias MIME historiques retournés par certaines versions de libmagic/finfo. */
+function eq_normalize_image_mime(string $mime): string
+{
+    $m = strtolower(trim($mime));
+    if ($m === 'image/jpg' || $m === 'image/pjpeg') {
+        return 'image/jpeg';
+    }
+    if ($m === 'image/x-png') {
+        return 'image/png';
+    }
+    return $m;
 }
 
-$tmpPath = (string)$file['tmp_name'];
+$rawBytes = null;
+$rawName = 'image.jpg';
+
+$file = $_FILES['image'] ?? null;
+if (is_array($file) && isset($file['error']) && !is_array($file['error'])) {
+    if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+        eq_fail('Image trop lourde pour le serveur (2 Mo maximum).');
+    }
+    if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) {
+        eq_fail('Échec de l\'envoi de l\'image (code ' . (int)$file['error'] . ').');
+    }
+    if ((int)$file['size'] <= 0 || (int)$file['size'] > EQ_UPLOAD_MAX) {
+        eq_fail('Image invalide ou trop lourde (2 Mo maximum).');
+    }
+    $read = @file_get_contents((string)$file['tmp_name']);
+    if (!is_string($read) || $read === '') {
+        eq_fail('Impossible de lire le fichier image envoyé.');
+    }
+    $rawBytes = $read;
+    $rawName = (string)($file['name'] ?? 'image.jpg');
+} else {
+    // Mode JSON de secours : { imageDataUrl: "data:image/...;base64,...", filename }
+    $in = eq_input(EQ_MAX_API_BYTES_ADMIN);
+    $dataUrl = isset($in['imageDataUrl']) && is_string($in['imageDataUrl']) ? trim($in['imageDataUrl']) : '';
+    if ($dataUrl === '' || !preg_match('/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,([a-z0-9+\/=\s]+)$/i', $dataUrl, $m)) {
+        eq_fail('Aucune image valide reçue.');
+    }
+    $decoded = base64_decode(preg_replace('/\s+/', '', $m[1]) ?? '', true);
+    if (!is_string($decoded) || $decoded === '' || strlen($decoded) > EQ_UPLOAD_MAX) {
+        eq_fail('Image invalide ou trop lourde (2 Mo maximum).');
+    }
+    $rawBytes = $decoded;
+    $rawName = isset($in['filename']) && is_string($in['filename']) ? $in['filename'] : 'avatar.jpg';
+}
 
 // 1. Type réel et dimensions lus dans l'en-tête binaire
-$info = @getimagesize($tmpPath);
+$info = @getimagesizefromstring($rawBytes);
 if ($info === false || !isset(EQ_UPLOAD_TYPES[$info[2]])) {
     eq_fail('Format non autorisé : PNG, JPEG, GIF ou WebP uniquement.');
 }
@@ -59,89 +94,123 @@ if ($width < 1 || $height < 1 || $width > EQ_UPLOAD_MAX_DIM || $height > EQ_UPLO
 }
 $mime = EQ_UPLOAD_TYPES[$info[2]];
 
-// 2. Double vérification via Fileinfo si disponible
+// 2. Ré-encodage propre via GD si disponible (nettoie EXIF et éventuels polyglots)
+$data = null;
+$reencodedByGd = false;
+if (extension_loaded('gd') && function_exists('imagecreatefromstring')) {
+    // Conserve les GIF animés intacts (GD imagecreatefromstring aplatirait l'animation)
+    if ($info[2] !== IMAGETYPE_GIF) {
+        $img = @imagecreatefromstring($rawBytes);
+        if ($img) {
+            ob_start();
+            $encoded = false;
+            if ($info[2] === IMAGETYPE_PNG && function_exists('imagepng')) {
+                imagealphablending($img, false);
+                imagesavealpha($img, true);
+                $encoded = imagepng($img, null, 6);
+            } elseif ($info[2] === IMAGETYPE_JPEG && function_exists('imagejpeg')) {
+                $encoded = imagejpeg($img, null, 88);
+            } elseif ($info[2] === IMAGETYPE_WEBP && function_exists('imagewebp')) {
+                $encoded = imagewebp($img, null, 88);
+            }
+            $buf = ob_get_clean();
+            if (PHP_VERSION_ID < 80000 && function_exists('imagedestroy')) {
+                imagedestroy($img);
+            }
+            unset($img);
+            if ($encoded && is_string($buf) && strlen($buf) > 0 && strlen($buf) <= EQ_UPLOAD_MAX) {
+                $data = $buf;
+                $reencodedByGd = true;
+            }
+        }
+    }
+}
+
+// 3. Double vérification via Fileinfo (avec normalisation des alias MIME)
 if (class_exists('finfo')) {
     $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $detected = $finfo->file($tmpPath);
-    if (!is_string($detected) || $detected !== $mime) {
+    $detectedRaw = $finfo->buffer($data ?? $rawBytes);
+    $detected = is_string($detectedRaw) ? eq_normalize_image_mime($detectedRaw) : '';
+    $acceptable = ($detected === $mime) || ($reencodedByGd && $detected === 'application/octet-stream');
+    if (!$acceptable) {
         eq_fail('Le contenu du fichier ne correspond pas à une image valide.');
     }
 }
 
-// 3. Ré-encodage propre via GD si disponible (nettoie EXIF et éventuels polyglots)
-$data = null;
-if (extension_loaded('gd')) {
-    $img = null;
-    if ($info[2] === IMAGETYPE_PNG && function_exists('imagecreatefrompng')) {
-        $img = @imagecreatefrompng($tmpPath);
-    } elseif ($info[2] === IMAGETYPE_JPEG && function_exists('imagecreatefromjpeg')) {
-        $img = @imagecreatefromjpeg($tmpPath);
-    } elseif ($info[2] === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
-        $img = @imagecreatefromwebp($tmpPath);
-    }
-    if ($img) {
-        ob_start();
-        $encoded = false;
-        if ($info[2] === IMAGETYPE_PNG && function_exists('imagepng')) {
-            imagesavealpha($img, true);
-            $encoded = imagepng($img, null, 6);
-        } elseif ($info[2] === IMAGETYPE_JPEG && function_exists('imagejpeg')) {
-            $encoded = imagejpeg($img, null, 88);
-        } elseif ($info[2] === IMAGETYPE_WEBP && function_exists('imagewebp')) {
-            $encoded = imagewebp($img, null, 88);
-        }
-        $buf = ob_get_clean();
-        imagedestroy($img);
-        if ($encoded && is_string($buf) && strlen($buf) > 0 && strlen($buf) <= EQ_UPLOAD_MAX) {
-            $data = $buf;
-        }
-    }
-}
 if ($data === null) {
-    $data = (string)file_get_contents($tmpPath);
+    $data = $rawBytes;
 }
 if (strlen($data) === 0 || strlen($data) > EQ_UPLOAD_MAX) {
     eq_fail('Image invalide ou trop lourde (2 Mo maximum).');
 }
 
-$name = eq_str_sub(preg_replace('/[^\w.\- ]+/u', '_', (string)$file['name']) ?? 'image', 0, 255);
+$name = eq_str_sub(preg_replace('/[^\w.\- ]+/u', '_', $rawName) ?? 'image.jpg', 0, 255);
+if ($name === '') {
+    $name = 'image.jpg';
+}
 $user = eq_current_user();
+$userId = $user ? (int)$user['id'] : null;
 
-try {
+$insertMedia = static function () use ($name, $mime, $data, $userId): int {
     eq_query(
         'INSERT INTO medias (nom, type_mime, taille, donnees, joueur_id, cree_le) VALUES (?, ?, ?, ?, ?, ?)',
-        [$name, $mime, strlen($data), $data, (int)$user['id'], eq_now()]
+        [$name, $mime, strlen($data), $data, $userId, eq_now()]
     );
+    return (int)eq_pdo()->lastInsertId();
+};
+
+$mediaId = 0;
+try {
+    $mediaId = $insertMedia();
 } catch (Throwable $e) {
-    // Si la table `medias` n'existait pas encore (ex. mise à jour depuis un schéma antérieur), on la crée à la volée puis on réessaie.
+    // Si la table `medias` n'existait pas encore (mise à jour depuis un schéma antérieur),
+    // on la crée à la volée (d'abord avec FK, puis sans FK en cas d'incompatibilité de moteur/colonne).
     $isMissingTable = str_contains($e->getMessage(), '42S02') || str_contains($e->getMessage(), '1146');
     if ($isMissingTable) {
         try {
-            eq_pdo()->exec(
-                'CREATE TABLE IF NOT EXISTS medias (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    nom VARCHAR(255) NOT NULL,
-                    type_mime VARCHAR(50) NOT NULL,
-                    taille INT NOT NULL,
-                    donnees MEDIUMBLOB NOT NULL,
-                    joueur_id INT DEFAULT NULL,
-                    cree_le DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE SET NULL
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-            );
-            eq_query(
-                'INSERT INTO medias (nom, type_mime, taille, donnees, joueur_id, cree_le) VALUES (?, ?, ?, ?, ?, ?)',
-                [$name, $mime, strlen($data), $data, (int)$user['id'], eq_now()]
-            );
+            try {
+                eq_pdo()->exec(
+                    'CREATE TABLE IF NOT EXISTS medias (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        nom VARCHAR(255) NOT NULL,
+                        type_mime VARCHAR(50) NOT NULL,
+                        taille INT NOT NULL,
+                        donnees MEDIUMBLOB NOT NULL,
+                        joueur_id INT DEFAULT NULL,
+                        cree_le DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE SET NULL
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+                );
+            } catch (Throwable $fkErr) {
+                eq_pdo()->exec(
+                    'CREATE TABLE IF NOT EXISTS medias (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        nom VARCHAR(255) NOT NULL,
+                        type_mime VARCHAR(50) NOT NULL,
+                        taille INT NOT NULL,
+                        donnees MEDIUMBLOB NOT NULL,
+                        joueur_id INT DEFAULT NULL,
+                        cree_le DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_medias_joueur (joueur_id)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+                );
+            }
+            $mediaId = $insertMedia();
         } catch (Throwable $e2) {
             error_log('[EDUQUEST upload auto-create] ' . $e2->getMessage());
             eq_fail('Impossible d\'enregistrer l\'image en base (vérifiez creation_tables.txt).', 500);
         }
     } else {
         error_log('[EDUQUEST upload] ' . $e->getMessage());
-        eq_fail('Impossible d\'enregistrer l\'image (table medias absente ? relancez creation_tables.txt).', 500);
+        eq_fail('Impossible d\'enregistrer l\'image en base de données.', 500);
     }
 }
 
-eq_append_server_audit($user ? $user['email'] : 'admin', 'media_upload', 'Image envoyée : ' . $name);
-eq_json(['ok' => true, 'url' => 'media.php?id=' . (int)eq_pdo()->lastInsertId()]);
+if ($mediaId <= 0) {
+    error_log('[EDUQUEST upload] lastInsertId invalide (' . $mediaId . ') après insertion dans medias.');
+    eq_fail('Erreur interne lors de l\'enregistrement de l\'image (identifiant média invalide).', 500);
+}
+
+// L'audit s'exécute APRÈS capture de $mediaId pour ne jamais écraser LAST_INSERT_ID()
+eq_append_server_audit($user ? $user['email'] : 'admin', 'media_upload', 'Image envoyée #' . $mediaId . ' : ' . $name);
+eq_json(['ok' => true, 'id' => $mediaId, 'url' => 'media.php?id=' . $mediaId]);

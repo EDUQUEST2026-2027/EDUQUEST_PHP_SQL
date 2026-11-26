@@ -29,7 +29,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
-    <link rel="stylesheet" href="css/admin.css">
+    <link rel="stylesheet" href="css/admin.css?v=<?= eq_e(EQ_VERSION) ?>">
     <style>
         /* Ajustements propres à la page légale (admin.css fournit la base) */
         .legal-main { max-width: 900px; margin: 0 auto; padding: 30px 20px 120px; }
@@ -279,11 +279,11 @@ require __DIR__ . '/includes/bootstrap.php';
         </p>
     </main>
 
-    <script src="js/core/icons.js"></script>
-    <script src="js/db.js"></script>
-    <script src="js/admin-store.js"></script>
-    <script src="js/core/audio-manager.js"></script>
-    <script src="js/cookies.js"></script>
+    <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script>
         if (window.AudioManager && typeof window.AudioManager.init === 'function') {
             window.AudioManager.init();

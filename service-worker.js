@@ -23,7 +23,7 @@
 
 /* ================= 1. MANIFESTE DE PRÉCACHAGE ================= */
 
-const CACHE_NAME = 'eduquest-cache-v2.1.5';
+const CACHE_NAME = 'eduquest-cache-v2.1.6';
 const PRECACHE_CONCURRENCY = 6;
 
 /** Ressources cœur précachées avec `credentials: 'omit'` (coquilles anonymes uniquement). */
@@ -199,9 +199,9 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(async cache => {
-        // 1. Précachage cœur sans cookies (credentials: 'omit') par lots de 6
+        // 1. Précachage cœur sans cookies (credentials: 'omit', cache: 'no-cache') par lots de 6
         await runWithConcurrency(CORE_PRECACHE_URLS, PRECACHE_CONCURRENCY, async url => {
-          const resp = await fetch(new Request(url, { credentials: 'omit' }));
+          const resp = await fetch(new Request(url, { credentials: 'omit', cache: 'no-cache' }));
           if (resp && resp.status === 200 && resp.type === 'basic') {
             await cache.put(url, resp);
           }
@@ -247,10 +247,14 @@ self.addEventListener('fetch', event => {
   if (reqUrl.pathname.includes('/api/') || reqUrl.pathname.endsWith('/media.php')) return;
 
   // Stratégie Network-First pour HTML / PHP / JS / CSS :
-  // les pages PHP authentifiées (no-store/private) ne sont JAMAIS écrites dans le cache.
+  // force la revalidation HTTP (`cache: 'no-cache'`) pour éviter le cache disque périmé,
+  // et n'écrit jamais les pages PHP authentifiées (no-store/private) dans Cache Storage.
   if (isAppCodeRequest(event.request)) {
+    const netReq = event.request.mode === 'navigate'
+      ? event.request
+      : new Request(event.request, { cache: 'no-cache' });
     event.respondWith(
-      fetch(event.request)
+      fetch(netReq)
         .then(response => {
           if (isCacheableResponse(response, reqUrl.pathname)) {
             const copy = response.clone();
@@ -258,7 +262,7 @@ self.addEventListener('fetch', event => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request, { ignoreSearch: true }))
     );
     return;
   }

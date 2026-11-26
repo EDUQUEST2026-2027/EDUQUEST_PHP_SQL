@@ -69,7 +69,7 @@ test.describe('Intégrité globale des icônes SVG & ressources sur disque', () 
         const missing = [];
         for (const page of pages) {
             const html = read(page);
-            const re = /(?:src|href)=["']((?:css|js|Image|fonts|Musique)\/[^"'?#]+)["']/g;
+            const re = /(?:src|href)=["']((?:css|js|Image|fonts|Musique)\/[^"'?#]+)(?:[?#][^"']*)?["']/g;
             let m;
             while ((m = re.exec(html))) {
                 const rel = m[1];
@@ -280,5 +280,37 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         assert.ok(appJs.includes('let _creatingEnvironment = false;'));
         assert.ok(appJs.includes('applyParticulesSetting(true);'));
         assert.ok(appJs.includes('applyEcoModeSetting(true);'));
+    });
+
+    test('Anti-cache & upload photos crédits : lastInsertId avant audit, CSRF FormData, flush sérialisé et assets versionnés', () => {
+        // 1. api/upload.php capture lastInsertId() AVANT eq_append_server_audit() et gère le repli JSON + sans FK
+        const uploadPhp = read('api/upload.php');
+        const idxLastId = uploadPhp.indexOf('lastInsertId()');
+        const idxAudit = uploadPhp.indexOf('eq_append_server_audit(');
+        assert.ok(idxLastId > 0 && idxAudit > idxLastId, 'api/upload.php doit lire lastInsertId() AVANT eq_append_server_audit()');
+        assert.ok(uploadPhp.includes('imageDataUrl'), 'api/upload.php doit supporter le repli JSON base64');
+        assert.ok(uploadPhp.includes('INDEX idx_medias_joueur'), 'api/upload.php doit prévoir le repli sans FK si moteur incompatible');
+
+        // 2. js/admin.js envoie le CSRF dans FormData et rejette media.php?id=0
+        const adminJs = read('js/admin.js');
+        assert.ok(adminJs.includes("form.append('csrf', window.EduSync.csrf)"), 'admin.js doit joindre csrf au FormData');
+        assert.ok(adminJs.includes('media\\.php\\?id=[1-9]\\d*'), 'admin.js doit exiger un id média >= 1');
+
+        // 3. js/server-sync.js sérialise les flush() concurrents et invalide le cache AdminStore
+        const syncJs = read('js/server-sync.js');
+        assert.ok(syncJs.includes('inFlightFlush'), 'server-sync.js doit attendre un flush déjà en vol au lieu d’échouer');
+        assert.ok(syncJs.includes('AdminStore.invalidateCache()'), 'server-sync.js doit invalider le cache AdminStore après applyState');
+
+        // 4. .htaccess ne met plus CSS/JS en cache 7 jours et les 6 pages PHP versionnent leurs assets (?v=)
+        const htaccess = read('.htaccess');
+        assert.ok(!htaccess.includes('max-age=604800'), '.htaccess ne doit plus imposer un cache disque de 7 jours sur CSS/JS');
+        assert.ok(htaccess.includes('max-age=0, must-revalidate'), '.htaccess doit revalider CSS/JS immédiatement');
+        for (const page of ['index.php', 'dashboard.php', 'map.php', 'admin.php', 'credits.php', 'legal.php']) {
+            assert.ok(read(page).includes('?v=<?= eq_e(EQ_VERSION) ?>'), `${page} doit versionner ses CSS/JS avec EQ_VERSION`);
+        }
+
+        // 5. Service Worker force cache: 'no-cache' sur le code applicatif
+        const swJs = read('service-worker.js');
+        assert.ok(swJs.includes("cache: 'no-cache'"), 'service-worker.js doit revalider les fichiers applicatifs sans servir un cache disque périmé');
     });
 });

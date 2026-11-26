@@ -64,6 +64,7 @@
     let scope = user ? scopeOf(user.email) : null;
     let flushTimer = null;
     let flushing = false;
+    let inFlightFlush = null;
     // Numéro de séquence monotone : identifie chaque version locale d'une clé en file
     // afin de ne supprimer de la file que les versions effectivement acquittées.
     let seq = Date.now();
@@ -197,6 +198,10 @@
         }
         stale.forEach(del);
         if (generatedAt) set(STAMP_KEY, String(generatedAt));
+        // Invalide le cache mémoire d'AdminStore pour refléter immédiatement la configuration SQL
+        if (typeof window !== 'undefined' && window.AdminStore && typeof window.AdminStore.invalidateCache === 'function') {
+            try { window.AdminStore.invalidateCache(); } catch (_) { }
+        }
         return true;
     }
 
@@ -228,16 +233,31 @@
 
     /**
      * Transmet au serveur (`api/sync.php`) toutes les clés synchronisables en attente.
-     * Acquitte uniquement les clés dont le numéro de séquence n'a pas changé pendant
-     * le trajet réseau (évite de perdre une écriture concurrente).
+     * Sérialise proprement les appels concurrents (attend l'envoi en cours puis relance
+     * immédiatement une passe si de nouvelles clés ont été ajoutées entre-temps) afin
+     * qu'une sauvegarde explicite (`await EduSync.flush()`) n'échoue jamais par collision.
      *
      * @param {{keepalive?:boolean}} [opts] - Options d'envoi (`keepalive` sur fermeture d'onglet).
-     * @returns {Promise<{ok:boolean, status?:number}>} Résultat de la tentative de synchronisation.
+     * @returns {Promise<{ok:boolean, status?:number, error?:string, applied?:string[], ignored?:string[]}>}
      */
     async function flush(opts) {
-        if (!user) return { ok: true };
-        // En mode normal, sérialise les envois ; en keepalive (pagehide), force la tentative.
-        if (flushing && !(opts && opts.keepalive)) { scheduleFlush(400); return { ok: false }; }
+        if (!user) return { ok: true, applied: [], ignored: [] };
+        const isKeepalive = Boolean(opts && opts.keepalive);
+
+        // Si un flush normal est déjà en cours, on l'attend puis on vérifie s'il reste des clés en attente
+        if (flushing && !isKeepalive) {
+            if (inFlightFlush) {
+                try { await inFlightFlush; } catch (_) { }
+            }
+            const remaining = Object.keys(readPending()).filter(isSyncable);
+            if (!remaining.length) return { ok: true, applied: [], ignored: [] };
+        }
+
+        if (flushTimer) {
+            clearTimeout(flushTimer);
+            flushTimer = null;
+        }
+
         const pending = readPending();
         const keys = Object.keys(pending).filter(isSyncable);
         // Les clés qui ne concernent plus le compte connecté sont abandonnées
@@ -247,46 +267,51 @@
             dropped.forEach(k => { delete p[k]; });
             writePending(p);
         }
-        if (!keys.length) return { ok: true };
+        if (!keys.length) return { ok: true, applied: [], ignored: [] };
 
         const sent = {};
         const changes = {};
         keys.forEach(k => { sent[k] = pending[k]; changes[k] = get(k); });
         const body = JSON.stringify({ csrf, changes });
 
-        flushing = true;
-        try {
-            const res = await fetch(CFG.apiBase + 'sync.php', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-                body,
-                // La spécification Fetch limite keepalive à ~64 Ko par requête.
-                keepalive: Boolean(opts && opts.keepalive) && body.length < 60000,
-            });
-            const data = await res.json().catch(() => null);
-            if (!res.ok || !data || !data.ok) {
-                if (res.status === 401 || res.status === 403 || res.status === 419) {
-                    return { ok: false, status: res.status };
+        const run = (async () => {
+            flushing = true;
+            try {
+                const res = await fetch(CFG.apiBase + 'sync.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+                    body,
+                    // La spécification Fetch limite keepalive à ~64 Ko par requête.
+                    keepalive: isKeepalive && body.length < 60000,
+                });
+                const data = await res.json().catch(() => null);
+                if (!res.ok || !data || !data.ok) {
+                    const errMsg = data && typeof data.error === 'string' ? data.error : undefined;
+                    return { ok: false, status: res.status, error: errMsg };
                 }
-                return { ok: false, status: res.status };
+                const applied = Array.isArray(data.applied) ? data.applied : [];
+                const ignored = Array.isArray(data.ignored) ? data.ignored : [];
+                const done = applied.concat(ignored);
+                const p = readPending();
+                // N'efface une clé de la file que si aucune écriture plus récente n'a eu lieu.
+                done.forEach(k => { if (p[k] === sent[k]) delete p[k]; });
+                writePending(p);
+                if (data.serverTime) set(STAMP_KEY, String(data.serverTime));
+                if (Object.keys(p).some(isSyncable)) scheduleFlush();
+                return { ok: true, applied, ignored };
+            } catch (_) {
+                scheduleFlush(5000); // réseau indisponible : nouvel essai plus tard
+                return { ok: false, error: 'Réseau indisponible.' };
+            } finally {
+                flushing = false;
             }
-            const applied = Array.isArray(data.applied) ? data.applied : [];
-            const ignored = Array.isArray(data.ignored) ? data.ignored : [];
-            const done = applied.concat(ignored);
-            const p = readPending();
-            // N'efface une clé de la file que si aucune écriture plus récente n'a eu lieu.
-            done.forEach(k => { if (p[k] === sent[k]) delete p[k]; });
-            writePending(p);
-            if (data.serverTime) set(STAMP_KEY, String(data.serverTime));
-            if (Object.keys(p).some(isSyncable)) scheduleFlush();
-            return { ok: true, applied, ignored };
-        } catch (_) {
-            scheduleFlush(5000); // réseau indisponible : nouvel essai plus tard
-            return { ok: false };
-        } finally {
-            flushing = false;
-        }
+        })();
+
+        inFlightFlush = run;
+        const result = await run;
+        if (inFlightFlush === run) inFlightFlush = null;
+        return result;
     }
 
     /* ================= 5. INTERCEPTION DU PROTOTYPE STORAGE ================= */

@@ -20,7 +20,7 @@ require_once __DIR__ . '/accounts.php';
 require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 
-const EQ_VERSION = '2.1.2';
+const EQ_VERSION = '2.1.6';
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 
@@ -153,6 +153,12 @@ function eq_rotate_csrf(): string
 function eq_e($value): string
 {
     return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/** Retourne l'URL d'un asset statique local suffixée par `?v=EQ_VERSION` (invalidation instantanée du cache). */
+function eq_asset(string $path): string
+{
+    return eq_e($path . '?v=' . EQ_VERSION);
 }
 
 /** Vrai si la base est joignable ET installée (table joueurs présente). */
@@ -340,10 +346,12 @@ function eq_input(int $maxBytes = EQ_MAX_API_BYTES_USER): array
     return $input;
 }
 
-/** Vérifie le jeton CSRF (en-tête X-CSRF-Token ou champ "csrf" du corps). */
+/** Vérifie le jeton CSRF (en-tête X-CSRF-Token, champ POST `csrf` ou corps JSON). */
 function eq_require_csrf(int $maxBytes = EQ_MAX_API_BYTES_USER): void
 {
-    $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? (eq_input($maxBytes)['csrf'] ?? '');
+    $sent = $_SERVER['HTTP_X_CSRF_TOKEN']
+        ?? $_SERVER['REDIRECT_HTTP_X_CSRF_TOKEN']
+        ?? ($_POST['csrf'] ?? (eq_input($maxBytes)['csrf'] ?? ''));
     if (!is_string($sent) || $sent === '' || empty($_SESSION['csrf']) || !hash_equals((string)$_SESSION['csrf'], $sent)) {
         eq_fail('Session expirée : rechargez la page.', 419);
     }
@@ -408,5 +416,5 @@ function eq_head_bridge(bool $withQuestions = false): void
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
     );
     echo '<script>window.EDUQUEST_SERVER = ' . $json . ";</script>\n";
-    echo "    <script src=\"js/server-sync.js\"></script>\n";
+    echo '    <script src="' . eq_asset('js/server-sync.js') . "\"></script>\n";
 }

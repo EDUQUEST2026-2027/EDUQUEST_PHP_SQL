@@ -41,7 +41,7 @@
         }
         return s.startsWith('https://') || s.startsWith('http://') || s.startsWith('Image/') || s.startsWith('/Image/')
             || /^[a-z0-9_-]+\.(png|webp|svg|jpg|jpeg)$/i.test(s)
-            || /^media\.php\?id=\d+$/i.test(s); // image stockée en base (api/upload.php)
+            || /^media\.php\?id=[1-9]\d*$/i.test(s); // image stockée en base (api/upload.php)
     };
 
     const ico = (name, size = 16, tone = '') => (window.EduIcons ? window.EduIcons.svg(name, { size, tone }) : '');
@@ -2341,14 +2341,16 @@
                             </div>
 
                             <div class="adm-field" style="margin-bottom:8px;">
-                                <label style="font-size:12px;">Image / Photo (Chemin relatif ou URL)</label>
-                                <div style="display:flex; gap:6px;">
+                                <label style="font-size:12px;">Image / Photo (Chemin relatif, URL ou import)</label>
+                                <div style="display:flex; gap:6px; align-items:center;">
                                     <input class="adm-input" id="admTeamAvatar_${idx}" data-idx="${idx}" value="${esc(m.avatar || '')}" placeholder="Image/team/... ou https://..." oninput="ADM.updateTeamAvatarPreview(${idx}, this.value)">
-                                    <label class="adm-btn adm-btn-ghost" style="cursor:pointer; padding:4px 8px; font-size:12px; display:inline-flex; align-items:center; white-space:nowrap;" title="Importer un fichier image local">
+                                    <button type="button" class="adm-btn adm-btn-ghost" style="padding:6px 10px; font-size:12px; white-space:nowrap; flex-shrink:0;" title="Importer une photo depuis votre appareil" onclick="document.getElementById('admTeamFile_${idx}').click()">
                                         📁 Fichier
-                                        <input type="file" accept="image/*" style="display:none;" onchange="ADM.handleTeamImageUpload(${idx}, event)">
-                                    </label>
+                                    </button>
+                                    <input type="file" id="admTeamFile_${idx}" accept="image/*" style="position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; pointer-events:none;" onchange="ADM.handleTeamImageUpload(${idx}, event)">
+                                    ${m.avatar ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:6px 8px; font-size:12px; flex-shrink:0;" title="Retirer la photo" onclick="ADM.clearTeamAvatar(${idx})">✕</button>` : ''}
                                 </div>
+                                <div id="admTeamAvatarStatus_${idx}" class="adm-hint" style="margin-top:4px; min-height:15px;"></div>
                             </div>
 
                             <div class="adm-field" style="margin-bottom:8px;">
@@ -3818,9 +3820,29 @@
             }
         },
         /**
+         * Convertit une Data URL base64 en `Blob` binaire (repli déterministe si
+         * `canvas.toBlob()` est indisponible ou renvoie `null`).
+         * @param {string} dataUrl
+         * @returns {Blob|null}
+         */
+        _dataUrlToBlob(dataUrl) {
+            try {
+                const parts = String(dataUrl || '').split(',');
+                if (parts.length !== 2) return null;
+                const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+                const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+                const bin = atob(parts[1]);
+                const arr = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                return new Blob([arr], { type: mime });
+            } catch (_) {
+                return null;
+            }
+        },
+        /**
          * Redimensionne et compresse une photo de profil côté client (max 480×480 px)
          * pour garantir un envoi rapide vers `api/upload.php` (même pour un selfie 10 Mo)
-         * et une sauvegarde fiable dans `localStorage` en mode hors-ligne.
+         * et une sauvegarde fiable en base ou dans `localStorage`.
          *
          * @param {File} file - Fichier image sélectionné par l'administrateur.
          * @returns {Promise<{blob: Blob, dataUrl: string, filename: string}>}
@@ -3833,43 +3855,56 @@
                     const rawDataUrl = e && e.target ? String(e.target.result || '') : '';
                     if (!rawDataUrl) { reject(new Error('Fichier image vide.')); return; }
                     const img = new Image();
-                    img.onerror = () => reject(new Error('Fichier image illisible ou corrompu.'));
+                    img.onerror = () => reject(new Error('Fichier image illisible ou format non pris en charge par le navigateur.'));
                     img.onload = () => {
                         try {
-                            const maxDim = 480;
-                            let w = img.naturalWidth || img.width || maxDim;
-                            let h = img.naturalHeight || img.height || maxDim;
-                            if (w > maxDim || h > maxDim) {
-                                if (w >= h) {
-                                    h = Math.max(1, Math.round((h * maxDim) / w));
-                                    w = maxDim;
-                                } else {
-                                    w = Math.max(1, Math.round((w * maxDim) / h));
-                                    h = maxDim;
+                            const drawAt = (maxDim, quality) => {
+                                let w = img.naturalWidth || img.width || maxDim;
+                                let h = img.naturalHeight || img.height || maxDim;
+                                if (w > maxDim || h > maxDim) {
+                                    if (w >= h) {
+                                        h = Math.max(1, Math.round((h * maxDim) / w));
+                                        w = maxDim;
+                                    } else {
+                                        w = Math.max(1, Math.round((w * maxDim) / h));
+                                        h = maxDim;
+                                    }
                                 }
+                                const canvas = document.createElement('canvas');
+                                canvas.width = w;
+                                canvas.height = h;
+                                const ctx = canvas.getContext('2d');
+                                if (!ctx) throw new Error('Canvas indisponible');
+                                // Fond sombre cohérent avec le médaillon (évite les artefacts sur PNG transparent)
+                                ctx.fillStyle = '#0d1330';
+                                ctx.fillRect(0, 0, w, h);
+                                ctx.drawImage(img, 0, 0, w, h);
+                                return { canvas, dataUrl: canvas.toDataURL('image/jpeg', quality) };
+                            };
+
+                            let quality = 0.84;
+                            let out = drawAt(480, quality);
+                            if (out.dataUrl.length > 160000) {
+                                quality = 0.72;
+                                out = drawAt(400, quality);
                             }
-                            const canvas = document.createElement('canvas');
-                            canvas.width = w;
-                            canvas.height = h;
-                            const ctx = canvas.getContext('2d');
-                            if (!ctx) throw new Error('Canvas indisponible');
-                            ctx.drawImage(img, 0, 0, w, h);
-                            const outMime = 'image/jpeg';
-                            let dataUrl = canvas.toDataURL(outMime, 0.84);
-                            if (dataUrl.length > 180000) {
-                                dataUrl = canvas.toDataURL(outMime, 0.72);
+                            if (out.dataUrl.length > 160000) {
+                                quality = 0.65;
+                                out = drawAt(320, quality);
                             }
-                            const baseName = String(file.name || 'avatar').replace(/\.[^.]+$/, '') + '.jpg';
-                            if (typeof canvas.toBlob === 'function') {
-                                canvas.toBlob((blob) => {
+
+                            const baseName = String(file.name || 'avatar').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_') + '.jpg';
+                            const fallbackBlob = ADM._dataUrlToBlob(out.dataUrl) || file;
+                            if (typeof out.canvas.toBlob === 'function') {
+                                out.canvas.toBlob((blob) => {
                                     resolve({
-                                        blob: blob || file,
-                                        dataUrl,
+                                        blob: blob || fallbackBlob,
+                                        dataUrl: out.dataUrl,
                                         filename: baseName,
                                     });
-                                }, outMime, dataUrl.length > 180000 ? 0.72 : 0.84);
+                                }, 'image/jpeg', quality);
                             } else {
-                                resolve({ blob: file, dataUrl, filename: baseName });
+                                resolve({ blob: fallbackBlob, dataUrl: out.dataUrl, filename: baseName });
                             }
                         } catch (_) {
                             if (file.size <= 2 * 1024 * 1024 && isSafeImgUrl(rawDataUrl)) {
@@ -3885,9 +3920,25 @@
             });
         },
         /**
-         * Gère l'import de photo d'un créateur : compresse l'image, l'envoie vers
-         * `api/upload.php` (en mode PHP/MySQL) ou utilise sa version compressée locale,
-         * met à jour l'aperçu ET déclenche immédiatement la sauvegarde complète.
+         * Retire la photo d'un créateur et enregistre immédiatement.
+         * @param {number} idx - Index du créateur.
+         */
+        async clearTeamAvatar(idx) {
+            const input = document.getElementById('admTeamAvatar_' + idx);
+            if (input) {
+                input.value = '';
+                ADM.updateTeamAvatarPreview(idx, '');
+            }
+            const saved = await ADM.creditsSave({ silentSuccess: true });
+            if (saved) toast('Photo retirée et enregistrée ✔', 'ok');
+        },
+        /**
+         * Gère l'import de photo d'un créateur avec pipeline résilient en 3 niveaux :
+         *   1. Envoi `multipart/form-data` vers `api/upload.php` (+ CSRF en en-tête et champ)
+         *   2. Repli JSON base64 vers `api/upload.php` (contourne un `upload_tmp_dir` bloqué)
+         *   3. Repli automatique dans `admin_data` (MySQL `configuration_globale`) si la table
+         *      `medias` ne peut pas être créée côté hébergeur.
+         * Met à jour l'aperçu ET déclenche immédiatement la sauvegarde complète.
          *
          * @param {number} idx - Index du créateur.
          * @param {Event} event - Événement `change` de l'input file.
@@ -3896,71 +3947,164 @@
             const fileInput = event && event.target;
             const file = fileInput && fileInput.files && fileInput.files[0];
             if (!file) return;
-            if (fileInput) fileInput.value = '';
-            if (!file.type || !file.type.startsWith('image/')) {
-                toast('Veuillez sélectionner un fichier image valide (JPG, PNG, WebP, GIF).', 'err');
-                return;
-            }
-            if (file.size > 15 * 1024 * 1024) {
-                toast('L\'image dépasse 15 Mo. Choisissez une photo plus légère.', 'err');
-                return;
-            }
 
-            const applyAndPersist = async (url, label) => {
-                const input = document.getElementById('admTeamAvatar_' + idx);
-                if (input) {
-                    input.value = url;
-                    ADM.updateTeamAvatarPreview(idx, url);
-                }
-                const saved = await ADM.creditsSave({ silentSuccess: true });
-                if (saved) {
-                    toast(label, 'ok');
+            const setStatus = (msg, kind) => {
+                const el = document.getElementById('admTeamAvatarStatus_' + idx);
+                if (el) {
+                    el.textContent = msg || '';
+                    el.style.color = kind === 'err' ? '#ff8a80' : (kind === 'ok' ? '#8ce99a' : 'var(--cyan)');
                 }
             };
 
-            let optimized;
             try {
-                toast('Optimisation de la photo…', 'ok');
-                optimized = await ADM.compressTeamAvatar(file);
-            } catch (err) {
-                toast((err && err.message) || 'Impossible de traiter cette image.', 'err');
-                return;
-            }
+                const looksLikeImage = (file.type && file.type.startsWith('image/'))
+                    || (!file.type && /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name || ''));
+                if (!looksLikeImage) {
+                    setStatus('Format non reconnu (JPG, PNG, WebP ou GIF requis).', 'err');
+                    toast('Veuillez sélectionner un fichier image valide (JPG, PNG, WebP, GIF).', 'err');
+                    return;
+                }
+                if (file.size > 15 * 1024 * 1024) {
+                    setStatus('Image trop lourde (15 Mo max).', 'err');
+                    toast('L\'image dépasse 15 Mo. Choisissez une photo plus légère.', 'err');
+                    return;
+                }
 
-            // Mode serveur PHP/MySQL : envoi vers api/upload.php (table `medias`) + sauvegarde immédiate
-            if (typeof DB !== 'undefined' && DB.serverMode && window.EduSync) {
-                const form = new FormData();
-                form.append('image', optimized.blob, optimized.filename);
-                toast('Envoi et sauvegarde de la photo sur le serveur…', 'ok');
+                const applyAndPersist = async (url, label) => {
+                    const input = document.getElementById('admTeamAvatar_' + idx);
+                    if (input) {
+                        input.value = url;
+                        ADM.updateTeamAvatarPreview(idx, url);
+                    }
+                    const saved = await ADM.creditsSave({ silentSuccess: true });
+                    if (saved) {
+                        toast(label, 'ok');
+                        const afterEl = document.getElementById('admTeamAvatarStatus_' + idx);
+                        if (afterEl) {
+                            afterEl.textContent = '✔ ' + label;
+                            afterEl.style.color = '#8ce99a';
+                        }
+                    }
+                };
+
+                let optimized;
                 try {
-                    const res = await fetch(window.EduSync.apiBase + 'upload.php', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: { 'X-CSRF-Token': window.EduSync.csrf },
-                        body: form,
-                    });
-                    const data = await res.json().catch(() => ({ ok: false, error: 'Réponse invalide du serveur (HTTP ' + res.status + ').' }));
-                    if (!data || !data.ok || !isSafeImgUrl(data.url)) {
-                        toast((data && data.error) || 'Envoi de l\'image impossible.', 'err');
+                    setStatus('Optimisation de la photo…', 'info');
+                    toast('Optimisation de la photo…', 'ok');
+                    optimized = await ADM.compressTeamAvatar(file);
+                } catch (err) {
+                    const msg = (err && err.message) || 'Impossible de traiter cette image.';
+                    setStatus(msg, 'err');
+                    toast(msg, 'err');
+                    return;
+                }
+
+                // Aperçu immédiat avant même la fin de l'envoi réseau
+                ADM.updateTeamAvatarPreview(idx, optimized.dataUrl);
+
+                // Mode serveur PHP/MySQL : envoi vers api/upload.php (table `medias`) + sauvegarde immédiate
+                if (typeof DB !== 'undefined' && DB.serverMode && window.EduSync) {
+                    setStatus('Envoi sur le serveur…', 'info');
+                    toast('Envoi et sauvegarde de la photo sur le serveur…', 'ok');
+
+                    let uploadedUrl = '';
+                    let authError = '';
+                    let lastError = '';
+
+                    // Niveau 1 : POST multipart/form-data (CSRF en en-tête + champ FormData)
+                    try {
+                        const form = new FormData();
+                        form.append('csrf', window.EduSync.csrf);
+                        form.append('image', optimized.blob, optimized.filename);
+                        const res = await fetch(window.EduSync.apiBase + 'upload.php', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'X-CSRF-Token': window.EduSync.csrf },
+                            body: form,
+                        });
+                        const data = await res.json().catch(() => null);
+                        if (res.status === 401 || res.status === 403 || res.status === 419) {
+                            authError = (data && data.error) || 'Session administrateur expirée : reconnectez-vous.';
+                        } else if (res.ok && data && data.ok && isSafeImgUrl(data.url)) {
+                            uploadedUrl = data.url;
+                        } else {
+                            lastError = (data && data.error) || ('HTTP ' + res.status);
+                        }
+                    } catch (_) {
+                        lastError = 'Erreur réseau lors de l\'envoi multipart.';
+                    }
+
+                    // Niveau 2 : Repli JSON base64 vers api/upload.php (si multipart bloqué par l'hébergeur)
+                    if (!uploadedUrl && !authError && isSafeImgUrl(optimized.dataUrl)) {
+                        try {
+                            const res2 = await fetch(window.EduSync.apiBase + 'upload.php', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-Token': window.EduSync.csrf,
+                                },
+                                body: JSON.stringify({
+                                    csrf: window.EduSync.csrf,
+                                    imageDataUrl: optimized.dataUrl,
+                                    filename: optimized.filename,
+                                }),
+                            });
+                            const data2 = await res2.json().catch(() => null);
+                            if (res2.status === 401 || res2.status === 403 || res2.status === 419) {
+                                authError = (data2 && data2.error) || 'Session administrateur expirée : reconnectez-vous.';
+                            } else if (res2.ok && data2 && data2.ok && isSafeImgUrl(data2.url)) {
+                                uploadedUrl = data2.url;
+                            } else {
+                                lastError = (data2 && data2.error) || lastError || ('HTTP ' + res2.status);
+                            }
+                        } catch (_) {
+                            lastError = lastError || 'Impossible de joindre api/upload.php.';
+                        }
+                    }
+
+                    if (authError) {
+                        setStatus(authError, 'err');
+                        toast(authError, 'err');
                         return;
                     }
-                    await applyAndPersist(data.url, 'Photo enregistrée sur le serveur et sauvegardée dans les crédits ✔');
-                } catch (_) {
-                    toast('Impossible de joindre le serveur pour envoyer la photo.', 'err');
-                }
-                return;
-            }
 
-            // Mode local hors-ligne : enregistre la version compressée (< 180 Ko) et sauvegarde immédiatement
-            if (!isSafeImgUrl(optimized.dataUrl)) {
-                toast('Format d\'image non autorisé.', 'err');
-                return;
+                    if (uploadedUrl) {
+                        await applyAndPersist(uploadedUrl, 'Photo enregistrée sur le serveur et sauvegardée dans les crédits ✔');
+                        return;
+                    }
+
+                    // Niveau 3 : Si la table `medias` est indisponible côté hébergeur, sauvegarde directe
+                    // de la photo compressée (< 200 Ko) dans configuration_globale (admin_data) via api/sync.php
+                    if (isSafeImgUrl(optimized.dataUrl) && optimized.dataUrl.length <= 220000) {
+                        setStatus('Enregistrement direct en base de données…', 'info');
+                        await applyAndPersist(optimized.dataUrl, 'Photo compressée et enregistrée en base dans les crédits ✔');
+                        return;
+                    }
+
+                    const failMsg = lastError || 'Envoi de l\'image impossible.';
+                    setStatus(failMsg, 'err');
+                    toast(failMsg, 'err');
+                    return;
+                }
+
+                // Mode local hors-ligne : enregistre la version compressée (< 200 Ko) et sauvegarde immédiatement
+                if (!isSafeImgUrl(optimized.dataUrl)) {
+                    setStatus('Format d\'image non autorisé.', 'err');
+                    toast('Format d\'image non autorisé.', 'err');
+                    return;
+                }
+                if (optimized.dataUrl.length > 260000) {
+                    setStatus('Photo encore trop lourde pour le stockage local (max ~200 Ko).', 'err');
+                    toast('Photo encore trop lourde pour le stockage local (max ~200 Ko).', 'err');
+                    return;
+                }
+                await applyAndPersist(optimized.dataUrl, 'Photo compressée et sauvegardée dans les crédits ✔');
+            } finally {
+                if (fileInput) {
+                    try { fileInput.value = ''; } catch (_) { }
+                }
             }
-            if (optimized.dataUrl.length > 260000) {
-                toast('Photo encore trop lourde pour le stockage local (max ~200 Ko).', 'err');
-                return;
-            }
-            await applyAndPersist(optimized.dataUrl, 'Photo compressée et sauvegardée dans les crédits ✔');
         },
         /**
          * Enregistre les crédits et les 7 fiches créateurs dans `AdminStore` puis,
@@ -4012,7 +4156,9 @@
                 if (!syncRes || !syncRes.ok) {
                     const msg = syncRes && (syncRes.status === 401 || syncRes.status === 403 || syncRes.status === 419)
                         ? 'Session administrateur expirée ou PIN requis : reconnectez-vous pour enregistrer sur le serveur.'
-                        : 'Sauvegarde serveur impossible : vérifiez la connexion MySQL.';
+                        : (syncRes && syncRes.error
+                            ? 'Sauvegarde serveur impossible : ' + syncRes.error
+                            : 'Sauvegarde serveur impossible : vérifiez la connexion MySQL.');
                     toast(msg, 'err');
                     return false;
                 }

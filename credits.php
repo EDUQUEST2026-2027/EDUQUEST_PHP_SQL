@@ -32,7 +32,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
-    <link rel="stylesheet" href="css/admin.css">
+    <link rel="stylesheet" href="css/admin.css?v=<?= eq_e(EQ_VERSION) ?>">
     <link rel="manifest" href="manifest.webmanifest">
     <style>
         body {
@@ -473,10 +473,10 @@ require __DIR__ . '/includes/bootstrap.php';
     </footer>
 
     <!-- Scripts de persistance, icônes et rendu dynamique -->
-    <script src="js/core/icons.js"></script>
-    <script src="js/db.js"></script>
-    <script src="js/admin-store.js"></script>
-    <script src="js/cookies.js"></script>
+    <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script>
         (function() {
             const grid = document.getElementById('creatorsGrid');
@@ -493,87 +493,75 @@ require __DIR__ . '/includes/bootstrap.php';
                 if (bannerBtn) bannerBtn.hidden = false;
             }
 
-            const credits = (window.AdminStore && typeof window.AdminStore.getCredits === 'function') ?
-                window.AdminStore.getCredits() : {
-                    studioName: 'EDUQUEST',
-                    tagline: 'Apprendre en s’amusant',
-                    extraNote: 'Site conçu et développé avec passion pour la réussite scolaire de la 6e au BTS.',
-                    team: [{
-                            id: 'clement-amisse',
-                            name: 'Clément Amisse',
-                            role: 'Créateur & Développeur',
-                            bio: 'Conception, développement et architecture globale d’EDUQUEST.',
-                            avatar: 'Image/team/clement-amisse.jpg',
-                            github: '',
-                            links: ''
-                        },
-                        {
-                            id: 'raphael-grados',
-                            name: 'Raphaël Grados',
-                            role: 'Créateur & Développeur',
-                            bio: 'Architecture pédagogique, intégration technique et filières.',
-                            avatar: '',
-                            github: '',
-                            links: ''
-                        },
-                        {
-                            id: 'sacha-siegel',
-                            name: 'Sacha Siegel',
-                            role: 'Créateur & Concepteur',
-                            bio: 'Conception des mécaniques de jeu, logique et parcours.',
-                            avatar: '',
-                            github: '',
-                            links: ''
-                        },
-                        {
-                            id: 'francois-lucas',
-                            name: 'François Lucas',
-                            role: 'Créateur & Concepteur',
-                            bio: 'Conception des contenus, questions et équilibrage.',
-                            avatar: '',
-                            github: '',
-                            links: ''
-                        },
-                        {
-                            id: 'lucas-delferriere',
-                            name: 'Lucas Delferriere',
-                            role: 'Créateur & Concepteur',
-                            bio: 'Design interactif, expérience utilisateur et contenus.',
-                            avatar: '',
-                            github: '',
-                            links: ''
-                        },
-                        {
-                            id: 'theo-piou',
-                            name: 'Théo Piou',
-                            role: 'Créateur & Concepteur',
-                            bio: 'Conception pédagogique, multimédia et immersion.',
-                            avatar: '',
-                            github: '',
-                            links: ''
-                        },
-                        {
-                            id: 'aimane-toure',
-                            name: 'Aimane Toure',
-                            role: 'Créateur & Concepteur',
-                            bio: 'Gestion des banques de données et validation des épreuves.',
-                            avatar: '',
-                            github: '',
-                            links: ''
-                        }
-                    ]
-                };
-
-            const team = Array.isArray(credits.team) ? credits.team : [];
-
-            if (credits.studioName) {
-                const sbTitle = document.getElementById('studioBannerTitle');
-                if (sbTitle) sbTitle.textContent = credits.studioName;
-            }
-            if (credits.tagline) {
-                const sbTagline = document.getElementById('studioBannerTagline');
-                if (sbTagline) sbTagline.textContent = credits.tagline + (credits.extraNote ? ' — ' + credits.extraNote : '');
-            }
+            const FALLBACK_CREDITS = {
+                studioName: 'EDUQUEST',
+                tagline: 'Apprendre en s’amusant',
+                extraNote: 'Site conçu et développé avec passion pour la réussite scolaire de la 6e au BTS.',
+                team: [{
+                        id: 'clement-amisse',
+                        name: 'Clément Amisse',
+                        role: 'Créateur & Développeur',
+                        bio: 'Conception, développement et architecture globale d’EDUQUEST.',
+                        avatar: 'Image/team/clement-amisse.jpg',
+                        github: '',
+                        links: ''
+                    },
+                    {
+                        id: 'raphael-grados',
+                        name: 'Raphaël Grados',
+                        role: 'Créateur & Développeur',
+                        bio: 'Architecture pédagogique, intégration technique et filières.',
+                        avatar: '',
+                        github: '',
+                        links: ''
+                    },
+                    {
+                        id: 'sacha-siegel',
+                        name: 'Sacha Siegel',
+                        role: 'Créateur & Concepteur',
+                        bio: 'Conception des mécaniques de jeu, logique et parcours.',
+                        avatar: '',
+                        github: '',
+                        links: ''
+                    },
+                    {
+                        id: 'francois-lucas',
+                        name: 'François Lucas',
+                        role: 'Créateur & Concepteur',
+                        bio: 'Conception des contenus, questions et équilibrage.',
+                        avatar: '',
+                        github: '',
+                        links: ''
+                    },
+                    {
+                        id: 'lucas-delferriere',
+                        name: 'Lucas Delferriere',
+                        role: 'Créateur & Concepteur',
+                        bio: 'Design interactif, expérience utilisateur et contenus.',
+                        avatar: '',
+                        github: '',
+                        links: ''
+                    },
+                    {
+                        id: 'theo-piou',
+                        name: 'Théo Piou',
+                        role: 'Créateur & Concepteur',
+                        bio: 'Conception pédagogique, multimédia et immersion.',
+                        avatar: '',
+                        github: '',
+                        links: ''
+                    },
+                    {
+                        id: 'aimane-toure',
+                        name: 'Aimane Toure',
+                        role: 'Créateur & Concepteur',
+                        bio: 'Gestion des banques de données et validation des épreuves.',
+                        avatar: '',
+                        github: '',
+                        links: ''
+                    }
+                ]
+            };
 
             /** Échappe les caractères spéciaux HTML pour prévenir toute injection XSS. */
             function escapeHTML(str) {
@@ -595,7 +583,7 @@ require __DIR__ . '/includes/bootstrap.php';
                 return '';
             }
 
-            /** Autorise uniquement les avatars sûrs (Image/*, media.php?id=N, https:// ou data:image raster). */
+            /** Autorise uniquement les avatars sûrs (Image/*, media.php?id=N>=1, https:// ou data:image raster). */
             function safeAvatarUrl(raw) {
                 const s = String(raw || '').trim();
                 if (!s || s.includes('..') || s.startsWith('//') || /^(javascript|vbscript|file):/i.test(s)) return '';
@@ -603,7 +591,7 @@ require __DIR__ . '/includes/bootstrap.php';
                     return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(s) ? s : '';
                 }
                 if (/^(\/?Image\/|https?:\/\/)/i.test(s)) return s;
-                if (/^media\.php\?id=\d+$/i.test(s)) return s; // image stockée en base
+                if (/^media\.php\?id=[1-9]\d*$/i.test(s)) return s; // image stockée en base
                 return '';
             }
 
@@ -614,44 +602,70 @@ require __DIR__ . '/includes/bootstrap.php';
                 }) :
                 '<span style="font-size:38px;">👤</span>';
 
-            grid.innerHTML = team.map(m => {
-                const name = escapeHTML(m.name);
-                const role = escapeHTML(m.role || 'Créateur');
-                const bio = escapeHTML(m.bio || 'Co-créateur du projet EDUQUEST.');
-                const avatar = safeAvatarUrl(m.avatar);
-                const github = safeWebUrl(m.github);
-                const links = safeWebUrl(m.links);
+            function renderCreditsPage() {
+                const credits = (window.AdminStore && typeof window.AdminStore.getCredits === 'function') ?
+                    window.AdminStore.getCredits() : FALLBACK_CREDITS;
+                const team = Array.isArray(credits.team) ? credits.team : [];
 
-                return `
-                    <article class="creator-card">
-                        <div class="creator-avatar-wrap">
-                            <div class="creator-avatar-ring"></div>
-                            <div class="creator-avatar">
-                                ${avatar
-                                    ? `<img src="${escapeHTML(avatar)}" alt="${name}" loading="lazy" decoding="async">`
-                                    : fallbackUserSvg}
-                            </div>
-                        </div>
-                        <h2 class="creator-name">${name}</h2>
-                        <span class="creator-role">${role}</span>
-                        <p class="creator-bio">${bio}</p>
-                        ${(github || links) ? `
-                            <div class="creator-links">
-                                ${github ? `<a class="creator-link-btn" href="${escapeHTML(github)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ''}
-                                ${links ? `<a class="creator-link-btn" href="${escapeHTML(links)}" target="_blank" rel="noopener noreferrer">Profil</a>` : ''}
-                            </div>
-                        ` : ''}
-                    </article>
-                `;
-            }).join('');
+                if (credits.studioName) {
+                    const sbTitle = document.getElementById('studioBannerTitle');
+                    if (sbTitle) sbTitle.textContent = credits.studioName;
+                }
+                if (credits.tagline) {
+                    const sbTagline = document.getElementById('studioBannerTagline');
+                    if (sbTagline) sbTagline.textContent = credits.tagline + (credits.extraNote ? ' — ' + credits.extraNote : '');
+                }
 
-            // Repli sûr si une image d'avatar échoue au chargement (sans attribut onerror inline)
-            grid.querySelectorAll('.creator-avatar img').forEach(img => {
-                img.addEventListener('error', () => {
-                    if (img.parentElement) img.parentElement.innerHTML = fallbackUserSvg;
-                }, {
-                    once: true
+                grid.innerHTML = team.map(m => {
+                    const name = escapeHTML(m.name);
+                    const role = escapeHTML(m.role || 'Créateur');
+                    const bio = escapeHTML(m.bio || 'Co-créateur du projet EDUQUEST.');
+                    const avatar = safeAvatarUrl(m.avatar);
+                    const github = safeWebUrl(m.github);
+                    const links = safeWebUrl(m.links);
+
+                    return `
+                        <article class="creator-card">
+                            <div class="creator-avatar-wrap">
+                                <div class="creator-avatar-ring"></div>
+                                <div class="creator-avatar">
+                                    ${avatar
+                                        ? `<img src="${escapeHTML(avatar)}" alt="${name}" loading="lazy" decoding="async">`
+                                        : fallbackUserSvg}
+                                </div>
+                            </div>
+                            <h2 class="creator-name">${name}</h2>
+                            <span class="creator-role">${role}</span>
+                            <p class="creator-bio">${bio}</p>
+                            ${(github || links) ? `
+                                <div class="creator-links">
+                                    ${github ? `<a class="creator-link-btn" href="${escapeHTML(github)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ''}
+                                    ${links ? `<a class="creator-link-btn" href="${escapeHTML(links)}" target="_blank" rel="noopener noreferrer">Profil</a>` : ''}
+                                </div>
+                            ` : ''}
+                        </article>
+                    `;
+                }).join('');
+
+                // Repli sûr si une image d'avatar échoue au chargement (sans attribut onerror inline)
+                grid.querySelectorAll('.creator-avatar img').forEach(img => {
+                    img.addEventListener('error', () => {
+                        if (img.parentElement) img.parentElement.innerHTML = fallbackUserSvg;
+                    }, {
+                        once: true
+                    });
                 });
+            }
+
+            renderCreditsPage();
+            // Synchronisation en direct si l'admin met à jour les photos dans un autre onglet
+            window.addEventListener('storage', (ev) => {
+                if (ev.key === 'eduquest_admin_data') {
+                    if (window.AdminStore && typeof window.AdminStore.invalidateCache === 'function') {
+                        window.AdminStore.invalidateCache();
+                    }
+                    renderCreditsPage();
+                }
             });
         })();
     </script>
