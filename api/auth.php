@@ -52,6 +52,7 @@ function eq_auth_success(int $uid): void
         'role'        => $user ? $user['role'] : 'eleve',
         'pinRequired' => $pinRequired,
         'state'       => eq_build_state($user),
+        'gate'        => eq_gate_public_config((bool)($user && eq_is_admin($user))),
         'generatedAt' => eq_ms(),
     ]);
 }
@@ -117,12 +118,19 @@ switch ($action) {
         if ($needsRehash) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), (int)$row['id']]);
         }
+        // Si le portail de tests est actif, seuls les administrateurs (ou une session testeur déverrouillée) peuvent se connecter
+        if (eq_gate_is_enabled() && $row['role'] !== 'admin' && !eq_gate_is_tester_unlocked()) {
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+        }
         eq_counter_clear($keyMail);
         eq_auth_success((int)$row['id']);
         break;
     }
 
     case 'register': {
+        if (!eq_gate_is_allowed()) {
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+        }
         if (eq_site_config('allowRegistration', true) === false) {
             eq_fail('Les inscriptions sont temporairement fermées par l\'administrateur.', 403);
         }
@@ -162,16 +170,29 @@ switch ($action) {
 
     case 'me': {
         $user = eq_current_user();
+        if (!eq_gate_is_allowed($user)) {
+            eq_json([
+                'ok'          => true,
+                'user'        => null,
+                'state'       => [],
+                'gateLocked'  => true,
+                'generatedAt' => eq_ms(),
+            ]);
+        }
         eq_json([
             'ok'          => true,
             'user'        => eq_public_user($user),
             'state'       => eq_build_state($user),
+            'gate'        => eq_gate_public_config((bool)($user && eq_is_admin($user))),
             'generatedAt' => eq_ms(),
         ]);
         break;
     }
 
     case 'profile': {
+        if (!eq_gate_is_allowed()) {
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+        }
         $user = eq_current_user();
         if (!$user) {
             eq_fail('Aucune session active.', 401);
@@ -253,6 +274,7 @@ switch ($action) {
         eq_json([
             'ok'          => true,
             'state'       => eq_build_state($user),
+            'gate'        => eq_gate_public_config(true),
             'generatedAt' => eq_ms(),
         ]);
         break;

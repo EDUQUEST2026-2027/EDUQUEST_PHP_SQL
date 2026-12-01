@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS donnees_joueur (
 
 -- -----------------------------------------------------------------------------
 -- A7. configuration_globale : configuration du panneau admin (JSON complet)
---     cle = 'admin_data' | 'admin_security' | 'admin_audit'
+--     cle = 'admin_data' | 'admin_security' | 'admin_audit' | 'site_gate'
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS configuration_globale (
     cle        VARCHAR(50) PRIMARY KEY,
@@ -232,7 +232,8 @@ INSERT IGNORE INTO configuration_site (cle, valeur, description) VALUES
     ('defaultFiliere',    'generale', 'Filière par défaut au lycée / BTS'),
     ('quizTimerSeconds',  '45',       'Durée en secondes du défi chronométré'),
     ('allowRegistration', 'true',     'Autoriser l''auto-inscription des élèves'),
-    ('maintenanceMode',   'false',    'Mode maintenance / examen');
+    ('maintenanceMode',   'false',    'Mode maintenance / examen'),
+    ('siteGateEnabled',   'false',    'Portail d''accès privé (mode tests)');
 
 INSERT IGNORE INTO configuration_ia (cle, valeur, description) VALUES
     ('generateWebhookUrl', '',       'Webhook (Make / n8n) de génération de questions'),

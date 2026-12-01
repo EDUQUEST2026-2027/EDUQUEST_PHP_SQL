@@ -19,8 +19,9 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/accounts.php';
 require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
+require_once __DIR__ . '/gate.php';
 
-const EQ_VERSION = '2.1.6';
+const EQ_VERSION = '2.1.7';
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 
@@ -141,6 +142,9 @@ eq_send_security_headers(false);
 if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
 }
+
+// Portail d'accès privé (mode tests) : bloque les pages publiques et API non exemptées si actif
+eq_gate_enforce();
 
 /** Renouvelle le jeton CSRF (à appeler lors d'une connexion / déconnexion). */
 function eq_rotate_csrf(): string
@@ -400,6 +404,7 @@ function eq_head_bridge(bool $withQuestions = false): void
         return;
     }
     $user = eq_current_user();
+    $isAdmin = $user && eq_is_admin($user);
     $payload = [
         'apiBase'     => 'api/',
         'csrf'        => $_SESSION['csrf'],
@@ -408,6 +413,7 @@ function eq_head_bridge(bool $withQuestions = false): void
         'generatedAt' => eq_ms(),
         'version'     => EQ_VERSION,
         'hasServerAi' => eq_has_server_ai(),
+        'gate'        => eq_gate_public_config($isAdmin),
         // Questions publiques de questions_bank (SANS correct / accepted / exp)
         'questions'   => $withQuestions ? eq_bank_questions_public() : [],
     ];

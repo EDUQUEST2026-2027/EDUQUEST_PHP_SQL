@@ -25,6 +25,46 @@ if (!$id) {
     exit;
 }
 
+// Vérifie le portail d'accès privé (si activé, seuls les admins et testeurs déverrouillés accèdent aux médias)
+$gateActive = false;
+try {
+    $gateRaw = eq_query('SELECT valeur FROM configuration_globale WHERE cle = ?', ['site_gate'])->fetchColumn();
+    $gateCfg = is_string($gateRaw) ? json_decode($gateRaw, true) : null;
+    if (is_array($gateCfg) && !empty($gateCfg['enabled'])) {
+        $gateActive = true;
+        $allowedVisitor = false;
+        if (!empty($_COOKIE['EDUQUESTSID']) && session_status() !== PHP_SESSION_ACTIVE) {
+            @ini_set('session.use_strict_mode', '1');
+            @ini_set('session.use_only_cookies', '1');
+            session_name('EDUQUESTSID');
+            @session_start(['read_and_close' => true]);
+        }
+        if (!empty($_SESSION['uid'])) {
+            $role = eq_query('SELECT role FROM joueurs WHERE id = ?', [(int)$_SESSION['uid']])->fetchColumn();
+            if ($role === 'admin') {
+                $allowedVisitor = true;
+            }
+        }
+        if (
+            !$allowedVisitor
+            && ($gateCfg['mode'] ?? 'code_or_admin') !== 'admin_only'
+            && !empty($gateCfg['codeHash'])
+            && !empty($_SESSION['eq_gate_unlocked'])
+            && (int)($_SESSION['eq_gate_version'] ?? 0) === max(1, (int)($gateCfg['version'] ?? 1))
+        ) {
+            $allowedVisitor = true;
+        }
+        if (!$allowedVisitor) {
+            http_response_code(503);
+            header('Cache-Control: no-store, private');
+            header('X-Robots-Tag: noindex, nofollow');
+            exit;
+        }
+    }
+} catch (Throwable $e) {
+    // Base non prête ou table configuration_globale absente : continue le chargement normal
+}
+
 try {
     $row = eq_query('SELECT type_mime, donnees FROM medias WHERE id = ?', [$id])->fetch();
 } catch (Throwable $e) {
@@ -43,7 +83,7 @@ $bytes = (string)$row['donnees'];
 header_remove('X-Powered-By');
 header('Content-Type: ' . $row['type_mime']);
 header('Content-Length: ' . strlen($bytes));
-header('Cache-Control: public, max-age=31536000, immutable');
+header('Cache-Control: ' . ($gateActive ? 'private, no-store' : 'public, max-age=31536000, immutable'));
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');

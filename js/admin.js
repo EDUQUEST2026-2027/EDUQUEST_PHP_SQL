@@ -139,6 +139,10 @@
         testModalQuestion: null,       // question en cours de test interactif
         testModalAnswer: null,         // réponse saisie par l'administrateur
         testModalResult: null,         // résultat de correction { isCorrect, exp, correctStr }
+        siteGate: (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.gate)
+            ? Object.assign({}, window.EDUQUEST_SERVER.gate)
+            : null,                    // état du portail d'accès privé (mode tests)
+        siteGateBusy: false,           // verrou anti-double-clic sur les appels api/gate.php
     };
 
     const app = document.getElementById('admApp');
@@ -339,6 +343,194 @@
         { id: 'settings', icon: 'settings', label: 'Réglages' },
     ];
 
+    /* ============================== PORTAIL D'ACCÈS PRIVÉ (MODE TESTS) ============================== */
+
+    function hasServerGate() {
+        return Boolean(typeof window !== 'undefined' && window.EduSync && window.EduSync.apiBase);
+    }
+
+    function getSiteGateState() {
+        const fallback = {
+            enabled: false,
+            mode: 'code_or_admin',
+            hasCode: false,
+            title: 'Accès restreint — Phase de tests',
+            message: 'EDUQUEST est actuellement en cours de tests internes. L\'accès au site est temporairement réservé à l\'équipe.',
+            version: 1,
+            updatedAt: null,
+            updatedBy: '',
+        };
+        if (S.siteGate && typeof S.siteGate === 'object') {
+            return Object.assign(fallback, S.siteGate);
+        }
+        if (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.gate) {
+            return Object.assign(fallback, window.EDUQUEST_SERVER.gate);
+        }
+        return fallback;
+    }
+
+    async function callGateApi(payload) {
+        if (!hasServerGate()) {
+            return { ok: false, error: 'Le portail d\'accès privé nécessite le mode serveur PHP / MySQL.' };
+        }
+        const csrf = String(window.EduSync.csrf || '');
+        try {
+            const res = await fetch(window.EduSync.apiBase + 'gate.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': csrf,
+                },
+                body: JSON.stringify(Object.assign({}, payload, { csrf })),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) {
+                return { ok: false, error: (data && data.error) ? data.error : 'Erreur serveur lors de la mise à jour du portail.' };
+            }
+            if (data.gate && typeof data.gate === 'object') {
+                S.siteGate = Object.assign({}, data.gate);
+                if (window.EDUQUEST_SERVER) window.EDUQUEST_SERVER.gate = Object.assign({}, data.gate);
+            }
+            return data;
+        } catch (_) {
+            return { ok: false, error: 'Impossible de joindre le serveur (api/gate.php).' };
+        }
+    }
+
+    async function refreshSiteGate() {
+        if (!hasServerGate() || !S.authed) return;
+        const r = await callGateApi({ action: 'status' });
+        if (r && r.ok) {
+            updateSiteGateUi();
+        }
+    }
+
+    function updateSiteGateUi() {
+        const barWrap = document.getElementById('admGateBarWrap');
+        if (barWrap) barWrap.innerHTML = renderSiteGateBar();
+        if (S.tab === 'settings') {
+            const cardEl = document.getElementById('admSiteGateCard');
+            if (cardEl) {
+                cardEl.outerHTML = renderSiteGateCard();
+            }
+        }
+    }
+
+    function renderSiteGateBar() {
+        if (!hasServerGate()) return '';
+        const g = getSiteGateState();
+        const busyAttr = S.siteGateBusy ? ' disabled' : '';
+        if (g.enabled) {
+            const modeDesc = g.mode === 'admin_only'
+                ? 'Administrateurs uniquement'
+                : (g.hasCode ? 'Code testeur + Administrateurs' : 'Administrateurs uniquement');
+            return `
+                <div class="adm-gate-bar is-locked" role="status" aria-live="polite">
+                    <div class="adm-gate-bar-info">
+                        <span class="adm-gate-status-pill is-locked">🔒 Portail actif</span>
+                        <span><b>Site bloqué aux personnes externes</b> · Accès : ${esc(modeDesc)}</span>
+                    </div>
+                    <div class="adm-gate-bar-actions">
+                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.toggleSiteGate(false)"${busyAttr}>🔓 Désactiver le portail</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSiteGateSettings()">⚙️ Configurer</button>
+                    </div>
+                </div>`;
+        }
+        return `
+            <div class="adm-gate-bar" role="status" aria-live="polite">
+                <div class="adm-gate-bar-info">
+                    <span class="adm-gate-status-pill is-open">🌐 Site public</span>
+                    <span>Le site est actuellement accessible à tous les visiteurs.</span>
+                </div>
+                <div class="adm-gate-bar-actions">
+                    <button type="button" class="adm-btn" onclick="ADM.toggleSiteGate(true)"${busyAttr}>🔒 Activer le portail (Mode tests)</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSiteGateSettings()">⚙️ Configurer</button>
+                </div>
+            </div>`;
+    }
+
+    function renderSiteGateCard() {
+        if (!hasServerGate()) {
+            return `
+                <div class="adm-card" id="admSiteGateCard" style="border-color: rgba(245,158,11,0.35);">
+                    <div class="adm-toolbar">
+                        <h2 style="margin:0;">🚧 Portail d'accès privé (Mode tests)</h2>
+                        <span class="adm-badge">Mode serveur requis</span>
+                    </div>
+                    <p class="adm-hint">Le portail d'accès privé bloque les visiteurs externes côté serveur (PHP + MySQL) avant tout affichage des pages. Connectez une base MySQL (<code>includes/config.php</code>) pour l'activer.</p>
+                </div>`;
+        }
+        const g = getSiteGateState();
+        const busyAttr = S.siteGateBusy ? ' disabled' : '';
+        const isCodeMode = g.mode !== 'admin_only';
+        const updatedInfo = g.updatedAt
+            ? `Dernière mise à jour : ${esc(g.updatedAt.replace('T', ' ').slice(0, 19))} UTC${g.updatedBy ? ' par ' + esc(g.updatedBy) : ''}`
+            : 'Aucune modification enregistrée pour le moment.';
+
+        return `
+            <div class="adm-card" id="admSiteGateCard" style="border-color: ${g.enabled ? 'rgba(245,158,11,0.55)' : 'rgba(95,212,230,0.35)'};">
+                <div class="adm-toolbar">
+                    <h2 style="margin:0;">🚧 Portail d'accès privé (Mode tests)</h2>
+                    <span class="adm-gate-status-pill ${g.enabled ? 'is-locked' : 'is-open'}">${g.enabled ? '🔒 ACTIF — Site bloqué aux externes' : '🌐 INACTIF — Site ouvert au public'}</span>
+                </div>
+                <p class="adm-hint" style="margin-bottom:12px;">
+                    Bloque l'accès au site (<code>index.php</code>, <code>dashboard.php</code>, <code>map.php</code>, <code>credits.php</code>, <code>legal.php</code>, médias et API du jeu) aux personnes externes le temps de vos tests.
+                    <b>Le panneau <code>admin.php</code> et les comptes administrateurs restent toujours autorisés</b> : impossible de vous bloquer vous-même.
+                </p>
+
+                <div class="adm-toolbar" style="margin-bottom:14px; padding:12px; border-radius:10px; background:${g.enabled ? 'rgba(245,158,11,0.10)' : 'rgba(102,187,106,0.08)'}; border:1px solid ${g.enabled ? 'rgba(245,158,11,0.32)' : 'rgba(102,187,106,0.25)'};">
+                    <div>
+                        <b>${g.enabled ? '🔒 Le portail bloque actuellement les visiteurs externes.' : '🌐 Le site est actuellement ouvert au public.'}</b>
+                        <div class="adm-hint" style="margin-top:2px;">${updatedInfo}</div>
+                    </div>
+                    <button type="button" class="adm-btn ${g.enabled ? 'adm-btn-ok' : 'adm-btn-danger'}" onclick="ADM.toggleSiteGate(${g.enabled ? 'false' : 'true'})"${busyAttr}>
+                        ${g.enabled ? '🔓 Désactiver le portail (ouvrir le site)' : '🔒 Activer le portail maintenant'}
+                    </button>
+                </div>
+
+                <div class="adm-form">
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
+                            <label for="admGateMode">Qui peut accéder au site quand le portail est actif ?</label>
+                            <select class="adm-select" id="admGateMode" onchange="ADM.onGateModeChange(this.value)">
+                                <option value="code_or_admin"${isCodeMode ? ' selected' : ''}>🔑 Code d'accès testeur + Administrateurs</option>
+                                <option value="admin_only"${!isCodeMode ? ' selected' : ''}>🛡️ Administrateurs uniquement (verrou strict)</option>
+                            </select>
+                        </div>
+                        <div class="adm-field" id="admGateCodeWrap" style="${isCodeMode ? '' : 'opacity:0.55;'}">
+                            <label for="admGateCode">
+                                Code d'accès testeur (${g.hasCode ? '<span style="color:#6bca82;">Code configuré ✔</span>' : '<span style="color:#fcd34d;">Aucun code défini</span>'})
+                            </label>
+                            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                <input class="adm-input" type="password" id="admGateCode" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (4+ car.)'}" autocomplete="new-password" style="flex:1; min-width:160px;">
+                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.toggleSiteGateCodeVis()" title="Afficher ou masquer le code">👁️</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.generateSiteGateCode()" title="Générer un code aléatoire facile à partager">🎲 Générer</button>
+                            </div>
+                            <span class="adm-hint">Stocké haché (bcrypt) côté serveur. Permet aux testeurs d'essayer le site même en mode élève ou invité.</span>
+                        </div>
+                    </div>
+
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
+                            <label for="admGateTitle">Titre affiché sur le portail</label>
+                            <input class="adm-input" id="admGateTitle" maxlength="120" value="${esc(g.title || '')}" placeholder="Accès restreint — Phase de tests">
+                        </div>
+                        <div class="adm-field">
+                            <label for="admGateMessage">Message affiché aux visiteurs externes</label>
+                            <textarea class="adm-textarea" id="admGateMessage" rows="2" maxlength="600" placeholder="EDUQUEST est actuellement en cours de tests internes…">${esc(g.message || '')}</textarea>
+                        </div>
+                    </div>
+
+                    <div class="adm-toolbar" style="margin-top:8px;">
+                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveSiteGate()"${busyAttr}>💾 Enregistrer la configuration du portail</button>
+                        ${g.hasCode ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.revokeSiteGate()"${busyAttr} title="Force tous les testeurs à ressaisir le code">🔄 Révoquer les sessions testeurs</button>` : ''}
+                        ${g.hasCode ? `<button type="button" class="adm-btn adm-btn-ghost adm-right" onclick="ADM.clearSiteGateCode()"${busyAttr}>🗑️ Supprimer le code</button>` : ''}
+                    </div>
+                </div>
+            </div>`;
+    }
+
     function renderPanel() {
         const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
         app.innerHTML = `
@@ -350,6 +542,7 @@
                 <div class="adm-stat"><b>…</b><span>Boutique</span></div>
                 <div class="adm-stat"><b>…</b><span>Succès</span></div>
             </div>
+            <div id="admGateBarWrap">${renderSiteGateBar()}</div>
             <div class="adm-tabs" role="tablist">
                 ${TABS.map(t => `
                     <button type="button" role="tab" aria-selected="${S.tab === t.id ? 'true' : 'false'}" class="adm-tab${S.tab === t.id ? ' active' : ''}" onclick="ADM.tab('${t.id}')">${ico(t.icon, 16)} ${t.label}</button>`).join('')}
@@ -1868,6 +2061,8 @@
         const defBright = siteCfg.defaultBtnBrightness != null ? siteCfg.defaultBtnBrightness : 80;
 
         return `
+            ${renderSiteGateCard()}
+
             <div class="adm-card">
                 <div class="adm-toolbar">
                     <h2 style="margin:0;">${ico('settings', 18, 'gold')} Configuration Générale &amp; Pilotage Intégral de l'Interface Client</h2>
@@ -2503,6 +2698,7 @@
             S.authed = true;
             applyHashTabIfValid();
             try { await refreshMembers(); } catch { }
+            try { await refreshSiteGate(); } catch { }
             updateModeBadge();
             render();
             toast('Panneau d\'administration déverrouillé ✔', 'ok');
@@ -3773,6 +3969,179 @@
             toast(n + ' donnée(s) de jeu supprimée(s).', 'ok');
         },
 
+        /* ----- Portail d'accès privé (mode tests) ----- */
+        openSiteGateSettings() {
+            S.tab = 'settings';
+            renderPanel();
+            const el = document.getElementById('admSiteGateCard');
+            if (el && typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        },
+        onGateModeChange(val) {
+            const wrap = document.getElementById('admGateCodeWrap');
+            if (wrap) wrap.style.opacity = val === 'admin_only' ? '0.55' : '1';
+        },
+        toggleSiteGateCodeVis() {
+            const inp = document.getElementById('admGateCode');
+            if (!inp) return;
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+        },
+        generateSiteGateCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let part = '';
+            if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+                const buf = new Uint32Array(6);
+                crypto.getRandomValues(buf);
+                for (let i = 0; i < buf.length; i++) part += chars[buf[i] % chars.length];
+            } else {
+                for (let i = 0; i < 6; i++) part += chars[Math.floor(Math.random() * chars.length)];
+            }
+            const code = 'TEST-' + part;
+            const inp = document.getElementById('admGateCode');
+            if (inp) {
+                inp.type = 'text';
+                inp.value = code;
+                inp.focus();
+                inp.select();
+            }
+            const modeSel = document.getElementById('admGateMode');
+            if (modeSel && modeSel.value === 'admin_only') {
+                modeSel.value = 'code_or_admin';
+                const wrap = document.getElementById('admGateCodeWrap');
+                if (wrap) wrap.style.opacity = '1';
+            }
+            toast('Code généré : cliquez sur Enregistrer ou Activer pour l\'appliquer.', 'ok');
+        },
+        async toggleSiteGate(wantEnabled) {
+            if (S.siteGateBusy) return;
+            const enable = Boolean(wantEnabled);
+            S.siteGateBusy = true;
+            updateSiteGateUi();
+            try {
+                // Si l'admin est dans l'onglet Réglages et a saisi des valeurs non enregistrées, on les sauvegarde en même temps
+                const codeEl = document.getElementById('admGateCode');
+                const modeEl = document.getElementById('admGateMode');
+                const titleEl = document.getElementById('admGateTitle');
+                const msgEl = document.getElementById('admGateMessage');
+                const typedCode = codeEl ? codeEl.value.trim() : '';
+
+                let r;
+                if (enable && (typedCode || modeEl || titleEl || msgEl)) {
+                    const cur = getSiteGateState();
+                    let mode = modeEl ? modeEl.value : cur.mode;
+                    let switchedNote = false;
+                    if (mode === 'code_or_admin' && !typedCode && !cur.hasCode) {
+                        mode = 'admin_only';
+                        switchedNote = true;
+                    }
+                    r = await callGateApi({
+                        action: 'save',
+                        enabled: true,
+                        mode,
+                        title: titleEl ? titleEl.value : cur.title,
+                        message: msgEl ? msgEl.value : cur.message,
+                        code: typedCode,
+                    });
+                    if (r.ok && switchedNote) r.switchedAdminOnly = true;
+                } else {
+                    r = await callGateApi({ action: 'toggle', enabled: enable });
+                }
+
+                if (!r.ok) {
+                    toast(r.error || 'Impossible de modifier l\'état du portail.', 'err');
+                    return;
+                }
+                if (codeEl) codeEl.value = '';
+                if (enable) {
+                    toast(
+                        r.switchedAdminOnly
+                            ? 'Portail activé 🔒 (admins uniquement — ajoutez un code si vous invitez des testeurs).'
+                            : 'Portail d\'accès privé activé 🔒 Le site est bloqué aux externes.',
+                        'ok'
+                    );
+                } else {
+                    toast('Portail désactivé 🔓 Le site est de nouveau ouvert au public.', 'ok');
+                }
+            } finally {
+                S.siteGateBusy = false;
+                updateSiteGateUi();
+            }
+        },
+        async saveSiteGate() {
+            if (S.siteGateBusy) return;
+            const cur = getSiteGateState();
+            const mode = (document.getElementById('admGateMode') || {}).value || cur.mode;
+            const codeEl = document.getElementById('admGateCode');
+            const code = codeEl ? codeEl.value.trim() : '';
+            const title = (document.getElementById('admGateTitle') || {}).value || '';
+            const message = (document.getElementById('admGateMessage') || {}).value || '';
+
+            S.siteGateBusy = true;
+            updateSiteGateUi();
+            try {
+                const r = await callGateApi({
+                    action: 'save',
+                    enabled: Boolean(cur.enabled),
+                    mode,
+                    code,
+                    title,
+                    message,
+                });
+                if (!r.ok) {
+                    toast(r.error || 'Erreur lors de la sauvegarde du portail.', 'err');
+                    return;
+                }
+                if (codeEl) codeEl.value = '';
+                toast(code ? 'Réglages et nouveau code du portail enregistrés ✔' : 'Réglages du portail enregistrés ✔', 'ok');
+            } finally {
+                S.siteGateBusy = false;
+                updateSiteGateUi();
+            }
+        },
+        async revokeSiteGate() {
+            if (S.siteGateBusy) return;
+            if (!confirm('Révoquer toutes les sessions testeurs actives ? Les testeurs devront ressaisir le code d\'accès.')) return;
+            S.siteGateBusy = true;
+            updateSiteGateUi();
+            try {
+                const r = await callGateApi({ action: 'revoke' });
+                if (!r.ok) {
+                    toast(r.error || 'Révocation impossible.', 'err');
+                    return;
+                }
+                toast('Toutes les sessions testeurs ont été révoquées ✔', 'ok');
+            } finally {
+                S.siteGateBusy = false;
+                updateSiteGateUi();
+            }
+        },
+        async clearSiteGateCode() {
+            if (S.siteGateBusy) return;
+            if (!confirm('Supprimer le code d\'accès testeur ? Si le portail est actif, seuls les administrateurs pourront accéder au site.')) return;
+            const cur = getSiteGateState();
+            S.siteGateBusy = true;
+            updateSiteGateUi();
+            try {
+                const r = await callGateApi({
+                    action: 'save',
+                    enabled: Boolean(cur.enabled),
+                    mode: cur.enabled ? 'admin_only' : cur.mode,
+                    clearCode: true,
+                    title: cur.title,
+                    message: cur.message,
+                });
+                if (!r.ok) {
+                    toast(r.error || 'Suppression du code impossible.', 'err');
+                    return;
+                }
+                toast('Code d\'accès testeur supprimé.', 'ok');
+            } finally {
+                S.siteGateBusy = false;
+                updateSiteGateUi();
+            }
+        },
+
         /* ----- Sécurité du panneau (PIN, délai d'inactivité, journal d'audit) ----- */
         saveAdminTimeout() {
             const mins = parseInt((document.getElementById('admSecTimeout') || {}).value, 10) || 15;
@@ -4350,6 +4719,8 @@
     function renderTabContent() {
         const zone = document.getElementById('admTab');
         if (zone) zone.innerHTML = renderTab();
+        const barWrap = document.getElementById('admGateBarWrap');
+        if (barWrap) barWrap.innerHTML = renderSiteGateBar();
         const modalWrap = document.getElementById('admModalWrap');
         if (modalWrap) modalWrap.innerHTML = S.testModalQuestion ? renderTestModal() : '';
         refreshStats();
@@ -4446,6 +4817,7 @@
         }
 
         render();
+        refreshSiteGate();
     }
 
     async function refreshMembers() {
