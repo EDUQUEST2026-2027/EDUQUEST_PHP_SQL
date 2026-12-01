@@ -871,15 +871,38 @@
 
         // Sous-onglet actif : 'manual' | 'procedural'
         const subTab = S.subjectSubTab || 'manual';
+        const activeGrade = effectiveAllowed.includes(S.studyGrade) ? S.studyGrade : (effectiveAllowed[0] || S.studyGrade || '6eme');
+        const seqChapters = (typeof Curriculum !== 'undefined' && typeof Curriculum.getProgramChapters === 'function')
+            ? Curriculum.getProgramChapters(fresh.id, activeGrade)
+            : [];
+        const seqLabelFor = (l, idx) => {
+            if (l.sequenceTitle) return `Séq. ${l.sequenceIndex || '?'} · ${l.sequenceTitle}`;
+            if (l.chapter) {
+                const cIdx = seqChapters.findIndex(c => c.label.toLowerCase() === String(l.chapter).toLowerCase());
+                return cIdx >= 0 ? `Séq. ${cIdx + 1} · ${l.chapter}` : l.chapter;
+            }
+            if (l.sequenceId) {
+                const cIdx = seqChapters.findIndex(c => c.id === l.sequenceId);
+                if (cIdx >= 0) return `Séq. ${cIdx + 1} · ${seqChapters[cIdx].label}`;
+            }
+            return seqChapters.length > 0 ? `Séq. ${(idx % seqChapters.length) + 1} · ${seqChapters[idx % seqChapters.length].label}` : '';
+        };
+        const diffStars = (d) => d === 3 ? '★★★' : (d === 2 ? '★★' : '★');
 
-        // Lignes de leçons manuelles avec bouton de test
-        const lessonRowList = lessons.map((l, i) => `
+        // Lignes de leçons manuelles avec lien séquentiel et bouton de test
+        const lessonRowList = lessons.map((l, i) => {
+            const seqLbl = seqLabelFor(l, i);
+            const nextLink = i + 1 < lessons.length ? `→ #${i + 2}` : 'Fin';
+            return `
             <div class="adm-lesson-row">
                 <div class="head">
-                    <span class="num" style="color:var(--gold); font-weight:700;">${i + 1}</span>
+                    <span class="num" style="color:var(--gold); font-weight:700;">#${i + 1}</span>
+                    ${seqLbl ? `<span class="adm-badge" style="background:rgba(139,92,246,0.18); color:#c4b5fd;">${esc(seqLbl)}</span>` : ''}
                     <span class="t">${esc(l.title || ('Niveau ' + (i + 1)))}</span>
                     <span class="adm-badge adm-badge-type">${esc(typeLabel(l.type))}</span>
-                    <span class="q">${esc(clip(l.q || l.textWithBlanks || '', 75))}</span>
+                    <span class="adm-badge" style="background:rgba(200,168,75,0.14); color:var(--gold-soft);" title="Difficulté">${diffStars(l.difficulty || 1)}</span>
+                    <span class="q">${esc(clip(l.q || l.textWithBlanks || '', 65))}</span>
+                    <span class="adm-hint" style="font-size:0.75rem; white-space:nowrap;">${nextLink}</span>
                     <div class="adm-row-actions">
                         <button type="button" class="adm-ico-btn" title="Monter" ${i === 0 ? 'disabled' : ''} onclick="ADM.lessonMove(${i},-1)">↑</button>
                         <button type="button" class="adm-ico-btn" title="Descendre" ${i === lessons.length - 1 ? 'disabled' : ''} onclick="ADM.lessonMove(${i},1)">↓</button>
@@ -888,34 +911,42 @@
                         <button type="button" class="adm-ico-btn danger" title="Supprimer" onclick="ADM.deleteLesson(${i})">${ico('close', 15, 'danger')}</button>
                     </div>
                 </div>
-            </div>`);
+            </div>`;
+        });
         const lessonRows = lessonRowList.join('');
         const lessonPick = Number.isInteger(S.lessonPick) && S.lessonPick >= 0 && S.lessonPick < lessons.length ? S.lessonPick : 0;
         const lessonPicker = lessons.length ? `
             <div class="adm-field" style="margin-top:10px;">
-                <label for="admLessonSelect">Choisir une leçon</label>
+                <label for="admLessonSelect">Choisir une leçon (triée en séquence)</label>
                 <select class="adm-select" id="admLessonSelect" onchange="ADM.pickLesson(this.value)">
-                    ${lessons.map((l, i) => `<option value="${i}"${i === lessonPick ? ' selected' : ''}>${i + 1}. ${esc(l.title || ('Niveau ' + (i + 1)))} — ${esc(typeLabel(l.type))}</option>`).join('')}
+                    ${lessons.map((l, i) => {
+                        const seqTag = seqLabelFor(l, i);
+                        return `<option value="${i}"${i === lessonPick ? ' selected' : ''}>${i + 1}. ${seqTag ? '[' + esc(seqTag) + '] ' : ''}${esc(l.title || ('Niveau ' + (i + 1)))} — ${esc(typeLabel(l.type))}</option>`;
+                    }).join('')}
                 </select>
             </div>
             ${lessonRowList[lessonPick]}
-            <details class="adm-collapsible">
-                <summary>Afficher toutes les leçons (${lessons.length})</summary>
+            <details class="adm-collapsible" open>
+                <summary>Séquence complète des leçons manuelles (${lessons.length})</summary>
                 ${lessonRows}
             </details>` : '';
 
         const editor = S.editingLesson !== null && S.editingLesson !== undefined && S.editingLesson >= -1
-            && S.subjectId === sub.id ? renderLessonEditor(lessons) : '';
+            && S.subjectId === sub.id ? renderLessonEditor(lessons, seqChapters) : '';
 
         const currentIcon = fresh.island || fresh.icon || '';
         const matchingIsland = OFFICIAL_ISLANDS.find(isl => isl.value === currentIcon || (currentIcon && currentIcon.endsWith(isl.value.replace('Image/ile/', ''))));
 
-        // Questions procédurales : calculées uniquement lorsque le sous-onglet « procedural » est actif (gain de perf)
+        // Questions séquencées par niveau : calculées uniquement lorsque le sous-onglet « procedural » est actif
+        const procCount = Number(S.proceduralCount) || 30;
         const gradeQuestions = (subTab === 'procedural' && typeof AdminStore !== 'undefined')
-            ? AdminStore.getSubjectQuestionsForGrade(fresh.id, S.studyGrade, S.questionVariant, 8)
-            : { manual: [], generated: [] };
+            ? AdminStore.getSubjectQuestionsForGrade(fresh.id, S.studyGrade, S.questionVariant, procCount)
+            : { manual: [], generated: [], sequences: [], chapters: [] };
 
-        const proceduralCards = (gradeQuestions.generated || []).map((q, idx) => {
+        const activeSeqFilter = S.sequenceFilter || 'all';
+        const seqList = Array.isArray(gradeQuestions.sequences) ? gradeQuestions.sequences : [];
+
+        const renderProceduralCard = (q, idx) => {
             const type = q.type || 'qcm';
             let previewChoices = '';
             if (type === 'qcm' && Array.isArray(q.opts)) {
@@ -936,19 +967,23 @@
             } else if (type === 'reponse_courte') {
                 previewChoices = `<div class="adm-hint" style="margin-bottom:6px;">Réponse(s) acceptée(s) : <b>${esc((q.accepted || []).join(', '))}</b></div>`;
             } else if (type === 'texte_a_trous' || type === 'texte_a_choix') {
-                previewChoices = `<div class="adm-hint" style="margin-bottom:6px;">Trou(s) : <b>${esc((q.blanks || []).map(b => (Array.isArray(b) ? b : [b]).join('/')).join(', '))}</b></div>`;
+                previewChoices = `<div class="adm-hint" style="margin-bottom:6px;">${q.textWithBlanks ? esc(q.textWithBlanks) + ' — ' : ''}Trou(s) : <b>${esc((q.blanks || []).map(b => (Array.isArray(b) ? b : [b]).join('/')).join(', '))}</b></div>`;
+            } else if (type === 'drag_and_drop' && Array.isArray(q.items)) {
+                previewChoices = `<div class="adm-hint" style="margin-bottom:6px;">Paires : <b>${esc(q.items.map(it => `${it} → ${(q.pairs && q.pairs[it]) || ''}`).join(' | '))}</b></div>`;
             }
-
+            const nextTxt = q.nextLevel ? `→ Niv. ${q.nextLevel}` : 'Fin';
             return `
                 <div class="adm-q-card">
                     <div class="adm-q-head">
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <span class="adm-badge" style="background:rgba(200,168,75,0.2); color:var(--gold-soft); font-weight:700;">Question ${idx + 1}</span>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <span class="adm-badge" style="background:rgba(200,168,75,0.2); color:var(--gold-soft); font-weight:700;">Niv. ${q.levelNumber || (idx + 1)}</span>
+                            ${q.sequenceIndex ? `<span class="adm-badge" style="background:rgba(139,92,246,0.2); color:#c4b5fd;">Séq. ${q.sequenceIndex} · ${q.lessonOrder || 1}/${q.sequenceTotal || 1}</span>` : ''}
                             <span class="adm-badge adm-badge-type">${esc(typeLabel(type))}</span>
-                            <span class="adm-badge" style="background:rgba(95,212,230,0.15); color:var(--cyan);">${esc(S.studyGrade.toUpperCase())}</span>
+                            <span class="adm-badge" style="background:rgba(200,168,75,0.14); color:var(--gold-soft);">${diffStars(q.difficulty || 1)}</span>
+                            <span class="adm-hint" style="font-size:0.75rem;">${nextTxt}</span>
                         </div>
                         <div class="adm-row-actions">
-                            <button type="button" class="adm-btn adm-btn-ok" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.importProceduralQuestion(${idx})">📋 Importer en leçon manuelle</button>
+                            <button type="button" class="adm-btn adm-btn-ok" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.importProceduralQuestion(${idx})">📋 Importer</button>
                             <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.testProceduralQuestion(${idx})">🧪 Tester</button>
                         </div>
                     </div>
@@ -956,7 +991,26 @@
                     ${previewChoices}
                     ${q.exp ? `<div class="adm-q-exp">💡 Explication : ${esc(q.exp)}</div>` : ''}
                 </div>`;
-        }).join('');
+        };
+
+        const proceduralCards = seqList.length > 0
+            ? seqList
+                .filter(seq => activeSeqFilter === 'all' || seq.id === activeSeqFilter)
+                .map((seq, sPos) => `
+                    <details class="adm-collapsible adm-seq-block"${(activeSeqFilter !== 'all' || sPos === 0) ? ' open' : ''} style="margin-top:10px; border:1px solid rgba(139,92,246,0.28); border-radius:10px; padding:10px 12px; background:rgba(139,92,246,0.04);">
+                        <summary style="cursor:pointer; font-weight:700; color:#e2d9ff; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <span>📚 Séquence ${seq.index} — ${esc(seq.title)}</span>
+                            <span class="adm-badge" style="background:rgba(95,212,230,0.15); color:var(--cyan);">Niveaux ${seq.startLevel} → ${seq.endLevel} (${seq.count} leçons liées)</span>
+                        </summary>
+                        <div style="margin-top:10px; display:flex; flex-direction:column; gap:10px;">
+                            ${(seq.lessonIndices || []).map(idx => {
+                                const q = (gradeQuestions.generated || [])[idx];
+                                return q ? renderProceduralCard(q, idx) : '';
+                            }).join('')}
+                        </div>
+                    </details>
+                `).join('')
+            : (gradeQuestions.generated || []).map((q, idx) => renderProceduralCard(q, idx)).join('');
 
         return `
             <div class="adm-card">
@@ -1096,49 +1150,58 @@
                     </div>
                 </div>
 
-                <!-- SOUS-ONGLETS DE CONTENU : LEÇONS MANUELLES vs QUESTIONS PAR NIVEAU / ALÉATOIRE -->
+                <!-- SOUS-ONGLETS DE CONTENU : LEÇONS MANUELLES vs SÉQUENCES & QUESTIONS PAR NIVEAU -->
                 <div class="adm-subtabs">
                     <button type="button" class="adm-subtab ${subTab !== 'procedural' ? 'active' : ''}" onclick="ADM.setSubjectSubTab('manual')">
                         📝 Leçons manuelles (${lessons.length})
                     </button>
                     <button type="button" class="adm-subtab ${subTab === 'procedural' ? 'active' : ''}" onclick="ADM.setSubjectSubTab('procedural')">
-                        🎲 Questions par niveau d'étude &amp; Aléatoire
+                        📚 Séquences &amp; Questions (${seqChapters.length || 1} séq.)
                     </button>
                 </div>
 
                 ${subTab === 'manual' ? `
                     <!-- VUE 1 : LEÇONS MANUELLES -->
                     ${editor}
-                    <div class="adm-toolbar" style="margin-top:10px;">
+                    <div class="adm-toolbar" style="margin-top:10px; flex-wrap:wrap; gap:8px;">
                         <button type="button" class="adm-btn" onclick="ADM.newLesson()">+ Ajouter une leçon (niveau ${lessons.length + 1})</button>
+                        ${lessons.length > 1 ? `<button type="button" class="adm-btn adm-btn-ok" onclick="ADM.sortManualLessons()">🔀 Trier &amp; lier en séquences</button>` : ''}
                         <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSubject('')">✕ Fermer la matière</button>
                     </div>
-                    ${lessons.length ? `<div class="adm-lesson-preview">${lessons.length} leçon(s) manuelle(s) — choisissez-en une dans le menu, puis ✏️ pour éditer ou 🧪 pour tester.</div>` : '<div class="adm-empty">Aucune leçon manuelle écrite pour l\'instant.</div>'}
+                    ${lessons.length ? `<div class="adm-lesson-preview">${lessons.length} leçon(s) manuelle(s) reliées en séquence — choisissez-en une ou cliquez sur « Trier &amp; lier en séquences ».</div>` : '<div class="adm-empty">Aucune leçon manuelle écrite pour l\'instant.</div>'}
                     ${lessonPicker}
                 ` : `
-                    <!-- VUE 2 : QUESTIONS PAR NIVEAU & GÉNÉRATEUR ALÉATOIRE -->
+                    <!-- VUE 2 : SÉQUENCES & QUESTIONS TRIÉES ET LIÉES PAR NIVEAU -->
                     <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(95,212,230,0.25); border-radius:10px; padding:14px; margin-top:10px;">
-                        <div class="adm-grid-2" style="align-items:center;">
+                        <div class="adm-grid-2" style="align-items:center; gap:10px;">
                             <div class="adm-field">
                                 <label>Niveau d'étude à prévisualiser :</label>
                                 <select class="adm-select" id="admStudyGradeSelect" onchange="ADM.changeStudyGrade(this.value)">
-                                    ${levels.map(l => `<option value="${esc(l.id)}"${S.studyGrade === l.id ? ' selected' : ''}>${esc(l.label || l.id)} (${l.band === 'lycee' ? 'Lycée' : 'Collège'})</option>`).join('')}
+                                    ${levels.map(l => `<option value="${esc(l.id)}"${S.studyGrade === l.id ? ' selected' : ''}>${esc(l.label || l.id)} (${l.band === 'lycee' ? 'Lycée / BTS' : 'Collège'})</option>`).join('')}
                                 </select>
                             </div>
-                            <div style="display:flex; gap:8px; align-items:flex-end;">
-                                <div style="flex:1;">
-                                    <label>Variante aléatoire active :</label>
-                                    <div style="font-size:0.95rem; font-weight:700; color:var(--gold-soft); padding:8px 0;">
-                                        🎲 Graine / Variante n° ${S.questionVariant}
-                                    </div>
-                                </div>
-                                <button type="button" class="adm-btn adm-btn-ok" style="white-space:nowrap;" onclick="ADM.nextQuestionVariant()">🎲 Tirer une autre variante</button>
-                                <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetQuestionVariant()">🔄 Réinitialiser</button>
+                            <div class="adm-field">
+                                <label>Filtrer par séquence (${seqList.length} séquences liées) :</label>
+                                <select class="adm-select" id="admSequenceFilterSelect" onchange="ADM.setSequenceFilter(this.value)">
+                                    <option value="all"${activeSeqFilter === 'all' ? ' selected' : ''}>📚 Toutes les séquences (${(gradeQuestions.generated || []).length} niveaux)</option>
+                                    ${seqList.map(seq => `<option value="${esc(seq.id)}"${activeSeqFilter === seq.id ? ' selected' : ''}>Séquence ${seq.index} — ${esc(seq.title)} (Niv. ${seq.startLevel} → ${seq.endLevel})</option>`).join('')}
+                                </select>
                             </div>
                         </div>
+                        <div class="adm-toolbar" style="margin-top:10px; flex-wrap:wrap; gap:8px;">
+                            <div class="adm-field" style="flex:0 0 auto; min-width:155px; margin:0;">
+                                <select class="adm-select" onchange="ADM.setProceduralCount(this.value)" title="Nombre de niveaux séquencés">
+                                    <option value="30"${procCount === 30 ? ' selected' : ''}>30 niveaux séquencés</option>
+                                    <option value="50"${procCount === 50 ? ' selected' : ''}>50 niveaux séquencés</option>
+                                    <option value="100"${procCount === 100 ? ' selected' : ''}>100 niveaux complets</option>
+                                </select>
+                            </div>
+                            <span style="font-size:0.88rem; font-weight:700; color:var(--gold-soft);">🎲 Variante n° ${S.questionVariant}</span>
+                            <button type="button" class="adm-btn adm-btn-ok" style="white-space:nowrap;" onclick="ADM.nextQuestionVariant()">🎲 Autre variante</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetQuestionVariant()">🔄 Réinitialiser</button>
+                        </div>
                         <p class="adm-hint" style="margin-top:8px;">
-                            Ces questions sont adaptées en temps réel au niveau d'étude choisi (<b>${esc(S.studyGrade.toUpperCase())}</b>) et à la variante aléatoire active.
-                            Vous pouvez tester n'importe quelle question en direct (🧪) ou l'importer en 1 clic (📋) dans vos leçons manuelles pour la retravailler !
+                            Les leçons et questions de <b>${esc(fresh.name)}</b> (<b>${esc(S.studyGrade.toUpperCase())}</b>) sont automatiquement <b>triées par séquence officielle</b> et par <b>difficulté croissante (★ → ★★ → ★★★)</b>, reliées du niveau 1 jusqu'au niveau ${procCount}.
                         </p>
                     </div>
 
@@ -1281,19 +1344,39 @@
 
     /* ----- Éditeur d'une leçon ----- */
 
-    function renderLessonEditor(lessons) {
+    function renderLessonEditor(lessons, seqChapters = []) {
         const isNew = S.editingLesson === -1;
-        const d = S.lessonDraft || { type: 'qcm', title: '', q: '', opts: ['', '', '', ''], correct: 0, exp: '' };
+        const d = S.lessonDraft || { type: 'qcm', title: '', q: '', opts: ['', '', '', ''], correct: 0, exp: '', difficulty: 1 };
         const type = d.type || 'qcm';
         const opts = Array.isArray(d.opts) ? d.opts.slice(0, 4) : ['', '', '', ''];
         while (opts.length < 4) opts.push('');
+        const currentSeqId = d.sequenceId || (seqChapters.find(c => d.chapter && c.label.toLowerCase() === String(d.chapter).toLowerCase()) || {}).id || '';
+        const currentDiff = Number(d.difficulty) || 1;
 
         const typeSelect = `
-            <div class="adm-field" style="max-width:220px;">
-                <label>Type de question</label>
-                <select class="adm-select" id="admF_type" onchange="ADM.lessonType(this.value)">
-                    ${LESSON_ORDER.map(t => `<option value="${t}"${t === type ? ' selected' : ''}>${typeLabel(t)}</option>`).join('')}
-                </select>
+            <div class="adm-form-row" style="gap:10px; flex-wrap:wrap;">
+                <div class="adm-field" style="flex:1; min-width:180px;">
+                    <label>Type de question</label>
+                    <select class="adm-select" id="admF_type" onchange="ADM.lessonType(this.value)">
+                        ${LESSON_ORDER.map(t => `<option value="${t}"${t === type ? ' selected' : ''}>${typeLabel(t)}</option>`).join('')}
+                    </select>
+                </div>
+                ${seqChapters.length > 0 ? `
+                <div class="adm-field" style="flex:2; min-width:220px;">
+                    <label>Séquence du programme liée</label>
+                    <select class="adm-select" id="admF_sequence">
+                        <option value="">— Automatique (selon le contenu) —</option>
+                        ${seqChapters.map((ch, idx) => `<option value="${esc(ch.id)}"${currentSeqId === ch.id ? ' selected' : ''}>Séquence ${idx + 1} — ${esc(ch.label)}</option>`).join('')}
+                    </select>
+                </div>` : ''}
+                <div class="adm-field" style="flex:0 0 150px;">
+                    <label>Difficulté</label>
+                    <select class="adm-select" id="admF_difficulty">
+                        <option value="1"${currentDiff === 1 ? ' selected' : ''}>★ Fondamentaux</option>
+                        <option value="2"${currentDiff === 2 ? ' selected' : ''}>★★ Application</option>
+                        <option value="3"${currentDiff === 3 ? ' selected' : ''}>★★★ Approfondi</option>
+                    </select>
+                </div>
             </div>`;
 
         const commonFields = `
@@ -1389,6 +1472,22 @@
         const type = (document.getElementById('admF_type') || {}).value || 'qcm';
         const val = (id) => (document.getElementById(id) || {}).value ?? '';
         const lesson = { type, title: val('admF_title').trim() };
+        const seqVal = String(val('admF_sequence') || '').trim();
+        if (seqVal) {
+            lesson.sequenceId = seqVal;
+            const seqEl = document.getElementById('admF_sequence');
+            const selectedOpt = seqEl && seqEl.options && seqEl.selectedIndex >= 0 ? seqEl.options[seqEl.selectedIndex] : null;
+            if (selectedOpt) {
+                const rawLbl = String(selectedOpt.textContent || '').replace(/^Séquence\s+\d+\s*[—-]\s*/i, '').trim();
+                if (rawLbl && !rawLbl.startsWith('—')) {
+                    lesson.sequenceTitle = rawLbl;
+                    lesson.chapter = rawLbl;
+                }
+                if (seqEl.selectedIndex > 0) lesson.sequenceIndex = seqEl.selectedIndex;
+            }
+        }
+        const diffVal = parseInt(val('admF_difficulty'), 10);
+        if (diffVal >= 1 && diffVal <= 3) lesson.difficulty = diffVal;
         if (type === 'qcm') {
             lesson.q = val('admF_q').trim();
             const optInputs = Array.from(document.querySelectorAll('input[data-qcm-opt="1"]'));
@@ -2827,6 +2926,7 @@
         openSubject(id) {
             S.subjectId = id || null;
             S.lessonPick = 0;
+            S.sequenceFilter = 'all';
             // Mémorise la matière ouverte pour la retrouver après un rafraîchissement
             try {
                 if (S.subjectId) sessionStorage.setItem('eduquest_admin_subject', S.subjectId);
@@ -3151,6 +3251,7 @@
         },
         changeStudyGrade(grade) {
             S.studyGrade = grade;
+            S.sequenceFilter = 'all';
             renderTabContent();
         },
         nextQuestionVariant() {
@@ -3167,7 +3268,8 @@
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
-            const generated = (AdminStore.getSubjectQuestionsForGrade(sub.id, S.studyGrade, S.questionVariant, 8) || {}).generated || [];
+            const procCount = Number(S.proceduralCount) || 30;
+            const generated = (AdminStore.getSubjectQuestionsForGrade(sub.id, S.studyGrade, S.questionVariant, procCount) || {}).generated || [];
             const q = generated[idx];
             if (!q) { toast('Question introuvable.', 'err'); return; }
             const lessons = JSON.parse(JSON.stringify(sub.lessons || []));
@@ -3184,6 +3286,11 @@
                 items: q.items,
                 targets: q.targets,
                 pairs: q.pairs,
+                difficulty: q.difficulty,
+                chapter: q.chapter || q.sequenceTitle,
+                sequenceId: q.sequenceId,
+                sequenceTitle: q.sequenceTitle,
+                sequenceIndex: q.sequenceIndex,
                 exp: q.exp || '',
             });
             lessons.push(clean);
@@ -3192,7 +3299,24 @@
             S.subjectList = [];
             S.subjectSubTab = 'manual';
             renderTabContent();
-            toast('Question importée avec succès comme leçon manuelle (niveau ' + lessons.length + ') ✔', 'ok');
+            toast('Question importée et liée à sa séquence (niveau ' + lessons.length + ') ✔', 'ok');
+        },
+        setSequenceFilter(seqId) {
+            S.sequenceFilter = seqId || 'all';
+            renderTabContent();
+        },
+        setProceduralCount(n) {
+            S.proceduralCount = Math.min(100, Math.max(10, parseInt(n, 10) || 30));
+            renderTabContent();
+        },
+        sortManualLessons() {
+            if (!S.subjectId) return;
+            const res = AdminStore.sortSubjectLessonsBySequence(S.subjectId, S.studyGrade || '6eme');
+            if (!res.ok) { toast(res.error || 'Tri impossible.', 'err'); return; }
+            S.subjectList = [];
+            S.editingLesson = null; S.lessonDraft = null;
+            renderTabContent();
+            toast(`Leçons triées et liées en ${res.sequences || 1} séquence(s) (${res.count || 0} leçons) ✔`, 'ok');
         },
         testLesson(i) {
             if (!S.subjectId) return;
@@ -3205,7 +3329,8 @@
         },
         testProceduralQuestion(idx) {
             if (!S.subjectId) return;
-            const generated = (AdminStore.getSubjectQuestionsForGrade(S.subjectId, S.studyGrade, S.questionVariant, 8) || {}).generated || [];
+            const procCount = Number(S.proceduralCount) || 30;
+            const generated = (AdminStore.getSubjectQuestionsForGrade(S.subjectId, S.studyGrade, S.questionVariant, procCount) || {}).generated || [];
             const q = generated[idx];
             if (!q) return;
             S.testModalQuestion = JSON.parse(JSON.stringify(q));

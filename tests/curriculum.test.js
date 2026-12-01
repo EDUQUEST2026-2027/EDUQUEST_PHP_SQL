@@ -208,4 +208,41 @@ test.describe('Priorité 2 — Qualité, diversité multi-formats & difficulté 
             assert.equal(seen.size, 150, `AdaptiveEngine ne doit répéter aucune question sur 150 niveaux (${sid} ${niv})`);
         }
     });
+
+    test('Tri et chaînage en séquences : QuestionBank.extend() & AdminStore.getSubjectQuestionsForGrade()', () => {
+        for (const [sid, niv] of [['maths', '6eme'], ['francais', '3eme'], ['cybersecurite', 'bts1'], ['histoire', 'terminale']]) {
+            const ext = QuestionBank.extend({ id: sid, lessons: [] }, 60, niv);
+            assert.ok(Array.isArray(ext.sequences) && ext.sequences.length >= 2, `${sid} (${niv}) doit contenir >= 2 séquences`);
+            let prevSeq = 0;
+            let prevDiffInSeq = 0;
+            let totalFromSeq = 0;
+            for (let i = 0; i < ext.lessons.length; i++) {
+                const l = ext.lessons[i];
+                assert.equal(l.levelNumber, i + 1);
+                assert.equal(l.prevLevel, i > 0 ? i : null);
+                assert.equal(l.nextLevel, i + 1 < ext.lessons.length ? i + 2 : null);
+                assert.ok(l.sequenceIndex >= prevSeq, `Séquences non triées sur ${sid} (${niv}) au niveau ${i + 1}`);
+                if (l.sequenceIndex === prevSeq) {
+                    assert.ok((l.difficulty || 1) >= prevDiffInSeq, `Difficulté non croissante dans la séquence ${l.sequenceIndex} (${sid} ${niv})`);
+                } else {
+                    prevDiffInSeq = 0;
+                }
+                prevSeq = l.sequenceIndex;
+                prevDiffInSeq = l.difficulty || 1;
+            }
+            for (const seq of ext.sequences) {
+                totalFromSeq += seq.count;
+                assert.equal(seq.endLevel - seq.startLevel + 1, seq.count, `Séquence ${seq.index} doit être contiguë`);
+            }
+            assert.equal(totalFromSeq, 60, `Somme des séquences = 60 niveaux sur ${sid} (${niv})`);
+
+            // Vérifie l'API admin (séquences + questions triées)
+            const adm = AdminStore.getSubjectQuestionsForGrade(sid, niv, 0, 30);
+            assert.equal(adm.generated.length, 30);
+            assert.ok(Array.isArray(adm.sequences) && adm.sequences.length >= 2);
+            for (let i = 1; i < adm.generated.length; i++) {
+                assert.ok(adm.generated[i].sequenceIndex >= adm.generated[i - 1].sequenceIndex);
+            }
+        }
+    });
 });

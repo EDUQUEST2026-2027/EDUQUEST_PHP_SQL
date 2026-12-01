@@ -7114,4 +7114,147 @@ button.dash-skills-mini-item:hover {
     }
 }
 
+/* ==========================================================================
+   19. SÉQUENCES PÉDAGOGIQUES (DASHBOARD & CARTE DES NIVEAUX)
+   ========================================================================== */
+.dash-subject-seq {
+    font-size: 0.74rem;
+    line-height: 1.25;
+    color: rgba(196, 181, 253, 0.9);
+    margin: 2px 0 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    text-align: center;
+}
+
+.map-sequence-banner {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(90%, 420px);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(18, 22, 42, 0.86);
+    border: 1px solid rgba(167, 139, 250, 0.42);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    font-size: 0.78rem;
+    color: #ede9fe;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.map-sequence-banner .map-seq-num {
+    font-weight: 800;
+    color: #ffd166;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 0.7rem;
+}
+
+.map-sequence-banner .map-seq-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.map-sequence-banner .map-seq-range {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: #5fd4e6;
+    opacity: 0.9;
+}
+
+.dash-seq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.dash-seq-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(200, 168, 75, 0.22);
+    border-radius: 12px;
+    padding: 10px 14px;
+}
+
+.dash-seq-card.is-active {
+    border-color: rgba(167, 139, 250, 0.55);
+    background: rgba(139, 92, 246, 0.08);
+}
+
+.dash-seq-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    cursor: pointer;
+    list-style: none;
+}
+
+.dash-seq-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(167, 139, 250, 0.2);
+    color: #ddd6fe;
+}
+
+.dash-seq-name {
+    font-weight: 600;
+    color: #f8fafc;
+    flex: 1;
+    min-width: 140px;
+}
+
+.dash-seq-meta {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.dash-seq-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.dash-seq-step {
+    min-width: 38px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.dash-seq-step.is-done {
+    background: rgba(74, 180, 115, 0.22);
+    border-color: rgba(107, 202, 130, 0.5);
+    color: #a7f3d0;
+}
+
+.dash-seq-step.is-current {
+    background: rgba(255, 209, 102, 0.22);
+    border-color: rgba(255, 209, 102, 0.75);
+    color: #ffd166;
+}
+
+.dash-seq-step.is-locked {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+
 

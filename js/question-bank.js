@@ -6102,6 +6102,127 @@ const QuestionBank = (() => {
         return lesson;
     }
 
+    /**
+     * Trie et lie un tableau de leçons/questions en séquences pédagogiques ordonnées
+     * selon les chapitres officiels de `Curriculum.getProgramChapters(subjectId, niveau)`.
+     *
+     * Garanties :
+     * - Les leçons validées côté serveur (`serverValidated === true`) restent en tête de la Séquence 1.
+     * - Toutes les autres leçons sont regroupées dans l'ordre des séquences officielles (1 → K)
+     *   puis triées par difficulté progressive (1 → 2 → 3) au sein de chaque séquence.
+     * - Chaque leçon reçoit ses liens explicites : `sequenceIndex`, `sequenceId`, `sequenceTitle`,
+     *   `chapter`, `lessonOrder`, `sequenceTotal`, `levelNumber`, `prevLevel`, `nextLevel`.
+     *
+     * @param {string} subjectId - Identifiant de la matière.
+     * @param {string} niveau - Classe scolaire cible.
+     * @param {Object[]} lessons - Liste de leçons/questions à ordonner.
+     * @returns {{lessons: Object[], sequences: Array<Object>}}
+     */
+    function organizeInSequences(subjectId, niveau, lessons) {
+        const canonId = canonicalSubjectId(subjectId);
+        const norm = normalizeNiveau(niveau);
+        const list = Array.isArray(lessons) ? lessons.filter(l => l && typeof l === 'object') : [];
+        const rawChapters = (_Curriculum && typeof _Curriculum.getProgramChapters === 'function')
+            ? _Curriculum.getProgramChapters(canonId, norm)
+            : [];
+        const chapters = (Array.isArray(rawChapters) && rawChapters.length > 0)
+            ? rawChapters
+            : [{ id: 'seq_1', label: 'Parcours général' }];
+
+        const chapterById = new Map();
+        const chapterByLabel = new Map();
+        chapters.forEach((ch, idx) => {
+            if (ch && ch.id) chapterById.set(String(ch.id).toLowerCase(), idx);
+            if (ch && ch.label) chapterByLabel.set(String(ch.label).toLowerCase().trim(), idx);
+        });
+
+        const resolveChapterIndex = (lesson, origIdx) => {
+            if (lesson.sequenceId && chapterById.has(String(lesson.sequenceId).toLowerCase())) {
+                return chapterById.get(String(lesson.sequenceId).toLowerCase());
+            }
+            if (Number.isInteger(lesson.sequenceIndex) && lesson.sequenceIndex >= 1 && lesson.sequenceIndex <= chapters.length) {
+                return lesson.sequenceIndex - 1;
+            }
+            if (lesson.chapter) {
+                const labelKey = String(lesson.chapter).toLowerCase().trim();
+                if (chapterByLabel.has(labelKey)) return chapterByLabel.get(labelKey);
+            }
+            const resolvedLabel = resolveChapterForLesson(canonId, norm, lesson, origIdx);
+            const rKey = String(resolvedLabel || '').toLowerCase().trim();
+            if (chapterByLabel.has(rKey)) return chapterByLabel.get(rKey);
+            return Math.abs(origIdx) % chapters.length;
+        };
+
+        const tagged = list.map((lesson, origIdx) => {
+            const pinned = Boolean(lesson.serverValidated);
+            const chIdx = pinned ? 0 : resolveChapterIndex(lesson, origIdx);
+            const diff = (Number.isInteger(lesson.difficulty) && lesson.difficulty >= 1 && lesson.difficulty <= 3)
+                ? lesson.difficulty
+                : 2;
+            return { lesson, origIdx, pinned, chIdx, diff };
+        });
+
+        tagged.sort((a, b) => {
+            if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+            if (a.pinned && b.pinned) return a.origIdx - b.origIdx;
+            if (a.chIdx !== b.chIdx) return a.chIdx - b.chIdx;
+            if (a.diff !== b.diff) return a.diff - b.diff;
+            return a.origIdx - b.origIdx;
+        });
+
+        // Compte le nombre de leçons dans chaque séquence
+        const seqCounts = new Array(chapters.length).fill(0);
+        for (const item of tagged) seqCounts[item.chIdx]++;
+
+        const seqCursor = new Array(chapters.length).fill(0);
+        const seqBuckets = chapters.map((ch, idx) => ({
+            index: idx + 1,
+            id: ch.id,
+            title: ch.label,
+            startLevel: null,
+            endLevel: null,
+            count: 0,
+            lessonIndices: [],
+        }));
+
+        const total = tagged.length;
+        const orderedLessons = tagged.map((item, finalIdx) => {
+            const ch = chapters[item.chIdx];
+            const stepInSeq = ++seqCursor[item.chIdx];
+            const seqTotal = seqCounts[item.chIdx];
+            const levelNumber = finalIdx + 1;
+
+            const bucket = seqBuckets[item.chIdx];
+            if (bucket.startLevel === null) bucket.startLevel = levelNumber;
+            bucket.endLevel = levelNumber;
+            bucket.count = stepInSeq;
+            bucket.lessonIndices.push(finalIdx);
+
+            const rawTitle = String(item.lesson.title || '').trim();
+            const isGenericTitle = !rawTitle || rawTitle === ch.label || /^Niveau \d+$/i.test(rawTitle);
+            const title = isGenericTitle
+                ? `${ch.label} · ${stepInSeq}/${seqTotal}`
+                : rawTitle;
+
+            return {
+                ...item.lesson,
+                title,
+                chapter: ch.label,
+                sequenceIndex: item.chIdx + 1,
+                sequenceId: ch.id,
+                sequenceTitle: ch.label,
+                lessonOrder: stepInSeq,
+                sequenceTotal: seqTotal,
+                levelNumber,
+                prevLevel: finalIdx > 0 ? finalIdx : null,
+                nextLevel: finalIdx + 1 < total ? finalIdx + 2 : null,
+            };
+        });
+
+        const sequences = seqBuckets.filter(s => s.count > 0);
+        return { lessons: orderedLessons, sequences };
+    }
+
     /* ==========================================================================
        4. API PUBLIQUE & EXPORTS UNIVERSELS
        ========================================================================== */
@@ -6111,6 +6232,27 @@ const QuestionBank = (() => {
         bandForNiveau,
         getQuestionsForNiveau,
         questionSignature,
+        organizeInSequences,
+
+        /**
+         * Retourne le découpage en séquences officielles (avec leurs leçons/questions
+         * triées et liées) pour une matière et une classe données.
+         *
+         * @param {Object|string} subjectOrId - Objet matière ou identifiant.
+         * @param {string} niveau - Classe scolaire cible.
+         * @param {number} [totalCount=100] - Nombre total de niveaux à organiser.
+         * @returns {Array<Object>} Liste des séquences avec leurs leçons liées.
+         */
+        getSequences(subjectOrId, niveau, totalCount = 100) {
+            const subObj = (subjectOrId && typeof subjectOrId === 'object')
+                ? subjectOrId
+                : { id: String(subjectOrId || 'maths'), lessons: [] };
+            const extended = QuestionBank.extend(subObj, totalCount, niveau);
+            return (extended.sequences || []).map(seq => ({
+                ...seq,
+                lessons: seq.lessonIndices.map(i => extended.lessons[i]),
+            }));
+        },
 
         /**
          * Génère UNE seule leçon déterministe pour une matière, un numéro de niveau,
@@ -6143,13 +6285,14 @@ const QuestionBank = (() => {
         /**
          * Étend une définition de matière (`DASH_SUBJECTS`) jusqu'à `totalCount` niveaux
          * (typiquement 100) adaptés à la classe `niveau`, en filtrant les leçons de vitrine
-         * par classe (`lesson.levels`), en évitant toute répétition d'un niveau à l'autre
-         * et en attachant des variantes paresseuses (`lazy`).
+         * par classe (`lesson.levels`), en évitant toute répétition d'un niveau à l'autre,
+         * en triant et liant les leçons en séquences officielles ordonnées, et en attachant
+         * des variantes paresseuses (`lazy`).
          *
          * @param {Object} subject - Objet matière source (`id`, `lessons`, métadonnées).
          * @param {number} totalCount - Nombre total de niveaux souhaités.
          * @param {string} niveau - Niveau scolaire cible.
-         * @returns {Object} Clone de `subject` dont `lessons` contient `totalCount` entrées.
+         * @returns {Object} Clone de `subject` dont `lessons` contient `totalCount` entrées séquencées et `sequences` le plan des séquences.
          */
         extend(subject, totalCount, niveau) {
             const norm = normalizeNiveau(niveau);
@@ -6169,19 +6312,21 @@ const QuestionBank = (() => {
                 if (l0 && l0.q) usedLevelQuestions.add(l0.q);
                 const sig = questionSignature(l0);
                 if (sig) usedLevelQuestions.add(sig);
-                return attachLazyVariants(l0, subject.id, i, norm);
+                return l0;
             });
 
-            const lessons = handWritten.slice();
-            for (let i = lessons.length; i < totalCount; i++) {
+            const rawExtended = handWritten.slice();
+            for (let i = rawExtended.length; i < totalCount; i++) {
                 const l0 = generateDistinctVariant(subject.id, i, norm, 0, usedLevelQuestions);
                 if (l0 && l0.q) usedLevelQuestions.add(l0.q);
                 const sig = questionSignature(l0);
                 if (sig) usedLevelQuestions.add(sig);
-                attachLazyVariants(l0, subject.id, i, norm);
-                lessons.push(l0);
+                rawExtended.push(l0);
             }
-            return { ...subject, lessons };
+
+            const sequenced = organizeInSequences(subject.id, norm, rawExtended);
+            const lessons = sequenced.lessons.map((lesson, finalIdx) => attachLazyVariants(lesson, subject.id, finalIdx, norm));
+            return { ...subject, lessons, sequences: sequenced.sequences };
         },
 
         /**

@@ -421,10 +421,22 @@
         const baseIdx = Math.max(0, Number(levelIndex) || 0);
         const cleanSalt = Math.max(0, Number(salt) || 0);
 
+        const baseLessonMeta = (subject && Array.isArray(subject.lessons) && subject.lessons[baseIdx])
+            ? subject.lessons[baseIdx]
+            : null;
+
         const wrapLesson = (lesson, precomputedSig) => {
             const sig = _markSeenOnState(state, bucket, lesson, precomputedSig);
+            const seqAttach = (baseLessonMeta && baseLessonMeta.sequenceId && !lesson.sequenceId) ? {
+                sequenceIndex: baseLessonMeta.sequenceIndex,
+                sequenceId: baseLessonMeta.sequenceId,
+                sequenceTitle: baseLessonMeta.sequenceTitle,
+                lessonOrder: baseLessonMeta.lessonOrder,
+                sequenceTotal: baseLessonMeta.sequenceTotal,
+                chapter: lesson.chapter || baseLessonMeta.sequenceTitle,
+            } : {};
             return {
-                lesson: { ...lesson, title: lesson.title || ('Niveau ' + (baseIdx + 1)) },
+                lesson: { ...seqAttach, ...lesson, title: lesson.title || (baseLessonMeta && baseLessonMeta.title) || ('Niveau ' + (baseIdx + 1)) },
                 signature: sig,
                 difficultyTier: tier,
                 tierInfo,
@@ -486,7 +498,7 @@
         };
 
         if (qb && typeof qb.generateOne === 'function') {
-            // Inclure les variantes déjà attachées à la leçon si présentes
+            // Inclure les variantes déjà attachées à la leçon si présentes, puis les leçons de la MÊME séquence
             if (subject && Array.isArray(subject.lessons) && subject.lessons[baseIdx]) {
                 const baseLesson = subject.lessons[baseIdx];
                 if (Array.isArray(baseLesson.variants)) {
@@ -495,6 +507,16 @@
                             const hit = considerCandidate(v);
                             if (hit) return hit;
                         }
+                    }
+                }
+                // Privilégier les autres leçons inédites appartenant à la même séquence pédagogique
+                if (baseLesson.sequenceId) {
+                    const sameSeq = subject.lessons.filter((l, i) => i !== baseIdx && l && l.sequenceId === baseLesson.sequenceId);
+                    const startPos = sameSeq.length > 0 ? (cleanSalt % sameSeq.length) : 0;
+                    for (let k = 0; k < sameSeq.length; k++) {
+                        const peer = sameSeq[(startPos + k) % sameSeq.length];
+                        const hit = considerCandidate(peer);
+                        if (hit) return hit;
                     }
                 }
             }

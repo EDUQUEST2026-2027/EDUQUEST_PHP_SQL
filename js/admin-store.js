@@ -740,6 +740,20 @@ const AdminStore = (() => {
             l.chapter = l.chapter.trim();
             if (!l.chapter) delete l.chapter;
         }
+        if (typeof l.sequenceId === 'string') {
+            l.sequenceId = l.sequenceId.trim();
+            if (!l.sequenceId) delete l.sequenceId;
+        }
+        if (typeof l.sequenceTitle === 'string') {
+            l.sequenceTitle = l.sequenceTitle.trim();
+            if (!l.sequenceTitle) delete l.sequenceTitle;
+        }
+        if (l.sequenceIndex !== undefined && l.sequenceIndex !== null && l.sequenceIndex !== '') {
+            const si = Math.round(Number(l.sequenceIndex));
+            if (si >= 1) l.sequenceIndex = si;
+            else delete l.sequenceIndex;
+        }
+        if (l.sequenceTitle && !l.chapter) l.chapter = l.sequenceTitle;
         if (l.type === 'qcm') {
             l.opts = (l.opts || []).map(o => String(o).trim());
             l.correct = Number(l.correct);
@@ -2433,21 +2447,106 @@ const AdminStore = (() => {
      * Pour une matière système, combine les leçons manuelles écrites et des
      * aperçus procéduraux adaptés à la classe choisie.
      */
-    function getSubjectQuestionsForGrade(subjectId, niveau = '6eme', variant = 0, count = 8) {
+    /**
+     * Retourne les questions générées et les leçons manuelles d'une matière pour un
+     * niveau scolaire donné, triées et liées en séquences officielles du programme.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} [niveau='6eme'] - Classe scolaire.
+     * @param {number} [variant=0] - Variante aléatoire.
+     * @param {number} [count=30] - Nombre de niveaux/questions à préparer (1..100).
+     * @returns {{manual: Object[], generated: Object[], sequences: Object[], chapters: Object[]}}
+     */
+    function getSubjectQuestionsForGrade(subjectId, niveau = '6eme', variant = 0, count = 30) {
         const all = listEditable(getDefaultSubjects());
-        const sub = all.find(s => s.id === subjectId);
-        if (!sub) return { manual: [], generated: [] };
-        const manual = (sub.lessons || []).map((l, idx) => ({ ...l, levelIndex: idx + 1, source: 'manual' }));
-        const generated = [];
+        const sub = all.find(s => s.id === subjectId)
+            || (_Curriculum && typeof _Curriculum.getSubject === 'function' ? _Curriculum.getSubject(subjectId) : null);
+        if (!sub) return { manual: [], generated: [], sequences: [], chapters: [] };
+        const norm = (typeof QuestionBank !== 'undefined' && QuestionBank.normalizeNiveau)
+            ? QuestionBank.normalizeNiveau(niveau)
+            : niveau;
+        const chapters = (_Curriculum && typeof _Curriculum.getProgramChapters === 'function')
+            ? _Curriculum.getProgramChapters(subjectId, norm)
+            : [];
+        const manualRaw = (sub.lessons || []).map((l, idx) => ({ ...l, levelIndex: idx + 1, source: 'manual' }));
+        const manual = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.organizeInSequences === 'function' && manualRaw.length > 0)
+            ? QuestionBank.organizeInSequences(subjectId, norm, manualRaw).lessons.map((l, idx) => ({ ...l, levelIndex: idx + 1, source: 'manual' }))
+            : manualRaw;
+
+        let generated = [];
+        let sequences = [];
         if (!sub.isCustom && typeof QuestionBank !== 'undefined' && typeof QuestionBank.generateOne === 'function') {
-            const norm = QuestionBank.normalizeNiveau ? QuestionBank.normalizeNiveau(niveau) : niveau;
-            const limit = Math.min(20, Math.max(1, parseInt(count, 10) || 8));
-            for (let i = 0; i < limit; i++) {
-                const q = QuestionBank.generateOne(subjectId, i, norm, variant);
-                generated.push({ ...q, levelIndex: i + 1, source: 'procedural', grade: norm, variant });
+            const limit = Math.min(100, Math.max(1, parseInt(count, 10) || 30));
+            const safeVar = Math.max(0, parseInt(variant, 10) || 0);
+            if (safeVar === 0 && typeof QuestionBank.extend === 'function') {
+                const ext = QuestionBank.extend({ id: subjectId, name: sub.name, lessons: [] }, limit, norm);
+                generated = (ext.lessons || []).map((q, i) => ({
+                    ...q,
+                    levelIndex: i + 1,
+                    source: 'procedural',
+                    grade: norm,
+                    variant: 0,
+                }));
+                sequences = (ext.sequences || []).map(seq => ({
+                    ...seq,
+                    questions: seq.lessonIndices.map(i => generated[i]).filter(Boolean),
+                }));
+            } else {
+                const rawList = [];
+                for (let i = 0; i < limit; i++) {
+                    const q = QuestionBank.generateOne(subjectId, i, norm, safeVar);
+                    if (q) rawList.push(q);
+                }
+                if (typeof QuestionBank.organizeInSequences === 'function') {
+                    const org = QuestionBank.organizeInSequences(subjectId, norm, rawList);
+                    generated = org.lessons.map((q, i) => ({
+                        ...q,
+                        levelIndex: i + 1,
+                        source: 'procedural',
+                        grade: norm,
+                        variant: safeVar,
+                    }));
+                    sequences = org.sequences.map(seq => ({
+                        ...seq,
+                        questions: seq.lessonIndices.map(i => generated[i]).filter(Boolean),
+                    }));
+                } else {
+                    generated = rawList.map((q, i) => ({ ...q, levelIndex: i + 1, source: 'procedural', grade: norm, variant: safeVar }));
+                }
             }
         }
-        return { manual, generated };
+        return { manual, generated, sequences, chapters };
+    }
+
+    /**
+     * Trie et relie les leçons manuelles d'une matière selon l'ordre des séquences
+     * officielles du programme pour une classe donnée, puis enregistre le nouvel ordre.
+     *
+     * @param {string} subjectId - Identifiant de matière.
+     * @param {string} [niveau='6eme'] - Classe de référence pour les séquences.
+     * @returns {{ok: boolean, count?: number, sequences?: number, error?: string}}
+     */
+    function sortSubjectLessonsBySequence(subjectId, niveau = '6eme') {
+        const all = listEditable(getDefaultSubjects());
+        const sub = all.find(s => s.id === subjectId);
+        if (!sub) return { ok: false, error: 'Matière introuvable.' };
+        const raw = Array.isArray(sub.lessons) ? sub.lessons : [];
+        if (raw.length === 0) return { ok: true, count: 0, sequences: 0 };
+        if (typeof QuestionBank === 'undefined' || typeof QuestionBank.organizeInSequences !== 'function') {
+            return { ok: false, error: 'Moteur de séquences indisponible.' };
+        }
+        const org = QuestionBank.organizeInSequences(subjectId, niveau, raw);
+        const cleaned = org.lessons.map(l => normalizeLesson({
+            ...l,
+            title: l.title,
+            sequenceIndex: l.sequenceIndex,
+            sequenceId: l.sequenceId,
+            sequenceTitle: l.sequenceTitle,
+            chapter: l.sequenceTitle || l.chapter,
+        }));
+        const res = saveLessons(subjectId, cleaned);
+        if (!res.ok) return res;
+        return { ok: true, count: cleaned.length, sequences: org.sequences.length };
     }
 
     /* -----------------------------------------------------------------------
@@ -2746,6 +2845,7 @@ const AdminStore = (() => {
         deleteCustomSubject,
         resetSubject,
         getSubjectQuestionsForGrade,
+        sortSubjectLessonsBySequence,
 
         // Boutique & Récompenses & Quêtes quotidiennes
         getShopItems,

@@ -102,6 +102,7 @@ let missingChapCount = 0;
 let fallbackOptCount = 0;
 let longSelectOptCount = 0;
 let dupPromptSelectCount = 0;
+let seqOrderErrCount = 0;
 
 for (const s of Curriculum.SUBJECTS) {
     for (const niv of s.allowedNiveaux) {
@@ -109,11 +110,20 @@ for (const s of Curriculum.SUBJECTS) {
         const seenSigs = new Set();
         const formats = new Set();
         let dups = 0;
-        for (const lesson of ext.lessons) {
+        let prevSeqIdx = 0;
+        for (let lIdx = 0; lIdx < ext.lessons.length; lIdx++) {
+            const lesson = ext.lessons[lIdx];
             totalGen++;
             const t = lesson.type || 'qcm';
             typeCounts[t] = (typeCounts[t] || 0) + 1;
             formats.add(t);
+            if (!lesson.sequenceId || !lesson.sequenceTitle || lesson.sequenceIndex < prevSeqIdx || lesson.levelNumber !== lIdx + 1) {
+                seqOrderErrCount++;
+                if (seqOrderErrCount <= 10) {
+                    errors.push(`[Seq] Rupture d'ordre/lien séquentiel sur ${s.id} (${niv}) niveau ${lIdx + 1}`);
+                }
+            }
+            prevSeqIdx = lesson.sequenceIndex || prevSeqIdx;
             if (lesson.difficulty >= 1 && lesson.difficulty <= 3) diffCounts[lesson.difficulty]++;
             if (!lesson.chapter) missingChapCount++;
             if (!lesson.exp || lesson.exp.trim().length < 30) shortExpCount++;
@@ -162,6 +172,7 @@ if (missingChapCount > 0) errors.push(`[Bank] ${missingChapCount} questions sans
 if (fallbackOptCount > 0) errors.push(`[Bank] ${fallbackOptCount} options de secours « Autre réponse ».`);
 if (longSelectOptCount > 0) errors.push(`[UI] ${longSelectOptCount} questions texte_a_choix avec option > 40 caractères.`);
 if (dupPromptSelectCount > 0) errors.push(`[UI] ${dupPromptSelectCount} questions texte_a_choix répétant l'énoncé.`);
+if (seqOrderErrCount > 0) errors.push(`[Seq] ${seqOrderErrCount} ruptures d'ordre ou de liaison séquentielle.`);
 
 console.log('[3/3] Banque de questions :', {
     totalGen,
@@ -175,6 +186,7 @@ console.log('[3/3] Banque de questions :', {
     fallbackOptCount,
     longSelectOptCount,
     dupPromptSelectCount,
+    seqOrderErrCount,
 });
 
 if (warnings.length > 0) {

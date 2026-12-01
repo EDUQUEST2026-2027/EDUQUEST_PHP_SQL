@@ -3035,10 +3035,30 @@ function initMap() {
         }
 
         let dotsHTML = '';
+        let seqBannersHTML = '';
+        const subjectSequences = (carteSubject && Array.isArray(carteSubject.sequences)) ? carteSubject.sequences : [];
+        const seqStartMap = new Map();
+        subjectSequences.forEach(seq => {
+            if (seq && seq.startLevel) seqStartMap.set(seq.startLevel, seq);
+        });
+
         for (let i = 1; i <= TOTAL_LEVELS; i++) {
             const { x, y } = levelCoords(i);
             const initLocked = i > 1;
-            dotsHTML += `<button class="level-dot${initLocked ? ' locked' : ''}" type="button" data-level="${i}" aria-label="Niveau ${i}"${initLocked ? ' disabled' : ''} style="left:${x}%; top:${y}px;">
+            const lMeta = (carteSubject && Array.isArray(carteSubject.lessons)) ? carteSubject.lessons[i - 1] : null;
+            const seqTooltip = (lMeta && lMeta.sequenceTitle)
+                ? `Niveau ${i} · Séquence ${lMeta.sequenceIndex} — ${lMeta.sequenceTitle} (${lMeta.lessonOrder}/${lMeta.sequenceTotal})`
+                : `Niveau ${i}`;
+            const seqBanner = seqStartMap.get(i);
+            if (seqBanner) {
+                const bannerTop = y + 54;
+                seqBannersHTML += `<div class="map-sequence-banner" style="top:${bannerTop}px;" title="Séquence ${seqBanner.index} : ${escapeHtml(seqBanner.title)} (Niveaux ${seqBanner.startLevel} à ${seqBanner.endLevel})">
+                    <span class="map-seq-num">Séquence ${seqBanner.index}</span>
+                    <span class="map-seq-title">${escapeHtml(seqBanner.title)}</span>
+                    <span class="map-seq-range">Niv. ${seqBanner.startLevel} → ${seqBanner.endLevel}</span>
+                </div>`;
+            }
+            dotsHTML += `<button class="level-dot${initLocked ? ' locked' : ''}" type="button" data-level="${i}" title="${escapeHtml(seqTooltip)}" aria-label="${escapeHtml(seqTooltip)}"${initLocked ? ' disabled' : ''} style="left:${x}%; top:${y}px;">
                 <span class="level-number">${i}</span>
                 <span class="level-stars-display">${initLocked ? eqIcon('lock', 12, 'muted') : ''}</span>
             </button>`;
@@ -3053,6 +3073,7 @@ function initMap() {
                 <path class="path-ground" d="${pathD}"></path>
                 <path class="path-light"  d="${pathD}"></path>
             </svg>
+            ${seqBannersHTML}
             <div id="character" class="character skin-${safeSkin}" data-skin="${safeSkin}" aria-label="Personnage">
                 <div class="character-body">
                     <div class="character-head">
@@ -3850,7 +3871,12 @@ function initMap() {
             }
 
             if (!modal) return;
-            document.getElementById('modal-title').textContent = 'Niveau ' + currentModalLevel;
+            const openedLesson = (carteSubject && Array.isArray(carteSubject.lessons)) ? carteSubject.lessons[currentModalLevel - 1] : null;
+            const seqTotalCount = (carteSubject && Array.isArray(carteSubject.sequences)) ? carteSubject.sequences.length : 0;
+            const titleStr = (openedLesson && openedLesson.sequenceTitle)
+                ? `Niveau ${currentModalLevel} · Séq. ${openedLesson.sequenceIndex}${seqTotalCount ? '/' + seqTotalCount : ''} — ${openedLesson.sequenceTitle}`
+                : ('Niveau ' + currentModalLevel);
+            document.getElementById('modal-title').textContent = titleStr;
             stopMapTimer();
 
             if (carteSubject && carteSubject.lessons[currentModalLevel - 1]) {
@@ -5920,12 +5946,20 @@ function initDashboard() {
             const specBadge = s._isSpecialty
                 ? `<span class="dash-subject-badge" title="Matière phare de la filière ${escapeHtml(filShort)}">${eqIcon('starFilled', 11, 'gold')} ${escapeHtml(filShort || 'Spé')}</span>`
                 : '';
+            const seqList = Array.isArray(s.sequences) ? s.sequences : [];
+            const curLesson = (Array.isArray(s.lessons) && s.lessons.length > 0)
+                ? s.lessons[Math.min(done, s.lessons.length - 1)]
+                : null;
+            const seqInfoHtml = (curLesson && curLesson.sequenceTitle)
+                ? `<div class="dash-subject-seq" title="Séquence ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} : ${escapeHtml(curLesson.sequenceTitle)}">Séq. ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} · ${escapeHtml(curLesson.sequenceTitle)}</div>`
+                : '';
 
             return `<div class="dash-subject-card ${s._isSpecialty ? 'is-specialty' : ''}" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)" tabindex="0" role="button" aria-label="${escapeHtml(s.name)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._dashOpenMap(this.dataset.subjectId);}">
                 ${specBadge}
                 <span class="dash-pct mono">${done}/${total}</span>
                 ${iconHtml}
                 <h3 title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</h3>
+                ${seqInfoHtml}
                 <div class="dash-progress-track"><div class="dash-progress-fill" style="width:${pct}%"></div></div>
             </div>`;
         }).join('');
@@ -6109,18 +6143,44 @@ function initDashboard() {
             ? `<img src="${escapeHtml(islandSrc)}" alt="" decoding="async" style="width:1.3em;height:1.3em;vertical-align:middle;object-fit:contain;margin-right:6px;">`
             : `${eqEmoji(subject.icon || 'book', 16, 'gold')} `;
 
+        const seqList = Array.isArray(subject.sequences) ? subject.sequences : [];
+        const sequencesHtml = seqList.length > 0 ? `
+            <div class="dash-seq-list">
+                ${seqList.map(seq => {
+                    const seqDone = (seq.lessonIndices || []).filter(idx => idx < done).length;
+                    const isCurrentSeq = done >= (seq.startLevel - 1) && done < seq.endLevel;
+                    const pills = (seq.lessonIndices || []).map(idx => {
+                        const l = subject.lessons[idx];
+                        const completed = idx < done;
+                        const current = idx === done;
+                        const locked = idx > done;
+                        const cls = completed ? 'is-done' : (current ? 'is-current' : 'is-locked');
+                        return `<button type="button" class="dash-seq-step ${cls}" data-subject-id="${escapeHtml(subject.id)}" data-lesson-idx="${idx}" ${locked ? 'disabled' : `onclick="window._dashOpenQuiz(this.dataset.subjectId, Number(this.dataset.lessonIdx))"`} title="Niveau ${idx + 1} · ${escapeHtml((l && l.title) || '')}">${completed ? '✓ ' : ''}${idx + 1}</button>`;
+                    }).join('');
+                    return `<details class="dash-seq-card ${isCurrentSeq ? 'is-active' : ''}"${isCurrentSeq ? ' open' : ''}>
+                        <summary class="dash-seq-head">
+                            <span class="dash-seq-badge">Séquence ${seq.index}</span>
+                            <span class="dash-seq-name">${escapeHtml(seq.title)}</span>
+                            <span class="dash-seq-meta mono">Niv. ${seq.startLevel}→${seq.endLevel} · ${seqDone}/${seq.count}</span>
+                        </summary>
+                        <div class="dash-seq-steps">${pills}</div>
+                    </details>`;
+                }).join('')}
+            </div>` : '';
+
         return `<section>
             <button type="button" class="dash-back-map" onclick="window._dashGoDashboard()">${eqIcon('arrowLeft', 15)} Retour aux matières</button>
             <div class="dash-map-wrap">
                 <div class="dash-map-title">
-                    <div class="dash-eyebrow" style="display:flex; align-items:center;">${eyebrowIcon} Parcours</div>
+                    <div class="dash-eyebrow" style="display:flex; align-items:center;">${eyebrowIcon} Parcours · ${seqList.length || 1} séquences liées</div>
                     <h2>${escapeHtml(subject.name)}</h2>
-                    ${subject.lessons.length > MAX_VISIBLE ? `<p style="font-size:12px; color:rgba(255,255,255,0.5); margin-top:4px;">Aperçu des ${MAX_VISIBLE} premiers niveaux sur ${subject.lessons.length}.</p>` : ''}
+                    ${subject.lessons.length > MAX_VISIBLE ? `<p style="font-size:12px; color:rgba(255,255,255,0.5); margin-top:4px;">Aperçu des ${MAX_VISIBLE} premiers niveaux sur ${subject.lessons.length} (triés par séquences).</p>` : ''}
                 </div>
                 <svg viewBox="0 0 600 210" style="width:100%; height:auto; display:block; margin-top:6px;">
                     <path d="${pathD}" fill="none" stroke="rgba(200,168,75,0.2)" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>
                     ${nodesSvg}
                 </svg>
+                ${sequencesHtml}
             </div>
         </section>`;
     }
@@ -6459,9 +6519,12 @@ function initDashboard() {
             overlay.setAttribute('aria-modal', 'true');
             document.body.appendChild(overlay);
         }
+        const seqEyebrow = (lesson && lesson.sequenceTitle)
+            ? `Séquence ${lesson.sequenceIndex} · ${lesson.sequenceTitle}`
+            : (lesson ? lesson.title : '');
         overlay.dataset.quizKey = quizKey || '';
         overlay.innerHTML = `<div class="dash-modal">
-            <div class="dash-eyebrow">${escapeHtml(subject ? subject.name : '')} · ${escapeHtml(lesson ? lesson.title : '')}</div>
+            <div class="dash-eyebrow">${escapeHtml(subject ? subject.name : '')} · ${escapeHtml(seqEyebrow)}</div>
             ${metaStripHtml}
             ${chronoHtml}
             ${comboBarHtml}
