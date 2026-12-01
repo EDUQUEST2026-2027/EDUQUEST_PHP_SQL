@@ -23,7 +23,7 @@
 
 /* ================= 1. MANIFESTE DE PRÉCACHAGE ================= */
 
-const CACHE_NAME = 'eduquest-cache-v2.2.0';
+const CACHE_NAME = 'eduquest-cache-v2.3.0';
 const PRECACHE_CONCURRENCY = 6;
 
 /** Ressources cœur précachées avec `credentials: 'omit'` (coquilles anonymes uniquement). */
@@ -41,6 +41,7 @@ const CORE_PRECACHE_URLS = [
   'css/admin.css',
   'js/core/icons.js',
   'js/core/curriculum.js',
+  'js/core/question-expander.js',
   'js/app.js',
   'js/server-sync.js',
   'js/db.js',

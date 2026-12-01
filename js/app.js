@@ -3484,8 +3484,6 @@ function initMap() {
             if (attempt._committed) return { isFirstSuccess: false, xpGained: 0, coinsGained: 0, scoreGained: 0, multiplier: 1, streak: 0 };
             attempt._committed = true;
         }
-        const cfg = getSiteConfigSafe();
-        const strictAntiCheat = cfg.strictStarsAntiCheat !== false;
         const clampedStars = Math.max(0, Math.min(3, parseInt(starsEarned, 10) || 0));
         const isFirstSuccess = !skipRewards && progress.levels[currentModalLevel].stars === 0 && clampedStars > 0;
         if (clampedStars > progress.levels[currentModalLevel].stars) {
@@ -3495,10 +3493,10 @@ function initMap() {
             progress.levels[currentModalLevel + 1].unlocked = true;
         }
 
-        const hadUnshieldedError = attempt && GameRules && typeof GameRules.effectiveAttempts === 'function'
-            ? GameRules.effectiveAttempts(attempt.attempts, attempt.usedShield) > 1
-            : (clampedStars < 3);
-        if ((!strictAntiCheat || !hadUnshieldedError) && typeof DB !== 'undefined' && typeof DB.clearLevelAttempt === 'function') {
+        // Une fois le niveau terminé avec succès (1★, 2★ ou 3★), on réinitialise le compteur
+        // d'échecs persistés : l'anti-triche reste actif si l'élève recharge en cours de tentative
+        // ratée, mais il peut désormais rejouer un niveau réussi à 1★/2★ pour viser 3★ sur une nouvelle question.
+        if (clampedStars > 0 && typeof DB !== 'undefined' && typeof DB.clearLevelAttempt === 'function') {
             DB.clearLevelAttempt(effectiveSubjectId, niveauActuel, currentModalLevel - 1);
         }
 
@@ -3861,24 +3859,35 @@ function initMap() {
                 quizZone.hidden = false;
                 starsZone.hidden = true;
 
-                // Recharge l'historique anti-triche persisté pour ce niveau !
-                // Si l'élève a déjà fait une erreur puis quitté/rechargé la page :
-                //  - attempts démarre au nombre d'échecs persistés (max 2 étoiles, jamais 3 !)
-                //  - salt > 0 + failedSignatures → question réinitialisée vers une nouvelle question !
-                const persisted = (typeof DB !== 'undefined' && typeof DB.getLevelAttempt === 'function')
+                // Recharge l'historique anti-triche persisté pour ce niveau.
+                // Migration transparente : si ce niveau était déjà réussi (1★/2★) avec un ancien
+                // bloc d'échecs non effacé (schema < 2), on le nettoie pour permettre un réessai à 3★.
+                let persisted = (typeof DB !== 'undefined' && typeof DB.getLevelAttempt === 'function')
                     ? DB.getLevelAttempt(effectiveSubjectId, niveauActuel, currentModalLevel - 1)
                     : { fails: 0, usedShield: false, questionSalt: 0, failedSignatures: [] };
+                const alreadyCompletedStars = (progress && progress.levels && progress.levels[currentModalLevel])
+                    ? (parseInt(progress.levels[currentModalLevel].stars, 10) || 0)
+                    : 0;
+                if (alreadyCompletedStars > 0 && persisted.fails > 0 && persisted.schema !== 2) {
+                    if (typeof DB !== 'undefined' && typeof DB.clearLevelAttempt === 'function') {
+                        DB.clearLevelAttempt(effectiveSubjectId, niveauActuel, currentModalLevel - 1);
+                    }
+                    persisted = { fails: 0, usedShield: false, questionSalt: (persisted.questionSalt || 0) + 1, failedSignatures: persisted.failedSignatures || [] };
+                }
 
                 const requestedLevel = currentModalLevel;
-                const initialVariant = persisted.questionSalt > 0
-                    ? (persisted.questionSalt % 3)
+                const initialSalt = (alreadyCompletedStars > 0 && !(persisted.questionSalt > 0))
+                    ? (1 + Math.floor(Math.random() * 12))
+                    : (persisted.questionSalt || 0);
+                const initialVariant = initialSalt > 0
+                    ? (initialSalt % 3)
                     : Math.floor(Math.random() * 3);
 
                 currentAttempt = QuizSession.createAttempt({
                     attempts: persisted.fails || 0,
                     usedShield: Boolean(persisted.usedShield),
                     variant: initialVariant,
-                    salt: persisted.questionSalt || 0,
+                    salt: initialSalt,
                     failedSignatures: Array.isArray(persisted.failedSignatures) ? persisted.failedSignatures.slice() : [],
                     checking: 'loading',
                     chronoDuration: (typeof QuizTimer !== 'undefined') ? QuizTimer.getConfiguredDuration() : 45,
@@ -6700,19 +6709,35 @@ function initDashboard() {
     window._dashOpenQuiz = async function (subjectId, lessonIndex) {
         stopDashTimer();
         const currentNiv = currentNiveau();
-        const persisted = (typeof DB !== 'undefined' && typeof DB.getLevelAttempt === 'function')
+        let persisted = (typeof DB !== 'undefined' && typeof DB.getLevelAttempt === 'function')
             ? DB.getLevelAttempt(subjectId, currentNiv, lessonIndex)
             : { fails: 0, usedShield: false, questionSalt: 0, failedSignatures: [] };
+        const subjectForReplay = DASH_SUBJECTS.find(s => s.id === subjectId) || null;
+        const mapProgForReplay = (subjectForReplay && typeof DB !== 'undefined' && typeof DB.getProgressSync === 'function')
+            ? DB.getProgressSync(subjectForReplay.name, currentNiv)
+            : null;
+        const alreadyStarsDash = (mapProgForReplay && mapProgForReplay.levels && mapProgForReplay.levels[lessonIndex + 1])
+            ? (parseInt(mapProgForReplay.levels[lessonIndex + 1].stars, 10) || 0)
+            : 0;
+        if (alreadyStarsDash > 0 && persisted.fails > 0 && persisted.schema !== 2) {
+            if (typeof DB !== 'undefined' && typeof DB.clearLevelAttempt === 'function') {
+                DB.clearLevelAttempt(subjectId, currentNiv, lessonIndex);
+            }
+            persisted = { fails: 0, usedShield: false, questionSalt: (persisted.questionSalt || 0) + 1, failedSignatures: persisted.failedSignatures || [] };
+        }
 
-        const initialVariant = persisted.questionSalt > 0
-            ? (persisted.questionSalt % 3)
+        const initialSalt = (alreadyStarsDash > 0 && !(persisted.questionSalt > 0))
+            ? (1 + Math.floor(Math.random() * 12))
+            : (persisted.questionSalt || 0);
+        const initialVariant = initialSalt > 0
+            ? (initialSalt % 3)
             : Math.floor(Math.random() * 3);
 
         state.quiz = QuizSession.createAttempt({
             subjectId,
             lessonIndex,
             variant: initialVariant,
-            salt: persisted.questionSalt || 0,
+            salt: initialSalt,
             attempts: persisted.fails || 0,
             usedShield: Boolean(persisted.usedShield),
             failedSignatures: Array.isArray(persisted.failedSignatures) ? persisted.failedSignatures.slice() : [],
@@ -6781,12 +6806,9 @@ function initDashboard() {
             : 0;
         const isFirstSuccess = existingLvlStars === 0 && lessonIndex >= (state.progress[subjectId] || 0);
 
-        // Anti-triche 3★ pilotable en admin (conserve le plafond si erreur et mode strict actif)
-        const strictAntiCheat = getSiteConfigSafe().strictStarsAntiCheat !== false;
-        const hadUnshieldedError = GameRules && typeof GameRules.effectiveAttempts === 'function'
-            ? GameRules.effectiveAttempts(attempts, usedShield) > 1
-            : (stars < 3);
-        if ((!strictAntiCheat || !hadUnshieldedError) && typeof DB !== 'undefined' && typeof DB.clearLevelAttempt === 'function') {
+        // Une fois le niveau réussi (1★, 2★ ou 3★), on efface les échecs persistés afin que
+        // l'élève puisse rejouer le niveau sur une nouvelle question et améliorer sa note jusqu'à 3★.
+        if (stars > 0 && typeof DB !== 'undefined' && typeof DB.clearLevelAttempt === 'function') {
             DB.clearLevelAttempt(subjectId, currentNiveau(), lessonIndex);
         }
 

@@ -168,4 +168,44 @@ test.describe('Priorité 2 — Qualité, diversité multi-formats & difficulté 
         assert.equal(appPick.difficultyTier, 'approfondissement');
         assert.ok(appPick.lesson.difficulty >= 2);
     });
+
+    test('Capacité massive : >= 300 questions authentiquement distinctes et valides sur un échantillon complet + 150 niveaux consécutifs sans répétition', () => {
+        const samplePairs = [
+            ['maths', '6eme'], ['maths', 'terminale'], ['maths', 'bts2'],
+            ['francais', '4eme'], ['histoire', '3eme'], ['emc', 'terminale'],
+            ['svt', '1ere'], ['cybersecurite', 'bts1'], ['reseaux', 'bts2'],
+            ['comptabilite', 'bts1'], ['pse', '1ere'], ['spectacle', '2nde'],
+        ];
+        for (const [sid, niv] of samplePairs) {
+            const ext = QuestionBank.extend({ id: sid, lessons: [] }, 300, niv);
+            const sigs = new Set();
+            const formats = new Set();
+            for (const l of ext.lessons) {
+                assert.equal(AdminStore.validateLesson(l), null, `${sid} (${niv}) invalide`);
+                if (l.type === 'texte_a_choix' && Array.isArray(l.choices)) {
+                    for (const opt of l.choices.flat()) {
+                        assert.ok(String(opt || '').length <= 40, `Option <select> trop longue (${opt.length} car.) sur ${sid} (${niv}): ${opt}`);
+                    }
+                    const qNorm = String(l.q || '').trim().toLowerCase();
+                    const bNorm = String(l.textWithBlanks || '').trim().toLowerCase();
+                    assert.ok(qNorm.length < 25 || !bNorm.includes(qNorm), `Énoncé dupliqué dans texte_a_choix sur ${sid} (${niv})`);
+                }
+                sigs.add(QuestionBank.questionSignature(l));
+                formats.add(l.type);
+            }
+            assert.equal(sigs.size, 300, `${sid} (${niv}) doit produire 300 questions distinctes (obtenu ${sigs.size})`);
+            assert.ok(formats.size >= 4, `${sid} (${niv}) doit varier >= 4 formats`);
+        }
+
+        // Anti-répétition AdaptiveEngine sur 150 parties consécutives (> 100 niveaux)
+        for (const [sid, niv] of [['maths', '3eme'], ['emc', 'terminale'], ['cybersecurite', 'bts1']]) {
+            AdaptiveEngine.resetAll();
+            const seen = new Set();
+            for (let i = 0; i < 150; i++) {
+                const pick = AdaptiveEngine.pickLocalQuestion({ subjectId: sid, levelIndex: i % 100, niveau: niv, adaptiveMode: true });
+                seen.add(pick.signature);
+            }
+            assert.equal(seen.size, 150, `AdaptiveEngine ne doit répéter aucune question sur 150 niveaux (${sid} ${niv})`);
+        }
+    });
 });

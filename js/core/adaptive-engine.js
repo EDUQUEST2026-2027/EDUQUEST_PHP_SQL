@@ -35,9 +35,9 @@
 
     /* ================= 1. CONSTANTES & MÉTADONNÉES DES PALIERS ================= */
 
-    /** Taille maximale des fenêtres glissantes persistées par compartiment. */
-    const MAX_SEEN_SIGNATURES = 240;
-    const MAX_RECENT_QUESTIONS = 30;
+    /** Taille maximale des fenêtres glissantes persistées par compartiment (supporte 300+ niveaux sans répétition). */
+    const MAX_SEEN_SIGNATURES = 600;
+    const MAX_RECENT_QUESTIONS = 60;
     const MAX_RECENT_RESULTS = 8;
 
     /** Métadonnées d'affichage des trois paliers de difficulté adaptative. */
@@ -499,12 +499,12 @@
                 }
             }
 
-            // Explorer jusqu'à 96 candidats distincts (s'arrête dès le premier inédit optimal)
+            // Explorer jusqu'à 160 candidats distincts (s'arrête dès le premier inédit optimal)
             const candidateSigs = new Set(candidates.map(c => c.sig));
             const genOpts = targetDifficulty ? { targetDifficulty } : null;
-            for (let attempt = 0; attempt < 96; attempt++) {
-                const variant = cleanSalt + (attempt % 7) + (tier === 'approfondissement' ? 2 : 0);
-                const idxOffset = attempt < 6 ? attempt : (attempt * 3 + Math.floor(attempt / 5));
+            for (let attempt = 0; attempt < 160; attempt++) {
+                const variant = cleanSalt + (attempt % 13) + (tier === 'approfondissement' ? 2 : 0) + Math.floor(attempt / 24) * 5;
+                const idxOffset = attempt < 8 ? attempt : (attempt * 3 + Math.floor(attempt / 4));
                 const targetIdx = Math.max(0, baseIdx + tierIndexShift + idxOffset);
                 const generated = qb.generateOne(sid, targetIdx, norm, variant, genOpts);
                 if (generated) {

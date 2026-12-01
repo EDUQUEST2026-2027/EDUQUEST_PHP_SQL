@@ -2323,16 +2323,17 @@ const DB = (() => {
      * Normalise une entrée de tentative brute avec valeurs par défaut sûres.
      *
      * @param {Object|null|undefined} entry - Entrée stockée pour un créneau.
-     * @returns {{fails: number, usedShield: boolean, questionSalt: number, failedSignatures: string[], lastFailedSig: string|null, lastProviderId: string|null}}
+     * @returns {{schema: number, fails: number, usedShield: boolean, questionSalt: number, failedSignatures: string[], lastFailedSig: string|null, lastProviderId: string|null}}
      */
     function _parseAttemptEntry(entry) {
         if (!entry || typeof entry !== 'object') {
-            return { fails: 0, usedShield: false, questionSalt: 0, failedSignatures: [], lastFailedSig: null, lastProviderId: null };
+            return { schema: 2, fails: 0, usedShield: false, questionSalt: 0, failedSignatures: [], lastFailedSig: null, lastProviderId: null };
         }
         const sigs = Array.isArray(entry.failedSignatures)
             ? entry.failedSignatures.filter(Boolean)
             : (entry.lastFailedSig ? [entry.lastFailedSig] : []);
         return {
+            schema: Math.max(1, parseInt(entry.schema, 10) || 1),
             fails: Math.max(0, parseInt(entry.fails, 10) || 0),
             usedShield: Boolean(entry.usedShield),
             questionSalt: Math.max(0, parseInt(entry.questionSalt, 10) || 0),
@@ -2377,6 +2378,7 @@ const DB = (() => {
             if (sigs.length > 20) sigs.splice(0, sigs.length - 20);
         }
         const updated = {
+            schema: 2,
             fails: cur.fails + 1,
             usedShield: Boolean(cur.usedShield || opts.usedShield || opts.shieldAbsorbed),
             questionSalt: cur.questionSalt + 1,

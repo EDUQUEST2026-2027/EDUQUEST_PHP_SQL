@@ -89,7 +89,8 @@ if (!/CREATE TABLE IF NOT EXISTS questions_bank/i.test(sqlSrc)) {
 }
 console.log('[2/3] Parité SQL creation_tables.txt :', sqlSubjects.size, 'matières vérifiées.');
 
-// 3. Audit qualité de la banque de questions (43 matières × classes autorisées × 50 niveaux)
+// 3. Audit qualité de la banque de questions (43 matières × classes autorisées × 300 questions)
+const TARGET_PER_PAIR = 300;
 const typeCounts = {};
 const diffCounts = { 1: 0, 2: 0, 3: 0 };
 let totalGen = 0;
@@ -99,10 +100,12 @@ let lowDivPairs = 0;
 let shortExpCount = 0;
 let missingChapCount = 0;
 let fallbackOptCount = 0;
+let longSelectOptCount = 0;
+let dupPromptSelectCount = 0;
 
 for (const s of Curriculum.SUBJECTS) {
     for (const niv of s.allowedNiveaux) {
-        const ext = QuestionBank.extend({ id: s.id, lessons: [] }, 50, niv);
+        const ext = QuestionBank.extend({ id: s.id, lessons: [] }, TARGET_PER_PAIR, niv);
         const seenSigs = new Set();
         const formats = new Set();
         let dups = 0;
@@ -117,6 +120,23 @@ for (const s of Curriculum.SUBJECTS) {
             if (Array.isArray(lesson.opts) && lesson.opts.some(o => String(o).startsWith('Autre réponse'))) {
                 fallbackOptCount++;
             }
+            if (t === 'texte_a_choix' && Array.isArray(lesson.choices)) {
+                const flatChoices = lesson.choices.flat();
+                if (flatChoices.some(c => String(c || '').length > 40)) {
+                    longSelectOptCount++;
+                    if (longSelectOptCount <= 10) {
+                        errors.push(`[UI] Option <select> trop longue (> 40 car.) sur ${s.id} (${niv}) : ${flatChoices.find(c => String(c || '').length > 40)}`);
+                    }
+                }
+                const normQ = String(lesson.q || '').trim().toLowerCase();
+                const normBody = String(lesson.textWithBlanks || '').trim().toLowerCase();
+                if (normQ.length >= 25 && normBody.includes(normQ)) {
+                    dupPromptSelectCount++;
+                    if (dupPromptSelectCount <= 10) {
+                        errors.push(`[UI] Énoncé dupliqué dans texte_a_choix sur ${s.id} (${niv}) : ${lesson.q}`);
+                    }
+                }
+            }
             const err = AdminStore.validateLesson(lesson);
             if (err) {
                 invalidCount++;
@@ -128,7 +148,7 @@ for (const s of Curriculum.SUBJECTS) {
         }
         if (dups > 0) {
             dupPairs++;
-            errors.push(`[Bank] Doublons sur 50 niveaux pour ${s.id} (${niv}) : ${dups}`);
+            errors.push(`[Bank] Doublons sur ${TARGET_PER_PAIR} questions pour ${s.id} (${niv}) : ${dups}`);
         }
         if (formats.size < 4) {
             lowDivPairs++;
@@ -140,6 +160,8 @@ for (const s of Curriculum.SUBJECTS) {
 if (shortExpCount > 0) errors.push(`[Bank] ${shortExpCount} explications trop courtes (< 30 caractères).`);
 if (missingChapCount > 0) errors.push(`[Bank] ${missingChapCount} questions sans chapitre officiel.`);
 if (fallbackOptCount > 0) errors.push(`[Bank] ${fallbackOptCount} options de secours « Autre réponse ».`);
+if (longSelectOptCount > 0) errors.push(`[UI] ${longSelectOptCount} questions texte_a_choix avec option > 40 caractères.`);
+if (dupPromptSelectCount > 0) errors.push(`[UI] ${dupPromptSelectCount} questions texte_a_choix répétant l'énoncé.`);
 
 console.log('[3/3] Banque de questions :', {
     totalGen,
@@ -151,6 +173,8 @@ console.log('[3/3] Banque de questions :', {
     shortExpCount,
     missingChapCount,
     fallbackOptCount,
+    longSelectOptCount,
+    dupPromptSelectCount,
 });
 
 if (warnings.length > 0) {

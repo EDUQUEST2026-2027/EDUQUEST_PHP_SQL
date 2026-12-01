@@ -50,6 +50,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/question-expander.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/question-bank.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/quiz-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>

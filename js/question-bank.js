@@ -5241,6 +5241,15 @@ const QuestionBank = (() => {
         return null;
     })();
 
+    const _Expander = (() => {
+        if (typeof globalThis !== 'undefined' && globalThis.QuestionExpander) return globalThis.QuestionExpander;
+        if (typeof window !== 'undefined' && window.QuestionExpander) return window.QuestionExpander;
+        if (typeof require === 'function') {
+            try { return require('./core/question-expander.js'); } catch { return null; }
+        }
+        return null;
+    })();
+
     /** Ensembles disjoints des niveaux par cycle (invariants d'étanchéité Collège ↔ Lycée/BTS). */
     const COLLEGE_LEVEL_SET = new Set(['6eme', '5eme', '4eme', '3eme']);
     const LYCEE_LEVEL_SET = new Set(['2nde', '1ere', 'terminale', 'bts1', 'bts2']);
@@ -5586,30 +5595,39 @@ const QuestionBank = (() => {
             };
         }
 
-        // Mode texte_a_choix (menu déroulant contextualisé) — invariant strict : exactement 1 trou ___
+        // Mode texte_a_choix (menu déroulant contextualisé) — invariants stricts :
+        // 1) exactement 1 trou ___
+        // 2) toutes les propositions doivent être courtes (<= 40 car.) pour ne jamais faire déborder le <select>
+        // 3) jamais de répétition de l'énoncé entre `q` et `textWithBlanks`
         const qBlanks = (String(fact.q || '').match(/_{3,}|\[_{3,}\]/g) || []).length;
         const expBlanks = textWithBlanks ? (textWithBlanks.match(/_{3,}|\[_{3,}\]/g) || []).length : 0;
         let target = rawCorrect;
         let promptSentence = '';
-        if (qBlanks === 1) {
-            promptSentence = String(fact.q).trim();
-            target = rawCorrect;
-        } else if (expBlanks === 1 && blankTarget) {
+        let headerQ = '';
+        if (expBlanks === 1 && blankTarget) {
+            headerQ = String(fact.q || '').replace(/_{3,}|\[_{3,}\]/g, '(…)').trim();
             promptSentence = textWithBlanks;
             target = blankTarget;
+        } else if (qBlanks === 1) {
+            headerQ = 'Complète la phrase en choisissant la bonne réponse :';
+            promptSentence = String(fact.q).trim();
+            target = rawCorrect;
         } else {
-            const cleanQ = String(fact.q || '').replace(/_{3,}|\[_{3,}\]/g, '(…)').trim();
-            promptSentence = `${cleanQ} → Réponse exacte : ___.`;
+            headerQ = String(fact.q || '').replace(/_{3,}|\[_{3,}\]/g, '(…)').trim();
+            promptSentence = 'Réponse attendue : ___.';
             target = rawCorrect;
         }
         if ((promptSentence.match(/_{3,}|\[_{3,}\]/g) || []).length !== 1) return null;
         const wrongChoices = cleanWrongs.map(w => (target === coreNoArt && blankTarget) ? _stripArticle(_stripParens(w)) || w : w);
         const uniqueChoices = uniqueStringWrongs(target, wrongChoices);
-        const { opts } = shuffleOptions([target, ...uniqueChoices], 0, rng);
+        const allChoices = [target, ...uniqueChoices];
+        // Les réponses longues (phrases complètes > 40 car.) doivent rester en QCM multi-lignes, jamais en <select>
+        if (allChoices.some(c => String(c || '').length > 40)) return null;
+        const { opts } = shuffleOptions(allChoices, 0, rng);
         return {
             type: 'texte_a_choix',
             title: 'Niveau ' + (index + 1),
-            q: `Sélectionne le bon terme dans la liste : ${fact.q}`,
+            q: headerQ,
             textWithBlanks: promptSentence,
             choices: [opts],
             blanks: [[target]],
@@ -5710,13 +5728,13 @@ const QuestionBank = (() => {
                 hint: 'Saisis directement la valeur exacte (sans espace superflu).',
                 exp: baseLesson.exp || `Le résultat exact est ${correctStr}.`,
             };
-        } else if (slot === 6) {
+        } else if (slot === 6 && baseLesson.opts.every(o => String(o || '').length <= 36)) {
             const { opts } = shuffleOptions(baseLesson.opts, baseLesson.correct, rng);
             chosen = {
                 type: 'texte_a_choix',
                 title: baseLesson.title,
-                q: `Complète le résultat : ${baseLesson.q}`,
-                textWithBlanks: `${baseLesson.q} → Le résultat exact vaut ___.`,
+                q: baseLesson.q,
+                textWithBlanks: 'Résultat exact : ___.',
                 choices: [opts],
                 blanks: [[correctStr]],
                 difficulty: targetDifficulty || 1,
@@ -5774,9 +5792,22 @@ const QuestionBank = (() => {
         const targetDifficulty = (options && Number.isInteger(options.targetDifficulty)) ? options.targetDifficulty : null;
         const rng = seededRng(hashSeed(canonId + ':' + norm + ':' + safeIndex + ':v' + safeVariant));
 
-        // Pour les matières qui ont un générateur procédural, on alterne intelligemment
-        // pour offrir une variété élevée sans répétition de questions fixes.
+        // Pour les matières qui ont un générateur procédural, on alterne entre :
+        // - générateur procédural natif (index impair sur les 24 premiers niveaux)
+        // - FACT_BANKS multi-formats (index pair sur la passe 0)
+        // - QuestionExpander haute capacité (> 600 questions uniques/couple) dès que le vivier tourne ou en alternance
         const hasProcedural = HAS_PROCEDURAL_SET.has(canonId);
+        const hasExpander = Boolean(_Expander && typeof _Expander.generateExpandedLesson === 'function' && _Expander.hasDomain(canonId));
+        const expanderSlot = safeIndex * 11 + safeVariant * 137 + 1;
+
+        // Intercalage harmonieux de QuestionExpander (1 niveau sur 3 dès le début, et majoritaire au-delà du niveau 30 / variantes >= 2)
+        if (hasExpander && ((safeIndex >= 28 && (safeIndex + safeVariant) % 2 === 0) || (safeVariant >= 2 && (safeIndex + safeVariant) % 2 === 1) || ((safeIndex + safeVariant) % 5 === 4))) {
+            const expanded = _Expander.generateExpandedLesson(canonId, norm, expanderSlot, targetDifficulty);
+            if (expanded) {
+                return enrichLesson(expanded, canonId, norm, safeIndex, targetDifficulty);
+            }
+        }
+
         const useProcedural = hasProcedural && ((safeIndex + safeVariant) % 2 === 1);
 
         if (useProcedural) {
@@ -5832,9 +5863,9 @@ const QuestionBank = (() => {
                     const wrongs = proc.opts.filter((_, idx) => idx !== proc.correct);
                     const pseudoFact = { q: proc.q, correct: correctStr, wrongs, exp: proc.exp || '', difficulty: proc.difficulty || 2 };
                     if (procStep % 3 === 1) {
-                        proc = buildVraiFauxFromFact(pseudoFact, safeIndex, rng, procStep % 2 === 0 ? 'true' : 'false');
+                        proc = buildVraiFauxFromFact(pseudoFact, safeIndex, rng, procStep % 2 === 0 ? 'true' : 'false') || proc;
                     } else if (procStep % 3 === 2) {
-                        proc = buildClozeFromFact(pseudoFact, safeIndex, rng, 'texte_a_choix');
+                        proc = buildClozeFromFact(pseudoFact, safeIndex, rng, 'texte_a_choix') || proc;
                     }
                 }
                 return enrichLesson(proc, canonId, norm, safeIndex, targetDifficulty);
@@ -5991,21 +6022,41 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon distincte (ou meilleur candidat si vivier épuisé).
      */
     function generateDistinctVariant(subjectId, idx, norm, startVar, forbiddenSet) {
+        const canonId = canonicalSubjectId(subjectId);
         const isTaken = (cand) => {
             if (!forbiddenSet || !cand) return false;
             const sig = questionSignature(cand);
-            return Boolean((sig && forbiddenSet.has(sig)) || (cand.q && forbiddenSet.has(cand.q)));
+            if (sig && forbiddenSet.has(sig)) return true;
+            if (cand.type !== 'texte_a_choix' && cand.type !== 'texte_a_trous' && cand.q && forbiddenSet.has(cand.q)) {
+                return true;
+            }
+            return false;
         };
         let candidate = QuestionBank.generateOne(subjectId, idx, norm, startVar);
         if (!isTaken(candidate)) {
             return candidate;
         }
+        // Phase 1 : explorer les décalages de la banque & générateurs natifs
         for (let step = 1; step <= 48; step++) {
             const tryIdx = step <= 16 ? idx : (idx + step);
             const tryVar = startVar + step * 3;
             const next = QuestionBank.generateOne(subjectId, tryIdx, norm, tryVar);
             if (next && next.q && !isTaken(next)) {
                 return { ...next, title: next.chapter || ('Niveau ' + (idx + 1)) };
+            }
+        }
+        // Phase 2 : puiser directement dans QuestionExpander (capacité > 800 questions uniques/couple)
+        if (_Expander && typeof _Expander.generateExpandedLesson === 'function' && _Expander.hasDomain(canonId)) {
+            const diffHint = idx < 20 ? 1 : (idx < 45 ? 2 : 3);
+            const baseSlot = idx * 17 + startVar * 251 + 19;
+            for (let step = 0; step < 140; step++) {
+                const expLesson = _Expander.generateExpandedLesson(canonId, norm, baseSlot + step * 7, step < 60 ? diffHint : null);
+                if (expLesson) {
+                    const enriched = enrichLesson(expLesson, canonId, norm, idx, null);
+                    if (enriched && enriched.q && !isTaken(enriched)) {
+                        return { ...enriched, title: enriched.chapter || ('Niveau ' + (idx + 1)) };
+                    }
+                }
             }
         }
         return candidate;
@@ -6079,7 +6130,11 @@ const QuestionBank = (() => {
             const safeVariant = Math.max(0, Number(variant) || 0);
             const targetDifficulty = (options && Number.isInteger(options.targetDifficulty)) ? options.targetDifficulty : null;
             if (subjectId === 'maths') {
-                const rawMath = generateMathLesson(safeIndex, norm, safeVariant);
+                const useExpMath = Boolean(_Expander && typeof _Expander.generateExpandedLesson === 'function')
+                    && (safeIndex >= 40 || safeVariant >= 2 || (safeIndex + safeVariant) % 3 === 2);
+                const rawMath = useExpMath
+                    ? _Expander.generateExpandedLesson('maths', norm, safeIndex * 13 + safeVariant * 101 + 3, targetDifficulty)
+                    : generateMathLesson(safeIndex, norm, safeVariant);
                 return formatMathMultiType(rawMath, safeIndex, norm, safeVariant, targetDifficulty);
             }
             return generateBankLesson(subjectId, safeIndex, norm, safeVariant, options);

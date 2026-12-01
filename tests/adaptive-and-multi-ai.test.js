@@ -130,9 +130,46 @@ test('Anti-triche Étoiles & Réinitialisation sur échec (DB + QuizSession)', a
         assert.equal(attempt2.attempts, 2, 'Tentative cumulée = 1 échec persisté + 1 réussite = 2');
         assert.equal(GameRules.starsFor(attempt2.attempts, attempt2.usedShield), 2, 'Doit donner 2 étoiles MAXIMUM, JAMAIS 3 !');
 
-        // 4. Nettoyage après victoire validée
+        // 4. Nettoyage après victoire validée (même à 1★ ou 2★) → permet un réessai à 3★
         DB.clearLevelAttempt('maths', '6eme', 0);
         assert.equal(DB.getLevelAttempt('maths', '6eme', 0).fails, 0);
+    });
+
+    await t.test('Réessayer un niveau déjà validé à 1★ permet d\'atteindre 3★ tout en gardant l\'anti-triche actif en cours de tentative (schema v2)', async () => {
+        // 1. L'élève échoue deux fois puis termine le niveau avec 1★
+        DB.recordLevelFailure('cybersecurite', 'bts1', 2, { failedSignature: 'sig-1' });
+        const afterFail2 = DB.recordLevelFailure('cybersecurite', 'bts1', 2, { failedSignature: 'sig-2' });
+        assert.equal(afterFail2.schema, 2, 'recordLevelFailure doit marquer schema: 2');
+        assert.equal(DB.getLevelAttempt('cybersecurite', 'bts1', 2).schema, 2, 'getLevelAttempt doit préserver schema: 2');
+        assert.equal(GameRules.starsFor(afterFail2.fails + 1, false), 1, '2 échecs + 1 réussite = 1 étoile');
+
+        // 2. Victoire à 1★ : clearLevelAttempt réinitialise les échecs persistés
+        DB.clearLevelAttempt('cybersecurite', 'bts1', 2);
+        const freshReplay = DB.getLevelAttempt('cybersecurite', 'bts1', 2);
+        assert.equal(freshReplay.fails, 0, 'Après victoire à 1★, le compteur d\'échecs doit revenir à 0 pour le réessai');
+
+        // 3. Réessai réussi du premier coup → 3★ !
+        const replayAttempt = QuizSession.createAttempt({
+            attempts: freshReplay.fails,
+            lesson: { type: 'qcm', q: 'Port HTTPS par défaut ?', opts: ['80', '443', '22', '53'], correct: 1, exp: 'HTTPS utilise le port 443.' },
+            signature: 'qcm|port https|',
+        });
+        await QuizSession.submit(replayAttempt, 1, {
+            subjectId: 'cybersecurite',
+            niveau: 'bts1',
+            levelIndex: 2,
+        }, { AiProvider, DB, GameRules, AdaptiveEngine });
+        assert.equal(replayAttempt.isCorrect, true);
+        assert.equal(GameRules.starsFor(replayAttempt.attempts, replayAttempt.usedShield), 3, 'Un réessai réussi du premier coup doit donner 3★');
+
+        // 4. Ancienne entrée héritée (sans champ schema) → parsée en schema 1 pour migration transparente
+        const attemptsKey = Object.keys(localStorage._store || {}).find(k => k.startsWith('eduquest_attempts_')) || 'eduquest_attempts_guest';
+        localStorage.setItem(attemptsKey, JSON.stringify({
+            'cybersecurite::bts1::2': { fails: 2, usedShield: false, questionSalt: 2, failedSignatures: ['old-sig'] },
+        }));
+        const legacy = DB.getLevelAttempt('cybersecurite', 'bts1', 2);
+        assert.equal(legacy.fails, 2);
+        assert.equal(legacy.schema, 1, 'Les anciennes entrées sans schema doivent être reconnues comme schema 1');
     });
 });
 
