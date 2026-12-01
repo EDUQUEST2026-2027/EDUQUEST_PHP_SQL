@@ -48,114 +48,68 @@ const AdminStore = (() => {
     /* =======================================================================
        1. CONSTANTES & RÉFÉRENTIELS OFFICIELS
        =======================================================================
-       Ensembles de niveaux partagés par les règles de filières et de matières,
-       suivis des catalogues par défaut (jamais mutés en place).
+       Délègue la source unique de vérité pédagogique à `Curriculum`
+       (`js/core/curriculum.js`), chargé en navigateur ou via `require` Node.
        ======================================================================= */
+
+    const _Curriculum = (() => {
+        if (typeof globalThis !== 'undefined' && globalThis.Curriculum) return globalThis.Curriculum;
+        if (typeof window !== 'undefined' && window.Curriculum) return window.Curriculum;
+        if (typeof require === 'function') {
+            try { return require('./core/curriculum.js'); } catch { return null; }
+        }
+        return null;
+    })();
 
     // Clé localStorage unique pour toute la configuration administrateur (schéma v1)
     const LS_KEY = 'eduquest_admin_data';
 
-    // Ensembles canoniques de classes utilisés par DEFAULT_FILIERES et SUBJECT_DEFAULT_RULES
-    const ALL_NIVEAUX = ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2'];
-    const COLLEGE_ONLY = ['6eme', '5eme', '4eme', '3eme'];
-    const COLLEGE_LYCEE = ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale'];
-    const FROM_5EME_TO_BTS = ['5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2'];
-    const LYCEE_ONLY = ['2nde', '1ere', 'terminale'];
-    const LYCEE_1ERE_TLE = ['1ere', 'terminale'];
-    const LYCEE_BTS = ['2nde', '1ere', 'terminale', 'bts1', 'bts2'];
-    const BTS_ONLY = ['bts1', 'bts2'];
+    // Ensembles canoniques de classes (hérités de Curriculum)
+    const ALL_NIVEAUX = _Curriculum ? Array.from(_Curriculum.ALL_NIVEAUX) : ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2'];
+    const COLLEGE_ONLY = _Curriculum ? Array.from(_Curriculum.COLLEGE_ONLY) : ['6eme', '5eme', '4eme', '3eme'];
+    const COLLEGE_LYCEE = _Curriculum ? Array.from(_Curriculum.COLLEGE_LYCEE) : ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale'];
+    const FROM_5EME_TO_BTS = _Curriculum ? Array.from(_Curriculum.FROM_5EME_TO_BTS) : ['5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2'];
+    const LYCEE_ONLY = _Curriculum ? Array.from(_Curriculum.LYCEE_ONLY) : ['2nde', '1ere', 'terminale'];
+    const LYCEE_1ERE_TLE = _Curriculum ? Array.from(_Curriculum.LYCEE_1ERE_TLE) : ['1ere', 'terminale'];
+    const LYCEE_BTS = _Curriculum ? Array.from(_Curriculum.LYCEE_BTS) : ['2nde', '1ere', 'terminale', 'bts1', 'bts2'];
+    const BTS_ONLY = _Curriculum ? Array.from(_Curriculum.BTS_ONLY) : ['bts1', 'bts2'];
 
-    // Filières / voies officielles (Lycée Général, Technologique, Professionnel & Post-Bac BTS — 18 filières)
-    // Chaque filière précise ses niveaux d'études autorisés (cohérence stricte 2nde / 1ère-Tle / BTS).
-    const DEFAULT_FILIERES = [
-        { id: 'generale', label: 'Voie Générale', shortLabel: 'Générale', icon: '📚', enabled: true, allowedNiveaux: LYCEE_ONLY, desc: 'Tronc commun et spécialités du lycée général (SES, NSI, HGGSP, SI, HLP, LLCE, Sciences & Arts)' },
-        { id: 'nsi_spe', label: 'Spécialité NSI & Numérique', shortLabel: 'Spé NSI', icon: '💻', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Parcours informatique, algorithmique, développement/BDD, réseaux, cybersécurité, SIN et SI (1ère/Tle)' },
-        { id: 'stmg', label: 'STMG (Management & Gestion)', shortLabel: 'STMG', icon: '📊', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Management (MSGN), Droit & Économie, Mercatique, Gestion-Finance (Comptabilité), RH & Comm et SIG' },
-        { id: 'sti2d', label: 'STI2D (Industrie & Dév. Durable)', shortLabel: 'STI2D', icon: '⚙️', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'I2D (ITEC), SIN, Architecture & Habitat (AC), Énergie & Électrotechnique (EE), Électronique et SI' },
-        { id: 'ciel', label: 'CIEL (Cyber, Réseaux & Électronique)', shortLabel: 'CIEL', icon: '🛡️', enabled: true, allowedNiveaux: LYCEE_BTS, desc: 'Bac Pro & BTS CIEL : Cybersécurité, Réseaux & Systèmes, Électronique, SIN, Dév/BDD, NSI, Droit IT & PSE' },
-        { id: 'st2s', label: 'ST2S (Santé & Social)', shortLabel: 'ST2S', icon: '🩺', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Sciences Sanitaires & Sociales (STSS), Biologie & Physiopathologie (BPH), Biotechnologies, Chimie, SVT & PSE' },
-        // --- 12 FILIÈRES OFFICIELLES COMPLÉMENTAIRES (TECHNO, GÉNÉRAL, PRO & BTS) ---
-        { id: 'stl', label: 'STL (Sciences & Tech. de Laboratoire)', shortLabel: 'STL', icon: '🧫', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Biotechnologies, Sciences & Chimie de Labo (SPCL), Biochimie, Biopathologie, Physique-Chimie et SVT' },
-        { id: 'std2a', label: 'STD2A (Design & Arts Appliqués)', shortLabel: 'STD2A', icon: '🎨', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Design & Arts Appliqués, Architecture & Habitat, Arts & Musique, Éco-conception (I2D), Scénographie et Culture' },
-        { id: 'sthr', label: 'STHR (Hôtellerie & Restauration)', shortLabel: 'STHR', icon: '🍽️', enabled: true, allowedNiveaux: LYCEE_ONLY, desc: 'Hôtellerie & Gastronomie, Management (MSGN), Mercatique, Commerce, RH & Comm, Comptabilité, PSE et Langues' },
-        { id: 'stav', label: 'STAV (Agronomie & Vivant)', shortLabel: 'STAV', icon: '🌱', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Agronomie & Écologie, SVT, Biotechnologies, Chimie, PSE, Éco-technologies (I2D), Aménagement et Gestion' },
-        { id: 's2tmd', label: 'S2TMD (Théâtre, Musique & Danse)', shortLabel: 'S2TMD', icon: '🎭', enabled: true, allowedNiveaux: LYCEE_ONLY, desc: 'Arts de la Scène & Culture, Arts & Musique, Design & Scénographie, Humanités (HLP), LLCE et Géopolitique' },
-        { id: 'hlp_llce', label: 'Humanités, Lettres & Langues (HLP)', shortLabel: 'HLP/LLCE', icon: '📖', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Humanités, Littérature & Philosophie (HLP), Langues & Cultures (LLCE), Géopolitique (HGGSP), Arts et Sciences humaines' },
-        { id: 'sciences_spe', label: 'Spécialités Maths & Sciences (PC/SVT)', shortLabel: 'Spé Sciences', icon: '🔬', enabled: true, allowedNiveaux: LYCEE_1ERE_TLE, desc: 'Parcours scientifique complet : Mathématiques, Physique, Chimie, SVT, SI, Labo (SPCL), Biopathologie et NSI' },
-        { id: 'bts_sio', label: 'BTS SIO (Services Informatiques)', shortLabel: 'BTS SIO', icon: '🖥️', enabled: true, allowedNiveaux: BTS_ONLY, desc: 'Options SLAM & SISR : Développement & BDD, Réseaux & Systèmes, Cybersécurité, NSI, SIN, CEJM (Droit-Éco & MSGN)' },
-        { id: 'bts_mco', label: 'BTS MCO (Management Commercial)', shortLabel: 'BTS MCO', icon: '🛒', enabled: true, allowedNiveaux: BTS_ONLY, desc: 'Relation Client & Commerce, Mercatique, Management (MSGN), RH & Comm, Comptabilité-Gestion, CEJM (Droit-Éco) & Langues' },
-        { id: 'bts_cg', label: 'BTS CG (Comptabilité & Gestion)', shortLabel: 'BTS CG', icon: '🧮', enabled: true, allowedNiveaux: BTS_ONLY, desc: 'Comptabilité, Fiscalité & Contrôle de gestion, CEJM (Droit-Éco & MSGN), SI Comptable & SQL (Dév/BDD), RH & Paie' },
-        { id: 'bac_pro_melec', label: 'Bac Pro MELEC (Électricité & Connecté)', shortLabel: 'MELEC', icon: '⚡', enabled: true, allowedNiveaux: LYCEE_ONLY, desc: 'Électrotechnique (NF C 15-100), Électronique, SIN & Domotique, Réseaux connectés, Habitat (AC), I2D et PSE' },
-        { id: 'bac_pro_assp', label: 'Bac Pro ASSP (Soins & Accompagnement)', shortLabel: 'ASSP', icon: '🏥', enabled: true, allowedNiveaux: LYCEE_ONLY, desc: 'STSS (Médico-Social), Biologie & Physiopathologie (BPH & Soins), Biotechnologies & Hygiène, PSE, SVT et Chimie' },
-    ];
+    // Filières officielles (19 voies : Voie Générale, Technologique, Bac Pro & Post-Bac BTS)
+    const DEFAULT_FILIERES = _Curriculum
+        ? _Curriculum.FILIERES.map(f => ({ ...f, allowedNiveaux: Array.from(f.allowedNiveaux) }))
+        : [
+            { id: 'generale', track: 'generale', label: 'Voie Générale', shortLabel: 'Générale', icon: '📚', enabled: true, allowedNiveaux: LYCEE_ONLY, desc: 'Tronc commun et spécialités du lycée général' },
+        ];
 
-    // Règles pédagogiques conformes au programme officiel (Collège, Lycée & BTS, par filière — 43 matières)
-    // - Technologie : Collège uniquement (6e → 3e)
-    // - Allemand (LV1/bilangue/LV2) : dès la 6ème jusqu'au BTS 2
-    // - Espagnol LV2 : dès la 5ème (5e → BTS 2)
-    // - SES : Lycée Général uniquement (2nde → Terminale) — jamais au collège ni en BTS
-    // - HGGSP, HLP, LLCE : Spécialités de 1ère & Terminale uniquement
-    // - Philosophie : Terminale Générale & Technologique uniquement — jamais au collège ni en BTS
-    // - Matières de spécialité & filières alignées sur les cycles exacts (Lycée vs BTS).
-    const SUBJECT_DEFAULT_RULES = {
-        maths: { band: 'all', allowedNiveaux: ALL_NIVEAUX, allowedFilieres: ['all'], specialtyFilieres: ['sciences_spe'] },
-        francais: { band: 'all', allowedNiveaux: ALL_NIVEAUX, allowedFilieres: ['all'], specialtyFilieres: ['hlp_llce'] },
-        histoire: { band: 'all', allowedNiveaux: COLLEGE_LYCEE, allowedFilieres: ['all'], specialtyFilieres: [] },
-        geo: { band: 'all', allowedNiveaux: COLLEGE_LYCEE, allowedFilieres: ['all'], specialtyFilieres: [] },
-        emc: { band: 'all', allowedNiveaux: COLLEGE_LYCEE, allowedFilieres: ['all'], specialtyFilieres: [] },
-        anglais: { band: 'all', allowedNiveaux: ALL_NIVEAUX, allowedFilieres: ['all'], specialtyFilieres: ['hlp_llce'] },
-        allemand: { band: 'all', allowedNiveaux: ALL_NIVEAUX, allowedFilieres: ['all'], specialtyFilieres: ['hlp_llce'] },
-        espagnol: { band: 'all', allowedNiveaux: FROM_5EME_TO_BTS, allowedFilieres: ['all'], specialtyFilieres: ['hlp_llce'] },
-        svt: { band: 'all', allowedNiveaux: COLLEGE_LYCEE, allowedFilieres: ['generale', 'st2s', 'stl', 'sthr', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe', 'bac_pro_assp'], specialtyFilieres: ['st2s', 'stav', 'sciences_spe', 'bac_pro_assp', 'stl'] },
-        physique: { band: 'all', allowedNiveaux: ALL_NIVEAUX, allowedFilieres: ['generale', 'nsi_spe', 'sti2d', 'ciel', 'st2s', 'stl', 'std2a', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe', 'bac_pro_melec', 'bac_pro_assp'], specialtyFilieres: ['stl', 'sciences_spe', 'ciel'] },
-        chimie: { band: 'all', allowedNiveaux: COLLEGE_LYCEE, allowedFilieres: ['generale', 'nsi_spe', 'sti2d', 'ciel', 'st2s', 'stl', 'std2a', 'sthr', 'stav', 'hlp_llce', 'sciences_spe', 'bac_pro_melec', 'bac_pro_assp'], specialtyFilieres: ['stl', 'sciences_spe', 'st2s', 'stav'] },
-        techno: { band: 'college', allowedNiveaux: COLLEGE_ONLY, allowedFilieres: ['all'], specialtyFilieres: [] },
-        arts: { band: 'all', allowedNiveaux: COLLEGE_LYCEE, allowedFilieres: ['generale', 'ciel', 'std2a', 's2tmd', 'hlp_llce', 'bac_pro_melec', 'bac_pro_assp'], specialtyFilieres: ['std2a', 's2tmd'] },
-        philo: { band: 'lycee', allowedNiveaux: ['terminale'], allowedFilieres: ['generale', 'nsi_spe', 'stmg', 'sti2d', 'st2s', 'stl', 'std2a', 'sthr', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe'], specialtyFilieres: ['hlp_llce', 'generale'] },
-        nsi: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['generale', 'nsi_spe', 'sti2d', 'ciel', 'sciences_spe', 'bts_sio'], specialtyFilieres: ['nsi_spe', 'ciel', 'bts_sio'] },
-        ses: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['generale', 'hlp_llce'], specialtyFilieres: ['generale'] },
-        hggsp: { band: 'lycee', allowedNiveaux: LYCEE_1ERE_TLE, allowedFilieres: ['generale', 'hlp_llce', 's2tmd'], specialtyFilieres: ['generale', 'hlp_llce'] },
-        si: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['generale', 'nsi_spe', 'sti2d', 'sciences_spe', 'bac_pro_melec'], specialtyFilieres: ['nsi_spe', 'sti2d', 'generale', 'sciences_spe'] },
-        msgn: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['stmg', 'sthr', 'stav', 'bts_sio', 'bts_mco', 'bts_cg'], specialtyFilieres: ['stmg', 'sthr', 'bts_mco', 'bts_cg', 'bts_sio'] },
-        droit_eco: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['stmg', 'ciel', 'sthr', 'stav', 'bts_sio', 'bts_mco', 'bts_cg', 'bac_pro_melec', 'bac_pro_assp'], specialtyFilieres: ['stmg', 'ciel', 'bts_sio', 'bts_mco', 'bts_cg'] },
-        mercatique: { band: 'lycee', allowedNiveaux: ['1ere', 'terminale', 'bts1', 'bts2'], allowedFilieres: ['stmg', 'sthr', 'bts_mco', 'bts_cg'], specialtyFilieres: ['stmg', 'sthr', 'bts_mco'] },
-        i2d: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['sti2d', 'std2a', 'stav', 'bac_pro_melec'], specialtyFilieres: ['sti2d', 'std2a'] },
-        sin: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['sti2d', 'nsi_spe', 'ciel', 'bts_sio', 'bac_pro_melec'], specialtyFilieres: ['sti2d', 'nsi_spe', 'ciel', 'bac_pro_melec'] },
-        cybersecurite: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['ciel', 'nsi_spe', 'bts_sio'], specialtyFilieres: ['ciel', 'nsi_spe', 'bts_sio'] },
-        reseaux: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['ciel', 'nsi_spe', 'bts_sio', 'bac_pro_melec'], specialtyFilieres: ['ciel', 'nsi_spe', 'bts_sio', 'bac_pro_melec'] },
-        electronique: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['ciel', 'sti2d', 'nsi_spe', 'bac_pro_melec'], specialtyFilieres: ['ciel', 'sti2d', 'bac_pro_melec'] },
-        stss: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['st2s', 'bac_pro_assp'], specialtyFilieres: ['st2s', 'bac_pro_assp'] },
-        // --- 16 MATIÈRES DÉDIÉES AUX FILIÈRES TECHNO, GÉNÉRALES, PRO & BTS ---
-        biotech: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['stl', 'st2s', 'sthr', 'stav', 'sciences_spe', 'bac_pro_assp'], specialtyFilieres: ['stl', 'st2s', 'stav', 'bac_pro_assp'] },
-        design: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['std2a', 's2tmd'], specialtyFilieres: ['std2a', 's2tmd'] },
-        hotellerie: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['sthr'], specialtyFilieres: ['sthr'] },
-        agronomie: { band: 'lycee', allowedNiveaux: LYCEE_1ERE_TLE, allowedFilieres: ['stav'], specialtyFilieres: ['stav'] },
-        spectacle: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['s2tmd', 'std2a', 'hlp_llce'], specialtyFilieres: ['s2tmd', 'std2a'] },
-        hlp: { band: 'lycee', allowedNiveaux: LYCEE_1ERE_TLE, allowedFilieres: ['hlp_llce', 'generale', 's2tmd', 'std2a'], specialtyFilieres: ['hlp_llce', 'generale', 's2tmd'] },
-        dev_bdd: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['bts_sio', 'nsi_spe', 'ciel', 'stmg', 'bts_cg'], specialtyFilieres: ['bts_sio', 'nsi_spe', 'ciel', 'bts_cg'] },
-        commerce: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['bts_mco', 'stmg', 'sthr', 'bts_cg'], specialtyFilieres: ['bts_mco', 'stmg', 'sthr'] },
-        comptabilite: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['bts_cg', 'stmg', 'bts_mco', 'sthr'], specialtyFilieres: ['bts_cg', 'stmg', 'bts_mco'] },
-        electrotech: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['bac_pro_melec', 'sti2d'], specialtyFilieres: ['bac_pro_melec', 'sti2d'] },
-        biopathologie: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['st2s', 'bac_pro_assp', 'stl', 'sciences_spe'], specialtyFilieres: ['st2s', 'bac_pro_assp', 'stl'] },
-        spcl: { band: 'lycee', allowedNiveaux: LYCEE_1ERE_TLE, allowedFilieres: ['stl', 'sciences_spe', 'st2s', 'stav', 'sti2d'], specialtyFilieres: ['stl', 'sciences_spe'] },
-        rh_comm: { band: 'lycee', allowedNiveaux: LYCEE_BTS, allowedFilieres: ['stmg', 'bts_mco', 'bts_cg', 'sthr', 'bts_sio'], specialtyFilieres: ['stmg', 'bts_mco', 'bts_cg', 'sthr'] },
-        architecture_habitat: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['sti2d', 'std2a', 'bac_pro_melec', 'stav', 'sciences_spe'], specialtyFilieres: ['sti2d', 'std2a', 'bac_pro_melec'] },
-        llce: { band: 'lycee', allowedNiveaux: LYCEE_1ERE_TLE, allowedFilieres: ['hlp_llce', 'generale', 's2tmd', 'std2a', 'sthr'], specialtyFilieres: ['hlp_llce', 'generale', 's2tmd'] },
-        pse: { band: 'lycee', allowedNiveaux: LYCEE_ONLY, allowedFilieres: ['bac_pro_assp', 'bac_pro_melec', 'ciel', 'sthr', 'stav', 'st2s', 'stl'], specialtyFilieres: ['bac_pro_assp', 'bac_pro_melec', 'ciel', 'sthr', 'stav'] },
-    };
+    // Règles pédagogiques officielles (43 matières) déléguées à Curriculum
+    const SUBJECT_DEFAULT_RULES = _Curriculum
+        ? Object.keys(_Curriculum.SUBJECT_DEFAULT_RULES).reduce((acc, id) => {
+            const r = _Curriculum.SUBJECT_DEFAULT_RULES[id];
+            acc[id] = {
+                band: r.band,
+                allowedNiveaux: Array.from(r.allowedNiveaux),
+                allowedFilieres: Array.from(r.allowedFilieres),
+                specialtyFilieres: Array.from(r.specialtyFilieres || []),
+                excludedPairs: r.excludedPairs ? Object.keys(r.excludedPairs).reduce((ea, k) => { ea[k] = Array.from(r.excludedPairs[k]); return ea; }, {}) : null,
+            };
+            return acc;
+        }, {})
+        : {};
 
-    // Niveaux scolaires par défaut (6ème → Terminale + BTS 1/2)
-    const DEFAULT_LEVELS = [
-        { id: '6eme', label: '6ème', band: 'college' },
-        { id: '5eme', label: '5ème', band: 'college' },
-        { id: '4eme', label: '4ème', band: 'college' },
-        { id: '3eme', label: '3ème', band: 'college' },
-        { id: '2nde', label: '2nde', band: 'lycee' },
-        { id: '1ere', label: '1ère', band: 'lycee' },
-        { id: 'terminale', label: 'Terminale', band: 'lycee' },
-        { id: 'bts1', label: 'BTS 1ère année', band: 'lycee' },
-        { id: 'bts2', label: 'BTS 2ème année', band: 'lycee' },
-    ];
+    // Niveaux scolaires par défaut (9 niveaux officiels : 6ème → Terminale + BTS 1/2)
+    const DEFAULT_LEVELS = _Curriculum
+        ? _Curriculum.LEVELS.map(l => ({ id: l.id, label: l.label, band: l.band, cycle: l.cycle }))
+        : [
+            { id: '6eme', label: '6ème', band: 'college', cycle: 'college' },
+            { id: '5eme', label: '5ème', band: 'college', cycle: 'college' },
+            { id: '4eme', label: '4ème', band: 'college', cycle: 'college' },
+            { id: '3eme', label: '3ème', band: 'college', cycle: 'college' },
+            { id: '2nde', label: '2nde', band: 'lycee', cycle: 'lycee' },
+            { id: '1ere', label: '1ère', band: 'lycee', cycle: 'lycee' },
+            { id: 'terminale', label: 'Terminale', band: 'lycee', cycle: 'lycee' },
+            { id: 'bts1', label: 'BTS 1ère année', band: 'lycee', cycle: 'bts' },
+            { id: 'bts2', label: 'BTS 2ème année', band: 'lycee', cycle: 'bts' },
+        ];
 
     // Types de leçons pris en charge par quiz-engine.js
     const LESSON_TYPES = ['qcm', 'vrai_faux', 'reponse_courte', 'texte_a_trous', 'texte_a_choix', 'drag_and_drop'];
@@ -419,31 +373,31 @@ const AdminStore = (() => {
 
         // --- SUCCÈS COLLÈGE / TRANSVERSE SCIENTIFIQUE & LANGUES ---
         { id: 'technophile', icon: '💻', name: 'Technophile', desc: 'Atteins le niveau 5 en Technologie (Collège).', category: 'matieres', band: 'college', allowedFilieres: ['all'], condition: 'technoLevel >= 5' },
-        { id: 'sciences_fan', icon: '🔬', name: 'Scientifique', desc: 'Atteins le niveau 5 en SVT, Physique ou Chimie.', category: 'matieres', band: 'all', allowedFilieres: ['generale', 'nsi_spe', 'sti2d', 'ciel', 'st2s', 'stl', 'stav', 'sciences_spe', 'bac_pro_melec', 'bac_pro_assp'], condition: 'scienceLevel >= 5' },
+        { id: 'sciences_fan', icon: '🔬', name: 'Scientifique', desc: 'Atteins le niveau 5 en SVT, Physique ou Chimie.', category: 'matieres', band: 'all', allowedFilieres: ['generale', 'nsi_spe', 'sti2d', 'bac_pro_ciel', 'bts_ciel', 'st2s', 'stl', 'stav', 'sciences_spe', 'bac_pro_melec'], condition: 'scienceLevel >= 5' },
         { id: 'hispanophone', icon: '🇪🇸', name: 'Hispanophone', desc: 'Atteins le niveau 5 en Espagnol (LV2).', category: 'matieres', band: 'all', allowedFilieres: ['all'], condition: 'espagnolLevel >= 5' },
         { id: 'germanophone', icon: '🇩🇪', name: 'Germanophone', desc: 'Atteins le niveau 5 en Allemand.', category: 'matieres', band: 'all', allowedFilieres: ['all'], condition: 'allemandLevel >= 5' },
-        { id: 'artiste_melomane', icon: '🎨', name: 'Esprit Créatif', desc: 'Atteins le niveau 5 en Arts & Musique.', category: 'matieres', band: 'all', allowedFilieres: ['generale', 'std2a', 's2tmd', 'hlp_llce'], condition: 'artsLevel >= 5' },
+        { id: 'artiste_melomane', icon: '🎨', name: 'Esprit Créatif', desc: 'Atteins le niveau 5 en Arts & Musique.', category: 'matieres', band: 'all', allowedFilieres: ['generale', 'std2a', 's2tmd', 'hlp_llce', 'bac_pro_ciel', 'bac_pro_melec', 'bac_pro_assp'], condition: 'artsLevel >= 5' },
 
         // --- SUCCÈS LYCÉE GÉNÉRAL, HUMANITÉS & SCIENCES ---
         { id: 'philo_fan', icon: '🏛️', name: 'Penseur Antique', desc: 'Atteins le niveau 5 en Philosophie.', category: 'matieres', band: 'lycee', allowedFilieres: ['generale', 'nsi_spe', 'stmg', 'sti2d', 'st2s', 'stl', 'std2a', 'sthr', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe'], condition: 'philoLevel >= 5' },
         { id: 'geopoliticien', icon: '🗺️', name: 'Géopoliticien', desc: 'Atteins le niveau 5 en HGGSP (Géopolitique).', category: 'matieres', band: 'lycee', allowedFilieres: ['generale', 'hlp_llce'], condition: 'hggspLevel >= 5' },
-        { id: 'economiste_ses', icon: '💹', name: 'Économiste SES', desc: 'Atteins le niveau 5 en SES (Économie & Sociologie).', category: 'matieres', band: 'lycee', allowedFilieres: ['generale'], condition: 'sesLevel >= 5' },
+        { id: 'economiste_ses', icon: '💹', name: 'Économiste SES', desc: 'Atteins le niveau 5 en SES (Économie & Sociologie).', category: 'matieres', band: 'lycee', allowedFilieres: ['generale', 'hlp_llce'], condition: 'sesLevel >= 5' },
         { id: 'hlp_orateur', icon: '📖', name: 'Orateur HLP', desc: 'Atteins le niveau 5 en Humanités & Littérature (HLP).', category: 'matieres', band: 'lycee', allowedFilieres: ['hlp_llce', 'generale'], condition: 'hlpLevel >= 5' },
         { id: 'sciences_spe_crack', icon: '🔬', name: 'Prodige des Sciences', desc: 'Atteins le niveau 10 en Maths, Physique, Chimie ou SVT.', category: 'matieres', band: 'lycee', allowedFilieres: ['sciences_spe', 'generale'], condition: 'sciencesSpeLevel >= 10' },
 
         // --- SUCCÈS SPÉCIALITÉ NSI & NUMÉRIQUE ---
-        { id: 'nsi_fan', icon: '💻', name: 'Codeur NSI', desc: 'Atteins le niveau 5 en NSI & Numérique.', category: 'matieres', band: 'lycee', allowedFilieres: ['generale', 'nsi_spe', 'sti2d', 'ciel', 'bts_sio'], condition: 'nsiLevel >= 5' },
+        { id: 'nsi_fan', icon: '💻', name: 'Codeur NSI', desc: 'Atteins le niveau 5 en NSI & Numérique.', category: 'matieres', band: 'lycee', allowedFilieres: ['generale', 'nsi_spe', 'sciences_spe', 'bts_ciel', 'bts_sio'], condition: 'nsiLevel >= 5' },
 
         // --- SUCCÈS FILIÈRE CIEL & BTS SIO (CYBER, RÉSEAUX, DEV & ÉLECTRONIQUE) ---
-        { id: 'ciel_fan', icon: '🛡️', name: 'Expert CIEL', desc: 'Atteins le niveau 5 en Cybersécurité, Réseaux ou Électronique.', category: 'matieres', band: 'lycee', allowedFilieres: ['ciel', 'nsi_spe', 'bts_sio'], condition: 'cielLevel >= 5' },
-        { id: 'cyber_gardien', icon: '🔐', name: 'Gardien Cyber', desc: 'Atteins le niveau 5 en Cybersécurité.', category: 'matieres', band: 'lycee', allowedFilieres: ['ciel', 'nsi_spe', 'bts_sio'], condition: 'cyberLevel >= 5' },
-        { id: 'architecte_reseau', icon: '🌐', name: 'Architecte Réseau', desc: 'Atteins le niveau 5 en Réseaux & Systèmes.', category: 'matieres', band: 'lycee', allowedFilieres: ['ciel', 'nsi_spe', 'bts_sio'], condition: 'reseauxLevel >= 5' },
-        { id: 'maitre_electronique', icon: '🔌', name: 'Maître des Circuits', desc: 'Atteins le niveau 5 en Électronique & Systèmes.', category: 'matieres', band: 'lycee', allowedFilieres: ['ciel', 'sti2d', 'bac_pro_melec'], condition: 'electroniqueLevel >= 5' },
-        { id: 'sio_architecte', icon: '🖥️', name: 'Développeur BTS SIO', desc: 'Atteins le niveau 5 en Développement & Bases de Données.', category: 'matieres', band: 'lycee', allowedFilieres: ['bts_sio', 'nsi_spe'], condition: 'devBddLevel >= 5' },
+        { id: 'ciel_fan', icon: '🛡️', name: 'Expert CIEL', desc: 'Atteins le niveau 5 en Cybersécurité, Réseaux ou Électronique.', category: 'matieres', band: 'lycee', allowedFilieres: ['bac_pro_ciel', 'bts_ciel', 'nsi_spe', 'bts_sio'], condition: 'cielLevel >= 5' },
+        { id: 'cyber_gardien', icon: '🔐', name: 'Gardien Cyber', desc: 'Atteins le niveau 5 en Cybersécurité.', category: 'matieres', band: 'lycee', allowedFilieres: ['bac_pro_ciel', 'bts_ciel', 'nsi_spe', 'bts_sio'], condition: 'cyberLevel >= 5' },
+        { id: 'architecte_reseau', icon: '🌐', name: 'Architecte Réseau', desc: 'Atteins le niveau 5 en Réseaux & Systèmes.', category: 'matieres', band: 'lycee', allowedFilieres: ['bac_pro_ciel', 'bts_ciel', 'nsi_spe', 'bts_sio', 'bac_pro_melec'], condition: 'reseauxLevel >= 5' },
+        { id: 'maitre_electronique', icon: '🔌', name: 'Maître des Circuits', desc: 'Atteins le niveau 5 en Électronique & Systèmes.', category: 'matieres', band: 'lycee', allowedFilieres: ['bac_pro_ciel', 'bts_ciel', 'sti2d', 'bac_pro_melec'], condition: 'electroniqueLevel >= 5' },
+        { id: 'sio_architecte', icon: '🖥️', name: 'Développeur BTS SIO', desc: 'Atteins le niveau 5 en Développement & Bases de Données.', category: 'matieres', band: 'lycee', allowedFilieres: ['bts_sio', 'bts_ciel', 'bac_pro_ciel', 'nsi_spe', 'bts_cg'], condition: 'devBddLevel >= 5' },
 
         // --- SUCCÈS FILIÈRES STMG, BTS MCO & BTS CG ---
         { id: 'stmg_fan', icon: '📊', name: 'Manager STMG', desc: 'Atteins le niveau 5 en MSGN, Droit-Éco ou Mercatique.', category: 'matieres', band: 'lycee', allowedFilieres: ['stmg'], condition: 'stmgLevel >= 5' },
-        { id: 'juriste_junior', icon: '⚖️', name: 'Juriste Junior', desc: 'Atteins le niveau 5 en Droit & Économie.', category: 'matieres', band: 'lycee', allowedFilieres: ['stmg', 'ciel', 'sthr', 'bts_sio', 'bts_mco', 'bts_cg'], condition: 'droitEcoLevel >= 5' },
+        { id: 'juriste_junior', icon: '⚖️', name: 'Juriste Junior', desc: 'Atteins le niveau 5 en Droit & Économie.', category: 'matieres', band: 'lycee', allowedFilieres: ['stmg', 'bac_pro_ciel', 'bts_ciel', 'sthr', 'stav', 'bts_sio', 'bts_mco', 'bts_cg', 'bac_pro_melec', 'bac_pro_assp'], condition: 'droitEcoLevel >= 5' },
         { id: 'as_mercatique', icon: '📈', name: 'As du Marketing', desc: 'Atteins le niveau 5 en Mercatique.', category: 'matieres', band: 'lycee', allowedFilieres: ['stmg', 'bts_mco', 'sthr'], condition: 'mercatiqueLevel >= 5' },
         { id: 'mco_negociateur', icon: '🛒', name: 'Manager BTS MCO', desc: 'Atteins le niveau 5 en Relation Client & Commerce.', category: 'matieres', band: 'lycee', allowedFilieres: ['bts_mco'], condition: 'commerceLevel >= 5' },
         { id: 'cg_auditeur', icon: '🧮', name: 'Auditeur BTS CG', desc: 'Atteins le niveau 5 en Comptabilité & Finance.', category: 'matieres', band: 'lycee', allowedFilieres: ['bts_cg'], condition: 'comptabiliteLevel >= 5' },
@@ -777,6 +731,15 @@ const AdminStore = (() => {
         l.title = (typeof l.title === 'string' && l.title.trim()) ? l.title.trim() : '';
         l.q = typeof l.q === 'string' ? l.q.trim() : '';
         l.exp = typeof l.exp === 'string' ? l.exp.trim() : '';
+        if (l.difficulty !== undefined && l.difficulty !== null && l.difficulty !== '') {
+            const d = Math.round(Number(l.difficulty));
+            if (d >= 1 && d <= 3) l.difficulty = d;
+            else delete l.difficulty;
+        }
+        if (typeof l.chapter === 'string') {
+            l.chapter = l.chapter.trim();
+            if (!l.chapter) delete l.chapter;
+        }
         if (l.type === 'qcm') {
             l.opts = (l.opts || []).map(o => String(o).trim());
             l.correct = Number(l.correct);
@@ -1169,6 +1132,47 @@ const AdminStore = (() => {
     }
 
     /**
+     * Normalise un identifiant de filière (gère l'alias historique `'ciel'` →
+     * `'bts_ciel'` en BTS ou `'bac_pro_ciel'` au lycée).
+     */
+    function normalizeFiliereId(filiereId, niveauId) {
+        if (_Curriculum && typeof _Curriculum.normalizeFiliereId === 'function') {
+            return _Curriculum.normalizeFiliereId(filiereId, niveauId);
+        }
+        const clean = String(filiereId || '').trim().toLowerCase();
+        if (!clean) return 'generale';
+        if (clean === 'ciel') {
+            const n = String(niveauId || '').toLowerCase();
+            return (n === 'bts1' || n === 'bts2') ? 'bts_ciel' : 'bac_pro_ciel';
+        }
+        return clean;
+    }
+
+    /**
+     * Retourne les chapitres officiels du programme pour `(subjectId, niveauId)`.
+     */
+    function getProgramChapters(subjectId, niveauId) {
+        if (_Curriculum && typeof _Curriculum.getProgramChapters === 'function') {
+            return _Curriculum.getProgramChapters(subjectId, niveauId);
+        }
+        return [];
+    }
+
+    /**
+     * Lance la validation de cohérence globale du référentiel courant (filières + matières).
+     */
+    function validateCurriculum() {
+        if (_Curriculum && typeof _Curriculum.validateCurriculum === 'function') {
+            const subs = _Curriculum.SUBJECTS.map(s => {
+                const ov = _data().subjects && _data().subjects.overrides ? _data().subjects.overrides[s.id] : null;
+                return ov ? { ...s, ...ov } : s;
+            }).concat((_data().subjects && Array.isArray(_data().subjects.customs)) ? _data().subjects.customs : []);
+            return _Curriculum.validateCurriculum(getFilieres(), subs);
+        }
+        return { ok: true, errors: [], warnings: [], stats: { levels: getLevels().length, filieres: getFilieres().length, subjects: 0, programs: 0 } };
+    }
+
+    /**
      * Vérifie si une filière est autorisée pour un niveau d'étude donné
      * (ex. `bts_sio` uniquement en `bts1`/`bts2`, `stmg` uniquement en `1ere`/`terminale`).
      *
@@ -1180,10 +1184,10 @@ const AdminStore = (() => {
         if (!isFiliereApplicable(niveauId)) return false;
         const norm = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
             ? QuestionBank.normalizeNiveau(niveauId)
-            : String(niveauId || '2nde').toLowerCase().trim();
+            : (_Curriculum ? _Curriculum.normalizeNiveau(niveauId) : String(niveauId || '2nde').toLowerCase().trim());
         const fil = (filiereOrId && typeof filiereOrId === 'object')
             ? filiereOrId
-            : getFilieres().find(f => f.id === String(filiereOrId || '').toLowerCase().trim());
+            : getFilieres().find(f => f.id === normalizeFiliereId(filiereOrId, norm));
         if (!fil) return false;
         const allowed = Array.isArray(fil.allowedNiveaux) && fil.allowedNiveaux.length > 0
             ? fil.allowedNiveaux
@@ -1208,27 +1212,26 @@ const AdminStore = (() => {
     /**
      * Résout une filière valide pour un niveau cible lors d'un changement de
      * classe (utilise des passerelles pédagogiques naturelles, ex. `nsi_spe` → `bts_sio`
-     * en entrant en BTS, ou `stmg` → `generale` en revenant en 2nde).
+     * en entrant en BTS, `bac_pro_ciel` ↔ `bts_ciel`, ou `stmg` → `generale` en 2nde).
      *
      * @param {string} filiereId - Filière précédemment sélectionnée.
      * @param {string} niveauId - Nouveau niveau scolaire.
      * @returns {string} Identifiant de filière cohérent.
      */
     function resolveFiliereForNiveau(filiereId, niveauId) {
-        const clean = String(filiereId || '').toLowerCase().trim();
-        if (!isFiliereApplicable(niveauId)) return clean || 'generale';
-        const allowed = getFilieresForNiveau(niveauId);
-        if (clean && allowed.some(f => f.id === clean)) return clean;
         const norm = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
             ? QuestionBank.normalizeNiveau(niveauId)
-            : String(niveauId || '2nde').toLowerCase().trim();
-        // Passerelles pédagogiques naturelles lors du changement de cycle
-        const bridges = {
-            bts1: { nsi_spe: 'bts_sio', stmg: 'bts_mco', generale: 'bts_sio', sti2d: 'ciel', bac_pro_melec: 'ciel' },
-            bts2: { nsi_spe: 'bts_sio', stmg: 'bts_mco', generale: 'bts_sio', sti2d: 'ciel', bac_pro_melec: 'ciel' },
-            '2nde': { nsi_spe: 'generale', hlp_llce: 'generale', sciences_spe: 'generale', stmg: 'generale', sti2d: 'generale', st2s: 'generale', stl: 'generale', std2a: 'generale', stav: 'generale', bts_sio: 'generale', bts_mco: 'generale', bts_cg: 'generale' },
-            '1ere': { bts_sio: 'nsi_spe', bts_mco: 'stmg', bts_cg: 'stmg' },
-            terminale: { bts_sio: 'nsi_spe', bts_mco: 'stmg', bts_cg: 'stmg' },
+            : (_Curriculum ? _Curriculum.normalizeNiveau(niveauId) : String(niveauId || '2nde').toLowerCase().trim());
+        const clean = normalizeFiliereId(filiereId, norm);
+        if (!isFiliereApplicable(norm)) return clean || 'generale';
+        const allowed = getFilieresForNiveau(norm);
+        if (clean && allowed.some(f => f.id === clean)) return clean;
+        const bridges = (_Curriculum && _Curriculum.FILIERE_BRIDGES) ? _Curriculum.FILIERE_BRIDGES : {
+            bts1: { bac_pro_ciel: 'bts_ciel', nsi_spe: 'bts_sio', stmg: 'bts_mco', generale: 'bts_sio', sti2d: 'bts_ciel', bac_pro_melec: 'bts_ciel' },
+            bts2: { bac_pro_ciel: 'bts_ciel', nsi_spe: 'bts_sio', stmg: 'bts_mco', generale: 'bts_sio', sti2d: 'bts_ciel', bac_pro_melec: 'bts_ciel' },
+            '2nde': { bts_ciel: 'bac_pro_ciel', nsi_spe: 'generale', hlp_llce: 'generale', sciences_spe: 'generale', stmg: 'generale', sti2d: 'generale', st2s: 'generale', stl: 'generale', std2a: 'generale', stav: 'generale', bts_sio: 'generale', bts_mco: 'generale', bts_cg: 'generale' },
+            '1ere': { bts_ciel: 'bac_pro_ciel', bts_sio: 'nsi_spe', bts_mco: 'stmg', bts_cg: 'stmg' },
+            terminale: { bts_ciel: 'bac_pro_ciel', bts_sio: 'nsi_spe', bts_mco: 'stmg', bts_cg: 'stmg' },
         };
         const target = bridges[norm] && bridges[norm][clean];
         if (target && allowed.some(f => f.id === target)) return target;
@@ -1301,8 +1304,8 @@ const AdminStore = (() => {
      * @param {string} filiereId
      * @returns {Object}
      */
-    function getFiliere(filiereId) {
-        const clean = String(filiereId || 'generale').toLowerCase().trim();
+    function getFiliere(filiereId, niveauId) {
+        const clean = normalizeFiliereId(filiereId || 'generale', niveauId);
         const list = getFilieres();
         return list.find(f => f.id === clean) || list.find(f => f.enabled !== false) || list[0];
     }
@@ -1312,8 +1315,8 @@ const AdminStore = (() => {
      * @param {string} filiereId
      * @returns {string}
      */
-    function filiereLabel(filiereId) {
-        const f = getFiliere(filiereId);
+    function filiereLabel(filiereId, niveauId) {
+        const f = getFiliere(filiereId, niveauId);
         return f ? f.label : 'Voie Générale';
     }
 
@@ -1358,9 +1361,9 @@ const AdminStore = (() => {
      * @param {string} filiereId - Identifiant filière.
      * @returns {boolean}
      */
-    function isSubjectSpecialtyForFiliere(subject, filiereId) {
+    function isSubjectSpecialtyForFiliere(subject, filiereId, niveauId) {
         if (!subject || !filiereId) return false;
-        const f = String(filiereId).toLowerCase().trim();
+        const f = normalizeFiliereId(filiereId, niveauId);
         const specs = Array.isArray(subject.specialtyFilieres)
             ? subject.specialtyFilieres
             : (SUBJECT_DEFAULT_RULES[subject.id] ? (SUBJECT_DEFAULT_RULES[subject.id].specialtyFilieres || []) : []);
@@ -1433,11 +1436,20 @@ const AdminStore = (() => {
         // Au lycée / BTS : filtrage selon la filière choisie (par défaut filière résolue pour le niveau)
         if (isFiliereApplicable(norm)) {
             const effectiveFiliere = filiereId
-                ? (String(filiereId).toLowerCase().trim() || resolveFiliereForNiveau('generale', norm))
+                ? (normalizeFiliereId(filiereId, norm) || resolveFiliereForNiveau('generale', norm))
                 : resolveFiliereForNiveau('generale', norm);
             const allowedFil = defaultAllowedFilieresForSubject(subject);
             if (allowedFil.length > 0 && !allowedFil.includes('all')) {
-                return allowedFil.includes(effectiveFiliere);
+                if (!allowedFil.includes(effectiveFiliere)) return false;
+            }
+            // Exclusions fines (niveau × filière) du référentiel officiel, sauf si l'admin a explicitement surchargé la matière
+            const hasExplicitOverride = Boolean(subject._allowedNiveauxExplicit || hasOverride(subject.id));
+            if (!hasExplicitOverride) {
+                const rule = SUBJECT_DEFAULT_RULES[subject.id];
+                const excluded = subject.excludedPairs || (rule && rule.excludedPairs);
+                if (excluded && Array.isArray(excluded[norm]) && excluded[norm].includes(effectiveFiliere)) {
+                    return false;
+                }
             }
         }
         return true;
@@ -1465,13 +1477,16 @@ const AdminStore = (() => {
         defaults = {};
         rawSubjects.forEach(s => {
             const rule = SUBJECT_DEFAULT_RULES[s.id];
-            const band = s.band || (rule ? rule.band : 'all');
-            const allowedNiveaux = (Array.isArray(s.allowedNiveaux) && s.allowedNiveaux.length > 0)
-                ? _clone(s.allowedNiveaux)
-                : (rule ? _clone(rule.allowedNiveaux) : []);
-            const allowedFilieres = (Array.isArray(s.allowedFilieres) && s.allowedFilieres.length > 0)
-                ? _clone(s.allowedFilieres)
-                : (rule && Array.isArray(rule.allowedFilieres) ? _clone(rule.allowedFilieres) : ['all']);
+            const band = (rule ? rule.band : null) || s.band || 'all';
+            const allowedNiveaux = (rule && Array.isArray(rule.allowedNiveaux) && rule.allowedNiveaux.length > 0)
+                ? _clone(rule.allowedNiveaux)
+                : ((Array.isArray(s.allowedNiveaux) && s.allowedNiveaux.length > 0) ? _clone(s.allowedNiveaux) : []);
+            const allowedFilieres = (rule && Array.isArray(rule.allowedFilieres) && rule.allowedFilieres.length > 0)
+                ? _clone(rule.allowedFilieres)
+                : ((Array.isArray(s.allowedFilieres) && s.allowedFilieres.length > 0) ? _clone(s.allowedFilieres) : ['all']);
+            const specialtyFilieres = (rule && Array.isArray(rule.specialtyFilieres))
+                ? _clone(rule.specialtyFilieres)
+                : (Array.isArray(s.specialtyFilieres) ? _clone(s.specialtyFilieres) : []);
             defaults[s.id] = {
                 id: s.id,
                 name: s.name,
@@ -1480,6 +1495,7 @@ const AdminStore = (() => {
                 band,
                 allowedNiveaux,
                 allowedFilieres,
+                specialtyFilieres,
                 enabled: s.enabled !== false,
                 description: s.description || '',
                 lessons: _clone(s.lessons || []),
@@ -1555,15 +1571,19 @@ const AdminStore = (() => {
         const result = (Array.isArray(rawSubjects) ? rawSubjects : []).map(raw => {
             const rule = SUBJECT_DEFAULT_RULES[raw.id];
             const out = _clone(raw);
-            if (!out.band) out.band = rule ? rule.band : 'all';
-            if ((!Array.isArray(out.allowedNiveaux) || out.allowedNiveaux.length === 0) && rule) {
-                out.allowedNiveaux = _clone(rule.allowedNiveaux);
-            }
-            if ((!Array.isArray(out.allowedFilieres) || out.allowedFilieres.length === 0) && rule && Array.isArray(rule.allowedFilieres)) {
-                out.allowedFilieres = _clone(rule.allowedFilieres);
-            }
-            if ((!Array.isArray(out.specialtyFilieres) || out.specialtyFilieres.length === 0) && rule && Array.isArray(rule.specialtyFilieres)) {
-                out.specialtyFilieres = _clone(rule.specialtyFilieres);
+            if (rule) {
+                out.band = rule.band || out.band || 'all';
+                if (Array.isArray(rule.allowedNiveaux) && rule.allowedNiveaux.length > 0) {
+                    out.allowedNiveaux = _clone(rule.allowedNiveaux);
+                }
+                if (Array.isArray(rule.allowedFilieres) && rule.allowedFilieres.length > 0) {
+                    out.allowedFilieres = _clone(rule.allowedFilieres);
+                }
+                if (Array.isArray(rule.specialtyFilieres)) {
+                    out.specialtyFilieres = _clone(rule.specialtyFilieres);
+                }
+            } else {
+                if (!out.band) out.band = 'all';
             }
             const ov = data.subjects.overrides[raw.id];
             if (!ov) return enforceStrictCollege(out);
@@ -2099,7 +2119,7 @@ const AdminStore = (() => {
         if (band === 'lycee' && !isLyceeOrBts) return false;
 
         if (isLyceeOrBts) {
-            const curFil = String(filiereId || 'generale').toLowerCase().trim() || 'generale';
+            const curFil = normalizeFiliereId(filiereId || 'generale', niveauId || '2nde');
             if (!allowedFil.includes('all') && !allowedFil.includes(curFil)) {
                 return false;
             }
@@ -2676,7 +2696,10 @@ const AdminStore = (() => {
         isSubjectAllowedForNiveau,
         isSubjectSpecialtyForFiliere,
 
-        // Filières / voies d'études
+        // Filières / voies d'études & référentiel Curriculum
+        normalizeFiliereId,
+        getProgramChapters,
+        validateCurriculum,
         getFilieres,
         getActiveFilieres,
         getFilieresForNiveau,

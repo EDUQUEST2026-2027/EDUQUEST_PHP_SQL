@@ -659,15 +659,25 @@
         const allBadges = AdminStore.getBadges();
         const lyceeLevels = AdminStore.getLevels().filter(l => l.band === 'lycee');
 
+        const validation = (typeof AdminStore.validateCurriculum === 'function')
+            ? AdminStore.validateCurriculum()
+            : { ok: true, errors: [], warnings: [], stats: {} };
+        const diagBanner = validation.ok
+            ? `<div class="adm-note" style="border-left:3px solid #22c55e;">
+                <b>✓ Référentiel pédagogique cohérent</b> — ${esc(validation.stats.levels || 9)} niveaux, ${esc(validation.stats.filieres || count)} filières, ${esc(validation.stats.subjects || allSubs.length)} matières et ${esc(validation.stats.programs || 43)} programmes/chapitres officiels alignés.
+                ${validation.warnings && validation.warnings.length ? `<br><small style="color:#fbbf24;">Avertissements : ${validation.warnings.map(esc).join(' · ')}</small>` : ''}
+               </div>`
+            : `<div class="adm-note" style="border-left:3px solid #ef4444; color:#fecaca;">
+                <b>⚠ Incohérences détectées dans le référentiel (${validation.errors.length}) :</b>
+                <ul style="margin:6px 0 0 18px;">${validation.errors.slice(0, 8).map(e => `<li>${esc(e)}</li>`).join('')}</ul>
+               </div>`;
+
         const rows = draft.map((f, i) => {
             const allowedNivs = (Array.isArray(f.allowedNiveaux) && f.allowedNiveaux.length)
                 ? f.allowedNiveaux
                 : lyceeLevels.map(l => l.id);
             const sampleNiv = allowedNivs[0] || 'terminale';
-            const subCount = allSubs.filter(s => {
-                const af = AdminStore.defaultAllowedFilieresForSubject(s);
-                return af.includes('all') || af.includes(f.id);
-            }).length;
+            const subCount = allSubs.filter(s => AdminStore.isSubjectAllowedForNiveau(s, sampleNiv, f.id)).length;
             const badgeCount = allBadges.filter(b => AdminStore.isBadgeRelevantFor(b, sampleNiv, f.id)).length;
             const nivPills = lyceeLevels.map(l => {
                 const checked = allowedNivs.includes(l.id);
@@ -703,6 +713,7 @@
         return `
             <div class="adm-card">
                 <h2>🧭 Filières &amp; Voies d'études <small>${draft.filter(f => f.enabled !== false).length} active(s) sur ${count}</small></h2>
+                ${diagBanner}
                 <div class="adm-note">
                     Pilotez ici les filières proposées aux élèves du <b>Lycée (2de → Terminale)</b> et de <b>BTS (1ère &amp; 2ème année)</b> ainsi que leurs <b>niveaux d'études autorisés</b> (ex. BTS SIO/MCO/CG uniquement en BTS 1-2 ; spécialités de 1ère/Tle uniquement en 1ère/Tle).
                 </div>

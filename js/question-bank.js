@@ -4127,7 +4127,21 @@ const QuestionBank = (() => {
             { q: "En quelle année les femmes obtiennent-elles le droit de vote en France ?", correct: "1944", wrongs: ["1918", "1958", "1936"], levels: ['3eme', '1ere', 'terminale'], exp: "L'ordonnance du 21 avril 1944 (CFLN d'Alger) accorde le droit de vote aux femmes." },
             { q: "Quelle loi de 1881-1882 rend l'école primaire gratuite, laïque et obligatoire en France ?", correct: "les lois Jules Ferry", wrongs: ["les accords de Matignon", "la loi Veil", "le décret Crémieux"], levels: ['4eme', '1ere'], exp: "Jules Ferry instaure l'école républicaine gratuite, laïque et obligatoire." },
             { q: "En quelle année le traité de Maastricht, fondateur de l'Union européenne, a-t-il été signé ?", correct: "1992", wrongs: ["1957", "1979", "2002"], levels: ['3eme', 'terminale'], exp: "Signé en février 1992 (entré en vigueur en novembre 1993), le traité de Maastricht fonde l'UE et prépare l'euro." },
-            { q: "Quel événement d'octobre 1929 à New York a déclenché la Grande Dépression mondiale ?", correct: "le krach boursier de Wall Street", wrongs: ["la révolution russe", "la crise de Suez", "le choc pétrolier"], levels: ['3eme', 'terminale'], exp: "Le « Jeudi noir » (24 octobre 1929) précipite une crise économique mondiale." }
+            { q: "Quel événement d'octobre 1929 à New York a déclenché la Grande Dépression mondiale ?", correct: "le krach boursier de Wall Street", wrongs: ["la révolution russe", "la crise de Suez", "le choc pétrolier"], levels: ['3eme', 'terminale'], exp: "Le « Jeudi noir » (24 octobre 1929) précipite une crise économique mondiale." },
+            // Compléments ciblés par classe (étanchéité 6e / 5e / 4e / 3e / 2nde / 1ère / Terminale)
+            { q: "À la Préhistoire, comment appelle-t-on le passage progressif des humains à l'agriculture, l'élevage et la sédentarisation ?", correct: "la révolution néolithique", wrongs: ["le Paléolithique supérieur", "l'âge du fer", "la romanisation"], levels: ['6eme'], difficulty: 1, exp: "La révolution néolithique débute vers 10 000 av. J.-C. dans le Croissant fertile." },
+            { q: "Dans la Rome antique, quel bâtiment monumental accueillait les combats de gladiateurs à Rome ?", correct: "le Colisée", wrongs: ["le Parthénon", "le Forum de Trajan", "l'Acropole"], levels: ['6eme'], difficulty: 1, exp: "Inauguré en 80 ap. J.-C., le Colisée (amphithéâtre Flavien) pouvait accueillir environ 50 000 spectateurs." },
+            { q: "Dans la Grèce antique, quel poète est traditionnellement considéré comme l'auteur de l'Iliade et de l'Odyssée ?", correct: "Homère", wrongs: ["Hérodote", "Sophocle", "Virgile"], levels: ['6eme'], difficulty: 1, exp: "L'Iliade et l'Odyssée sont deux épopées fondatrices de la culture grecque commune." },
+            { q: "Dans la société féodale du Moyen Âge, comment appelle-t-on le seigneur qui reçoit un fief en échange de sa fidélité militaire ?", correct: "un vassal", wrongs: ["un serf", "un consul", "un intendant"], levels: ['5eme'], difficulty: 1, exp: "Lors de la cérémonie de l'hommage, le vassal promet fidélité et service armé à son suzerain." },
+            { q: "Quel courant intellectuel de la Renaissance (XVe-XVIe siècles), illustré par Érasme, place l'être humain et les textes antiques au centre ?", correct: "l'humanisme", wrongs: ["la scolastique", "le romantisme", "le mercantilisme"], levels: ['5eme', '2nde'], difficulty: 2, exp: "L'humanisme diffuse ses idées en Europe grâce à l'imprimerie inventée par Gutenberg vers 1450." },
+            { q: "Quel système économique et maritime des XVIIe-XVIIIe siècles reliait l'Europe, l'Afrique et les Amériques par la traite esclavagiste ?", correct: "le commerce triangulaire", wrongs: ["la route de la soie", "la Hanse", "le libre-échange"], levels: ['4eme', '2nde'], difficulty: 2, exp: "Les navires européens échangeaient des marchandises en Afrique contre des captifs déportés vers les plantations américaines." },
+            { q: "Quelle invention perfectionnée par James Watt au XVIIIe siècle est le moteur de la première révolution industrielle ?", correct: "la machine à vapeur", wrongs: ["le moteur à explosion", "la turbine nucléaire", "le télégraphe sans fil"], levels: ['4eme', '1ere'], difficulty: 1, exp: "Alimentée au charbon, la machine à vapeur mécanise les usines textiles, les locomotives et les navires." },
+            { q: "Quel traité signé le 28 juin 1919 met officiellement fin à la Première Guerre mondiale avec l'Allemagne ?", correct: "le traité de Versailles", wrongs: ["le traité de Westphalie", "le traité de Rome", "le traité de Tordesillas"], levels: ['3eme', '1ere'], difficulty: 2, exp: "Le traité de Versailles impose à l'Allemagne des pertes territoriales, un désarmement et des réparations financières." },
+            { q: "Quel régime autoritaire et collaborationniste, dirigé par le maréchal Pétain, remplace la IIIe République en juillet 1940 ?", correct: "le régime de Vichy", wrongs: ["la Commune de Paris", "le Directoire", "le Consulat"], levels: ['3eme', 'terminale'], difficulty: 2, exp: "Installé à Vichy (1940-1944), l'État français abolit la République et collabore avec l'Allemagne nazie." },
+            { q: "Quel texte fondamental signé en 1957 par six pays européens crée la Communauté économique européenne (CEE) ?", correct: "le traité de Rome", wrongs: ["le traité de Maastricht", "le traité de Lisbonne", "les accords de Schengen"], levels: ['3eme', 'terminale'], difficulty: 2, exp: "Signé le 25 mars 1957 par la France, la RFA, l'Italie et le Benelux, il instaure le Marché commun." },
+            { q: "En 1689, quel texte anglais limite les pouvoirs du roi et affirme les droits du Parlement (monarchie parlementaire) ?", correct: "le Bill of Rights", wrongs: ["la Magna Carta", "l'Édit de Nantes", "le Code noir"], levels: ['2nde'], difficulty: 2, exp: "Adopté après la Glorieuse Révolution (1688), le Bill of Rights fonde la monarchie parlementaire britannique." },
+            { q: "Quelle conférence internationale de 1884-1885 fixe les règles du partage colonial de l'Afrique entre puissances européennes ?", correct: "la conférence de Berlin", wrongs: ["le congrès de Vienne", "la conférence de Yalta", "la conférence de Bandung"], levels: ['1ere'], difficulty: 2, exp: "Réunie à l'initiative de Bismarck, la conférence de Berlin accélère la colonisation de l'Afrique." },
+            { q: "Quelle conférence de 1955 en Indonésie réunit les pays nouvellement indépendants d'Asie et d'Afrique autour du non-alignement ?", correct: "la conférence de Bandung", wrongs: ["la conférence de Potsdam", "la conférence de Yalta", "la conférence de San Francisco"], levels: ['terminale'], difficulty: 2, exp: "Bandung (avril 1955) marque l'émergence diplomatique du Tiers-Monde face aux deux blocs de la guerre froide." }
         ],
 
         geo: [
@@ -4204,12 +4218,16 @@ const QuestionBank = (() => {
             { q: "Quelle hormone sécrétée par le pancréas fait baisser le taux de glucose dans le sang (glycémie) ?", correct: "l'insuline", wrongs: ["le glucagon", "l'adrénaline", "la testostérone"], levels: ['2nde', '1ere', 'terminale'], exp: "L'insuline est une hormone hypoglycémiante ; le glucagon est hyperglycémiant." },
             { q: "Quelle technique médicale stimule la mémoire immunitaire pour prévenir une infection grave ?", correct: "la vaccination", wrongs: ["l'antibiothérapie", "la transfusion", "l'anesthésie"], levels: ['3eme', '1ere', 'terminale'], exp: "Le vaccin induit la formation de lymphocytes mémoires spécifiques." },
             { q: "Quel gaz à effet de serre est majoritairement rejeté par la combustion des énergies fossiles ?", correct: "le dioxyde de carbone (CO₂)", wrongs: ["le diazote (N₂)", "le dioxygène (O₂)", "l'hélium (He)"], levels: ['5eme', '2nde', 'terminale'], exp: "L'augmentation du CO₂ atmosphérique renforce l'effet de serre additionnel." },
-            { q: "Quel organite cellulaire produit l'ATP grâce à la respiration cellulaire aérobie ?", correct: "la mitochondrie", wrongs: ["le ribosome", "l'appareil de Golgi", "le lysosome"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "La mitochondrie oxyde le glucose en présence d'O₂ pour synthétiser l'ATP." },
-            { q: "Quelle étape de l'expression génétique synthétise un ARN messager à partir d'un brin d'ADN dans le noyau ?", correct: "la transcription", wrongs: ["la traduction", "la réplication", "la mitose"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "L'ARN polymérase transcrit l'ADN en pré-ARNm, puis la traduction produit la protéine." },
-            { q: "Lors de la traduction génétique dans le cytoplasme, quel triplet de nucléotides de l'ARNm code un acide aminé ?", correct: "un codon", wrongs: ["un intron", "un centromère", "un télomère"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "Le ribosome lit l'ARNm codon par codon (3 nucléotides = 1 acide aminé)." },
+            { q: "Quelle unité microscopique commune constitue tous les êtres vivants (animaux, végétaux, bactéries) ?", correct: "la cellule", wrongs: ["le cristal", "l'atome d'azote", "le tissu osseux"], levels: ['6eme'], difficulty: 1, exp: "La cellule (délimitée par une membrane contenant un cytoplasme) est l'unité structurale de tout être vivant." },
+            { q: "Chez les animaux vertébrés, comment nomme-t-on le groupe qui possède des mamelles et des poils ?", correct: "les mammifères", wrongs: ["les amphibiens", "les reptiles", "les arthropodes"], levels: ['6eme'], difficulty: 1, exp: "La classification phylogénétique regroupe les espèces selon les attributs partagés comme les poils et mamelles." },
+            { q: "Quel appareil du corps humain assure l'approvisionnement du sang en dioxygène (O₂) au niveau des alvéoles ?", correct: "l'appareil respiratoire", wrongs: ["l'appareil digestif", "l'appareil urinaire", "l'appareil locomoteur"], levels: ['5eme'], difficulty: 1, exp: "Dans les poumons, le dioxygène passe des alvéoles pulmonaires vers le sang, tandis que le CO₂ est rejeté." },
+            { q: "Quelle échelle permet de quantifier la magnitude (énergie libérée) d'un séisme ?", correct: "l'échelle de Richter", wrongs: ["l'échelle de Beaufort", "l'échelle de Mohs", "l'échelle de Celsius"], levels: ['4eme'], difficulty: 1, exp: "La magnitude mesure l'énergie libérée au foyer d'un séisme ; elle se distingue de l'intensité ressentie en surface." },
+            { q: "Comment s'appelle le phénomène au cours duquel un spermatozoïde et un ovule fusionnent pour former une cellule-œuf ?", correct: "la fécondation", wrongs: ["la mitose", "la germination", "la pollinisation croisée"], levels: ['4eme', '3eme'], difficulty: 1, exp: "La fécondation réunit les patrimoines génétiques paternel et maternel pour former une nouvelle cellule-œuf." },
+            { q: "Quelle étape de l'expression génétique synthétise un ARN messager à partir d'un brin d'ADN dans le noyau ?", correct: "la transcription", wrongs: ["la traduction", "la réplication", "la mitose"], levels: ['1ere', 'terminale'], exp: "L'ARN polymérase transcrit l'ADN en pré-ARNm, puis la traduction produit la protéine." },
+            { q: "Lors de la traduction génétique dans le cytoplasme, quel triplet de nucléotides de l'ARNm code un acide aminé ?", correct: "un codon", wrongs: ["un intron", "un centromère", "un télomère"], levels: ['1ere', 'terminale'], exp: "Le ribosome lit l'ARNm codon par codon (3 nucléotides = 1 acide aminé)." },
             { q: "En géologie (SVT Lycée), comment appelle-t-on l'enfoncement d'une plaque lithosphérique océanique dense sous une autre plaque ?", correct: "la subduction", wrongs: ["l'accrétion océanique", "l'érosion karstique", "la sédimentation"], levels: ['1ere', 'terminale'], exp: "La subduction est associée aux fosses océaniques, séismes profonds et volcanisme explosif." },
-            { q: "Quelle molécule énergétique universelle est hydrolysée par les cellules musculaires lors de la contraction ?", correct: "l'ATP (Adénosine Triphosphate)", wrongs: ["la cellulose", "le cholestérol", "la kératine"], levels: ['terminale', 'bts1', 'bts2'], exp: "L'hydrolyse de l'ATP en ADP + Pi fournit l'énergie nécessaire au pivotement des têtes de myosine." },
-            { q: "Quel mécanisme évolutif théorisé par Charles Darwin favorise la survie et la reproduction des individus les mieux adaptés ?", correct: "la sélection naturelle", wrongs: ["la génération spontanée", "le fixisme", "la dérive magmatique"], levels: ['3eme', '2nde', 'terminale', 'bts1'], exp: "La sélection naturelle trie les phénotypes avantageux dans un environnement donné." }
+            { q: "Quelle molécule énergétique universelle est hydrolysée par les cellules musculaires lors de la contraction ?", correct: "l'ATP (Adénosine Triphosphate)", wrongs: ["la cellulose", "le cholestérol", "la kératine"], levels: ['terminale'], exp: "L'hydrolyse de l'ATP en ADP + Pi fournit l'énergie nécessaire au pivotement des têtes de myosine." },
+            { q: "Quel mécanisme évolutif théorisé par Charles Darwin favorise la survie et la reproduction des individus les mieux adaptés ?", correct: "la sélection naturelle", wrongs: ["la génération spontanée", "le fixisme", "la dérive génétique aléatoire"], levels: ['3eme', '2nde', 'terminale'], exp: "La sélection naturelle trie les phénotypes avantageux dans un environnement donné." }
         ],
 
         physique: [
@@ -5188,35 +5206,61 @@ const QuestionBank = (() => {
         ],
 
         pse: [
-            // Bac Pro (MELEC, ASSP, CIEL), STHR, STAV, ST2S & STL : Prévention, Santé & Environnement (PSE)
-            { q: "En prévention des risques professionnels (PSE), comment s'appelle le document obligatoire dans lequel tout employeur répertorie et évalue les risques de chaque unité de travail ?", correct: "le DUERP (Document Unique d'Évaluation des Risques Professionnels)", wrongs: ["le livret scolaire", "le bilan comptable annuel", "la facture d'électricité"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Le DUERP est mis à jour au moins chaque année et sert de base au plan d'actions de prévention." },
-            { q: "En secourisme au travail (SST), quelles sont les 4 étapes ordonnées de l'intervention d'un sauveteur face à un accident ?", correct: "1. Protéger → 2. Examiner → 3. Faire alerter (ou Alerter) → 4. Secourir", wrongs: ["1. Courir → 2. Déplacer la victime → 3. Donner à boire → 4. Partir", "1. Secourir → 2. Ignorer le danger → 3. Attendre → 4. Téléphoner", "1. Alerter → 2. Partir → 3. Revenir → 4. Protéger"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Protéger d'abord évite le sur-accident ; Examiner permet d'adapter le message d'alerte et le geste de secours." },
-            { q: "En secourisme (SST), quel geste effectue-t-on sur une victime qui ne répond pas mais qui RESPIRE normalement ?", correct: "la placer en Position Latérale de Sécurité (PLS) et faire alerter les secours", wrongs: ["pratiquer immédiatement un massage cardiaque", "lui donner un verre d'eau sucrée", "la mettre debout de force"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "La PLS maintient les voies aériennes libres et évite l'étouffement par chute de la langue ou régurgitation." },
-            { q: "Quel geste d'urgence réalise-t-on sur une victime inconsciente qui NE RESPIRE PLUS (ou présente des gasps) ?", correct: "alerter le 15/112, débuter immédiatement la réanimation cardio-pulmonaire (compressions thoraciques) et poser un DAE", wrongs: ["la mettre simplement en PLS et attendre", "lui jeter de l'eau froide au visage", "lui surélever uniquement les jambes"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Chaque minute sans massage cardiaque ni défibrillateur (DAE) réduit de 10 % les chances de survie." },
-            { q: "En analyse d'un accident du travail (méthode de l'arbre des causes ou approche par le risque), quelle est la différence entre un « danger » et un « risque » ?", correct: "le danger est la propriété intrinsèque d'un équipement ou produit pouvant causer un dommage ; le risque est l'exposition d'un opérateur à ce danger", wrongs: ["les deux mots veulent dire absence totale d'accident", "le danger n'existe jamais en entreprise", "le risque désigne uniquement la météo"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Danger (ex : courant 230 V, lame tranchante) + Situation exposante (opérateur) + Événement déclencheur → Dommage." },
-            { q: "Dans la hiérarchie des mesures de prévention, pourquoi la « protection collective » (EPC) est-elle toujours prioritaire sur la « protection individuelle » (EPI) ?", correct: "l'EPC protège simultanément tous les opérateurs à la source sans dépendre du comportement individuel", wrongs: ["les EPI sont interdits en France", "l'EPC coûte toujours zéro euro", "les EPI protègent tout l'atelier à distance"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Priorité : 1. Supprimer/substituer le risque → 2. Protection collective (carter, aspiration) → 3. EPI (gants, casque) → 4. Consignes." },
-            { q: "En prévention du risque bruit au travail, à partir de quel seuil d'exposition quotidienne (8 h) le port de protecteurs individuels contre le bruit (PICB) devient-il obligatoire ?", correct: "85 dB(A) (mise à disposition dès 80 dB(A))", wrongs: ["30 dB(A)", "50 dB(A)", "140 dB(A) seulement"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Une exposition prolongée au-delà de 85 dB(A) détruit irréversiblement les cellules ciliées de l'oreille interne (surdité)." },
-            { q: "Qu'appelle-t-on les « TMS » qui représentent la première cause de maladies professionnelles reconnues en France (> 85 %) ?", correct: "les Troubles Musculo-Squelettiques (affections des articulations, tendons, muscles et nerfs liées aux gestes répétitifs et postures)", wrongs: ["les Transports Maritimes Sécurisés", "les Taux Mensuels de Salaire", "les Traitements Médicaux Saisonnier"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Tendinites, syndrome du canal carpien et lombalgies sont prévenus par l'ergonomie du poste et la formation PRAP." },
-            { q: "En physiologie du sommeil (PSE), quel est le rôle du « sommeil lent profond » et quelle hormone synchronise notre horloge biologique avec l'obscurité ?", correct: "le sommeil lent profond assure la récupération physique ; la mélatonine favorise l'endormissement à l'obscurité", wrongs: ["la lumière bleue des écrans stimule la mélatonine", "le sommeil ne sert qu'à fatiguer les muscles", "l'adrénaline est l'hormone du sommeil profond"], levels: ['2nde', '1ere', 'terminale', 'bts1'], exp: "La lumière bleue des écrans le soir bloque la sécrétion de mélatonine et retarde l'endormissement." },
-            { q: "Quelle est la différence juridique entre un « accident du travail » (AT) et un « accident de trajet » ?", correct: "l'AT survient par le fait ou à l'occasion du travail sur le lieu d'activité ; l'accident de trajet survient sur l'itinéraire normal domicile ↔ travail", wrongs: ["l'accident de trajet n'est jamais couvert par la Sécurité sociale", "l'AT ne concerne que les vacances", "les deux impliquent une faute grave du salarié"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "Tous deux ouvrent droit à la prise en charge à 100 % des soins et à des indemnités journalières majorées." },
-            { q: "Face à un saignement abondant (hémorragie externe sans corps étranger), quel est le premier geste de secours immédiat (SST) ?", correct: "appuyer fermement et directement sur la plaie qui saigne (compression manuelle directe protégée) et allonger la victime", wrongs: ["faire marcher la victime rapidement", "appliquer du beurre sur la plaie", "attendre 30 minutes sans toucher"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "La compression directe arrête immédiatement la perte de sang en attendant le relais par un pansement compressif." },
-            { q: "Face à un adulte conscient victime d'un étouffement total (obstruction complète des voies aériennes : ne peut ni parler, ni tousser, ni respirer), quels gestes effectue-t-on ?", correct: "donner de 1 à 5 claques vigoureuses dans le dos entre les omoplates, puis en cas d'échec 1 à 5 compressions abdominales (méthode de Heimlich)", wrongs: ["l'allonger sur le dos et lui donner à boire", "lui boucher le nez", "attendre sans intervenir"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "On alterne 1 à 5 claques dans le dos et 1 à 5 compressions abdominales jusqu'à désobstruction." },
-            { q: "En environnement et gestion des déchets (PSE), quel est l'ordre de priorité de la hiérarchie européenne de traitement des déchets ?", correct: "1. Prévention (réduction à la source) → 2. Réemploi → 3. Recyclage → 4. Valorisation énergétique → 5. Élimination (enfouissement)", wrongs: ["1. Enfouissement → 2. Incinération → 3. Gaspillage", "tout jeter dans la nature", "brûler les plastiques à l'air libre"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Le meilleur déchet est celui qu'on ne produit pas (écoconception, lutte contre l'obsolescence et le gaspillage)." },
-            { q: "En sécurité incendie sur le lieu de travail, quel type d'extincteur est adapté et sûr pour éteindre un début de feu d'origine électrique (armoire électrique, serveur) ?", correct: "un extincteur au dioxyde de carbone (CO₂)", wrongs: ["un seau d'eau pure", "un jet d'eau sous pression", "une couverture imbibée d'essence"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Le CO₂ étouffe le feu sans conduire l'électricité ni endommager les composants électroniques." },
-            { q: "Que désigne l'« empreinte écologique » ou l'« empreinte carbone » d'un individu ou d'une activité ?", correct: "la pression exercée sur les ressources naturelles ou la quantité totale de gaz à effet de serre (en équivalent CO₂) émise", wrongs: ["la pointure des chaussures de sécurité", "la surface du bureau en mètres carrés", "le salaire net annuel"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Réduire l'empreinte carbone passe par la sobriété énergétique, les mobilités douces et une alimentation durable." },
-            { q: "En nutrition et santé au travail (PSE), pourquoi le travail posté ou de nuit (3×8) nécessite-t-il une vigilance particulière ?", correct: "il perturbe les rythmes circadiens (horloge biologique), augmentant la fatigue, les troubles du sommeil et le risque d'accident", wrongs: ["il supprime tout besoin de dormir", "il double la vitesse de digestion", "il immunise contre toutes les maladies"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "Un suivi médical renforcé, des pauses adaptées et une hygiène alimentaire structurée limitent ces effets." },
-            { q: "En droit du travail (PSE), dans quelle situation un salarié peut-il légitimement exercer son « droit de retrait » ?", correct: "lorsqu'il a un motif raisonnable de penser que sa situation de travail présente un danger grave et imminent pour sa vie ou sa santé", wrongs: ["dès qu'il pleut dehors", "pour partir en week-end plus tôt", "pour refuser une tâche administrative courante sans danger"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "Le salarié alerte immédiatement l'employeur et se retire sans pouvoir être sanctionné ni subir de retenue de salaire." },
-            { q: "Quels sont les trois éléments du « triangle du feu » nécessaires simultanément pour qu'une combustion se déclenche ?", correct: "un combustible (matière qui brûle), un comburant (dioxygène O₂) et une énergie d'activation (chaleur, étincelle)", wrongs: ["de l'eau, du sable et du vent", "du diazote, du gaz carbonique et du froid", "du bois, de la pierre et de l'ombre"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Supprimer l'un des trois côtés du triangle du feu (refroidir, étouffer ou isoler le combustible) éteint l'incendie." }
+            // Bac Pro (MELEC, ASSP, CIEL) : Prévention, Santé & Environnement (PSE) — distracteurs pédagogiques réalistes
+            { q: "En prévention des risques professionnels (PSE), comment s'appelle le document obligatoire dans lequel tout employeur répertorie et évalue les risques de chaque unité de travail ?", correct: "le DUERP (Document Unique d'Évaluation des Risques Professionnels)", wrongs: ["le règlement intérieur d'atelier", "la fiche de données de sécurité (FDS)", "le registre unique du personnel"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "Le DUERP est mis à jour au moins chaque année et sert de base au plan d'actions de prévention de l'entreprise." },
+            { q: "En secourisme au travail (SST), quelles sont les 4 étapes ordonnées de l'intervention d'un sauveteur face à un accident ?", correct: "1. Protéger → 2. Examiner → 3. Faire alerter (ou Alerter) → 4. Secourir", wrongs: ["1. Examiner → 2. Secourir → 3. Protéger → 4. Alerter", "1. Alerter → 2. Protéger → 3. Secourir → 4. Examiner", "1. Secourir → 2. Examiner → 3. Alerter → 4. Protéger"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "Protéger d'abord évite le sur-accident ; Examiner permet d'adapter le message d'alerte puis le geste de secours." },
+            { q: "En secourisme (SST), quel geste effectue-t-on sur une victime qui ne répond pas mais qui RESPIRE normalement ?", correct: "la placer en Position Latérale de Sécurité (PLS) et faire alerter les secours", wrongs: ["pratiquer immédiatement un massage cardiaque (RCP)", "lui relever uniquement les membres inférieurs en décubitus dorsal", "lui poser un garrot préventif et attendre les secours"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "La PLS maintient les voies aériennes libres et évite l'étouffement par chute de la langue ou régurgitation." },
+            { q: "Quel geste d'urgence réalise-t-on sur une victime inconsciente qui NE RESPIRE PLUS (ou présente des gasps) ?", correct: "alerter le 15/112, débuter immédiatement la réanimation cardio-pulmonaire (compressions thoraciques) et poser un DAE", wrongs: ["la placer en Position Latérale de Sécurité (PLS) sous surveillance", "pratiquer 5 claques vigoureuses dans le dos puis la méthode de Heimlich", "la maintenir assise en attendant l'arrivée du SAMU"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "Chaque minute sans massage cardiaque ni défibrillateur (DAE) réduit d'environ 10 % les chances de survie." },
+            { q: "En analyse d'un accident du travail (approche par le risque), quelle est la différence entre un « danger » et un « risque » ?", correct: "le danger est la propriété intrinsèque d'un équipement ou produit pouvant causer un dommage ; le risque est l'exposition d'un opérateur à ce danger", wrongs: ["le danger correspond au dommage subi, tandis que le risque désigne la réparation financière", "le danger concerne uniquement les produits chimiques, et le risque uniquement les machines", "le danger survient après l'accident, alors que le risque est l'événement déclencheur"], levels: ['2nde', '1ere', 'terminale'], difficulty: 2, exp: "Danger (ex : courant 230 V) + Situation exposante (opérateur) + Événement déclencheur → Dommage." },
+            { q: "Dans la hiérarchie des mesures de prévention, pourquoi la « protection collective » (EPC) est-elle toujours prioritaire sur la « protection individuelle » (EPI) ?", correct: "l'EPC protège simultanément tous les opérateurs à la source sans dépendre du comportement individuel", wrongs: ["les EPI ne sont obligatoires que pour les intérimaires et stagiaires", "l'EPC remplace intégralement toute formation à la sécurité", "les EPI protègent uniquement contre les risques chimiques et jamais mécaniques"], levels: ['2nde', '1ere', 'terminale'], difficulty: 2, exp: "Hiérarchie : 1. Supprimer/substituer le risque → 2. EPC (carter, captage) → 3. EPI (gants, casque) → 4. Consignes." },
+            { q: "En prévention du risque bruit au travail, à partir de quel seuil d'exposition quotidienne (8 h) le port de protecteurs individuels contre le bruit (PICB) devient-il obligatoire ?", correct: "85 dB(A) (mise à disposition dès 80 dB(A))", wrongs: ["65 dB(A) (mise à disposition dès 60 dB(A))", "95 dB(A) (mise à disposition dès 90 dB(A))", "105 dB(A) (mise à disposition dès 100 dB(A))"], levels: ['2nde', '1ere', 'terminale'], difficulty: 2, exp: "Une exposition prolongée au-delà de 85 dB(A) détruit irréversiblement les cellules ciliées de l'oreille interne (surdité)." },
+            { q: "Qu'appelle-t-on les « TMS » qui représentent la première cause de maladies professionnelles reconnues en France (> 85 %) ?", correct: "les Troubles Musculo-Squelettiques (affections des articulations, tendons, muscles et nerfs liées aux gestes répétitifs et postures)", wrongs: ["les Traumatismes Métaboliques Sévères liés au travail de nuit", "les Troubles de la Mémoire Sensorielle liés au bruit continu", "les Tensions Mentales Systémiques liées à la charge cognitive"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "Tendinites, syndrome du canal carpien et lombalgies sont prévenus par l'ergonomie du poste et la formation PRAP." },
+            { q: "En physiologie du sommeil (PSE), quel est le rôle du « sommeil lent profond » et quelle hormone synchronise notre horloge biologique avec l'obscurité ?", correct: "le sommeil lent profond assure la récupération physique ; la mélatonine favorise l'endormissement à l'obscurité", wrongs: ["le sommeil lent profond assure uniquement les rêves ; le cortisol favorise l'endormissement", "le sommeil paradoxal assure la récupération musculaire ; l'adrénaline synchronise le cycle nocturne", "le sommeil lent léger répare les tissus ; l'insuline régule l'horloge biologique"], levels: ['2nde', '1ere', 'terminale'], difficulty: 2, exp: "La lumière bleue des écrans le soir bloque la sécrétion de mélatonine et retarde l'endormissement." },
+            { q: "Quelle est la différence juridique entre un « accident du travail » (AT) et un « accident de trajet » ?", correct: "l'AT survient par le fait ou à l'occasion du travail sur le lieu d'activité ; l'accident de trajet survient sur l'itinéraire normal domicile ↔ travail", wrongs: ["l'accident de trajet relève de l'assurance habitation et n'est pas indemnisé par la Sécurité sociale", "l'AT ne s'applique qu'aux CDI, tandis que l'accident de trajet concerne les déplacements professionnels", "l'accident de trajet entraîne automatiquement une suspension du contrat de travail sans indemnités"], levels: ['1ere', 'terminale'], difficulty: 2, exp: "Tous deux ouvrent droit à la prise en charge à 100 % des soins et à des indemnités journalières majorées." },
+            { q: "Face à un saignement abondant (hémorragie externe sans corps étranger), quel est le premier geste de secours immédiat (SST) ?", correct: "appuyer fermement et directement sur la plaie qui saigne (compression manuelle directe protégée) et allonger la victime", wrongs: ["rincer abondamment la plaie à l'eau froide pendant 15 minutes avant toute compression", "poser systématiquement un garrot artériel avant même d'essayer une compression directe", "maintenir la victime debout pour limiter l'afflux sanguin vers la plaie"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "La compression directe arrête immédiatement la perte de sang en attendant le relais par un pansement compressif." },
+            { q: "Face à un adulte conscient victime d'un étouffement total (obstruction complète des voies aériennes : ne peut ni parler, ni tousser, ni respirer), quels gestes effectue-t-on ?", correct: "donner de 1 à 5 claques vigoureuses dans le dos entre les omoplates, puis en cas d'échec 1 à 5 compressions abdominales (méthode de Heimlich)", wrongs: ["l'allonger immédiatement en Position Latérale de Sécurité et l'encourager à tousser", "pratiquer directement 30 compressions thoraciques puis 2 insufflations", "lui faire boire de l'eau à petites gorgées tout en maintenant la tête penchée en arrière"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "On alterne 1 à 5 claques dans le dos et 1 à 5 compressions abdominales jusqu'à désobstruction." },
+            { q: "En environnement et gestion des déchets (PSE), quel est l'ordre de priorité de la hiérarchie européenne de traitement des déchets ?", correct: "1. Prévention (réduction à la source) → 2. Réemploi → 3. Recyclage → 4. Valorisation énergétique → 5. Élimination (enfouissement)", wrongs: ["1. Recyclage → 2. Valorisation énergétique → 3. Prévention → 4. Réemploi → 5. Élimination", "1. Valorisation énergétique → 2. Recyclage → 3. Élimination → 4. Prévention", "1. Tri sélectif → 2. Incinération sans récupération → 3. Réemploi → 4. Prévention"], levels: ['2nde', '1ere', 'terminale'], difficulty: 2, exp: "Le meilleur déchet est celui qu'on ne produit pas : priorité à l'écoconception et à la réduction à la source." },
+            { q: "En sécurité incendie sur le lieu de travail, quel type d'extincteur est adapté et sûr pour éteindre un début de feu d'origine électrique (armoire électrique, serveur) ?", correct: "un extincteur au dioxyde de carbone (CO₂)", wrongs: ["un extincteur à eau pulvérisée sans additif en jet bâton", "un extincteur à mousse aqueuse basse pression", "un robinet d'incendie armé (RIA) raccordé au réseau d'eau"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "Le CO₂ étouffe le feu sans conduire l'électricité ni endommager les composants électroniques." },
+            { q: "Que désigne l'« empreinte carbone » d'un individu, d'un produit ou d'une entreprise ?", correct: "la quantité totale de gaz à effet de serre (exprimée en équivalent CO₂) émise directement et indirectement", wrongs: ["la surface forestière nécessaire uniquement pour absorber le dioxygène consommé", "le volume total de déchets non recyclables incinérés sur une année civile", "la quantité d'électricité consommée exprimée exclusivement en kilowattheures"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "Réduire l'empreinte carbone passe par la sobriété énergétique, les mobilités douces et une alimentation durable." },
+            { q: "En nutrition et santé au travail (PSE), pourquoi le travail posté ou de nuit (3×8) nécessite-t-il une vigilance particulière ?", correct: "il perturbe les rythmes circadiens (horloge biologique), augmentant la fatigue, les troubles du sommeil et le risque d'accident", wrongs: ["il supprime totalement la phase de sommeil paradoxal pendant la journée", "il réduit uniquement la capacité pulmonaire sans effet sur la vigilance", "il rend inutile toute surveillance médicale renforcée par la médecine du travail"], levels: ['1ere', 'terminale'], difficulty: 2, exp: "Un suivi médical renforcé, des pauses adaptées et une hygiène alimentaire structurée limitent ces effets." },
+            { q: "En droit du travail (PSE), dans quelle situation un salarié peut-il légitimement exercer son « droit de retrait » ?", correct: "lorsqu'il a un motif raisonnable de penser que sa situation de travail présente un danger grave et imminent pour sa vie ou sa santé", wrongs: ["dès qu'il estime que sa charge de travail dépasse l'horaire collectif habituel", "uniquement après avoir obtenu l'autorisation écrite préalable de l'inspection du travail", "en cas de désaccord salarial ou de conflit hiérarchique sans risque physique"], levels: ['1ere', 'terminale'], difficulty: 2, exp: "Le salarié alerte immédiatement l'employeur et se retire sans pouvoir être sanctionné ni subir de retenue de salaire." },
+            { q: "Quels sont les trois éléments du « triangle du feu » nécessaires simultanément pour qu'une combustion se déclenche ?", correct: "un combustible (matière qui brûle), un comburant (dioxygène O₂) et une énergie d'activation (chaleur, étincelle)", wrongs: ["un combustible, un gaz inerte (diazote N₂) et une pression atmosphérique élevée", "un matériau conducteur, un arc électrique et un taux d'humidité supérieur à 50 %", "un comburant, du dioxyde de carbone (CO₂) et une température ambiante"], levels: ['2nde', '1ere', 'terminale'], difficulty: 1, exp: "Supprimer l'un des trois côtés du triangle du feu (refroidir, étouffer ou isoler le combustible) éteint l'incendie." }
         ]
     };
 
     /* ==========================================================================
-       3. FILTRAGE PAR CYCLE, CACHES, SÉLECTION NON-RÉPÉTITIVE & VARIANTES LAZY
+       3. FILTRAGE PAR CLASSE, MULTI-FORMATS (6 TYPES), DIFFICULTÉ & VARIANTES LAZY
        ========================================================================== */
+
+    const _Curriculum = (() => {
+        if (typeof globalThis !== 'undefined' && globalThis.Curriculum) return globalThis.Curriculum;
+        if (typeof window !== 'undefined' && window.Curriculum) return window.Curriculum;
+        if (typeof require === 'function') {
+            try { return require('./core/curriculum.js'); } catch { return null; }
+        }
+        return null;
+    })();
 
     /** Ensembles disjoints des niveaux par cycle (invariants d'étanchéité Collège ↔ Lycée/BTS). */
     const COLLEGE_LEVEL_SET = new Set(['6eme', '5eme', '4eme', '3eme']);
     const LYCEE_LEVEL_SET = new Set(['2nde', '1ere', 'terminale', 'bts1', 'bts2']);
+
+    /**
+     * Voisins pédagogiques immédiats autorisés uniquement si une classe exacte
+     * dispose de moins de 10 entrées dédiées dans FACT_BANKS.
+     * Empêche toute fuite entre classes éloignées (jamais 6e↔3e ni 2nde↔BTS2).
+     */
+    const GRADE_NEIGHBORS = Object.freeze({
+        '6eme': ['5eme'],
+        '5eme': ['6eme', '4eme'],
+        '4eme': ['5eme', '3eme'],
+        '3eme': ['4eme'],
+        '2nde': ['1ere'],
+        '1ere': ['2nde', 'terminale'],
+        terminale: ['1ere'],
+        bts1: ['bts2', 'terminale'],
+        bts2: ['bts1'],
+    });
 
     /** Matières disposant d'un générateur procédural alternant avec `FACT_BANKS`. */
     const HAS_PROCEDURAL_SET = new Set([
@@ -5248,10 +5292,10 @@ const QuestionBank = (() => {
     }
 
     /**
-     * Filtre la banque factuelle (`FACT_BANKS`) pour un niveau scolaire donné avec mise en cache.
-     * Garantit un vivier riche (seuil >= 18 questions quand disponible) en priorisant
-     * strictement la classe exacte puis le même cycle (`COLLEGE_LEVEL_SET` ou
-     * `LYCEE_LEVEL_SET`) afin d'éviter les boucles courtes sans jamais mélanger Collège et Lycée.
+     * Filtre la banque factuelle (`FACT_BANKS`) pour une classe exacte avec mise en cache.
+     * Priorise strictement la classe demandée (seuil >= 10), complète au besoin uniquement
+     * par les classes immédiatement voisines (`GRADE_NEIGHBORS`) sans jamais mélanger
+     * Collège ↔ Lycée ni classes éloignées (6e ↔ 3e, 2nde ↔ BTS2).
      *
      * @param {string} subjectId - Identifiant ou alias de la matière.
      * @param {string} niveau - Niveau scolaire cible (brut ou normalisé).
@@ -5267,8 +5311,13 @@ const QuestionBank = (() => {
         const fullBank = FACT_BANKS[canonId] || [];
         const band = bandForNiveau(norm);
         const sameCycleSet = band === 'lycee' ? LYCEE_LEVEL_SET : COLLEGE_LEVEL_SET;
+        const neighbors = new Set(GRADE_NEIGHBORS[norm] || []);
 
         const hasLevel = (q, target) => Array.isArray(q.levels) ? q.levels.includes(target) : q.level === target;
+        const inNeighbors = (q) => {
+            if (Array.isArray(q.levels)) return q.levels.some(l => neighbors.has(l));
+            return neighbors.has(q.level);
+        };
         const inSameCycle = (q) => {
             if (Array.isArray(q.levels)) {
                 return q.levels.some(l => l === band || sameCycleSet.has(l));
@@ -5279,14 +5328,20 @@ const QuestionBank = (() => {
         // 1. Questions correspondant exactement à la classe
         const exact = fullBank.filter(q => hasLevel(q, norm));
         let res;
-        if (exact.length >= 18) {
+        if (exact.length >= 10) {
             res = exact;
         } else {
-            // 2. Compléter avec les questions du même cycle (jamais l'autre cycle !) pour éviter les boucles de 3 questions
-            const sameCycleExtras = fullBank.filter(q => !hasLevel(q, norm) && inSameCycle(q));
-            const combined = exact.concat(sameCycleExtras);
-            // 3. Repli si la matière n'a pas de découpage fin pour ce cycle
-            res = combined.length > 0 ? combined : fullBank;
+            // 2. Compléter uniquement par les classes immédiatement voisines dans le même cycle
+            const neighborExtras = fullBank.filter(q => !hasLevel(q, norm) && inNeighbors(q));
+            const combined = exact.concat(neighborExtras);
+            if (combined.length >= 8) {
+                res = combined;
+            } else {
+                // 3. Repli cycle identique uniquement si la matière est très spécifique
+                const sameCycleExtras = fullBank.filter(q => !combined.includes(q) && inSameCycle(q));
+                const cycleCombined = combined.concat(sameCycleExtras);
+                res = cycleCombined.length > 0 ? cycleCombined : fullBank;
+            }
         }
         _niveauBankCache.set(cacheKey, res);
         return res;
@@ -5295,8 +5350,9 @@ const QuestionBank = (() => {
     /**
      * Calcule une signature textuelle normalisée (minuscules, sans accents ni ponctuation)
      * permettant d'identifier de manière fiable deux questions équivalentes pour l'anti-répétition.
+     * Inclut `items` pour distinguer les exercices d'association (`drag_and_drop`).
      *
-     * @param {Object} lesson - Objet leçon (`type`, `q`, `textWithBlanks`).
+     * @param {Object} lesson - Objet leçon (`type`, `q`, `textWithBlanks`, `items`).
      * @returns {string} Signature normalisée, ou chaîne vide si entrée invalide.
      */
     function questionSignature(lesson) {
@@ -5305,6 +5361,7 @@ const QuestionBank = (() => {
             lesson.type || 'qcm',
             lesson.q || '',
             lesson.textWithBlanks || '',
+            Array.isArray(lesson.items) ? lesson.items.join(',') : '',
         ].join('|');
         return raw
             .toLowerCase()
@@ -5313,23 +5370,408 @@ const QuestionBank = (() => {
             .trim();
     }
 
+    /* --- Helpers de qualité pédagogique : chapitres, difficulté & explications --- */
+
+    function _normTokens(str) {
+        return String(str || '')
+            .toLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, ' ')
+            .trim()
+            .split(/\s+/)
+            .filter(w => w.length >= 4);
+    }
+
+    /** Associe une leçon au chapitre officiel le plus pertinent de `Curriculum.PROGRAMS`. */
+    function resolveChapterForLesson(subjectId, niveau, lesson, index) {
+        if (lesson && typeof lesson.chapter === 'string' && lesson.chapter.trim()) {
+            return lesson.chapter.trim();
+        }
+        if (!_Curriculum || typeof _Curriculum.getProgramChapters !== 'function') return '';
+        const chapters = _Curriculum.getProgramChapters(subjectId, niveau);
+        if (!Array.isArray(chapters) || chapters.length === 0) return '';
+        const textTokens = new Set(_normTokens([lesson && lesson.title, lesson && lesson.q, lesson && lesson.exp].join(' ')));
+        let best = null;
+        let bestScore = 0;
+        for (const ch of chapters) {
+            const chTokens = _normTokens(ch.label + ' ' + ch.id);
+            let score = 0;
+            for (const t of chTokens) {
+                if (textTokens.has(t)) score++;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = ch;
+            }
+        }
+        return (best || chapters[Math.abs(index || 0) % chapters.length]).label;
+    }
+
+    /** Calibre la difficulté (1 = Fondamentaux, 2 = Application, 3 = Approfondissement). */
+    function computeLessonDifficulty(lesson, index, targetDifficulty) {
+        if (targetDifficulty && targetDifficulty >= 1 && targetDifficulty <= 3) {
+            return Math.round(targetDifficulty);
+        }
+        if (lesson && Number.isInteger(lesson.difficulty) && lesson.difficulty >= 1 && lesson.difficulty <= 3) {
+            // Sur les niveaux avancés (>= 45), rehausser progressivement au palier 3 si adapté
+            if (index >= 45 && lesson.difficulty === 2) return 3;
+            return lesson.difficulty;
+        }
+        const t = (lesson && lesson.type) || 'qcm';
+        let base = index < 20 ? 1 : (index < 45 ? 2 : 3);
+        if (index >= 15 && index % 15 === 14) base = 3; // Défi palier tous les 15 niveaux
+        if (t === 'reponse_courte' || t === 'texte_a_trous' || t === 'drag_and_drop') {
+            base = Math.min(3, Math.max(2, base));
+        }
+        return base;
+    }
+
+    /** Garantit une correction pédagogique claire et non triviale (>= 32 caractères). */
+    function ensurePedagogicalExp(lesson) {
+        const raw = String((lesson && lesson.exp) || '').trim();
+        if (raw.length >= 32) return raw;
+        const type = (lesson && lesson.type) || 'qcm';
+        let answerSummary = '';
+        if (type === 'qcm' && Array.isArray(lesson.opts) && Number.isInteger(lesson.correct) && lesson.opts[lesson.correct] !== undefined) {
+            answerSummary = `La bonne réponse est « ${lesson.opts[lesson.correct]} ».`;
+        } else if (type === 'vrai_faux') {
+            answerSummary = lesson.correct ? 'Cette affirmation est exacte.' : 'Cette affirmation est fausse.';
+        } else if (type === 'reponse_courte' && Array.isArray(lesson.accepted) && lesson.accepted[0]) {
+            answerSummary = `La réponse attendue est « ${lesson.accepted[0]} ».`;
+        } else if ((type === 'texte_a_trous' || type === 'texte_a_choix') && Array.isArray(lesson.blanks)) {
+            const expected = lesson.blanks.map(b => Array.isArray(b) ? b[0] : b).filter(Boolean).join(', ');
+            answerSummary = expected ? `Réponse attendue : ${expected}.` : '';
+        }
+        if (raw && answerSummary) {
+            const sep = /[.!?]$/.test(raw) ? ' ' : '. ';
+            const combined = raw + sep + answerSummary;
+            return combined.length >= 32 ? combined : combined + ' Retiens bien cette règle de cours.';
+        }
+        if (raw) {
+            return raw + (/\.$/ .test(raw) ? '' : '.') + ' Retiens bien cette règle et sa méthode d\'application.';
+        }
+        return (answerSummary || 'Réponse vérifiée.') + ' Pense à revoir ce point du programme pour l\'ancrer durablement.';
+    }
+
+    /** Attache métadonnées `difficulty`, `chapter` et garantie d'explication pédagogique. */
+    function enrichLesson(lesson, subjectId, niveau, index, targetDifficulty) {
+        if (!lesson || typeof lesson !== 'object') return lesson;
+        const out = { ...lesson };
+        out.difficulty = computeLessonDifficulty(out, index, targetDifficulty);
+        out.chapter = resolveChapterForLesson(subjectId, niveau, out, index);
+        if (!out.title || /^Niveau \d+$/.test(out.title)) {
+            out.title = out.chapter ? `${out.chapter}` : ('Niveau ' + (index + 1));
+        }
+        out.exp = ensurePedagogicalExp(out);
+        return out;
+    }
+
+    /* --- Builders multi-formats (QCM, Vrai/Faux, Réponse courte, Trous, Choix, Association) --- */
+
+    const LEADING_ARTICLE_RE = /^(le|la|les|l'|un|une|des|du|de la|de l'|the|a|an|der|die|das|el|los|las)\s+/i;
+
+    function _escapeRegex(s) {
+        return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function _stripArticle(s) {
+        return String(s || '').trim().replace(LEADING_ARTICLE_RE, '').trim();
+    }
+
+    function _stripParens(s) {
+        return String(s || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function _shortAnswerCandidates(correctStr) {
+        const raw = String(correctStr || '').trim();
+        if (!raw || raw.length < 1 || raw.length > 28) return null;
+        if (/[→;\/]/.test(raw)) return null;
+        const noParen = _stripParens(raw);
+        const words = noParen.split(/\s+/).filter(Boolean);
+        if (words.length === 0 || words.length > 3) return null;
+        const set = new Set();
+        const add = (v) => {
+            const c = String(v || '').trim();
+            if (c && c.length >= 1) set.add(c);
+        };
+        add(raw);
+        add(noParen);
+        add(_stripArticle(raw));
+        add(_stripArticle(noParen));
+        return Array.from(set);
+    }
+
+    function _shortPromptLabel(q) {
+        let s = String(q || '').trim()
+            .replace(/\?+$/, '')
+            .replace(/^(En [a-zà-ÿ'’\s-]+,\s*)/i, '');
+        if (s.length <= 68) return s;
+        const cut = s.slice(0, 65);
+        const sp = cut.lastIndexOf(' ');
+        return (sp > 30 ? cut.slice(0, sp) : cut) + '…';
+    }
+
+    function buildVraiFauxFromFact(fact, index, rng, forceMode) {
+        const cleanWrongs = uniqueStringWrongs(fact.correct, fact.wrongs || []);
+        const isTrue = forceMode === 'true' ? true : (forceMode === 'false' ? false : rng() < 0.5);
+        const proposed = isTrue ? fact.correct : cleanWrongs[0];
+        const expBase = String(fact.exp || '').trim();
+        const exp = isTrue
+            ? `Vrai : « ${fact.correct} » est bien la bonne réponse. ${expBase}`
+            : `Faux : la bonne réponse est « ${fact.correct} » (et non « ${proposed} »). ${expBase}`;
+        return {
+            type: 'vrai_faux',
+            title: 'Niveau ' + (index + 1),
+            q: `Vrai ou Faux ? ${fact.q} → Réponse proposée : « ${proposed} ».`,
+            correct: isTrue,
+            difficulty: fact.difficulty || 1,
+            hint: fact.hint || 'Lis attentivement la proposition et vérifie si elle correspond exactement au cours.',
+            exp: exp.trim(),
+        };
+    }
+
+    function buildShortAnswerFromFact(fact, index) {
+        const accepted = _shortAnswerCandidates(fact.correct);
+        if (!accepted || accepted.length === 0) return null;
+        const main = _stripArticle(_stripParens(fact.correct));
+        const firstChar = main ? main[0].toUpperCase() : '';
+        const wordCount = main ? main.split(/\s+/).length : 1;
+        return {
+            type: 'reponse_courte',
+            title: 'Niveau ' + (index + 1),
+            q: fact.q,
+            accepted,
+            difficulty: Math.max(2, fact.difficulty || 2),
+            hint: fact.hint || (firstChar ? `Indice : ${wordCount} mot(s), commence par « ${firstChar} ».` : ''),
+            exp: fact.exp || `La réponse attendue était : ${fact.correct}.`,
+        };
+    }
+
+    function buildClozeFromFact(fact, index, rng, mode) {
+        const cleanWrongs = uniqueStringWrongs(fact.correct, fact.wrongs || []);
+        const exp = String(fact.exp || '').trim();
+        const rawCorrect = String(fact.correct || '').trim();
+        const core = _stripParens(rawCorrect);
+        const coreNoArt = _stripArticle(core);
+
+        // 1. Essayer de bâtir une phrase naturelle à partir de l'explication si la réponse y figure verbatim
+        let textWithBlanks = '';
+        let blankTarget = '';
+        const candidates = [rawCorrect, core, coreNoArt].filter(c => c.length >= 2 && c.length <= 32);
+        for (const cand of candidates) {
+            const re = new RegExp(`(^|[\\s«"'(\\[])(${_escapeRegex(cand)})(?=$|[\\s»"')\\].,;:!?])`, 'i');
+            if (exp && re.test(exp)) {
+                textWithBlanks = exp.replace(re, '$1___');
+                blankTarget = (exp.match(re) || [])[2] || cand;
+                break;
+            }
+        }
+
+        if (mode === 'texte_a_trous') {
+            const blankMatches = textWithBlanks ? (textWithBlanks.match(/_{3,}|\[_{3,}\]/g) || []) : [];
+            if (!textWithBlanks || blankMatches.length !== 1 || !blankTarget || blankTarget.length > 24 || blankTarget.split(/\s+/).length > 2) {
+                return null;
+            }
+            const accepted = _shortAnswerCandidates(blankTarget) || [blankTarget];
+            return {
+                type: 'texte_a_trous',
+                title: 'Niveau ' + (index + 1),
+                q: `Complète la notion de cours : ${fact.q}`,
+                textWithBlanks,
+                blanks: [accepted],
+                distractors: cleanWrongs.map(w => _stripParens(w)).filter(Boolean).slice(0, 3),
+                difficulty: Math.max(2, fact.difficulty || 2),
+                hint: fact.hint || `Indice : le terme manquant commence par « ${blankTarget[0].toUpperCase()} ».`,
+                exp: fact.exp || `Le terme attendu était : ${blankTarget}.`,
+            };
+        }
+
+        // Mode texte_a_choix (menu déroulant contextualisé) — invariant strict : exactement 1 trou ___
+        const qBlanks = (String(fact.q || '').match(/_{3,}|\[_{3,}\]/g) || []).length;
+        const expBlanks = textWithBlanks ? (textWithBlanks.match(/_{3,}|\[_{3,}\]/g) || []).length : 0;
+        let target = rawCorrect;
+        let promptSentence = '';
+        if (qBlanks === 1) {
+            promptSentence = String(fact.q).trim();
+            target = rawCorrect;
+        } else if (expBlanks === 1 && blankTarget) {
+            promptSentence = textWithBlanks;
+            target = blankTarget;
+        } else {
+            const cleanQ = String(fact.q || '').replace(/_{3,}|\[_{3,}\]/g, '(…)').trim();
+            promptSentence = `${cleanQ} → Réponse exacte : ___.`;
+            target = rawCorrect;
+        }
+        if ((promptSentence.match(/_{3,}|\[_{3,}\]/g) || []).length !== 1) return null;
+        const wrongChoices = cleanWrongs.map(w => (target === coreNoArt && blankTarget) ? _stripArticle(_stripParens(w)) || w : w);
+        const uniqueChoices = uniqueStringWrongs(target, wrongChoices);
+        const { opts } = shuffleOptions([target, ...uniqueChoices], 0, rng);
+        return {
+            type: 'texte_a_choix',
+            title: 'Niveau ' + (index + 1),
+            q: `Sélectionne le bon terme dans la liste : ${fact.q}`,
+            textWithBlanks: promptSentence,
+            choices: [opts],
+            blanks: [[target]],
+            difficulty: fact.difficulty || 1,
+            hint: fact.hint || '',
+            exp: fact.exp || `La bonne réponse était : ${target}.`,
+        };
+    }
+
+    function buildAssociationFromBank(bank, startSlot, index, rng) {
+        if (!Array.isArray(bank) || bank.length < 3) return null;
+        const chosen = [];
+        const seenItems = new Set();
+        const seenTargets = new Set();
+        const len = bank.length;
+        const pickWithLimit = (maxTargetLen) => {
+            for (let step = 0; step < len && chosen.length < 3; step++) {
+                const f = bank[(startSlot + step * 3) % len];
+                if (!f || !f.q || !f.correct) continue;
+                let target = String(f.correct).trim();
+                if (!target) continue;
+                if (target.length > maxTargetLen) {
+                    const stripped = _stripParens(target);
+                    if (stripped.length <= maxTargetLen) target = stripped;
+                    else continue;
+                }
+                const item = _shortPromptLabel(f.q);
+                const itemKey = item.toLowerCase();
+                const targetKey = target.toLowerCase();
+                if (!item || seenItems.has(itemKey) || seenTargets.has(targetKey)) continue;
+                seenItems.add(itemKey);
+                seenTargets.add(targetKey);
+                chosen.push({ item, target });
+            }
+        };
+        pickWithLimit(64);
+        if (chosen.length < 3) pickWithLimit(120);
+        if (chosen.length < 3) return null;
+        const items = chosen.map(c => c.item);
+        const targetsOrdered = chosen.map(c => c.target);
+        const pairs = {};
+        chosen.forEach(c => { pairs[c.item] = c.target; });
+        const { opts: shuffledTargets } = shuffleOptions(targetsOrdered, 0, rng);
+        const summary = chosen.map(c => `• ${c.item} → ${c.target}`).join(' | ');
+        return {
+            type: 'drag_and_drop',
+            title: 'Niveau ' + (index + 1),
+            q: `Associe chaque repère à sa réponse (${_shortPromptLabel(chosen[0].target)} / ${_shortPromptLabel(chosen[1].target)}).`,
+            items,
+            targets: shuffledTargets,
+            pairs,
+            difficulty: 2,
+            hint: 'Commence par associer la notion dont tu es le plus sûr pour procéder par élimination.',
+            exp: `Associations exactes : ${summary}.`,
+        };
+    }
+
+    /**
+     * Transforme occasionnellement un exercice de Mathématiques procédural en
+     * Vrai/Faux, Réponse courte, Texte à choix ou Association afin d'offrir
+     * une véritable diversité pédagogique sur les 6 formats en Mathématiques.
+     */
+    function formatMathMultiType(baseLesson, index, norm, variant, targetDifficulty) {
+        if (!baseLesson || baseLesson.type !== 'qcm' || !Array.isArray(baseLesson.opts)) {
+            return enrichLesson(baseLesson, 'maths', norm, index, targetDifficulty);
+        }
+        const rng = seededRng(hashSeed(`maths:fmt:${norm}:${index}:v${variant}`));
+        const slot = (index + variant * 3) % 10;
+        const correctStr = String(baseLesson.opts[baseLesson.correct] ?? '').trim();
+        const wrongs = baseLesson.opts.filter((_, idx) => idx !== baseLesson.correct);
+
+        // Si difficulté 1 demandée (remédiation), privilégier QCM / Vrai-Faux / Texte à choix
+        let chosen = baseLesson;
+        if (slot === 2 || slot === 7) {
+            const isTrue = rng() < 0.5;
+            const proposed = isTrue ? correctStr : (wrongs[0] || correctStr);
+            chosen = {
+                type: 'vrai_faux',
+                title: baseLesson.title,
+                q: `Vrai ou Faux ? ${baseLesson.q} → Résultat proposé : ${proposed}.`,
+                correct: isTrue,
+                difficulty: targetDifficulty || 1,
+                hint: 'Effectue le calcul étape par étape avant de valider.',
+                exp: (isTrue
+                    ? `Vrai : le résultat exact est bien ${correctStr}. `
+                    : `Faux : le résultat exact est ${correctStr} (et non ${proposed}). `) + (baseLesson.exp || ''),
+            };
+        } else if ((slot === 4 || slot === 9) && targetDifficulty !== 1 && correctStr.length <= 14 && /^[−\-+0-9,./π√a-zA-Z²³\s%]+$/.test(correctStr)) {
+            const accepted = [correctStr];
+            if (correctStr.includes(',')) accepted.push(correctStr.replace(',', '.'));
+            if (correctStr.includes('.')) accepted.push(correctStr.replace('.', ','));
+            chosen = {
+                type: 'reponse_courte',
+                title: baseLesson.title,
+                q: baseLesson.q,
+                accepted: Array.from(new Set(accepted)),
+                difficulty: Math.max(2, targetDifficulty || 2),
+                hint: 'Saisis directement la valeur exacte (sans espace superflu).',
+                exp: baseLesson.exp || `Le résultat exact est ${correctStr}.`,
+            };
+        } else if (slot === 6) {
+            const { opts } = shuffleOptions(baseLesson.opts, baseLesson.correct, rng);
+            chosen = {
+                type: 'texte_a_choix',
+                title: baseLesson.title,
+                q: `Complète le résultat : ${baseLesson.q}`,
+                textWithBlanks: `${baseLesson.q} → Le résultat exact vaut ___.`,
+                choices: [opts],
+                blanks: [[correctStr]],
+                difficulty: targetDifficulty || 1,
+                exp: baseLesson.exp || `Le résultat exact est ${correctStr}.`,
+            };
+        } else if (slot === 8 && targetDifficulty !== 1) {
+            // Association de 3 calculs mathématiques distincts
+            const c1 = baseLesson;
+            const c2 = generateMathLesson(index + 17, norm, variant + 1);
+            const c3 = generateMathLesson(index + 31, norm, variant + 2);
+            const triples = [c1, c2, c3].map(c => ({
+                item: _shortPromptLabel(c.q),
+                target: String((c.opts && c.opts[c.correct]) ?? '').trim(),
+            }));
+            const uniqueItems = new Set(triples.map(t => t.item.toLowerCase()));
+            const uniqueTargets = new Set(triples.map(t => t.target.toLowerCase()));
+            if (uniqueItems.size === 3 && uniqueTargets.size === 3 && triples.every(t => t.item && t.target)) {
+                const pairs = {};
+                triples.forEach(t => { pairs[t.item] = t.target; });
+                const { opts: shuffledTargets } = shuffleOptions(triples.map(t => t.target), 0, rng);
+                chosen = {
+                    type: 'drag_and_drop',
+                    title: baseLesson.title,
+                    q: `Associe chaque calcul à son résultat (${triples[0].target} / ${triples[1].target} / ${triples[2].target}).`,
+                    items: triples.map(t => t.item),
+                    targets: shuffledTargets,
+                    pairs,
+                    difficulty: 2,
+                    hint: 'Commence par le calcul le plus rapide pour réduire les choix.',
+                    exp: `Résultats vérifiés : ${triples.map(t => `${t.item} = ${t.target}`).join(' ; ')}.`,
+                };
+            }
+        }
+        return enrichLesson(chosen, 'maths', norm, index, targetDifficulty);
+    }
+
     /**
      * Génère une leçon pour toute matière hors Mathématiques en alternant de manière
      * déterministe entre générateur procédural (`(safeIndex + safeVariant) % 2 === 1`)
-     * et deck factuel mélangé par passe (`_shuffledDeckCache`, éviction FIFO à 500 entrées).
-     * Supporte les formats `qcm`, `vrai_faux` et `reponse_courte`.
+     * et deck factuel multi-formats (`qcm`, `vrai_faux`, `reponse_courte`, `texte_a_trous`,
+     * `texte_a_choix`, `drag_and_drop`) enrichi en difficulté et chapitre officiel.
      *
      * @param {string} subjectId - Identifiant de la matière.
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} niveau - Niveau scolaire brut ou normalisé.
      * @param {number} [variant=0] - Numéro de variante.
+     * @param {Object|null} [options=null] - Options adaptatives (`{ targetDifficulty }`).
      * @returns {Object} Leçon prête pour le moteur de quiz.
      */
-    function generateBankLesson(subjectId, index, niveau, variant = 0) {
+    function generateBankLesson(subjectId, index, niveau, variant = 0, options = null) {
         const canonId = canonicalSubjectId(subjectId);
         const norm = normalizeNiveau(niveau);
         const safeIndex = Math.max(0, Number(index) || 0);
         const safeVariant = Math.max(0, Number(variant) || 0);
+        const targetDifficulty = (options && Number.isInteger(options.targetDifficulty)) ? options.targetDifficulty : null;
         const rng = seededRng(hashSeed(canonId + ':' + norm + ':' + safeIndex + ':v' + safeVariant));
 
         // Pour les matières qui ont un générateur procédural, on alterne intelligemment
@@ -5338,103 +5780,185 @@ const QuestionBank = (() => {
         const useProcedural = hasProcedural && ((safeIndex + safeVariant) % 2 === 1);
 
         if (useProcedural) {
-            if (canonId === 'francais') return generateFrenchLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'anglais') return generateEnglishLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'allemand') return generateAllemandLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'espagnol') return generateEspagnolLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'arts') return generateArtsLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'histoire') return generateHistoryLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'geo') return generateGeoLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'svt') return generateSvtLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'physique') return generatePhysicsLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'chimie') return generateChemistryLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'techno') return generateTechnoLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'emc') return generateEmcLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'philo') return generatePhiloLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'nsi') return generateNsiLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'ses') return generateSesLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'si') return generateSiLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'msgn') return generateStmgCalcLesson(safeIndex, norm, safeVariant, rng, 'msgn');
-            if (canonId === 'mercatique') return generateStmgCalcLesson(safeIndex, norm, safeVariant, rng, 'mercatique');
-            if (canonId === 'i2d') return generateI2dLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'sin') return generateSinLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'cybersecurite') return generateCyberLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'reseaux') return generateReseauxLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'electronique') return generateElectroniqueLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'biotech') return generateBiotechLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'design') return generateDesignLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'hotellerie') return generateHotellerieLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'agronomie') return generateAgronomieLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'spectacle') return generateSpectacleLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'hlp') return generateHlpLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'dev_bdd') return generateDevBddLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'commerce') return generateCommerceLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'comptabilite') return generateComptabiliteLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'electrotech') return generateElectrotechLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'hggsp') return generateHggspLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'droit_eco') return generateDroitEcoLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'stss') return generateStssLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'biopathologie') return generateBiopathologieLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'spcl') return generateSpclLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'rh_comm') return generateRhCommLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'architecture_habitat') return generateArchitectureHabitatLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'llce') return generateLlceLesson(safeIndex, norm, safeVariant, rng);
-            if (canonId === 'pse') return generatePseLesson(safeIndex, norm, safeVariant, rng);
+            let proc = null;
+            if (canonId === 'francais') proc = generateFrenchLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'anglais') proc = generateEnglishLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'allemand') proc = generateAllemandLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'espagnol') proc = generateEspagnolLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'arts') proc = generateArtsLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'histoire') proc = generateHistoryLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'geo') proc = generateGeoLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'svt') proc = generateSvtLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'physique') proc = generatePhysicsLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'chimie') proc = generateChemistryLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'techno') proc = generateTechnoLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'emc') proc = generateEmcLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'philo') proc = generatePhiloLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'nsi') proc = generateNsiLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'ses') proc = generateSesLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'si') proc = generateSiLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'msgn') proc = generateStmgCalcLesson(safeIndex, norm, safeVariant, rng, 'msgn');
+            else if (canonId === 'mercatique') proc = generateStmgCalcLesson(safeIndex, norm, safeVariant, rng, 'mercatique');
+            else if (canonId === 'i2d') proc = generateI2dLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'sin') proc = generateSinLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'cybersecurite') proc = generateCyberLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'reseaux') proc = generateReseauxLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'electronique') proc = generateElectroniqueLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'biotech') proc = generateBiotechLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'design') proc = generateDesignLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'hotellerie') proc = generateHotellerieLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'agronomie') proc = generateAgronomieLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'spectacle') proc = generateSpectacleLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'hlp') proc = generateHlpLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'dev_bdd') proc = generateDevBddLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'commerce') proc = generateCommerceLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'comptabilite') proc = generateComptabiliteLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'electrotech') proc = generateElectrotechLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'hggsp') proc = generateHggspLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'droit_eco') proc = generateDroitEcoLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'stss') proc = generateStssLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'biopathologie') proc = generateBiopathologieLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'spcl') proc = generateSpclLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'rh_comm') proc = generateRhCommLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'architecture_habitat') proc = generateArchitectureHabitatLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'llce') proc = generateLlceLesson(safeIndex, norm, safeVariant, rng);
+            else if (canonId === 'pse') proc = generatePseLesson(safeIndex, norm, safeVariant, rng);
+
+            if (proc) {
+                // Diversifier aussi les passes avancées des générateurs procéduraux en Vrai/Faux ou Texte à choix
+                const procStep = procIdx(safeIndex, safeVariant);
+                if (proc.type === 'qcm' && Array.isArray(proc.opts) && proc.opts.length >= 2 && procStep >= 10) {
+                    const correctStr = String(proc.opts[proc.correct] ?? '').trim();
+                    const wrongs = proc.opts.filter((_, idx) => idx !== proc.correct);
+                    const pseudoFact = { q: proc.q, correct: correctStr, wrongs, exp: proc.exp || '', difficulty: proc.difficulty || 2 };
+                    if (procStep % 3 === 1) {
+                        proc = buildVraiFauxFromFact(pseudoFact, safeIndex, rng, procStep % 2 === 0 ? 'true' : 'false');
+                    } else if (procStep % 3 === 2) {
+                        proc = buildClozeFromFact(pseudoFact, safeIndex, rng, 'texte_a_choix');
+                    }
+                }
+                return enrichLesson(proc, canonId, norm, safeIndex, targetDifficulty);
+            }
         }
 
         const bank = getQuestionsForNiveau(canonId, norm);
 
         if (!bank || bank.length === 0) {
-            return {
+            return enrichLesson({
                 type: 'qcm',
                 title: 'Niveau ' + (safeIndex + 1),
                 q: 'Question de révision générale',
                 opts: ['A', 'B', 'C', 'D'],
                 correct: 0,
                 exp: '',
-            };
+            }, canonId, norm, safeIndex, targetDifficulty);
         }
 
-        // Deck déterministe stable par passe : parcourt TOUTE la banque avant toute répétition,
-        // et décale proprement par variante (pour les matières purement factuelles sans générateur
-        // procédural comme hggsp/droit_eco/stss, chaque index consomme un slot distinct).
-        const stride = bank.length > 5 ? 5 : 1;
+        // Deck déterministe stable par passe : parcourt TOUTE la banque avant toute répétition.
+        // Si une difficulté cible est demandée, privilégie d'abord les entrées correspondantes.
+        const filteredByDiff = targetDifficulty
+            ? bank.filter(f => (f.difficulty || 1) === targetDifficulty)
+            : [];
+        const activeBank = filteredByDiff.length >= 4 ? filteredByDiff : bank;
+
+        const stride = activeBank.length > 5 ? 5 : 1;
         const baseSlot = hasProcedural ? Math.floor(safeIndex / 2) : safeIndex;
         const slot = baseSlot + safeVariant * stride;
-        const pass = Math.floor(slot / bank.length);
-        const deckSeed = `${canonId}:${norm}:bankdeck:${pass}`;
+        const pass = Math.floor(slot / activeBank.length);
+        const deckSeed = `${canonId}:${norm}:bankdeck:${pass}:${targetDifficulty || 0}`;
         let deck = _shuffledDeckCache.get(deckSeed);
         if (!deck) {
-            deck = seededShuffle(bank, deckSeed);
+            deck = seededShuffle(activeBank, deckSeed);
             if (_shuffledDeckCache.size >= 500) {
                 const oldestKey = _shuffledDeckCache.keys().next().value;
                 if (oldestKey !== undefined) _shuffledDeckCache.delete(oldestKey);
             }
             _shuffledDeckCache.set(deckSeed, deck);
         }
-        const fact = deck[slot % deck.length];
+        const factIdx = slot % deck.length;
+        const fact = deck[factIdx];
 
-        if (fact.type === 'vrai_faux') {
+        // Si la banque impose déjà un type explicite (vrai_faux / reponse_courte), le respecter sur la passe 0
+        if (fact.type === 'vrai_faux' && pass === 0) {
             const isTrue = fact.correct === true || String(fact.correct).toLowerCase() === 'vrai';
-            return {
+            return enrichLesson({
                 type: 'vrai_faux',
                 title: 'Niveau ' + (safeIndex + 1),
                 q: fact.q,
                 correct: isTrue,
+                difficulty: fact.difficulty || 1,
                 hint: fact.hint || '',
                 exp: fact.exp || (isTrue ? 'C\'est bien vrai !' : 'C\'est faux !'),
-            };
+            }, canonId, norm, safeIndex, targetDifficulty);
         }
 
-        if (fact.type === 'reponse_courte') {
-            return {
+        if (fact.type === 'reponse_courte' && pass === 0) {
+            return enrichLesson({
                 type: 'reponse_courte',
                 title: 'Niveau ' + (safeIndex + 1),
                 q: fact.q,
                 accepted: fact.accepted || [String(fact.correct).toLowerCase().trim()],
+                difficulty: fact.difficulty || 2,
                 hint: fact.hint || '',
                 exp: fact.exp || `La réponse attendue était : ${fact.correct}.`,
-            };
+            }, canonId, norm, safeIndex, targetDifficulty);
+        }
+
+        // Sélection multi-formats déterministe (couvre les 6 formats supportés par QuizEngine)
+        let desiredFormat = 'qcm';
+        const mod = (baseSlot + safeVariant * 3) % 10;
+        if (pass === 0) {
+            if (targetDifficulty === 1) {
+                // Consolidation : formats guidés (QCM, Vrai/Faux, Texte à choix)
+                if (mod === 2 || mod === 7) desiredFormat = 'vrai_faux';
+                else if (mod === 4 || mod === 9) desiredFormat = 'texte_a_choix';
+                else desiredFormat = 'qcm';
+            } else if (targetDifficulty === 3) {
+                // Approfondissement : formats actifs privilégiés
+                if (mod === 1 || mod === 6) desiredFormat = 'reponse_courte';
+                else if (mod === 2 || mod === 7) desiredFormat = 'texte_a_trous';
+                else if (mod === 3 || mod === 8) desiredFormat = 'drag_and_drop';
+                else if (mod === 4) desiredFormat = 'vrai_faux';
+                else desiredFormat = 'qcm';
+            } else {
+                // Standard équilibré : ~50% QCM, ~15% Vrai/Faux, ~10% Choix, ~10% Trous, ~8% Courte, ~7% Association
+                if (mod === 2 || mod === 8) desiredFormat = 'vrai_faux';
+                else if (mod === 3) desiredFormat = 'texte_a_choix';
+                else if (mod === 5) desiredFormat = 'reponse_courte';
+                else if (mod === 6) desiredFormat = 'texte_a_trous';
+                else if (mod === 9) desiredFormat = 'drag_and_drop';
+                else desiredFormat = 'qcm';
+            }
+        } else if (pass === 1) {
+            // Passe 1 : bascule vers Vrai/Faux, Texte à choix, Association et Réponse courte (zéro doublon avec passe 0)
+            const cycle1 = ['vrai_faux', 'texte_a_choix', 'drag_and_drop', 'reponse_courte', 'texte_a_trous'];
+            desiredFormat = cycle1[(factIdx + safeVariant) % cycle1.length];
+        } else if (pass === 2) {
+            // Passe 2 : formats complémentaires inversés
+            const cycle2 = ['drag_and_drop', 'vrai_faux_alt', 'texte_a_choix', 'texte_a_trous', 'reponse_courte'];
+            desiredFormat = cycle2[(factIdx + safeVariant) % cycle2.length];
+        } else {
+            const cycle3 = ['drag_and_drop', 'vrai_faux', 'texte_a_choix', 'qcm'];
+            desiredFormat = cycle3[(factIdx + pass + safeVariant) % cycle3.length];
+        }
+
+        let built = null;
+        if (desiredFormat === 'vrai_faux') {
+            built = buildVraiFauxFromFact(fact, safeIndex, rng, pass >= 1 ? 'true' : null);
+        } else if (desiredFormat === 'vrai_faux_alt') {
+            built = buildVraiFauxFromFact(fact, safeIndex, rng, 'false');
+        } else if (desiredFormat === 'reponse_courte') {
+            built = buildShortAnswerFromFact(fact, safeIndex) || buildClozeFromFact(fact, safeIndex, rng, 'texte_a_choix');
+        } else if (desiredFormat === 'texte_a_trous') {
+            built = buildClozeFromFact(fact, safeIndex, rng, 'texte_a_trous') || buildClozeFromFact(fact, safeIndex, rng, 'texte_a_choix');
+        } else if (desiredFormat === 'texte_a_choix') {
+            built = buildClozeFromFact(fact, safeIndex, rng, 'texte_a_choix');
+        } else if (desiredFormat === 'drag_and_drop') {
+            built = buildAssociationFromBank(deck, factIdx + pass, safeIndex, rng) || buildVraiFauxFromFact(fact, safeIndex, rng, null);
+        }
+
+        if (built) {
+            return enrichLesson(built, canonId, norm, safeIndex, targetDifficulty);
         }
 
         // QCM standard garanti sans doublon
@@ -5442,40 +5966,46 @@ const QuestionBank = (() => {
         const opts0 = [fact.correct, ...cleanWrongs];
         const { opts, correct } = shuffleOptions(opts0, 0, rng);
 
-        return {
+        return enrichLesson({
             type: 'qcm',
             title: 'Niveau ' + (safeIndex + 1),
             q: fact.q,
             opts,
             correct,
+            difficulty: fact.difficulty || 1,
             hint: fact.hint || '',
             exp: fact.exp || `La réponse correcte est : ${fact.correct}.`,
-        };
+        }, canonId, norm, safeIndex, targetDifficulty);
     }
 
     /**
-     * Génère une variante dont l'énoncé (`q`) n'appartient pas encore à `forbiddenSet`.
-     * Sonde jusqu'à 24 décalages déterministes (d'abord sur la variante, puis sur
-     * l'index de niveau au-delà de 12 essais) afin de garantir la diversité des niveaux.
+     * Génère une variante dont la signature (`questionSignature`) et l'énoncé (`q`)
+     * n'appartiennent pas encore à `forbiddenSet`.
+     * Sonde jusqu'à 48 décalages déterministes afin d'éliminer les doublons sur 50+ niveaux.
      *
      * @param {string} subjectId - Identifiant de la matière.
      * @param {number} idx - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
      * @param {number} startVar - Indice de variante initial.
-     * @param {Set<string>} forbiddenSet - Ensemble des énoncés déjà utilisés à éviter.
+     * @param {Set<string>} forbiddenSet - Ensemble des signatures/énoncés déjà utilisés à éviter.
      * @returns {Object} Leçon distincte (ou meilleur candidat si vivier épuisé).
      */
     function generateDistinctVariant(subjectId, idx, norm, startVar, forbiddenSet) {
+        const isTaken = (cand) => {
+            if (!forbiddenSet || !cand) return false;
+            const sig = questionSignature(cand);
+            return Boolean((sig && forbiddenSet.has(sig)) || (cand.q && forbiddenSet.has(cand.q)));
+        };
         let candidate = QuestionBank.generateOne(subjectId, idx, norm, startVar);
-        if (!forbiddenSet || !candidate || !candidate.q || !forbiddenSet.has(candidate.q)) {
+        if (!isTaken(candidate)) {
             return candidate;
         }
-        for (let step = 1; step <= 24; step++) {
-            const tryIdx = step <= 12 ? idx : (idx + step);
+        for (let step = 1; step <= 48; step++) {
+            const tryIdx = step <= 16 ? idx : (idx + step);
             const tryVar = startVar + step * 3;
             const next = QuestionBank.generateOne(subjectId, tryIdx, norm, tryVar);
-            if (next && next.q && !forbiddenSet.has(next.q)) {
-                return { ...next, title: 'Niveau ' + (idx + 1) };
+            if (next && next.q && !isTaken(next)) {
+                return { ...next, title: next.chapter || ('Niveau ' + (idx + 1)) };
             }
         }
         return candidate;
@@ -5501,9 +6031,14 @@ const QuestionBank = (() => {
             configurable: true,
             get() {
                 if (!cachedVariants) {
-                    const localSet = new Set(lesson && lesson.q ? [lesson.q] : []);
+                    const localSet = new Set();
+                    if (lesson && lesson.q) localSet.add(lesson.q);
+                    const sig0 = questionSignature(lesson);
+                    if (sig0) localSet.add(sig0);
                     const l1 = generateDistinctVariant(subjectId, index, norm, 1, localSet);
                     if (l1 && l1.q) localSet.add(l1.q);
+                    const sig1 = questionSignature(l1);
+                    if (sig1) localSet.add(sig1);
                     const l2 = generateDistinctVariant(subjectId, index, norm, 2, localSet);
                     cachedVariants = [lesson, l1, l2];
                 }
@@ -5528,28 +6063,33 @@ const QuestionBank = (() => {
 
         /**
          * Génère UNE seule leçon déterministe pour une matière, un numéro de niveau,
-         * une classe et un indice de variante (aiguille `maths` vers `generateMathLesson`
-         * et les 42 autres matières vers `generateBankLesson`).
+         * une classe, un indice de variante et des options adaptatives optionnelles
+         * (`{ targetDifficulty: 1|2|3 }`).
          *
          * @param {string} subjectId - Identifiant de la matière.
          * @param {number} index - Indice du niveau (0-based).
          * @param {string} niveau - Niveau scolaire brut ou normalisé.
          * @param {number} [variant=0] - Indice de variante.
-         * @returns {Object} Leçon générée (`qcm`, `vrai_faux` ou `reponse_courte`).
+         * @param {Object|null} [options=null] - Options adaptatives (`{ targetDifficulty }`).
+         * @returns {Object} Leçon générée (6 formats supportés, difficulté & chapitre).
          */
-        generateOne(subjectId, index, niveau, variant = 0) {
+        generateOne(subjectId, index, niveau, variant = 0, options = null) {
             const norm = normalizeNiveau(niveau);
             const safeIndex = Math.max(0, Number(index) || 0);
             const safeVariant = Math.max(0, Number(variant) || 0);
-            return subjectId === 'maths'
-                ? generateMathLesson(safeIndex, norm, safeVariant)
-                : generateBankLesson(subjectId, safeIndex, norm, safeVariant);
+            const targetDifficulty = (options && Number.isInteger(options.targetDifficulty)) ? options.targetDifficulty : null;
+            if (subjectId === 'maths') {
+                const rawMath = generateMathLesson(safeIndex, norm, safeVariant);
+                return formatMathMultiType(rawMath, safeIndex, norm, safeVariant, targetDifficulty);
+            }
+            return generateBankLesson(subjectId, safeIndex, norm, safeVariant, options);
         },
 
         /**
          * Étend une définition de matière (`DASH_SUBJECTS`) jusqu'à `totalCount` niveaux
-         * (typiquement 100) adaptés à la classe `niveau`, en évitant toute répétition
-         * d'énoncé d'un niveau à l'autre et en attachant des variantes paresseuses (`lazy`).
+         * (typiquement 100) adaptés à la classe `niveau`, en filtrant les leçons de vitrine
+         * par classe (`lesson.levels`), en évitant toute répétition d'un niveau à l'autre
+         * et en attachant des variantes paresseuses (`lazy`).
          *
          * @param {Object} subject - Objet matière source (`id`, `lessons`, métadonnées).
          * @param {number} totalCount - Nombre total de niveaux souhaités.
@@ -5560,9 +6100,20 @@ const QuestionBank = (() => {
             const norm = normalizeNiveau(niveau);
             const usedLevelQuestions = new Set();
 
-            const handWritten = (subject.lessons || []).map((lesson, i) => {
-                const l0 = reshuffleHandWritten(lesson, subject.id, i);
+            const rawLessons = Array.isArray(subject.lessons) ? subject.lessons : [];
+            const eligibleHandWritten = rawLessons.filter(lesson => {
+                if (!lesson || typeof lesson !== 'object') return false;
+                if (Array.isArray(lesson.levels) && lesson.levels.length > 0) {
+                    return lesson.levels.includes(norm);
+                }
+                return true; // Leçons manuelles admin ou banque serveur déjà filtrées
+            });
+
+            const handWritten = eligibleHandWritten.map((lesson, i) => {
+                const l0 = enrichLesson(reshuffleHandWritten(lesson, subject.id, i), subject.id, norm, i, null);
                 if (l0 && l0.q) usedLevelQuestions.add(l0.q);
+                const sig = questionSignature(l0);
+                if (sig) usedLevelQuestions.add(sig);
                 return attachLazyVariants(l0, subject.id, i, norm);
             });
 
@@ -5570,6 +6121,8 @@ const QuestionBank = (() => {
             for (let i = lessons.length; i < totalCount; i++) {
                 const l0 = generateDistinctVariant(subject.id, i, norm, 0, usedLevelQuestions);
                 if (l0 && l0.q) usedLevelQuestions.add(l0.q);
+                const sig = questionSignature(l0);
+                if (sig) usedLevelQuestions.add(sig);
                 attachLazyVariants(l0, subject.id, i, norm);
                 lessons.push(l0);
             }

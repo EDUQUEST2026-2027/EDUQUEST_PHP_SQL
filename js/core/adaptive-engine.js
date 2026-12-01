@@ -128,7 +128,12 @@
         if (qb && typeof qb.questionSignature === 'function') {
             return qb.questionSignature(lesson);
         }
-        return [lesson.type || 'qcm', lesson.q || '', lesson.textWithBlanks || '']
+        return [
+            lesson.type || 'qcm',
+            lesson.q || '',
+            lesson.textWithBlanks || '',
+            Array.isArray(lesson.items) ? lesson.items.join(',') : '',
+        ]
             .join('|')
             .toLowerCase()
             .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -438,11 +443,17 @@
             }
         }
 
-        // Décalage d'indice selon le palier adaptatif
+        // Décalage d'indice et difficulté cible selon le palier adaptatif
         let tierIndexShift = 0;
+        let targetDifficulty = null;
         if (adaptiveMode) {
-            if (tier === 'remediation') tierIndexShift = baseIdx > 0 ? -1 : 0;
-            else if (tier === 'approfondissement') tierIndexShift = 3;
+            if (tier === 'remediation') {
+                tierIndexShift = baseIdx > 0 ? -1 : 0;
+                targetDifficulty = 1;
+            } else if (tier === 'approfondissement') {
+                tierIndexShift = 3;
+                targetDifficulty = 3;
+            }
         }
 
         // Construit le vivier à la volée avec sortie rapide dès qu'un candidat inédit optimal est trouvé (Passe 1 intégrée)
@@ -455,7 +466,17 @@
             candidates.push({ lesson: cand, sig });
             if (hardExcluded.has(sig) || seenSet.has(sig)) return null;
             if (tier === 'remediation') {
-                if (cand.type === 'qcm' || cand.type === 'vrai_faux') {
+                const isGuided = cand.type === 'qcm' || cand.type === 'vrai_faux' || cand.type === 'texte_a_choix';
+                const diffOk = !cand.difficulty || cand.difficulty <= 1;
+                if (isGuided && diffOk) {
+                    return wrapLesson(cand, sig);
+                }
+                if (!fallbackUnseen) fallbackUnseen = { lesson: cand, sig };
+                return null;
+            }
+            if (tier === 'approfondissement') {
+                const diffOk = !cand.difficulty || cand.difficulty >= 2;
+                if (diffOk) {
                     return wrapLesson(cand, sig);
                 }
                 if (!fallbackUnseen) fallbackUnseen = { lesson: cand, sig };
@@ -480,18 +501,19 @@
 
             // Explorer jusqu'à 96 candidats distincts (s'arrête dès le premier inédit optimal)
             const candidateSigs = new Set(candidates.map(c => c.sig));
+            const genOpts = targetDifficulty ? { targetDifficulty } : null;
             for (let attempt = 0; attempt < 96; attempt++) {
                 const variant = cleanSalt + (attempt % 7) + (tier === 'approfondissement' ? 2 : 0);
                 const idxOffset = attempt < 6 ? attempt : (attempt * 3 + Math.floor(attempt / 5));
                 const targetIdx = Math.max(0, baseIdx + tierIndexShift + idxOffset);
-                const generated = qb.generateOne(sid, targetIdx, norm, variant);
+                const generated = qb.generateOne(sid, targetIdx, norm, variant, genOpts);
                 if (generated) {
                     const gSig = signatureOf(generated);
                     if (gSig && !candidateSigs.has(gSig)) {
                         candidateSigs.add(gSig);
                         const cand = {
                             ...generated,
-                            title: 'Niveau ' + (baseIdx + 1),
+                            title: generated.title || generated.chapter || ('Niveau ' + (baseIdx + 1)),
                         };
                         const hit = considerCandidate(cand, gSig);
                         if (hit) return hit;

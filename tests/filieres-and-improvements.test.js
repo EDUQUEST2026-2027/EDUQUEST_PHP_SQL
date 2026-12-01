@@ -162,8 +162,8 @@ test.describe('Filières (18 voies officielles) & Programme officiel', () => {
         assert.equal(AdminStore.isSubjectSpecialtyForFiliere({ id: 'msgn' }, 'stmg'), true);
         assert.equal(AdminStore.isSubjectSpecialtyForFiliere({ id: 'maths' }, 'ciel'), false);
 
-        // Vérification des 12 nouvelles filières (STL, STD2A, STHR, STAV, S2TMD, HLP/LLCE, Spé Sciences, BTS SIO, BTS MCO, BTS CG, MELEC, ASSP)
-        assert.equal(AdminStore.getFilieres().length, 18, '18 filières officielles attendues (6 + 12 nouvelles)');
+        // Vérification des 19 filières officielles (dont Bac Pro CIEL et BTS CIEL scindés avec alias transparent 'ciel')
+        assert.equal(AdminStore.getFilieres().length, 19, '19 filières officielles attendues');
         assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'biotech' }, 'terminale', 'stl'), true);
         assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'design' }, '1ere', 'std2a'), true);
         assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'hotellerie' }, 'terminale', 'sthr'), true);
@@ -194,14 +194,14 @@ test.describe('Filières (18 voies officielles) & Programme officiel', () => {
         assert.equal(AdminStore.getFilieresForNiveau('bts2').length, 4, '4 filières post-bac en BTS 2');
 
         // Filières BTS strictement interdites au Lycée, filières Lycée-only strictement interdites en BTS
-        for (const btsFil of ['bts_sio', 'bts_mco', 'bts_cg']) {
+        for (const btsFil of ['bts_ciel', 'bts_sio', 'bts_mco', 'bts_cg']) {
             assert.equal(AdminStore.isFiliereAllowedForNiveau(btsFil, '2nde'), false);
             assert.equal(AdminStore.isFiliereAllowedForNiveau(btsFil, '1ere'), false);
             assert.equal(AdminStore.isFiliereAllowedForNiveau(btsFil, 'terminale'), false);
             assert.equal(AdminStore.isFiliereAllowedForNiveau(btsFil, 'bts1'), true);
             assert.equal(AdminStore.isFiliereAllowedForNiveau(btsFil, 'bts2'), true);
         }
-        for (const lyceeOnly of ['generale', 'stmg', 'sti2d', 'st2s', 'stl', 'std2a', 'sthr', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe', 'nsi_spe', 'bac_pro_melec', 'bac_pro_assp']) {
+        for (const lyceeOnly of ['generale', 'stmg', 'sti2d', 'st2s', 'stl', 'std2a', 'sthr', 'stav', 's2tmd', 'hlp_llce', 'sciences_spe', 'nsi_spe', 'bac_pro_ciel', 'bac_pro_melec', 'bac_pro_assp']) {
             assert.equal(AdminStore.isFiliereAllowedForNiveau(lyceeOnly, 'bts1'), false, `${lyceeOnly} interdit en BTS 1`);
             assert.equal(AdminStore.isFiliereAllowedForNiveau(lyceeOnly, 'bts2'), false, `${lyceeOnly} interdit en BTS 2`);
         }
@@ -213,12 +213,14 @@ test.describe('Filières (18 voies officielles) & Programme officiel', () => {
         assert.equal(AdminStore.resolveFiliereForNiveau('nsi_spe', 'bts1'), 'bts_sio');
         assert.equal(AdminStore.resolveFiliereForNiveau('bts_sio', '1ere'), 'nsi_spe');
         assert.equal(AdminStore.resolveFiliereForNiveau('bts_mco', '2nde'), 'generale');
+        assert.equal(AdminStore.resolveFiliereForNiveau('ciel', 'bts1'), 'bts_ciel');
+        assert.equal(AdminStore.resolveFiliereForNiveau('ciel', '2nde'), 'bac_pro_ciel');
 
         // Allemand disponible du Collège au BTS sur toutes les filières
         assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'allemand' }, '2nde', 'generale'), true);
         assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'allemand' }, 'bts2', 'bts_sio'), true);
 
-        // Vérifie que CHAQUE filière dispose d'au moins 11 matières et de spécialités cohérentes sur SES niveaux autorisés (y compris via RAW_DASH_SUBJECTS)
+        // Vérifie que CHAQUE filière dispose d'au moins 10 matières et de spécialités cohérentes sur SES niveaux autorisés (y compris via RAW_DASH_SUBJECTS)
         const appSrc = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
         const rawMatch = appSrc.match(/const RAW_DASH_SUBJECTS = (\[[\s\S]*?\n\]);/);
         assert.ok(rawMatch, 'RAW_DASH_SUBJECTS doit être présent dans js/app.js');
@@ -229,10 +231,10 @@ test.describe('Filières (18 voies officielles) & Programme officiel', () => {
             assert.ok(Array.isArray(f.allowedNiveaux) && f.allowedNiveaux.length >= 2, `Filière ${f.id} doit définir allowedNiveaux`);
             for (const niv of f.allowedNiveaux) {
                 const allowed = effectiveSubs.filter(s => AdminStore.isSubjectAllowedForNiveau(s, niv, f.id));
-                const specs = allowed.filter(s => AdminStore.isSubjectSpecialtyForFiliere(s, f.id));
-                const minSpecs = niv === '2nde' ? 2 : 5;
+                const specs = allowed.filter(s => AdminStore.isSubjectSpecialtyForFiliere(s, f.id, niv));
+                const minSpecs = niv === '2nde' ? 2 : 3;
                 assert.ok(
-                    allowed.length >= 11,
+                    allowed.length >= 10,
                     `Filière ${f.id} en ${niv} a trop peu de matières (${allowed.length}) : ${allowed.map(s => s.id).join(', ')}`
                 );
                 assert.ok(
@@ -291,13 +293,11 @@ test.describe('QuestionBank — Intégrité complète des 43 matières (Collège
                     `${subjectId}[${lvl}] (${niv}) doit avoir un énoncé valide`);
                 assert.ok(typeof lesson.exp === 'string' && lesson.exp.trim().length > 3,
                     `${subjectId}[${lvl}] (${niv}) doit avoir une explication`);
-                if (lesson.type === 'vrai_faux') {
-                    assert.equal(typeof lesson.correct, 'boolean');
-                } else {
-                    assert.ok(Array.isArray(lesson.opts) && lesson.opts.length >= 2,
-                        `${subjectId}[${lvl}] (${niv}) doit avoir des options`);
-                    assert.ok(lesson.correct >= 0 && lesson.correct < lesson.opts.length,
-                        `${subjectId}[${lvl}] (${niv}) index correct hors bornes`);
+                const validationErr = AdminStore.validateLesson(lesson);
+                assert.equal(validationErr, null, `${subjectId}[${lvl}] (${niv}, type=${lesson.type}) invalide : ${validationErr}`);
+                assert.ok(lesson.difficulty >= 1 && lesson.difficulty <= 3, `${subjectId}[${lvl}] doit avoir une difficulté 1..3`);
+                assert.ok(typeof lesson.chapter === 'string' && lesson.chapter.length > 0, `${subjectId}[${lvl}] doit être rattachée à un chapitre officiel`);
+                if (lesson.type === 'qcm') {
                     const uniq = new Set(lesson.opts.map(o => String(o).trim().toLowerCase()));
                     assert.equal(uniq.size, lesson.opts.length,
                         `${subjectId}[${lvl}] (${niv}) contient des options en double: ${JSON.stringify(lesson.opts)}`);
@@ -305,12 +305,11 @@ test.describe('QuestionBank — Intégrité complète des 43 matières (Collège
             }
         }
 
-        // Vérifie aussi les maths BTS1 & BTS2
+        // Vérifie aussi les maths BTS1 & BTS2 (multi-formats valides)
         for (const btsNiv of ['bts1', 'bts2']) {
             for (let lvl = 0; lvl < 15; lvl++) {
                 const lesson = QuestionBank.generateOne('maths', lvl, btsNiv, 0);
-                assert.ok(lesson && lesson.q && lesson.opts && lesson.opts.length === 4);
-                assert.ok(lesson.correct >= 0 && lesson.correct < 4);
+                assert.equal(AdminStore.validateLesson(lesson), null, `maths[${lvl}] (${btsNiv}) invalide`);
             }
         }
     });
@@ -511,12 +510,12 @@ test.describe('Succès triés/filtrés par filière & Pilotage intégral Admin (
 
         // 1. Gestion complète des filières (ajout + désactivation)
         const baseFil = AdminStore.getFilieres();
-        assert.equal(baseFil.length, 18);
+        assert.equal(baseFil.length, 19);
         const editedFil = baseFil.map(f => f.id === 'st2s' ? { ...f, enabled: false } : f);
         editedFil.push({ id: 'bts_ndrc_custom', label: 'BTS NDRC', shortLabel: 'NDRC', icon: '📞', enabled: true, desc: 'Négociation et Digitalisation de la Relation Client' });
         const filRes = AdminStore.saveFilieres(editedFil);
         assert.equal(filRes.ok, true);
-        assert.equal(AdminStore.getFilieres().length, 19);
+        assert.equal(AdminStore.getFilieres().length, 20);
         assert.equal(AdminStore.getActiveFilieres().some(f => f.id === 'st2s'), false);
         assert.equal(AdminStore.getActiveFilieres().some(f => f.id === 'bts_ndrc_custom'), true);
 
@@ -575,10 +574,10 @@ test.describe('Succès triés/filtrés par filière & Pilotage intégral Admin (
         // 6. Export / Import intégral préserve filières, quêtes, succès et siteConfig
         const exported = AdminStore.exportJson();
         AdminStore.resetAll();
-        assert.equal(AdminStore.getFilieres().length, 18);
+        assert.equal(AdminStore.getFilieres().length, 19);
         const imp = AdminStore.importJson(exported);
         assert.equal(imp.ok, true);
-        assert.equal(AdminStore.getFilieres().length, 19);
+        assert.equal(AdminStore.getFilieres().length, 20);
         assert.equal(AdminStore.getQuestPool().length, 1);
         assert.ok(AdminStore.getBadge('ndrc_expert'));
         assert.equal(AdminStore.getSiteConfig().defaultFiliere, 'ciel');

@@ -57,7 +57,7 @@ test('Curriculum Collège / Lycée — Exclusion stricte de SES, Philosophie et 
         }
     });
 
-    await t.test('2nde & 1ère : SES et NSI présents, Philosophie et Technologie absents ; Terminale : Philosophie présente', () => {
+    await t.test('2nde & 1ère : SES présent dès la 2nde, NSI à partir de la 1ère, Philosophie en Terminale uniquement', () => {
         const subjects = [
             { id: 'techno', name: 'Technologie' },
             { id: 'philo', name: 'Philosophie' },
@@ -66,12 +66,15 @@ test('Curriculum Collège / Lycée — Exclusion stricte de SES, Philosophie et 
         ];
         const effective = AdminStore.applyOverrides(subjects);
 
-        for (const grade of ['2nde', '1ere']) {
-            assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'ses'), grade), true, `SES autorisée en ${grade}`);
-            assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'nsi'), grade), true, `NSI autorisée en ${grade}`);
-            assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'philo'), grade), false, `Philo réservée à la Terminale (pas en ${grade})`);
-            assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'techno'), grade), false, `Techno réservée au Collège (pas en ${grade})`);
-        }
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'ses'), '2nde'), true, 'SES autorisée en 2nde');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'nsi'), '2nde'), false, 'NSI commence en 1ère (spécialité)');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'philo'), '2nde'), false, 'Philo réservée à la Terminale');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'techno'), '2nde'), false, 'Techno réservée au Collège');
+
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'ses'), '1ere'), true, 'SES autorisée en 1ere');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'nsi'), '1ere'), true, 'NSI autorisée en 1ere');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'philo'), '1ere'), false, 'Philo réservée à la Terminale (pas en 1ere)');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'techno'), '1ere'), false, 'Techno réservée au Collège (pas en 1ere)');
 
         assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'philo'), 'terminale'), true, 'Philo autorisée en Terminale');
         assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'ses'), 'terminale'), true, 'SES autorisée en Terminale');
