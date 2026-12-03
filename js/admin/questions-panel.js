@@ -14,9 +14,9 @@
         { id: 'qcm', label: 'QCM (4 choix)' },
         { id: 'vrai_faux', label: 'Vrai / Faux' },
         { id: 'reponse_courte', label: 'Réponse courte' },
-        { id: 'association', label: 'Association (paires)' },
-        { id: 'ordre', label: 'Remise en ordre' },
-        { id: 'texte_trous', label: 'Texte à trous' },
+        { id: 'drag_and_drop', label: 'Association (paires)' },
+        { id: 'texte_a_trous', label: 'Texte à trous' },
+        { id: 'texte_a_choix', label: 'Texte à choix' },
     ];
 
     const SOURCES = [
@@ -41,6 +41,7 @@
         editor: null, // null | { mode: 'create'|'edit', id: number|null, draft: Object }
         genResult: null,
         importResult: null,
+        importProgress: '',
     };
 
     function getApi() {
@@ -125,29 +126,38 @@
             orderText: '',
             blanksText: '',
             indice: row.indice || lesson.hint || '',
-            explication: row.explication || lesson.explain || '',
+            explication: row.explication || lesson.exp || lesson.explain || '',
             actif: row.actif !== false,
         };
 
         if (type === 'qcm') {
-            const opts = Array.isArray(lesson.options) ? lesson.options : [];
+            const opts = Array.isArray(lesson.opts) ? lesson.opts : (Array.isArray(lesson.options) ? lesson.options : []);
             draft.optionsText = opts.join('\n');
             draft.correctIndex = Number.isInteger(lesson.correct) ? lesson.correct : 0;
         } else if (type === 'vrai_faux') {
-            draft.vfAnswer = String(lesson.correct === 1 || String(row.bonne_reponse).toLowerCase() === 'faux' ? '1' : '0');
+            const isFalse = lesson.correct === false || lesson.correct === 1 || String(row.bonne_reponse || '').toLowerCase() === 'faux';
+            draft.vfAnswer = isFalse ? '1' : '0';
         } else if (type === 'reponse_courte') {
             const acc = Array.isArray(lesson.accepted) ? lesson.accepted : [];
             draft.shortAnswer = String(row.bonne_reponse || acc[0] || '');
             draft.acceptedText = acc.join('\n');
-        } else if (type === 'association') {
-            const pairs = Array.isArray(lesson.pairs) ? lesson.pairs : [];
-            draft.pairsText = pairs.map(p => `${p[0] || ''} => ${p[1] || ''}`).join('\n');
-        } else if (type === 'ordre') {
-            const items = Array.isArray(lesson.items) ? lesson.items : [];
-            draft.orderText = items.join('\n');
-        } else if (type === 'texte_trous') {
+        } else if (type === 'drag_and_drop' || type === 'association') {
+            draft.type = 'drag_and_drop';
+            const pairs = lesson.pairs;
+            if (Array.isArray(pairs)) {
+                draft.pairsText = pairs.map(p => `${p[0] || ''} => ${p[1] || ''}`).join('\n');
+            } else if (pairs && typeof pairs === 'object') {
+                draft.pairsText = Object.entries(pairs).map(([k, v]) => `${k} => ${v}`).join('\n');
+            }
+        } else if (type === 'texte_a_choix') {
             const blanks = Array.isArray(lesson.blanks) ? lesson.blanks : [];
-            draft.blanksText = blanks.join('\n');
+            draft.blanksText = blanks.map(b => Array.isArray(b) ? b[0] : b).join('\n');
+            const choices = Array.isArray(lesson.choices) ? lesson.choices : [];
+            draft.orderText = choices.map(c => Array.isArray(c) ? c.join(' | ') : String(c)).join('\n');
+        } else if (type === 'texte_a_trous' || type === 'texte_trous') {
+            draft.type = 'texte_a_trous';
+            const blanks = Array.isArray(lesson.blanks) ? lesson.blanks : [];
+            draft.blanksText = blanks.map(b => Array.isArray(b) ? b[0] : b).join('\n');
         }
         return draft;
     }
@@ -186,7 +196,9 @@
             type,
             q,
             hint,
-            explain,
+            indice: hint,
+            exp: explain,
+            explication: explain,
             actif,
         };
 
@@ -194,11 +206,11 @@
             const options = val('admQOptions').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
             if (options.length < 2) return { ok: false, error: 'Saisissez au moins 2 choix (un par ligne).' };
             const correct = Math.max(0, Math.min(options.length - 1, parseInt(val('admQCorrectIdx'), 10) || 0));
+            payload.opts = options;
             payload.options = options;
             payload.correct = correct;
         } else if (type === 'vrai_faux') {
-            payload.options = ['Vrai', 'Faux'];
-            payload.correct = val('admQVf') === '1' ? 1 : 0;
+            payload.correct = val('admQVf') !== '1';
         } else if (type === 'reponse_courte') {
             const mainAns = val('admQShortAns').trim();
             const extra = val('admQAccepted').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -206,21 +218,31 @@
             if (!accepted.length) return { ok: false, error: 'Indiquez au moins une réponse attendue.' };
             payload.answer = accepted[0];
             payload.accepted = accepted;
-        } else if (type === 'association') {
-            const pairs = val('admQPairs').split(/\r?\n/)
+        } else if (type === 'drag_and_drop' || type === 'association') {
+            payload.type = 'drag_and_drop';
+            const pairsObj = {};
+            val('admQPairs').split(/\r?\n/)
                 .map(line => line.split(/=>|->|=/).map(s => s.trim()))
                 .filter(parts => parts.length >= 2 && parts[0] && parts[1])
-                .map(parts => [parts[0], parts.slice(1).join(' = ')]);
-            if (pairs.length < 2) return { ok: false, error: 'Saisissez au moins 2 paires au format « Gauche => Droite ».' };
-            payload.pairs = pairs;
-        } else if (type === 'ordre') {
-            const items = val('admQOrder').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-            if (items.length < 2) return { ok: false, error: 'Saisissez au moins 2 éléments dans le bon ordre.' };
-            payload.items = items;
-        } else if (type === 'texte_trous') {
+                .forEach(parts => { pairsObj[parts[0]] = parts.slice(1).join(' = '); });
+            if (Object.keys(pairsObj).length < 2) return { ok: false, error: 'Saisissez au moins 2 paires au format « Gauche => Droite ».' };
+            payload.pairs = pairsObj;
+        } else if (type === 'texte_a_choix') {
+            const blanks = val('admQBlanks').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            const choices = val('admQOrder').split(/\r?\n/)
+                .map(line => line.split('|').map(s => s.trim()).filter(Boolean))
+                .filter(arr => arr.length >= 2);
+            if (!blanks.length || choices.length !== blanks.length) {
+                return { ok: false, error: 'Saisissez autant de lignes de choix (« opt1 | opt2 ») que de réponses de trous.' };
+            }
+            payload.textWithBlanks = q;
+            payload.blanks = blanks;
+            payload.choices = choices;
+        } else if (type === 'texte_a_trous' || type === 'texte_trous') {
+            payload.type = 'texte_a_trous';
             const blanks = val('admQBlanks').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
             if (!blanks.length) return { ok: false, error: 'Saisissez au moins une réponse de trou (une par ligne).' };
-            payload.text = q;
+            payload.textWithBlanks = q;
             payload.blanks = blanks;
         }
 
@@ -233,22 +255,23 @@
      * @param {string} level
      * @returns {Array<Object>}
      */
-    function extractFallbackLessons(matiere, level) {
+    function extractFallbackLessons(matiere, level, maxCount) {
         const out = [];
+        const limit = Math.max(1, Math.min(100, Number(maxCount) || 50));
         try {
             let list = null;
             if (typeof QuestionBank !== 'undefined') {
                 if (typeof QuestionBank.extend === 'function') {
-                    const ext = QuestionBank.extend({ id: matiere, name: matiere, lessons: [] }, 100, level);
+                    const ext = QuestionBank.extend({ id: matiere, name: matiere, lessons: [] }, limit, level);
                     list = ext && Array.isArray(ext.lessons) ? ext.lessons : null;
                 } else if (typeof QuestionBank.getQuestionsForNiveau === 'function') {
                     list = QuestionBank.getQuestionsForNiveau(matiere, level);
                 }
             }
             if (Array.isArray(list)) {
-                list.forEach(item => {
-                    if (item && typeof item === 'object' && item.q && !item._lazyPlaceholder) {
-                        out.push(Object.assign({ matiere, level }, item));
+                list.forEach((item, idx) => {
+                    if (item && typeof item === 'object' && (item.q || item.textWithBlanks) && !item._lazyPlaceholder) {
+                        out.push(Object.assign({ matiere, level, ordre: idx + 1 }, item));
                     }
                 });
             }
@@ -257,9 +280,9 @@
         if (out.length === 0 && typeof RAW_DASH_SUBJECTS !== 'undefined' && Array.isArray(RAW_DASH_SUBJECTS)) {
             const sub = RAW_DASH_SUBJECTS.find(s => s && s.id === matiere);
             if (sub && Array.isArray(sub.lessons)) {
-                sub.lessons.forEach(item => {
+                sub.lessons.forEach((item, idx) => {
                     if (item && typeof item === 'object' && item.q) {
-                        out.push(Object.assign({ matiere, level }, item));
+                        out.push(Object.assign({ matiere, level, ordre: idx + 1 }, item));
                     }
                 });
             }
@@ -306,18 +329,24 @@
                     </div>
                 </div>`;
         }
-        if (t === 'association') {
+        if (t === 'drag_and_drop' || t === 'association') {
             return `
                 <div class="adm-field">
                     <label>Paires à associer (format « Gauche =&gt; Droite », une par ligne)</label>
                     <textarea class="adm-textarea" id="admQPairs" rows="4">${api.esc(draft.pairsText)}</textarea>
                 </div>`;
         }
-        if (t === 'ordre') {
+        if (t === 'texte_a_choix') {
             return `
-                <div class="adm-field">
-                    <label>Éléments dans le bon ordre chronologique / logique (un par ligne)</label>
-                    <textarea class="adm-textarea" id="admQOrder" rows="4">${api.esc(draft.orderText)}</textarea>
+                <div class="adm-grid-2">
+                    <div class="adm-field">
+                        <label>Bonnes réponses des trous <code>___</code> (une par ligne)</label>
+                        <textarea class="adm-textarea" id="admQBlanks" rows="3">${api.esc(draft.blanksText)}</textarea>
+                    </div>
+                    <div class="adm-field">
+                        <label>Choix par trou (une ligne par trou : <code>option A | option B | option C</code>)</label>
+                        <textarea class="adm-textarea" id="admQOrder" rows="3">${api.esc(draft.orderText)}</textarea>
+                    </div>
                 </div>`;
         }
         return `
@@ -385,7 +414,7 @@
                         </div>
                     </div>
                     <div class="adm-field">
-                        <label>Énoncé de la question ${d.type === 'texte_trous' ? '(utilisez ___ pour chaque trou)' : ''}</label>
+                        <label>Énoncé de la question ${(d.type === 'texte_a_trous' || d.type === 'texte_a_choix') ? '(utilisez ___ pour chaque trou)' : ''}</label>
                         <textarea class="adm-textarea" id="admQEnonce" rows="3" placeholder="Écrivez la question…">${api.esc(d.enonce)}</textarea>
                     </div>
                     <div id="admQTypeFields">${renderTypeSpecificFields(d)}</div>
@@ -500,9 +529,16 @@
                         ⚡ ${state.busy === 'generate' ? 'Génération n8n en cours…' : 'Générer et enregistrer en SQL'}
                     </button>
                     <button type="button" class="adm-btn adm-btn-ghost" data-q-act="import_js" ${state.busy ? 'disabled' : ''}>
-                        📥 ${state.busy === 'import' ? 'Importation…' : 'Importer la banque secours JS de cette matière/niveau → SQL'}
+                        📥 ${state.busy === 'import' ? 'Importation…' : 'Importer cette matière/niveau → SQL'}
+                    </button>
+                    <button type="button" class="adm-btn" data-q-act="import_all_js" ${state.busy ? 'disabled' : ''}>
+                        🚀 ${state.busy === 'import_all' ? 'Import complet en cours…' : 'Importer TOUTE la banque JS → SQL (toutes matières & niveaux)'}
                     </button>
                 </div>
+                ${state.importProgress ? `
+                    <div class="adm-note" style="margin-top:10px;">
+                        ⏳ ${api.esc(state.importProgress)}
+                    </div>` : ''}
                 ${state.genResult ? `
                     <div class="adm-note ok" style="margin-top:10px;">
                         <b>✓ Lot ${api.esc(state.genResult.providerName || 'n8n')} enregistré :</b>
@@ -842,7 +878,7 @@
                 api.toast('Chargement de la banque JS de secours…', 'info');
                 await window.ensureFallbackQuestionBank();
             }
-            const lessons = extractFallbackLessons(matiere, level);
+            const lessons = extractFallbackLessons(matiere, level, 50);
             if (!lessons.length) {
                 api.toast('Aucune question secours JS trouvée pour cette matière et ce niveau.', 'err');
                 return;
@@ -869,6 +905,86 @@
                 api.toast((err && err.message) || 'Erreur lors de l\'import secours JS.', 'err');
             } finally {
                 state.busy = '';
+                render();
+            }
+            return;
+        }
+        if (act === 'import_all_js') {
+            if (typeof QuestionBank === 'undefined' && typeof window.ensureFallbackQuestionBank === 'function') {
+                api.toast('Chargement de la banque JS de secours…', 'info');
+                await window.ensureFallbackQuestionBank();
+            }
+            if (typeof QuestionBank === 'undefined') {
+                api.toast('Impossible de charger js/question-bank.js.', 'err');
+                return;
+            }
+            const subjects = getSubjectsList().filter(s => s && !s.isCustom);
+            const allLevels = getLevelsList().map(l => l.id);
+            const pairs = [];
+            subjects.forEach(s => {
+                const allowed = (typeof AdminStore !== 'undefined' && typeof AdminStore.defaultAllowedNiveauxForSubject === 'function')
+                    ? AdminStore.defaultAllowedNiveauxForSubject(s)
+                    : (Array.isArray(s.allowedNiveaux) && s.allowedNiveaux.length ? s.allowedNiveaux : allLevels);
+                allowed.forEach(lvl => {
+                    if (lvl) pairs.push({ matiere: s.id, level: lvl });
+                });
+            });
+            const PER_PAIR = 30;
+            if (!pairs.length) {
+                api.toast('Aucun couple matière/niveau à importer.', 'err');
+                return;
+            }
+            if (!confirm(`Importer la banque JS complète dans MySQL (${pairs.length} couples matière × niveau, jusqu'à ${PER_PAIR} questions chacun) ? Les doublons existants seront ignorés automatiquement.`)) {
+                return;
+            }
+            state.busy = 'import_all';
+            state.importResult = null;
+            state.importProgress = `Préparation de ${pairs.length} couples matière × niveau…`;
+            render();
+            let totalInserted = 0;
+            let totalDuplicates = 0;
+            let totalRejected = 0;
+            let buffer = [];
+            const flushBuffer = async () => {
+                if (!buffer.length) return;
+                const chunk = buffer;
+                buffer = [];
+                const res = await api.post('questions.php', {
+                    action: 'import_batch',
+                    items: chunk,
+                });
+                totalInserted += Number(res.inserted || 0);
+                totalDuplicates += Number(res.duplicates || 0);
+                totalRejected += Number(res.rejected || 0);
+            };
+            try {
+                for (let i = 0; i < pairs.length; i++) {
+                    const p = pairs[i];
+                    const items = extractFallbackLessons(p.matiere, p.level, PER_PAIR);
+                    for (let j = 0; j < items.length; j++) {
+                        buffer.push(items[j]);
+                        if (buffer.length >= 120) {
+                            state.importProgress = `Couple ${i + 1} / ${pairs.length} (${p.matiere} / ${p.level}) — ${totalInserted} ajoutée(s), ${totalDuplicates} doublon(s)…`;
+                            render();
+                            await flushBuffer();
+                        }
+                    }
+                }
+                if (buffer.length) {
+                    state.importProgress = `Finalisation du dernier lot — ${totalInserted} ajoutée(s)…`;
+                    render();
+                    await flushBuffer();
+                }
+                state.importResult = { inserted: totalInserted, duplicates: totalDuplicates, rejected: totalRejected };
+                api.toast(`Import complet terminé : ${totalInserted} ajoutée(s), ${totalDuplicates} doublon(s) ✔`, 'ok');
+                await loadList();
+                notifyGameBankRefresh();
+            } catch (err) {
+                state.importResult = { inserted: totalInserted, duplicates: totalDuplicates, rejected: totalRejected };
+                api.toast((err && err.message) || 'Import interrompu (les questions déjà envoyées sont conservées en SQL).', 'err');
+            } finally {
+                state.busy = '';
+                state.importProgress = '';
                 render();
             }
         }

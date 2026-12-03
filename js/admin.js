@@ -982,7 +982,17 @@
 
         // Questions séquencées par niveau : calculées uniquement lorsque le sous-onglet « procedural » est actif
         const procCount = Number(S.proceduralCount) || 30;
-        const gradeQuestions = (subTab === 'procedural' && typeof AdminStore !== 'undefined')
+        const needBankLoad = subTab === 'procedural' && !isCustom
+            && typeof QuestionBank === 'undefined'
+            && typeof window.ensureFallbackQuestionBank === 'function';
+        if (needBankLoad && !S._bankLoading) {
+            S._bankLoading = true;
+            window.ensureFallbackQuestionBank().finally(() => {
+                S._bankLoading = false;
+                if (S.subjectSubTab === 'procedural') renderTabContent();
+            });
+        }
+        const gradeQuestions = (subTab === 'procedural' && typeof AdminStore !== 'undefined' && !needBankLoad)
             ? AdminStore.getSubjectQuestionsForGrade(fresh.id, S.studyGrade, S.questionVariant, procCount)
             : { manual: [], generated: [], sequences: [], chapters: [] };
 
@@ -1254,7 +1264,9 @@
                                 Les matières personnalisées créées par l'enseignant utilisent uniquement vos leçons manuelles.<br>
                                 <button type="button" class="adm-btn adm-btn-ok" style="margin-top:10px;" onclick="ADM.setSubjectSubTab('manual')">Ajouter une leçon manuelle</button>
                             </div>
-                        ` : (proceduralCards || '<div class="adm-empty">Aucune question disponible pour ce niveau.</div>')}
+                        ` : (needBankLoad
+                            ? '<div class="adm-note">⏳ Chargement de la banque de questions et des séquences…</div>'
+                            : (proceduralCards || '<div class="adm-empty">Aucune question disponible pour ce niveau.</div>'))}
                     </div>
                 `}
             </div>`;
@@ -3334,6 +3346,14 @@
         },
         setSubjectSubTab(tab) {
             S.subjectSubTab = tab;
+            if (tab === 'procedural' && typeof QuestionBank === 'undefined'
+                && typeof window.ensureFallbackQuestionBank === 'function' && !S._bankLoading) {
+                S._bankLoading = true;
+                window.ensureFallbackQuestionBank().finally(() => {
+                    S._bankLoading = false;
+                    if (S.subjectSubTab === 'procedural') renderTabContent();
+                });
+            }
             renderTabContent();
         },
         changeStudyGrade(grade) {

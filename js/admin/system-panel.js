@@ -190,13 +190,16 @@
             const created = Array.isArray(r.created) ? r.created : [];
             const altered = Array.isArray(r.altered) ? r.altered : [];
             const seeded = Array.isArray(r.seeded) ? r.seeded : [];
+            const warnings = Array.isArray(r.warnings) ? r.warnings : [];
             const errs = Array.isArray(r.errors) ? r.errors : [];
             migHtml = `
-                <div class="adm-note ${errs.length ? 'warn' : 'ok'}" style="margin-top:12px;">
+                <div class="adm-note ${(errs.length || warnings.length) ? 'warn' : 'ok'}" style="margin-top:12px;">
                     <b>Rapport de migration SQL (push-safe) :</b>
-                    ${created.length} table(s) créée(s), ${altered.length} colonne(s)/index ajouté(s), ${seeded.length} table(s) initialisée(s), ${errs.length} erreur(s).
+                    ${created.length} table(s) créée(s), ${altered.length} colonne(s)/index ajouté(s), ${seeded.length} table(s) initialisée(s), ${warnings.length} avertissement(s), ${errs.length} erreur(s).
                     ${created.length ? `<div class="adm-hint">Créées : <code>${api.esc(created.join(', '))}</code></div>` : ''}
                     ${altered.length ? `<div class="adm-hint">Mises à jour : <code>${api.esc(altered.join(', '))}</code></div>` : ''}
+                    ${seeded.length ? `<div class="adm-hint">Amorçages : <code>${api.esc(seeded.join(', '))}</code></div>` : ''}
+                    ${warnings.length ? `<div class="adm-hint" style="margin-top:6px; color:#ffd17c;"><b>Avertissements :</b><br>${warnings.map(w => api.esc(w)).join('<br>')}</div>` : ''}
                     ${errs.length ? `<div class="adm-error" style="margin-top:6px;">${errs.map(e => api.esc(e)).join('<br>')}</div>` : ''}
                 </div>`;
         }
@@ -292,7 +295,7 @@
                         </tbody>
                     </table>
                 </div>
-                ${seed ? `<p class="adm-hint" style="margin-top:8px;">Dernier amorçage SQL : version <code>${api.esc(seed.version || '—')}</code> (${api.esc(api.fmtDate(seed.seededAt || seed.updatedAt || ''))}).</p>` : ''}
+                ${seed ? `<p class="adm-hint" style="margin-top:8px;">Dernier amorçage SQL : version <code>${api.esc(seed.schemaVersion || seed.version || '—')}</code> (${api.esc(api.fmtDate(seed.lastMigratedAt || seed.seededAt || seed.updatedAt || ''))}).</p>` : ''}
             </div>
 
             <div class="adm-card">

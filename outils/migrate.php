@@ -136,13 +136,16 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         'steps'    => [],
         'warnings' => [],
         'errors'   => [],
+        'created'  => [],
+        'altered'  => [],
+        'seeded'   => [],
         'stats'    => [
-            'tablesChecked'   => 0,
-            'columnsAdded'    => 0,
-            'indexesAdded'    => 0,
-            'seedsExecuted'   => 0,
+            'tablesChecked'    => 0,
+            'columnsAdded'     => 0,
+            'indexesAdded'     => 0,
+            'seedsExecuted'    => 0,
             'hashesBackfilled' => 0,
-            'makeMigrated'    => 0,
+            'makeMigrated'     => 0,
         ],
     ];
 
@@ -175,6 +178,13 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         return $report;
     }
 
+    $existingTables = [];
+    try {
+        $existingTables = array_flip($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) {
+        $existingTables = [];
+    }
+
     $stmts = eq_migrate_split_sql((string)file_get_contents($schemaFile));
     $seedStmts = [];
     $viewStmts = [];
@@ -186,8 +196,17 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         }
         if (str_starts_with($upper, 'CREATE TABLE')) {
             try {
+                $tblName = null;
+                if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([a-zA-Z0-9_]+)`?/i', ltrim($stmt), $m)) {
+                    $tblName = $m[1];
+                }
+                $existedBefore = $tblName !== null && isset($existingTables[$tblName]);
                 $pdo->exec($stmt);
                 $report['stats']['tablesChecked']++;
+                if ($tblName !== null && !$existedBefore) {
+                    $report['created'][] = $tblName;
+                    $existingTables[$tblName] = true;
+                }
             } catch (Throwable $e) {
                 $report['ok'] = false;
                 $report['errors'][] = 'CREATE TABLE échoué : ' . $e->getMessage();
@@ -200,25 +219,54 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
     }
     $log('Tables vérifiées/créées (' . $report['stats']['tablesChecked'] . ')');
 
-    // 2. Colonnes additives sur les tables pré-existantes (migration douce v2.x → v3.0.0)
+    // 2. Colonnes additives sur les tables pré-existantes (migration douce v1.x / v2.x → v3.0.0)
+    //    Sans clause `AFTER` afin qu'aucune colonne historique manquante ne bloque les suivantes.
     $columnMigrations = [
         'configuration_site' => [
-            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0 AFTER `description`',
+            'description'       => 'ADD COLUMN `description` VARCHAR(255) DEFAULT NULL',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_le'        => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
         ],
         'configuration_ia' => [
-            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0 AFTER `description`',
+            'description'       => 'ADD COLUMN `description` VARCHAR(255) DEFAULT NULL',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_le'        => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
+        ],
+        'niveaux_config' => [
+            'cycle'             => "ADD COLUMN `cycle` VARCHAR(20) NOT NULL DEFAULT 'college'",
+            'ordre'             => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 10',
+            'actif'             => 'ADD COLUMN `actif` TINYINT(1) NOT NULL DEFAULT 1',
+            'supprime'          => 'ADD COLUMN `supprime` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_le'        => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
+        ],
+        'filieres_config' => [
+            'ordre'             => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 10',
+            'actif'             => 'ADD COLUMN `actif` TINYINT(1) NOT NULL DEFAULT 1',
+            'supprime'          => 'ADD COLUMN `supprime` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_le'        => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
         ],
         'matieres_config' => [
-            'specialites_json'  => 'ADD COLUMN `specialites_json` TEXT DEFAULT NULL AFTER `filieres_json`',
-            'ordre'             => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 100 AFTER `est_custom`',
-            'supprime'          => 'ADD COLUMN `supprime` TINYINT(1) NOT NULL DEFAULT 0 AFTER `ordre`',
-            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0 AFTER `supprime`',
+            'specialites_json'  => 'ADD COLUMN `specialites_json` TEXT DEFAULT NULL',
+            'ordre'             => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 100',
+            'supprime'          => 'ADD COLUMN `supprime` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
         ],
         'questions_bank' => [
-            'source'        => "ADD COLUMN `source` VARCHAR(30) NOT NULL DEFAULT 'manual' AFTER `indice`",
-            'question_hash' => 'ADD COLUMN `question_hash` CHAR(40) DEFAULT NULL AFTER `source`',
-            'ordre'         => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 0 AFTER `question_hash`',
-            'cree_par'      => 'ADD COLUMN `cree_par` VARCHAR(191) DEFAULT NULL AFTER `ordre`',
+            'filiere'            => 'ADD COLUMN `filiere` VARCHAR(50) DEFAULT NULL',
+            'chapitre'           => 'ADD COLUMN `chapitre` VARCHAR(150) DEFAULT NULL',
+            'difficulte'         => 'ADD COLUMN `difficulte` TINYINT NOT NULL DEFAULT 1',
+            'reponses_acceptees' => 'ADD COLUMN `reponses_acceptees` MEDIUMTEXT DEFAULT NULL',
+            'explication'        => 'ADD COLUMN `explication` TEXT DEFAULT NULL',
+            'indice'             => 'ADD COLUMN `indice` VARCHAR(255) DEFAULT NULL',
+            'source'             => "ADD COLUMN `source` VARCHAR(30) NOT NULL DEFAULT 'manual'",
+            'question_hash'      => 'ADD COLUMN `question_hash` CHAR(40) DEFAULT NULL',
+            'ordre'              => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 0',
+            'cree_par'           => 'ADD COLUMN `cree_par` VARCHAR(191) DEFAULT NULL',
+            'actif'              => 'ADD COLUMN `actif` TINYINT(1) NOT NULL DEFAULT 1',
+            'cree_le'            => 'ADD COLUMN `cree_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
+            'modifie_le'         => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
         ],
     ];
 
@@ -228,6 +276,7 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
                 if (!eq_migrate_has_column($pdo, $table, $col)) {
                     $pdo->exec('ALTER TABLE ' . eq_sql_ident($table) . ' ' . $alterClause);
                     $report['stats']['columnsAdded']++;
+                    $report['altered'][] = "$table.$col";
                     $log("Colonne ajoutée : $table.$col");
                 }
             } catch (Throwable $e) {
@@ -240,6 +289,8 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
     $indexMigrations = [
         ['matieres_config', 'idx_matieres_ordre', 'ADD INDEX `idx_matieres_ordre` (`supprime`, `active`, `ordre`)'],
         ['questions_bank',  'uq_qbank_hash',      'ADD UNIQUE INDEX `uq_qbank_hash` (`question_hash`)'],
+        ['questions_bank',  'idx_qbank_lookup',   'ADD INDEX `idx_qbank_lookup` (`matiere`, `level`, `actif`, `difficulte`)'],
+        ['questions_bank',  'idx_qbank_chapitre', 'ADD INDEX `idx_qbank_chapitre` (`matiere`, `level`, `chapitre`)'],
         ['questions_bank',  'idx_qbank_source',   'ADD INDEX `idx_qbank_source` (`source`, `actif`)'],
     ];
     foreach ($indexMigrations as [$table, $idx, $alterClause]) {
@@ -247,6 +298,7 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             if (!eq_migrate_has_index($pdo, $table, $idx)) {
                 $pdo->exec('ALTER TABLE ' . eq_sql_ident($table) . ' ' . $alterClause);
                 $report['stats']['indexesAdded']++;
+                $report['altered'][] = "$table:$idx";
                 $log("Index ajouté : $table.$idx");
             }
         } catch (Throwable $e) {
@@ -267,8 +319,11 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
     // 5. Amorçage push-safe (INSERT IGNORE uniquement : ne touche jamais aux lignes existantes)
     foreach ($seedStmts as $stmt) {
         try {
-            $pdo->exec($stmt);
+            $affected = $pdo->exec($stmt);
             $report['stats']['seedsExecuted']++;
+            if ($affected > 0 && preg_match('/^INSERT\s+IGNORE\s+INTO\s+`?([a-zA-Z0-9_]+)`?/i', ltrim($stmt), $m)) {
+                $report['seeded'][] = $m[1] . ' (+' . $affected . ')';
+            }
         } catch (Throwable $e) {
             $warn('Seed INSERT IGNORE ignoré : ' . $e->getMessage());
         }
