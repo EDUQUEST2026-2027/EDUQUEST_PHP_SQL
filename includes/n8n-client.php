@@ -28,35 +28,99 @@ declare(strict_types=1);
  */
 function eq_n8n_is_safe_url(string $url): bool
 {
-    $url = trim($url);
-    if ($url === '' || strlen($url) > 2048) {
+    return eq_n8n_resolve_safe_url($url) !== null;
+}
+
+/**
+ * Vrai si l'IP est publique et routable (rejette privé, réservé, loopback, link-local,
+ * CGNAT 100.64.0.0/10, IPv6 ULA fc00::/7, link-local fe80::/10 et IPv4 mappées).
+ */
+function eq_n8n_is_public_ip(string $ip): bool
+{
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
         return false;
     }
-    $parts = parse_url($url);
-    if (!is_array($parts)) {
-        return false;
-    }
-    if (strtolower((string)($parts['scheme'] ?? '')) !== 'https') {
-        return false;
-    }
-    $host = strtolower((string)($parts['host'] ?? ''));
-    if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
-        return false;
-    }
-    if (filter_var($host, FILTER_VALIDATE_IP)) {
-        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
-    }
-    $ips = @gethostbynamel($host);
-    if (!is_array($ips) || count($ips) === 0) {
-        return false;
-    }
-    foreach ($ips as $ip) {
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        $long = ip2long($ip);
+        // 100.64.0.0/10 (CGNAT, ex. métadonnées cloud 100.100.100.200)
+        if ($long !== false && ($long & 0xFFC00000) === (ip2long('100.64.0.0') & 0xFFC00000)) {
             return false;
         }
+        return true;
+    }
+    $bin = @inet_pton($ip);
+    if ($bin === false || strlen($bin) !== 16) {
+        return false;
+    }
+    $first = ord($bin[0]);
+    if (($first & 0xFE) === 0xFC) {           // fc00::/7 (ULA)
+        return false;
+    }
+    if ($first === 0xFE && (ord($bin[1]) & 0xC0) === 0x80) { // fe80::/10
+        return false;
+    }
+    if (substr($bin, 0, 12) === str_repeat("\0", 10) . "\xFF\xFF") { // ::ffff:a.b.c.d
+        return eq_n8n_is_public_ip((string)inet_ntop(substr($bin, 12)));
     }
     return true;
 }
+
+/**
+ * Valide une URL sortante (HTTPS, hôte public) et retourne l'hôte, le port et les IP
+ * résolues (A + AAAA) toutes vérifiées. Les IP servent à épingler la connexion cURL
+ * (CURLOPT_RESOLVE) pour neutraliser le DNS rebinding entre la vérification et l'usage.
+ *
+ * @return array{host: string, port: int, ips: string[]}|null
+ */
+function eq_n8n_resolve_safe_url(string $url): ?array
+{
+    $url = trim($url);
+    if ($url === '' || strlen($url) > 2048) {
+        return null;
+    }
+    $parts = parse_url($url);
+    if (!is_array($parts)) {
+        return null;
+    }
+    if (strtolower((string)($parts['scheme'] ?? '')) !== 'https' || isset($parts['user']) || isset($parts['pass'])) {
+        return null;
+    }
+    $host = strtolower(trim((string)($parts['host'] ?? ''), '[]'));
+    $port = (int)($parts['port'] ?? 443);
+    if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        return null;
+    }
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        return eq_n8n_is_public_ip($host) ? ['host' => $host, 'port' => $port, 'ips' => [$host]] : null;
+    }
+    $ips = [];
+    $records = function_exists('dns_get_record') ? @dns_get_record($host, DNS_A | DNS_AAAA) : false;
+    if (is_array($records)) {
+        foreach ($records as $rec) {
+            if (!empty($rec['ip'])) {
+                $ips[] = (string)$rec['ip'];
+            } elseif (!empty($rec['ipv6'])) {
+                $ips[] = (string)$rec['ipv6'];
+            }
+        }
+    }
+    if (!$ips) {
+        $v4 = @gethostbynamel($host);
+        $ips = is_array($v4) ? $v4 : [];
+    }
+    if (!$ips) {
+        return null;
+    }
+    foreach ($ips as $ip) {
+        if (!eq_n8n_is_public_ip($ip)) {
+            return null;
+        }
+    }
+    return ['host' => $host, 'port' => $port, 'ips' => array_values(array_unique($ips))];
+}
+
+/** Taille maximale d'une réponse distante IA / n8n (1 Mo). */
+const EQ_N8N_MAX_RESPONSE_BYTES = 1048576;
 
 /**
  * Construit les en-têtes d'authentification n8n (en-tête secret configurable en admin).
@@ -69,7 +133,19 @@ function eq_n8n_is_safe_url(string $url): bool
 function eq_n8n_auth_headers(array $provider, array $aiConfig = []): array
 {
     $headerName = trim((string)($provider['authHeader'] ?? $aiConfig['n8nAuthHeader'] ?? 'X-N8N-Token'));
-    $token = trim((string)($provider['authToken'] ?? $provider['apiKey'] ?? $aiConfig['n8nAuthToken'] ?? ''));
+    $token = trim((string)($provider['authToken'] ?? $provider['apiKey'] ?? ''));
+    if ($token === '' && isset($aiConfig['n8nAuthToken'])) {
+        // SÉCURITÉ : le jeton n8n GLOBAL n'est envoyé qu'aux webhooks globaux configurés pour lui
+        // (sinon un fournisseur ajouté vers une URL tierce le recevrait sans jamais l'avoir saisi).
+        $ep = trim((string)($provider['endpoint'] ?? ''));
+        $globalHooks = array_filter([
+            trim((string)($aiConfig['generateWebhookUrl'] ?? '')),
+            trim((string)($aiConfig['validateWebhookUrl'] ?? '')),
+        ]);
+        if ($ep !== '' && in_array($ep, $globalHooks, true)) {
+            $token = trim((string)$aiConfig['n8nAuthToken']);
+        }
+    }
     if ($token === '' || $token === '__SERVER_SECRET__') {
         return [];
     }
@@ -95,7 +171,8 @@ function eq_n8n_auth_headers(array $provider, array $aiConfig = []): array
  */
 function eq_n8n_http_post(string $url, array $payload, array $headers = [], int $timeoutMs = 8000): array
 {
-    if (!eq_n8n_is_safe_url($url)) {
+    $resolved = eq_n8n_resolve_safe_url($url);
+    if ($resolved === null) {
         return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'URL refusée (HTTPS public requis).'];
     }
     $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -123,7 +200,25 @@ function eq_n8n_http_post(string $url, array $payload, array $headers = [], int 
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
         ]);
-        $resp = curl_exec($ch);
+        // Épingle l'IP validée (anti DNS rebinding) si l'hôte n'est pas déjà une IP littérale
+        if (!filter_var($resolved['host'], FILTER_VALIDATE_IP) && defined('CURLOPT_RESOLVE')) {
+            // Toutes les IP validées, IPv4 en premier (repli si l'hôte n'a pas de route IPv6)
+            $ips = $resolved['ips'];
+            usort($ips, static fn(string $a, string $b): int => (int)str_contains($a, ':') <=> (int)str_contains($b, ':'));
+            $pins = array_map(static fn(string $ip): string => str_contains($ip, ':') ? '[' . $ip . ']' : $ip, $ips);
+            curl_setopt($ch, CURLOPT_RESOLVE, [$resolved['host'] . ':' . $resolved['port'] . ':' . implode(',', $pins)]);
+        }
+        // Plafonne la taille de la réponse (anti épuisement mémoire)
+        $buffer = '';
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($chRes, string $chunk) use (&$buffer): int {
+            if (strlen($buffer) + strlen($chunk) > EQ_N8N_MAX_RESPONSE_BYTES) {
+                return 0; // interrompt le transfert
+            }
+            $buffer .= $chunk;
+            return strlen($chunk);
+        });
+        $ok = curl_exec($ch);
+        $resp = $ok === false ? false : $buffer;
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $curlErr = curl_error($ch);
         curl_close($ch);
@@ -161,7 +256,7 @@ function eq_n8n_http_post(string $url, array $payload, array $headers = [], int 
             'verify_peer_name' => true,
         ],
     ]);
-    $resp = @file_get_contents($url, false, $ctx);
+    $resp = @file_get_contents($url, false, $ctx, 0, EQ_N8N_MAX_RESPONSE_BYTES);
     if (!is_string($resp) || $resp === '') {
         return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'Aucune réponse du serveur distant.'];
     }
@@ -380,11 +475,19 @@ function eq_n8n_invoke_provider(array $provider, array $ctx, int $timeoutMs, arr
         'approfondissement' => 'Approfondissement (défi stimulant)',
     ];
     $tier = (string)($ctx['difficultyTier'] ?? 'standard');
-    $avoid = array_slice(array_values(array_filter((array)($ctx['avoidQuestions'] ?? []), 'is_string')), -10);
+    // Champs issus du client : bornés en nombre et en longueur (anti amplification de coût / injection de prompt)
+    $avoid = array_map(
+        static fn(string $q): string => eq_str_sub(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $q) ?? ''), 0, 200),
+        array_slice(array_values(array_filter((array)($ctx['avoidQuestions'] ?? []), 'is_string')), -10)
+    );
     $avoidBlock = $avoid ? ("\nQuestions déjà posées à NE PAS répéter :\n- " . implode("\n- ", $avoid)) : '';
-    $chapter = trim((string)($ctx['chapitre'] ?? $ctx['chapter'] ?? ''));
-    $chapterBlock = $chapter !== '' ? ("\nChapitre ciblé : " . eq_str_sub($chapter, 0, 120)) : '';
-    $filiere = trim((string)($ctx['filiere'] ?? ''));
+    $chapter = eq_str_sub(trim((string)($ctx['chapitre'] ?? $ctx['chapter'] ?? '')), 0, 120);
+    $chapterBlock = $chapter !== '' ? ("\nChapitre ciblé : " . $chapter) : '';
+    $filiere = eq_str_sub(trim((string)($ctx['filiere'] ?? '')), 0, 40);
+    $ctx['subjectId'] = eq_str_sub((string)($ctx['subjectId'] ?? ''), 0, 80);
+    $ctx['subjectName'] = eq_str_sub((string)($ctx['subjectName'] ?? ''), 0, 80);
+    $ctx['niveau'] = eq_str_sub((string)($ctx['niveau'] ?? '6eme'), 0, 30);
+    $ctx['niveauBand'] = eq_str_sub((string)($ctx['niveauBand'] ?? 'college'), 0, 20);
 
     if ($type === 'n8n_webhook') {
         $authHeaders = eq_n8n_auth_headers($provider, $aiConfig);

@@ -39,7 +39,12 @@ function eq_csv_escape_cell($value): string
 {
     $str = is_scalar($value) ? (string)$value : '';
     $str = str_replace(["\r\n", "\r"], "\n", $str);
-    if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t"], true)) {
+    // Neutralise aussi les formules précédées d'espaces / retours ligne et les préfixes | % (DDE LibreOffice)
+    $trimmed = ltrim($str, " \t\n");
+    if ($str !== '' && (
+        in_array($str[0], ['=', '+', '-', '@', "\t", "\n", '|', '%'], true)
+        || ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', '|', '%'], true))
+    )) {
         $str = "'" . $str;
     }
     return '"' . str_replace('"', '""', $str) . '"';

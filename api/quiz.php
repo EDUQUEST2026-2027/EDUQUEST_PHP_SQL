@@ -27,13 +27,17 @@ $action = (string)($in['action'] ?? '');
 
 const EQ_QUIZ_RL_WINDOW = 60;
 const EQ_QUIZ_RL_MAX = 60;
+// Plafond quotidien de corrections (limite l'aspiration du corrigé complet de questions_bank)
+const EQ_QUIZ_DAY_WINDOW = 86400;
+const EQ_QUIZ_DAY_MAX_USER = 1500;
+const EQ_QUIZ_DAY_MAX_GUEST = 400;
 
 $user = eq_current_user();
 if (!eq_gate_is_allowed($user)) {
     eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
 }
 
-$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1(eq_client_ip()));
+$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1(eq_client_ip_bucket()));
 if (!eq_is_admin($user) && eq_counter_hit('eq_quiz:' . $rlId, EQ_QUIZ_RL_WINDOW) > EQ_QUIZ_RL_MAX) {
     eq_fail('Trop de requêtes de quiz. Ralentissez quelques secondes.', 429);
 }
@@ -67,6 +71,12 @@ switch ($action) {
         $bankId = isset($in['bankId']) ? (int)$in['bankId'] : 0;
         if ($bankId <= 0) {
             eq_fail('Question introuvable.', 400);
+        }
+        if (!eq_is_admin($user)) {
+            $dayMax = $user ? EQ_QUIZ_DAY_MAX_USER : EQ_QUIZ_DAY_MAX_GUEST;
+            if (eq_counter_hit('eq_quiz_day:' . $rlId, EQ_QUIZ_DAY_WINDOW) > $dayMax) {
+                eq_fail('Limite quotidienne de corrections atteinte. Revenez demain.', 429);
+            }
         }
         $answer = $in['answer'] ?? null;
         $graded = eq_bank_grade_answer($bankId, $answer);

@@ -13,6 +13,7 @@
 declare(strict_types=1);
 
 const EQ_AUTH_FALLBACK_LOG_MAX_BYTES = 2097152; // 2 Mo max pour le fichier de secours
+const EQ_LOG_RETENTION_DAYS = 365;              // Rétention max des journaux de sécurité (RGPD / recommandations CNIL)
 
 /**
  * Résout l'adresse IP cliente réelle (compatible AlwaysData reverse proxy & local).
@@ -29,19 +30,23 @@ function eq_client_ip(): string
         && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
 
     if ($isProxy) {
-        $candidates = [];
+        // SÉCURITÉ : les proxys AJOUTENT l'IP vue à DROITE de X-Forwarded-For ; les entrées de
+        // gauche sont fournies par le client et donc falsifiables. On parcourt la liste de droite
+        // à gauche en ignorant les sauts internes (privés/réservés) et on retient la première IP publique.
         if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            foreach (explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']) as $part) {
-                $candidates[] = trim($part);
+            $hops = array_reverse(array_map('trim', explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR'])));
+            foreach (array_slice($hops, 0, 10) as $hop) {
+                if (filter_var($hop, FILTER_VALIDATE_IP) === false) {
+                    break; // entrée malformée : on ne remonte pas plus loin dans une chaîne non fiable
+                }
+                if (filter_var($hop, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+                    return substr($hop, 0, 45);
+                }
             }
         }
-        if (!empty($_SERVER['HTTP_X_REAL_IP'])) {
-            $candidates[] = trim((string)$_SERVER['HTTP_X_REAL_IP']);
-        }
-        foreach ($candidates as $cand) {
-            if (filter_var($cand, FILTER_VALIDATE_IP) !== false) {
-                return substr($cand, 0, 45);
-            }
+        $real = trim((string)($_SERVER['HTTP_X_REAL_IP'] ?? ''));
+        if ($real !== '' && filter_var($real, FILTER_VALIDATE_IP) !== false) {
+            return substr($real, 0, 45);
         }
     }
 
@@ -49,6 +54,31 @@ function eq_client_ip(): string
         return substr($remote, 0, 45);
     }
     return 'unknown';
+}
+
+/**
+ * Clé IP pour la limitation de débit : IPv4 complète, IPv6 agrégée au préfixe /64
+ * (un abonné IPv6 dispose d'un /64 entier ; sans agrégation chaque requête aurait sa propre clé).
+ */
+function eq_client_ip_bucket(): string
+{
+    return eq_ip_bucket_of(eq_client_ip());
+}
+
+/** Bucket de limitation pour une IP donnée (utilisé aussi par le déblocage admin). */
+function eq_ip_bucket_of(string $ip): string
+{
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        $bin = @inet_pton($ip);
+        // IPv4 mappée (::ffff:a.b.c.d, socket double pile) : on garde l'IPv4 complète
+        if ($bin !== false && strlen($bin) === 16 && substr($bin, 0, 12) === str_repeat("\0", 10) . "\xFF\xFF") {
+            return (string)inet_ntop(substr($bin, 12));
+        }
+        if ($bin !== false && strlen($bin) === 16) {
+            return bin2hex(substr($bin, 0, 8)) . '::/64';
+        }
+    }
+    return $ip;
 }
 
 /**
@@ -129,6 +159,11 @@ function eq_log_auth_event(string $event, bool $success, array $ctx = []): void
             . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$now, $cleanEvent, $success ? 1 : 0, $role, $email, $userId, $ip, $ua, $reason, $counter]
         );
+        // RGPD (limitation de conservation) : purge automatique probabiliste (~1 écriture sur 500)
+        // des journaux plus anciens que la durée de rétention, sans dépendre d'un cron.
+        if (mt_rand(1, 500) === 1) {
+            eq_purge_old_logs(EQ_LOG_RETENTION_DAYS);
+        }
     } catch (Throwable $e) {
         eq_log_auth_fallback_file([
             'cree_le'          => $now,
@@ -318,14 +353,14 @@ function eq_list_auth_logs(array $filters = [], int $limit = 100, int $offset = 
     }
     if (!empty($filters['ip']) && is_string($filters['ip'])) {
         $where[] = 'ip LIKE ?';
-        $params[] = '%' . trim($filters['ip']) . '%';
+        $params[] = eq_like_pattern((string)$filters['ip']);
     }
     if (!empty($filters['email']) && is_string($filters['email'])) {
         $where[] = 'email_tente LIKE ?';
-        $params[] = '%' . strtolower(trim($filters['email'])) . '%';
+        $params[] = eq_like_pattern(strtolower((string)$filters['email']));
     }
     if (!empty($filters['q']) && is_string($filters['q'])) {
-        $q = '%' . trim($filters['q']) . '%';
+        $q = eq_like_pattern((string)$filters['q']);
         $where[] = '(ip LIKE ? OR email_tente LIKE ? OR raison LIKE ? OR user_agent LIKE ?)';
         array_push($params, $q, $q, $q, $q);
     }
@@ -375,10 +410,10 @@ function eq_list_audit_logs(array $filters = [], int $limit = 100, int $offset =
     }
     if (!empty($filters['acteur']) && is_string($filters['acteur'])) {
         $where[] = 'acteur LIKE ?';
-        $params[] = '%' . trim($filters['acteur']) . '%';
+        $params[] = eq_like_pattern((string)$filters['acteur']);
     }
     if (!empty($filters['q']) && is_string($filters['q'])) {
-        $q = '%' . trim($filters['q']) . '%';
+        $q = eq_like_pattern((string)$filters['q']);
         $where[] = '(acteur LIKE ? OR action LIKE ? OR cible LIKE ? OR detail LIKE ? OR ip LIKE ?)';
         array_push($params, $q, $q, $q, $q, $q);
     }
@@ -408,34 +443,63 @@ function eq_list_audit_logs(array $filters = [], int $limit = 100, int $offset =
  */
 function eq_clear_bruteforce_lock(?string $ip = null, ?string $email = null): int
 {
+    // Les clés DOIVENT rester alignées sur celles construites dans api/auth.php, api/gate.php,
+    // api/ai.php et api/quiz.php (bucket IP : IPv4 complète / préfixe IPv6 /64).
     $keys = [];
+    $prefixes = [];
     if ($ip !== null && trim($ip) !== '') {
-        $h = sha1(trim($ip));
+        $h = sha1(eq_ip_bucket_of(trim($ip)));
         $keys[] = 'eq_login_ip:' . $h;
         $keys[] = 'eq_reg_ip:' . $h;
-        $keys[] = 'eq_pin_ip:' . $h;
         $keys[] = 'eq_gate_ip:' . $h;
         $keys[] = 'eq_ai:ip_' . $h;
+        $keys[] = 'eq_quiz:ip_' . $h;
+        $keys[] = 'eq_quiz_day:ip_' . $h;
+        $keys[] = 'eq_gate_global';
     }
     if ($email !== null && trim($email) !== '') {
-        $h = sha1(strtolower(trim($email)));
-        $keys[] = 'eq_login_email:' . $h;
-        $keys[] = 'eq_login_em:' . $h;
+        $mail = strtolower(trim($email));
+        $h = sha1($mail);
+        $keys[] = 'eq_login_mailg:' . $h;
+        $prefixes[] = 'eq_login_mail:' . $h . ':';
+        try {
+            $uid = eq_query('SELECT id FROM joueurs WHERE email = ?', [$mail])->fetchColumn();
+            if ($uid !== false) {
+                $keys[] = 'eq_pin:' . (int)$uid;
+                $keys[] = 'eq_pin_global';
+            }
+        } catch (Throwable $e) {
+            // Table absente
+        }
     }
-    if (!$keys) {
+    if (!$keys && !$prefixes) {
         return 0;
     }
     $deleted = 0;
     try {
-        $placeholders = implode(', ', array_fill(0, count($keys), '?'));
-        $st = eq_query("DELETE FROM kv_counters WHERE `key` IN ($placeholders)", $keys);
-        $deleted = $st->rowCount();
+        if ($keys) {
+            $placeholders = implode(', ', array_fill(0, count($keys), '?'));
+            $deleted += eq_query("DELETE FROM kv_counters WHERE `key` IN ($placeholders)", $keys)->rowCount();
+        }
+        foreach ($prefixes as $p) {
+            // Préfixe hexadécimal (sha1) : aucun caractère joker LIKE possible
+            $deleted += eq_query('DELETE FROM kv_counters WHERE `key` LIKE ?', [$p . '%'])->rowCount();
+        }
     } catch (Throwable $e) {
         // Table absente
     }
-    foreach ($keys as $k) {
-        if (isset($_SESSION['eq_rl'][$k])) {
-            unset($_SESSION['eq_rl'][$k]);
+    if (isset($_SESSION['eq_rl']) && is_array($_SESSION['eq_rl'])) {
+        foreach (array_keys($_SESSION['eq_rl']) as $k) {
+            $k = (string)$k;
+            if (in_array($k, $keys, true)) {
+                unset($_SESSION['eq_rl'][$k]);
+                continue;
+            }
+            foreach ($prefixes as $p) {
+                if (str_starts_with($k, $p)) {
+                    unset($_SESSION['eq_rl'][$k]);
+                }
+            }
         }
     }
     return $deleted;
@@ -463,5 +527,25 @@ function eq_purge_old_logs(int $days = 90): array
     } catch (Throwable $e) {
         // Ignoré si table absente
     }
-    return ['deletedAuth' => $deletedAuth, 'deletedAudit' => $deletedAudit];
+    // Clés `auth` / `audit` attendues par api/logs.php et js/admin/logs-panel.js
+    return ['auth' => $deletedAuth, 'audit' => $deletedAudit, 'deletedAuth' => $deletedAuth, 'deletedAudit' => $deletedAudit];
+}
+
+/**
+ * RGPD (droit à l'effacement) : supprime les traces de connexion d'un compte supprimé
+ * (par identifiant et par e-mail tenté) et anonymise l'acteur dans le journal d'audit.
+ */
+function eq_erase_account_logs(int $userId, string $email): void
+{
+    $email = strtolower(trim($email));
+    try {
+        eq_query('DELETE FROM logs_connexion WHERE joueur_id = ? OR email_tente = ?', [$userId, $email]);
+    } catch (Throwable $e) {
+        // Table absente
+    }
+    try {
+        eq_query("UPDATE logs_audit SET acteur = 'compte-supprime', ip = NULL WHERE acteur = ?", [$email]);
+    } catch (Throwable $e) {
+        // Table absente
+    }
 }

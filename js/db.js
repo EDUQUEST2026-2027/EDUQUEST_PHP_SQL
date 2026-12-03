@@ -91,6 +91,12 @@ const DB = (() => {
             });
             let data = null;
             try { data = await res.json(); } catch { data = null; }
+            // Rotation CSRF côté serveur (connexion, PIN admin, déconnexion…) : on applique
+            // systématiquement le nouveau jeton renvoyé, sinon les requêtes suivantes échoueraient (419).
+            if (res.ok && data && typeof data.csrf === 'string' && data.csrf
+                && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setCsrf === 'function') {
+                window.EduSync.setCsrf(data.csrf);
+            }
             if (res.ok && data && data.ok !== false) return { ok: true, data, error: null };
             return { ok: false, data, error: (data && data.error) || ('Erreur serveur (HTTP ' + res.status + ')') };
         } catch {
@@ -906,15 +912,28 @@ const DB = (() => {
     async function logout() {
         if (SERVER) {
             // Envoie d'abord les dernières modifications, puis ferme la session PHP
+            let flushed = true;
             if (typeof window !== 'undefined' && window.EduSync) {
-                try { await window.EduSync.flush(); } catch { }
+                try {
+                    const fr = await window.EduSync.flush();
+                    if (fr && fr.ok === false) flushed = false;
+                } catch { flushed = false; }
             }
+            const leaving = _getSession();
             const res = await serverRequest('auth.php', { action: 'logout' });
             if (res && res.data && typeof res.data.csrf === 'string' && res.data.csrf
                 && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setCsrf === 'function') {
                 window.EduSync.setCsrf(res.data.csrf);
             }
             lockAdminPanelSession(false);
+            // Confidentialité (poste partagé) : la base SQL fait foi, on efface la copie locale
+            // du compte déconnecté (progression, options, e-mail dans les clés) une fois synchronisée.
+            if (flushed && res && res.ok && leaving && leaving.email) {
+                _purgeLocalScope(_scopeForEmail(leaving.email), true);
+                try {
+                    localStorage.removeItem('eduquest_admin_audit');
+                } catch { }
+            }
             _setSession(null);
             if (typeof window !== 'undefined' && window.EduSync) window.EduSync.setUser(null);
             return;

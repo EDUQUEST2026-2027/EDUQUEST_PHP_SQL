@@ -16,6 +16,14 @@ on:
     branches:
       - main
 
+# Moindre privilège pour le GITHUB_TOKEN + pas de déploiements concurrents
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-alwaysdata
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -66,13 +74,16 @@ jobs:
             # Nettoyage prod AlwaysData : retire tests/, docs/ et outils dev inutiles en production
             # (sans jamais toucher includes/config.local.json ni storage/)
             if [ "${CLEAN_DEV_FILES:-true}" = "true" ]; then
-              rm -rf tests .github docs outils/dev-router.php outils/optimize-media.ps1 package.json
+              rm -rf tests .github .vscode docs outils/dev-router.php outils/optimize-media.ps1 package.json
               echo "Artefacts dev/tests retirés de l'espace de production AlwaysData"
             fi
 
             # includes/config.local.json est ignoré par git : le reset ne l'efface pas
+            # Écriture atomique (fichier temporaire + renommage) et droits 600 forcés même si le fichier existait déjà
             umask 077
-            php -r 'file_put_contents("includes/config.local.json", json_encode(["host" => getenv("DB_HOST"), "port" => (int)(getenv("DB_PORT") ?: 3306), "database" => getenv("DB_NAME"), "username" => getenv("DB_USER"), "password" => getenv("DB_PASSWORD"), "debug" => false])) or exit(1);'
+            php -r 'file_put_contents("includes/config.local.json.tmp", json_encode(["host" => getenv("DB_HOST"), "port" => (int)(getenv("DB_PORT") ?: 3306), "database" => getenv("DB_NAME"), "username" => getenv("DB_USER"), "password" => getenv("DB_PASSWORD"), "debug" => false])) or exit(1);'
+            chmod 600 includes/config.local.json.tmp
+            mv -f includes/config.local.json.tmp includes/config.local.json
             echo "Configuration MySQL écrite dans includes/config.local.json"
 
             # Migrations SQL additives et push-safe (ne touche jamais aux réglages modifiés en admin)

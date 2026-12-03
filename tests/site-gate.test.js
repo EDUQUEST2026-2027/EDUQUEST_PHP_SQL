@@ -71,8 +71,14 @@ test.describe('Portail d\'accès privé (mode tests) — Backend PHP & sécurit�
     test('api/auth.php et media.php bloquent les externes lorsque le portail est actif', () => {
         const auth = read('api/auth.php');
         assert.ok(
-            auth.includes("eq_gate_is_enabled() && $row['role'] !== 'admin' && !eq_gate_is_tester_unlocked()"),
+            auth.includes('$gateBlocksStudents = eq_gate_is_enabled() && !eq_gate_is_tester_unlocked();')
+                && auth.includes('if ($gateBlocksStudents && !($isAdminRow && $valid))'),
             'login élève doit être bloqué quand le portail est actif sans session testeur'
+        );
+        // Audit 2026-12 : le mot de passe d'un élève n'est jamais vérifié quand le portail est fermé (pas d'oracle)
+        assert.ok(
+            auth.includes('} elseif ($row && !$gateBlocksStudents) {'),
+            'pas de vérification du mot de passe élève quand le portail est fermé'
         );
         assert.ok(auth.includes('if (!eq_gate_is_allowed())'), 'register / profile / me doivent contrôler le portail');
 

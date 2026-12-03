@@ -195,8 +195,20 @@ switch ($action) {
             ? $existingAdmin['aiConfig']
             : [];
 
-        if (($cfg['n8nAuthToken'] ?? null) === EQ_SECRET_MASK) {
-            $cfg['n8nAuthToken'] = (string)($existingAi['n8nAuthToken'] ?? '');
+        // SÉCURITÉ : un secret stocké n'est conservé que si sa destination (URL + en-tête) est inchangée.
+        $oldN8nBinding = eq_secret_binding(
+            ($existingAi['generateWebhookUrl'] ?? '') . '|' . ($existingAi['validateWebhookUrl'] ?? ''),
+            'n8n',
+            $existingAi['n8nAuthHeader'] ?? ''
+        );
+        $newN8nBinding = eq_secret_binding(
+            (string)($cfg['generateWebhookUrl'] ?? $existingAi['generateWebhookUrl'] ?? '') . '|' . (string)($cfg['validateWebhookUrl'] ?? $existingAi['validateWebhookUrl'] ?? ''),
+            'n8n',
+            $cfg['n8nAuthHeader'] ?? $existingAi['n8nAuthHeader'] ?? ''
+        );
+        $n8nSameDest = hash_equals($oldN8nBinding, $newN8nBinding);
+        if (($cfg['n8nAuthToken'] ?? null) === EQ_SECRET_MASK || (!array_key_exists('n8nAuthToken', $cfg) && !$n8nSameDest)) {
+            $cfg['n8nAuthToken'] = $n8nSameDest ? (string)($existingAi['n8nAuthToken'] ?? '') : '';
         }
         if (isset($cfg['providers']) && is_array($cfg['providers'])) {
             $oldById = [];
@@ -213,11 +225,16 @@ switch ($action) {
                     $cfg['providers'][$idx]['type'] = 'n8n_webhook';
                 }
                 $pid = (string)($p['id'] ?? '');
+                $old = $oldById[$pid] ?? null;
+                $sameDest = is_array($old) && hash_equals(
+                    eq_secret_binding($old['endpoint'] ?? '', $old['type'] ?? '', $old['authHeader'] ?? '', $old['validateEndpoint'] ?? ''),
+                    eq_secret_binding($p['endpoint'] ?? '', $p['type'] ?? '', $p['authHeader'] ?? '', $p['validateEndpoint'] ?? '')
+                );
                 if (($p['apiKey'] ?? null) === EQ_SECRET_MASK) {
-                    $cfg['providers'][$idx]['apiKey'] = (string)($oldById[$pid]['apiKey'] ?? '');
+                    $cfg['providers'][$idx]['apiKey'] = $sameDest ? (string)($old['apiKey'] ?? '') : '';
                 }
                 if (($p['authToken'] ?? null) === EQ_SECRET_MASK) {
-                    $cfg['providers'][$idx]['authToken'] = (string)($oldById[$pid]['authToken'] ?? '');
+                    $cfg['providers'][$idx]['authToken'] = $sameDest ? (string)($old['authToken'] ?? '') : '';
                 }
             }
         }

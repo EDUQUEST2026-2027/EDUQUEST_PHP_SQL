@@ -531,7 +531,7 @@
                                 Code d'accès testeur (${g.hasCode ? '<span style="color:#6bca82;">Code configuré ✔</span>' : '<span style="color:#fcd34d;">Aucun code défini</span>'})
                             </label>
                             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                <input class="adm-input" type="password" id="admGateCode" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (4+ car.)'}" autocomplete="new-password" style="flex:1; min-width:160px;">
+                                <input class="adm-input" type="password" id="admGateCode" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (8+ car.)'}" autocomplete="new-password" style="flex:1; min-width:160px;">
                                 <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.toggleSiteGateCodeVis()" title="Afficher ou masquer le code">👁️</button>
                                 <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.generateSiteGateCode()" title="Générer un code aléatoire facile à partager">🎲 Générer</button>
                             </div>
@@ -1924,7 +1924,7 @@
                         </div>
                         <div class="adm-field">
                             <label>Prix (en pièces d'or)</label>
-                            <input class="adm-input" type="number" id="admShopCost" min="0" value="${item.cost ?? 50}" placeholder="0 = Offert" oninput="ADM.updateShopPreview()">
+                            <input class="adm-input" type="number" id="admShopCost" min="0" value="${Number(item.cost ?? 50) || 0}" placeholder="0 = Offert" oninput="ADM.updateShopPreview()">
                         </div>
                     </div>
 
@@ -3937,8 +3937,14 @@
                 if (!pwCheck.ok) { toast(pwCheck.error, 'err'); return; }
             }
             const me = DB.getCurrentUser();
+            let currentPassword = '';
+            if (me && me.email === email) {
+                // Sécurité : le serveur exige le mot de passe actuel pour modifier son propre mot de passe
+                currentPassword = prompt('Mot de passe ACTUEL de votre compte (confirmation) :') || '';
+                if (!currentPassword) return;
+            }
             const r = me && me.email === email
-                ? await DB.updateProfile({ password: pw })
+                ? await DB.updateProfile({ password: pw, currentPassword })
                 : await DB.updateLocalMember(email, { password: pw });
             if (!r.ok) { toast(r.error || 'Modification impossible.', 'err'); }
             else {

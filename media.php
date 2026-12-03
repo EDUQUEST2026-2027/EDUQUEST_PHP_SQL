@@ -36,7 +36,18 @@ try {
         if (!empty($_COOKIE['EDUQUESTSID']) && session_status() !== PHP_SESSION_ACTIVE) {
             @ini_set('session.use_strict_mode', '1');
             @ini_set('session.use_only_cookies', '1');
+            @ini_set('session.cookie_httponly', '1');
             session_name('EDUQUESTSID');
+            // Mêmes paramètres de cookie durcis que includes/bootstrap.php
+            $secureCookie = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+                || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
+            session_set_cookie_params([
+                'lifetime' => 0,
+                'path'     => '/',
+                'secure'   => $secureCookie,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
             @session_start(['read_and_close' => true]);
         }
         if (!empty($_SESSION['uid'])) {
@@ -62,7 +73,10 @@ try {
         }
     }
 } catch (Throwable $e) {
-    // Base non prête ou table configuration_globale absente : continue le chargement normal
+    // Échec fermé : si l'état du portail privé ne peut pas être lu, on ne sert pas le média
+    http_response_code(503);
+    header('Cache-Control: no-store, private');
+    exit;
 }
 
 try {

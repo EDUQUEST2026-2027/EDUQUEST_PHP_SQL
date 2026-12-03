@@ -26,10 +26,35 @@ function eq_normalize_email($email): string
     return strtolower(trim((string)$email));
 }
 
-/** Exécute une vérification bcrypt factice (résistance aux attaques temporelles). */
+/**
+ * Exécute une vérification bcrypt factice (résistance aux attaques temporelles).
+ * Le hash factice est généré avec PASSWORD_DEFAULT afin que son coût suive celui des vrais
+ * hashs (PHP 8.4+ passe bcrypt à cost=12 : un hash figé en cost=10 trahirait les e-mails inconnus).
+ */
 function eq_dummy_password_verify(string $password): void
 {
-    password_verify(substr($password, 0, EQ_PASSWORD_MAX_LEN), EQ_DUMMY_BCRYPT);
+    static $dummy = null;
+    if ($dummy === null) {
+        $dummy = password_hash('eduquest-dummy-' . bin2hex(random_bytes(8)), PASSWORD_DEFAULT);
+    }
+    password_verify(substr($password, 0, EQ_PASSWORD_MAX_LEN), $dummy ?: EQ_DUMMY_BCRYPT);
+}
+
+/**
+ * Nettoie un pseudo : supprime les caractères de contrôle ASCII/Unicode et les caractères de
+ * format invisibles (bidi U+202A-202E, U+2066-2069, zero-width…) qui permettent l'usurpation visuelle.
+ */
+function eq_clean_username(string $username): string
+{
+    // Conserve U+200D (ZWJ) pour ne pas casser les emojis composés (ex. 👨‍👩‍👧)
+    $clean = preg_replace('/(?:(?!\x{200D})[\p{Cc}\p{Cf}\p{Zl}\p{Zp}])+/u', ' ', $username);
+    if ($clean === null) {
+        $clean = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $username) ?? '';
+    }
+    if (class_exists('Normalizer')) {
+        $clean = Normalizer::normalize($clean, Normalizer::FORM_KC) ?: $clean;
+    }
+    return trim(preg_replace('/\s{2,}/u', ' ', $clean) ?? $clean);
 }
 
 /**
@@ -48,8 +73,19 @@ function eq_check_password(string $password, string $stored, bool &$needsRehash 
         return password_verify($password, $stored);
     }
     // Valeur qui n'est pas un hash : mot de passe provisoire saisi à la main dans phpMyAdmin
-    // (exige au moins 6 caractères pour éviter les mots de passe vides ou triviaux)
+    // (exige au moins 6 caractères pour éviter les mots de passe vides ou triviaux).
+    // SÉCURITÉ (anti « pass-the-hash ») : une valeur ressemblant à un ancien hash (MD5, SHA-1,
+    // SHA-256, crypt « $… », base64 long) n'est JAMAIS acceptée comme mot de passe en clair :
+    // quiconque lirait la base pourrait sinon se connecter en soumettant la chaîne stockée.
+    $looksLikeHash = preg_match('/^[a-f0-9]{32,128}$/i', $stored) === 1
+        || str_starts_with($stored, '$')
+        || preg_match('/^[A-Za-z0-9+\/=]{40,}$/', $stored) === 1;
+    if ($looksLikeHash) {
+        eq_dummy_password_verify($password);
+        return false;
+    }
     $needsRehash = true;
+    eq_dummy_password_verify($password); // égalise le temps de réponse avec un compte haché
     return strlen($stored) >= EQ_PASSWORD_MIN_LEN && hash_equals($stored, $password);
 }
 
@@ -60,7 +96,7 @@ function eq_check_password(string $password, string $stored, bool &$needsRehash 
 function eq_create_account(string $email, string $username, string $password, string $role = 'eleve'): int|string
 {
     $email = eq_normalize_email($email);
-    $username = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $username) ?? $username);
+    $username = eq_clean_username($username);
     $len = function_exists('mb_strlen') ? mb_strlen($username, 'UTF-8') : strlen($username);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
         return 'Adresse e-mail invalide.';
@@ -74,9 +110,17 @@ function eq_create_account(string $email, string $username, string $password, st
     if (eq_query('SELECT 1 FROM joueurs WHERE email = ?', [$email])->fetchColumn()) {
         return 'Cet e-mail est déjà utilisé.';
     }
-    eq_query(
-        'INSERT INTO joueurs (email, username, password_hash, role, cree_le) VALUES (?, ?, ?, ?, ?)',
-        [$email, $username, password_hash($password, PASSWORD_DEFAULT), $role === 'admin' ? 'admin' : 'eleve', eq_now()]
-    );
+    try {
+        eq_query(
+            'INSERT INTO joueurs (email, username, password_hash, role, cree_le) VALUES (?, ?, ?, ?, ?)',
+            [$email, $username, password_hash($password, PASSWORD_DEFAULT), $role === 'admin' ? 'admin' : 'eleve', eq_now()]
+        );
+    } catch (PDOException $e) {
+        // Inscriptions concurrentes : la contrainte UNIQUE(email) tranche → message 409 propre
+        if ((string)$e->getCode() === '23000') {
+            return 'Cet e-mail est déjà utilisé.';
+        }
+        throw $e;
+    }
     return (int)eq_pdo()->lastInsertId();
 }
