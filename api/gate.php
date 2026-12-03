@@ -1,17 +1,19 @@
 <?php
-/* =============================================================================
-   API/GATE.PHP — EDUQUEST v2.1.6 — Pilotage & déverrouillage du portail de tests
-   -----------------------------------------------------------------------------
-   Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
-     - Public (avec CSRF + anti-force brute IP) :
-         { action: 'status' }
-         { action: 'unlock', code: '...' }
-         { action: 'lock_session' }
-     - Administrateur uniquement (session admin + PIN validé) :
-         { action: 'toggle', enabled: true|false }
-         { action: 'save', enabled, mode, title, message, code?, clearCode? }
-         { action: 'revoke' }
-   ============================================================================= */
+/**
+ * API/GATE.PHP — EDUQUEST v3.0.0 — Pilotage & déverrouillage du portail de tests
+ *
+ * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
+ *   - Public (avec CSRF + anti-force brute IP + logs complets `logs_connexion`) :
+ *       { action: 'status' }
+ *       { action: 'unlock', code: '...' }
+ *       { action: 'lock_session' }
+ *   - Administrateur uniquement (session admin + PIN validé) :
+ *       { action: 'toggle', enabled: true|false }
+ *       { action: 'save', enabled, mode, title, message, code?, clearCode? }
+ *       { action: 'revoke' }
+ *
+ * @package EduQuest\API
+ */
 
 declare(strict_types=1);
 
@@ -22,7 +24,11 @@ eq_api_init();
 $in = eq_input();
 $action = (string)($in['action'] ?? '');
 
-/** Garde-fou : rejette la requête en HTTP 403 si l'appelant n'est pas administrateur actif. */
+/**
+ * Garde-fou : rejette la requête en HTTP 403 si l'appelant n'est pas administrateur actif.
+ *
+ * @return array<string, mixed> Utilisateur administrateur courant
+ */
 function eq_require_gate_admin(): array
 {
     $user = eq_current_user();
@@ -50,18 +56,33 @@ switch ($action) {
             eq_json(['ok' => true, 'csrf' => $_SESSION['csrf']]);
         }
         if ($cfg['mode'] === 'admin_only' || $cfg['codeHash'] === '') {
+            eq_log_auth_event('gate_unlock', false, [
+                'role'   => 'visiteur',
+                'reason' => 'code_disabled',
+            ]);
             eq_fail('L\'accès par code testeur est désactivé. Connectez-vous via le panneau administrateur.', 403);
         }
 
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $ip = eq_client_ip();
         $rlKey = 'eq_gate_ip:' . sha1($ip);
-        if (eq_counter_get($rlKey) >= EQ_GATE_RL_MAX_PER_IP) {
+        $cnt = eq_counter_get($rlKey);
+        if ($cnt >= EQ_GATE_RL_MAX_PER_IP) {
+            eq_log_auth_event('rate_limit', false, [
+                'role'    => 'visiteur',
+                'reason'  => 'gate_rate_limited',
+                'counter' => $cnt,
+            ]);
             eq_fail('Trop de tentatives incorrectes. Réessayez dans quelques minutes.', 429);
         }
 
         $code = trim((string)($in['code'] ?? ''));
         if (!eq_gate_verify_code($code, $cfg)) {
-            eq_counter_hit($rlKey, EQ_GATE_RL_WINDOW);
+            $newCnt = eq_counter_hit($rlKey, EQ_GATE_RL_WINDOW);
+            eq_log_auth_event('gate_unlock', false, [
+                'role'    => 'visiteur',
+                'reason'  => 'bad_code',
+                'counter' => $newCnt,
+            ]);
             eq_append_server_audit('visiteur', 'gate_unlock_fail', 'Code d\'accès portail refusé');
             usleep(300000);
             eq_fail('Code d\'accès incorrect.', 401);
@@ -72,6 +93,10 @@ switch ($action) {
         $csrf = eq_rotate_csrf();
         $_SESSION['eq_gate_unlocked'] = true;
         $_SESSION['eq_gate_version'] = (int)$cfg['version'];
+        eq_log_auth_event('gate_unlock', true, [
+            'role'   => 'testeur',
+            'reason' => 'ok',
+        ]);
         eq_append_server_audit('testeur', 'gate_unlock_ok', 'Accès portail déverrouillé (session testeur)');
 
         eq_json([
@@ -95,7 +120,6 @@ switch ($action) {
         $cfg['enabled'] = $wantEnabled;
         $switchedAdminOnly = false;
         if ($wantEnabled && $cfg['mode'] !== 'admin_only' && $cfg['codeHash'] === '') {
-            // Aucun code testeur encore défini : bascule sûre en mode administrateurs uniquement
             $cfg['mode'] = 'admin_only';
             $switchedAdminOnly = true;
         }

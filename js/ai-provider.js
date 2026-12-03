@@ -1,18 +1,16 @@
 /* =============================================================================
-   AI-PROVIDER.JS — EDUQUEST v2.1.2
-   Orchestrateur Multi-IA (proxy serveur api/ai.php anti-SSRF) & Repli Local.
+   AI-PROVIDER.JS — EDUQUEST v3.0.0
+   Orchestrateur Multi-IA (n8n + LLM via proxy serveur api/ai.php) & Mode Secours.
 
    CAPACITÉS :
-   1. Pool Multi-IA : accepte plusieurs fournisseurs IA simultanément
-      (Make webhooks, API compatibles OpenAI/Mistral/Groq/Ollama, Google Gemini)
-      configurables dans admin.php.
-   2. Sélection aléatoire pondérée (ou round-robin) par question, avec rotation
-      automatique entre les IA et bascule en cascade en cas de panne ou timeout.
-   3. Anti-répétition & Adaptation : transmet aux IA le palier adaptatif
-      (Consolidation / Standard / Approfondissement) et la liste des questions
-      récentes à éviter (`avoidQuestions`). Valide strictement le JSON retourné.
-   4. Repli 100 % hors-ligne : délègue automatiquement à AdaptiveEngine +
-      QuestionBank dès qu'aucune IA distante n'est configurée ou joignable.
+   1. Pool Multi-IA : accepte des workflows n8n (`n8n_webhook`, avec en-tête
+      secret configurable côté serveur) ainsi que des API OpenAI-compatibles
+      (OpenAI, Mistral, Groq, Ollama) et Google Gemini configurés en admin.php.
+   2. Auto-persistance SQL : les questions générées par n8n/IA via `api/ai.php`
+      sont enregistrées dans `questions_bank` et corrigées côté serveur (`bankId`).
+   3. Sélection aléatoire pondérée (ou round-robin) avec bascule en cascade.
+   4. Mode secours 100 % hors-ligne : délègue à AdaptiveEngine + QuestionBank
+      uniquement lorsque SQL / n8n est indisponible (sauf si `sqlOnlyQuestions`).
    ============================================================================= */
 
 (function (root, factory) {
@@ -67,6 +65,11 @@
         return null;
     }
 
+    /**
+     * Charge la configuration IA / n8n effective depuis AdminStore (priorité SQL).
+     *
+     * @returns {Object} Configuration normalisée
+     */
     function getConfig() {
         const store = getAdminStore();
         if (store && typeof store.getAiConfig === 'function') {
@@ -75,6 +78,10 @@
                 return {
                     generateWebhookUrl: conf.generateWebhookUrl || GENERATE_WEBHOOK_URL,
                     validateWebhookUrl: conf.validateWebhookUrl || VALIDATE_WEBHOOK_URL,
+                    n8nAuthHeader: conf.n8nAuthHeader || 'X-N8N-Token',
+                    n8nAuthToken: conf.n8nAuthToken || '',
+                    autoSaveGeneratedToSql: conf.autoSaveGeneratedToSql !== false,
+                    sqlOnlyQuestions: Boolean(conf.sqlOnlyQuestions),
                     providers: Array.isArray(conf.providers) ? conf.providers : [],
                     adaptiveMode: conf.adaptiveMode !== false,
                     selectionStrategy: conf.selectionStrategy === 'round_robin' ? 'round_robin' : 'random',
@@ -91,6 +98,10 @@
         return {
             generateWebhookUrl: GENERATE_WEBHOOK_URL,
             validateWebhookUrl: VALIDATE_WEBHOOK_URL,
+            n8nAuthHeader: 'X-N8N-Token',
+            n8nAuthToken: '',
+            autoSaveGeneratedToSql: true,
+            sqlOnlyQuestions: false,
             providers: [],
             adaptiveMode: true,
             selectionStrategy: 'random',
@@ -153,33 +164,41 @@
         return copy;
     }
 
-    /** Retourne la liste des fournisseurs IA distants réellement exploitables. */
+    /**
+     * Retourne la liste des fournisseurs IA / n8n actifs (convertit silencieusement
+     * d'éventuelles anciennes entrées `make_webhook` vers `n8n_webhook`).
+     *
+     * @returns {Array<Object>}
+     */
     function getActiveProviders() {
         const conf = getConfig();
         const active = [];
         const seenEndpoints = new Set();
 
-        for (const p of conf.providers) {
-            if (!p || p.enabled === false) continue;
+        for (const raw of conf.providers) {
+            if (!raw || raw.enabled === false) continue;
+            const p = raw.type === 'make_webhook' ? { ...raw, type: 'n8n_webhook' } : { ...raw };
             if (p.type === 'gemini') {
                 const ep = p.endpoint || `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(p.model || 'gemini-2.0-flash')}:generateContent`;
                 if (!p.apiKey && !p.endpoint) continue;
                 active.push({ ...p, endpoint: ep });
                 seenEndpoints.add(ep);
             } else if (p.endpoint) {
-                active.push({ ...p });
+                active.push(p);
                 seenEndpoints.add(p.endpoint);
             }
         }
 
-        // Rétrocompatibilité avec les champs legacy Make.com
+        // Webhook n8n principal défini via generateWebhookUrl
         if (conf.generateWebhookUrl && !seenEndpoints.has(conf.generateWebhookUrl)) {
             active.push({
-                id: 'make-legacy',
-                name: 'Agent IA Make',
-                type: 'make_webhook',
+                id: 'n8n-default',
+                name: 'Workflow IA n8n',
+                type: 'n8n_webhook',
                 endpoint: conf.generateWebhookUrl,
                 validateEndpoint: conf.validateWebhookUrl || '',
+                authHeader: conf.n8nAuthHeader || 'X-N8N-Token',
+                authToken: conf.n8nAuthToken || '',
                 enabled: true,
                 weight: 1,
             });
@@ -252,7 +271,6 @@
                 roundRobinCursor = (roundRobinCursor + 1) % pool.length;
                 return pool.slice(start).concat(pool.slice(0, start));
             }
-            // Tirage aléatoire pondéré sans remise
             const remaining = pool.slice();
             const picked = [];
             while (remaining.length > 0) {
@@ -350,7 +368,6 @@
             lesson.q
         );
 
-        // Empêche normalizeLesson de convertir un index correct manquant/invalide en 0
         if (rawType === 'qcm' && !isServerValidatedQcm) {
             if (lesson.correct == null || lesson.correct === '' || typeof lesson.correct === 'boolean') return null;
             const rawCorrect = Number(lesson.correct);
@@ -364,7 +381,7 @@
             ? store.normalizeLesson({ ...lesson, title: lesson.title || ('Niveau ' + (levelIndex + 1)) })
             : { ...lesson, type: rawType, title: lesson.title || ('Niveau ' + (levelIndex + 1)) };
 
-        // Cas Make sécurisé où la bonne réponse reste côté serveur (uniquement si un endpoint de validation serveur existe)
+        // Cas webhook n8n sécurisé où la bonne réponse reste côté workflow
         if (isServerValidatedQcm) {
             normalized.correct = null;
             return normalized;
@@ -376,7 +393,6 @@
             return normalized;
         }
 
-        // Validation minimale de secours
         if (normalized.type === 'qcm') {
             if (!normalized.q || !Array.isArray(normalized.opts) || normalized.opts.length < 2) return null;
             if (new Set(normalized.opts.map(o => String(o).trim())).size !== normalized.opts.length) return null;
@@ -387,23 +403,43 @@
         return normalized.q || normalized.textWithBlanks ? normalized : null;
     }
 
+    /**
+     * Appelle directement un fournisseur IA (mode hors serveur PHP uniquement).
+     * En production PHP/AlwaysData, tous les appels transitent par `api/ai.php`.
+     */
     async function invokeSingleProvider(provider, ctx, timeoutMs) {
-        if (provider.type === 'make_webhook') {
+        const type = provider.type === 'make_webhook' ? 'n8n_webhook' : (provider.type || 'n8n_webhook');
+
+        if (type === 'n8n_webhook') {
+            const conf = getConfig();
+            const headers = {};
+            const authHeader = String(provider.authHeader || conf.n8nAuthHeader || 'X-N8N-Token').trim();
+            const authToken = String(provider.authToken || conf.n8nAuthToken || '').trim();
+            if (authHeader && authToken && authToken !== '__SERVER_SECRET__') {
+                headers[authHeader] = authToken;
+            }
             const data = await postJSON(provider.endpoint, {
+                source: 'eduquest',
+                mode: 'single',
+                count: 1,
                 subjectId: ctx.subjectId,
                 subjectName: ctx.subjectName,
                 index: ctx.index,
                 niveau: ctx.niveau,
                 niveauBand: ctx.niveauBand,
+                filiere: ctx.filiere || '',
+                chapitre: ctx.chapitre || '',
                 difficultyTier: ctx.difficultyTier,
                 avoidQuestions: ctx.avoidQuestions,
                 salt: ctx.salt,
-            }, timeoutMs);
-            const rawLesson = (data && data.lesson) ? data.lesson : data;
+            }, timeoutMs, headers);
+            const rawLesson = (data && data.lesson)
+                ? data.lesson
+                : (data && Array.isArray(data.questions) && data.questions[0] ? data.questions[0] : data);
             const questionId = (data && data.questionId) ? String(data.questionId) : null;
-            const hasServerValidation = Boolean(questionId && (provider.validateEndpoint || getConfig().validateWebhookUrl));
+            const hasServerValidation = Boolean(questionId && (provider.validateEndpoint || conf.validateWebhookUrl));
             const lesson = validateReturnedLesson(rawLesson, ctx.index, hasServerValidation);
-            if (!lesson) throw new Error('Leçon Make invalide');
+            if (!lesson) throw new Error('Leçon n8n invalide');
             if (questionId && provider.validateEndpoint) {
                 if (validationEndpointsByQuestionId.size >= 200) {
                     const oldestKey = validationEndpointsByQuestionId.keys().next().value;
@@ -414,10 +450,12 @@
             return { lesson, questionId };
         }
 
-        if (provider.type === 'openai_compatible') {
+        if (type === 'openai_compatible') {
             const { system, user } = buildPromptPayload(ctx);
             const headers = {};
-            if (provider.apiKey) headers.Authorization = 'Bearer ' + provider.apiKey;
+            if (provider.apiKey && provider.apiKey !== '__SERVER_SECRET__') {
+                headers.Authorization = 'Bearer ' + provider.apiKey;
+            }
             const data = await postJSON(provider.endpoint, {
                 model: provider.model || 'gpt-4o-mini',
                 temperature: 0.75,
@@ -434,10 +472,12 @@
             return { lesson, questionId: null };
         }
 
-        if (provider.type === 'gemini') {
+        if (type === 'gemini') {
             const { system, user } = buildPromptPayload(ctx);
             const headers = {};
-            if (provider.apiKey) headers['x-goog-api-key'] = provider.apiKey;
+            if (provider.apiKey && provider.apiKey !== '__SERVER_SECRET__') {
+                headers['x-goog-api-key'] = provider.apiKey;
+            }
             const data = await postJSON(provider.endpoint, {
                 system_instruction: { parts: [{ text: system }] },
                 contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -453,15 +493,15 @@
             return { lesson, questionId: null };
         }
 
-        throw new Error('Type de fournisseur IA inconnu : ' + provider.type);
+        throw new Error('Type de fournisseur IA inconnu : ' + type);
     }
 
     /**
-     * Récupère une question pour ce niveau.
-     * - Si un ou plusieurs fournisseurs IA sont configurés : sélectionne aléatoirement
-     *   (ou en round-robin) parmi le pool, avec bascule en cascade en cas d'échec.
-     * - Sinon (ou en cas d'échec réseau) : délègue au moteur adaptatif local
-     *   (AdaptiveEngine + QuestionBank), garantissant non-répétition et réinitialisation sur échec.
+     * Récupère une question pour ce niveau :
+     * 1. Si un workflow n8n / fournisseur IA serveur est configuré : interroge `api/ai.php`
+     *    (avec auto-persistance optionnelle dans `questions_bank`).
+     * 2. Sinon (ou en cas d'indisponibilité) : utilise la leçon SQL déjà priorisée ou
+     *    le moteur de secours local (AdaptiveEngine + QuestionBank).
      */
     async function fetchQuestion(subjectId, index, niveauOrBand, opts = {}) {
         const qb = getQuestionBank();
@@ -493,6 +533,8 @@
                     index,
                     niveau: norm,
                     niveauBand,
+                    filiere: opts.filiere || '',
+                    chapitre: opts.chapitre || '',
                     difficultyTier,
                     avoidQuestions,
                     excludeProviderId: opts.excludeProviderId || null,
@@ -509,9 +551,11 @@
                         return {
                             lesson: data.lesson,
                             questionId: data.questionId || data.lesson.aiQuestionId || null,
+                            bankId: data.bankId || data.lesson.bankId || null,
+                            savedToSql: Boolean(data.savedToSql),
                             source: 'ai',
-                            providerId: data.providerId || 'server-ai',
-                            providerName: data.providerName || 'IA distante',
+                            providerId: data.providerId || 'n8n-default',
+                            providerName: data.providerName || 'Workflow IA n8n',
                             difficultyTier,
                             tierInfo,
                             signature: sig,
@@ -519,7 +563,7 @@
                     }
                 }
             } catch (err) {
-                console.warn('[AiProvider] Proxy IA serveur indisponible, repli adaptatif local.', err);
+                console.warn('[AiProvider] Proxy IA / n8n serveur indisponible, repli adaptatif local.', err);
             }
         } else if (!srv && activeProviders.length > 0 && opts.forceLocal !== true) {
             const ordered = selectProvidersOrder(activeProviders, conf.selectionStrategy, opts.excludeProviderId || null);
@@ -529,6 +573,8 @@
                 index,
                 niveau: norm,
                 niveauBand,
+                filiere: opts.filiere || '',
+                chapitre: opts.chapitre || '',
                 difficultyTier: conf.adaptiveMode ? tierInfo.id : 'standard',
                 avoidQuestions,
                 salt,
@@ -549,9 +595,11 @@
                     return {
                         lesson: result.lesson,
                         questionId: result.questionId,
+                        bankId: null,
+                        savedToSql: false,
                         source: 'ai',
                         providerId: provider.id,
-                        providerName: provider.name || 'IA distante',
+                        providerName: provider.name || 'Workflow IA n8n',
                         difficultyTier: ctx.difficultyTier,
                         tierInfo,
                         signature: sig,
@@ -562,7 +610,7 @@
             }
         }
 
-        // Repli local adaptatif & non-répétitif (enrichi par les personas locales si activées en admin)
+        // Repli local adaptatif & non-répétitif (respecte la leçon SQL prioritaire si fournie)
         const isAfterFailure = Boolean(opts && (opts.afterFailure || opts.resetOnFailure || salt > 0 || excludeSignatures.length > 0));
         const chosenPersona = conf.enableLocalPersonas
             ? ((opts && opts.aiAgent) ? opts.aiAgent : pickRandomAi(isAfterFailure ? (opts.excludePersonaId || lastSelectedAiId) : null))
@@ -575,7 +623,6 @@
 
         if (ae && typeof ae.pickLocalQuestion === 'function') {
             const subjectForAdaptive = opts.subject || (opts.localLesson ? { id: subjectId, lessons: { [index]: opts.localLesson } } : null);
-            // Si une leçon locale explicite est fournie pour le 1er essai et non exclue, la respecter si inédite
             if (opts.localLesson && salt === 0 && !isAfterFailure) {
                 const localSig = ae.signatureOf(opts.localLesson);
                 if (localSig && !excludedSet.has(localSig) && !ae.getSeenSignatures(subjectId, norm).includes(localSig)) {
@@ -584,11 +631,12 @@
                     return {
                         lesson: enrichedLocal,
                         questionId: null,
-                        source: 'local',
-                        providerId: chosenPersona ? chosenPersona.id : 'local-adaptive',
+                        bankId: opts.localLesson.bankId || null,
+                        source: opts.localLesson.bankId ? 'sql' : 'local',
+                        providerId: chosenPersona ? chosenPersona.id : (opts.localLesson.bankId ? 'sql-bank' : 'local-adaptive'),
                         providerName: chosenPersona
                             ? `${chosenPersona.name} · ${tierInfo.shortLabel}`
-                            : (conf.adaptiveMode ? `Moteur adaptatif (${tierInfo.shortLabel})` : 'Banque locale'),
+                            : (opts.localLesson.bankId ? 'Banque SQL' : (conf.adaptiveMode ? `Moteur adaptatif (${tierInfo.shortLabel})` : 'Banque locale')),
                         difficultyTier: conf.adaptiveMode ? tierInfo.id : 'standard',
                         tierInfo,
                         signature: localSig,
@@ -609,7 +657,8 @@
             return {
                 lesson: enrichedPicked,
                 questionId: null,
-                source: 'local',
+                bankId: (picked.lesson && picked.lesson.bankId) || null,
+                source: (picked.lesson && picked.lesson.bankId) ? 'sql' : 'local',
                 providerId: chosenPersona ? chosenPersona.id : picked.providerId,
                 providerName: chosenPersona
                     ? `${chosenPersona.name} · ${picked.tierInfo ? picked.tierInfo.shortLabel : tierInfo.shortLabel}`
@@ -621,7 +670,6 @@
             };
         }
 
-        // Ultime repli direct sur QuestionBank (ex: test isolé sans AdaptiveEngine)
         const variant = effectiveSalt;
         const rawLesson = (opts && opts.localLesson && variant === 0)
             ? opts.localLesson
@@ -631,7 +679,8 @@
         return {
             lesson,
             questionId: null,
-            source: 'local',
+            bankId: (lesson && lesson.bankId) || null,
+            source: (lesson && lesson.bankId) ? 'sql' : 'local',
             providerId: chosenPersona ? chosenPersona.id : 'local-bank',
             providerName: chosenPersona ? chosenPersona.name : 'Banque locale',
             difficultyTier: 'standard',
@@ -642,7 +691,7 @@
     }
 
     /**
-     * Soumet une réponse et retourne le résultat de correction.
+     * Soumet une réponse et retourne le résultat de correction (priorité serveur SQL / n8n).
      */
     async function submitAnswer(questionId, lesson, rawAnswer) {
         const conf = getConfig();
@@ -673,7 +722,7 @@
             };
         }
 
-        // Validation côté serveur pour les questions générées via le proxy IA (api/ai.php)
+        // Validation côté serveur pour les questions générées via le proxy IA / n8n (api/ai.php)
         const aiQid = (lesson && lesson.aiQuestionId) || (questionId && String(questionId).startsWith('ai_') ? String(questionId) : '');
         if (srv && aiQid && (lesson && lesson.serverValidated)) {
             try {
@@ -690,7 +739,7 @@
                     };
                 }
             } catch (err) {
-                console.warn('[AiProvider] Vérification IA serveur (ai.php) indisponible.', err);
+                console.warn('[AiProvider] Vérification IA / n8n serveur (ai.php) indisponible.', err);
             }
             return {
                 isCorrect: false,
@@ -702,13 +751,17 @@
         const validateUrl = (questionId && validationEndpointsByQuestionId.get(questionId)) || conf.validateWebhookUrl;
         if (!srv && questionId && validateUrl) {
             try {
-                const data = await postJSON(validateUrl, { questionId, answer: rawAnswer }, conf.timeout);
+                const headers = {};
+                if (conf.n8nAuthHeader && conf.n8nAuthToken && conf.n8nAuthToken !== '__SERVER_SECRET__') {
+                    headers[conf.n8nAuthHeader] = conf.n8nAuthToken;
+                }
+                const data = await postJSON(validateUrl, { questionId, answer: rawAnswer }, conf.timeout, headers);
                 if (data && typeof data.isCorrect === 'boolean') {
                     validationEndpointsByQuestionId.delete(questionId);
                     return { isCorrect: data.isCorrect, explanation: data.explanation || '', answerKey: data.answerKey || {} };
                 }
             } catch (err) {
-                console.warn('[AiProvider] Validation IA injoignable, correction locale de secours.', err);
+                console.warn('[AiProvider] Validation n8n injoignable, correction locale de secours.', err);
             }
         }
         const qe = getQuizEngine();
@@ -716,7 +769,7 @@
         return { isCorrect, explanation: (lesson && lesson.exp) || '', answerKey: lesson || {} };
     }
 
-    /** Teste un fournisseur IA précis depuis admin.php. */
+    /** Teste un workflow n8n ou fournisseur IA précis depuis admin.php. */
     async function testProvider(provider, sampleCtx = {}) {
         const conf = getConfig();
         const srv = getServerConfig();

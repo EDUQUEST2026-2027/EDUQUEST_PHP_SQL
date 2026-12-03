@@ -1,15 +1,19 @@
 <?php
-/* =============================================================================
-   API/AUTH.PHP — EDUQUEST v2.1.2 — Authentification, profil, verrouillage & PIN
-   -----------------------------------------------------------------------------
-   Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
-     { action: 'login' | 'register' | 'logout' | 'lock_admin' | 'me' | 'profile' | 'verify_pin', … }
-   Sécurité :
-     - Limitation anti-force brute via kv_counters (8/e-mail, 30/IP, 10 inscriptions/IP, 5 PIN)
-     - Régénération d'ID de session + rotation CSRF à chaque connexion/déconnexion
-     - Égalisation temporelle bcrypt (eq_dummy_password_verify) anti-énumération
-     - Migration automatique d'un mot de passe provisoire en clair vers bcrypt
-   ============================================================================= */
+/**
+ * API/AUTH.PHP — EDUQUEST v3.0.0 — Authentification, profil, PIN & journalisation sécurité
+ *
+ * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
+ *   { action: 'login' | 'register' | 'logout' | 'lock_admin' | 'me' | 'profile' | 'verify_pin', … }
+ * Sécurité :
+ *   - Limitation anti-force brute via `kv_counters` (8/e-mail, 30/IP, 10 inscriptions/IP, 5 PIN)
+ *   - Journalisation systématique de TOUTES les tentatives (succès, échecs, HTTP 429) dans `logs_connexion`
+ *     (aucun mot de passe ni code PIN n'est jamais enregistré)
+ *   - Régénération d'ID de session + rotation CSRF à chaque connexion/déconnexion
+ *   - Égalisation temporelle bcrypt (`eq_dummy_password_verify`) anti-énumération
+ *   - Migration automatique d'un mot de passe provisoire en clair vers bcrypt
+ *
+ * @package EduQuest\API
+ */
 
 declare(strict_types=1);
 
@@ -28,8 +32,15 @@ const EQ_REGISTER_MAX_PER_IP = 10;
 const EQ_PROFILE_WINDOW = 900;      // 15 minutes
 const EQ_PROFILE_MAX_PER_USER = 15;
 
-/** Réponse commune après une connexion ou inscription réussie. */
-function eq_auth_success(int $uid): void
+/**
+ * Finalise une connexion ou une inscription réussie, journalise l'événement dans `logs_connexion`
+ * et renvoie l'état initial complet du joueur.
+ *
+ * @param int    $uid   Identifiant SQL du compte
+ * @param string $event Type d'événement ('login' ou 'register')
+ * @return void
+ */
+function eq_auth_success(int $uid, string $event = 'login'): void
 {
     session_regenerate_id(true);
     $csrf = eq_rotate_csrf();
@@ -39,17 +50,29 @@ function eq_auth_success(int $uid): void
     eq_sync_profil($uid);
     eq_forget_user();
     $user = eq_current_user();
-    $pinRequired = $user && $user['role'] === 'admin' && eq_admin_pin_enabled();
-    if ($user && $user['role'] === 'admin' && !$pinRequired) {
+    $role = $user ? (string)$user['role'] : 'eleve';
+    $email = $user ? (string)$user['email'] : '';
+    $pinRequired = $user && $role === 'admin' && eq_admin_pin_enabled();
+
+    $logEvent = $event === 'register'
+        ? 'register'
+        : ($role === 'admin' ? 'login_admin' : 'login_eleve');
+    eq_log_auth_event($logEvent, true, [
+        'email'  => $email,
+        'role'   => $role,
+        'reason' => $pinRequired ? 'pin_pending' : 'ok',
+    ]);
+
+    if ($user && $role === 'admin' && !$pinRequired) {
         $_SESSION['admin_last_active'] = time();
-        eq_append_server_audit($user['email'], 'login_ok', 'Connexion administrateur (serveur)');
+        eq_append_server_audit($email, 'login_ok', 'Connexion administrateur (serveur)');
     }
     eq_json([
         'ok'          => true,
         'csrf'        => $csrf,
         'user'        => eq_public_user($user),
         'username'    => $user ? $user['username'] : '',
-        'role'        => $user ? $user['role'] : 'eleve',
+        'role'        => $role,
         'pinRequired' => $pinRequired,
         'state'       => eq_build_state($user),
         'gate'        => eq_gate_public_config((bool)($user && eq_is_admin($user))),
@@ -57,7 +80,13 @@ function eq_auth_success(int $uid): void
     ]);
 }
 
-/** Vérifie un secret contre un hash produit par js/db.js (PBKDF2-SHA256 ou SHA-256 salé). */
+/**
+ * Vérifie un secret (code PIN) contre un hash produit par `js/db.js` (PBKDF2-SHA256 ou SHA-256 salé).
+ *
+ * @param string $secret Valeur saisie en clair
+ * @param string $stored Empreinte stockée en base
+ * @return bool True si le secret correspond
+ */
 function eq_verify_js_hash(string $secret, string $stored): bool
 {
     $parts = explode('_', $stored);
@@ -83,11 +112,19 @@ switch ($action) {
     case 'login': {
         $email = eq_normalize_email($in['email'] ?? '');
         $password = (string)($in['password'] ?? '');
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $ip = eq_client_ip();
         $keyMail = 'eq_login_mail:' . sha1($email);
         $keyIp = 'eq_login_ip:' . sha1($ip);
 
-        if (eq_counter_get($keyMail) >= EQ_LOGIN_MAX_PER_EMAIL || eq_counter_get($keyIp) >= EQ_LOGIN_MAX_PER_IP) {
+        $cntMail = eq_counter_get($keyMail);
+        $cntIp = eq_counter_get($keyIp);
+        if ($cntMail >= EQ_LOGIN_MAX_PER_EMAIL || $cntIp >= EQ_LOGIN_MAX_PER_IP) {
+            eq_log_auth_event('rate_limit', false, [
+                'email'   => $email,
+                'role'    => 'eleve',
+                'reason'  => 'login_rate_limited',
+                'counter' => max($cntMail, $cntIp),
+            ]);
             eq_fail('Trop de tentatives de connexion. Réessayez dans quelques minutes.', 429);
         }
 
@@ -105,9 +142,16 @@ switch ($action) {
         }
 
         if (!$valid) {
-            eq_counter_hit($keyMail, EQ_LOGIN_WINDOW);
-            eq_counter_hit($keyIp, EQ_LOGIN_WINDOW);
-            if ($row && $row['role'] === 'admin') {
+            $newMail = eq_counter_hit($keyMail, EQ_LOGIN_WINDOW);
+            $newIp = eq_counter_hit($keyIp, EQ_LOGIN_WINDOW);
+            $isTargetAdmin = $row && ($row['role'] ?? '') === 'admin';
+            eq_log_auth_event($isTargetAdmin ? 'login_admin' : 'login_eleve', false, [
+                'email'   => $email,
+                'role'    => $row ? (string)$row['role'] : 'eleve',
+                'reason'  => $row ? 'bad_password' : 'unknown_email',
+                'counter' => max($newMail, $newIp),
+            ]);
+            if ($isTargetAdmin) {
                 eq_append_server_audit($email, 'login_fail', 'Échec de connexion sur un compte administrateur');
             }
             usleep(300000);
@@ -120,23 +164,46 @@ switch ($action) {
         }
         // Si le portail de tests est actif, seuls les administrateurs (ou une session testeur déverrouillée) peuvent se connecter
         if (eq_gate_is_enabled() && $row['role'] !== 'admin' && !eq_gate_is_tester_unlocked()) {
+            eq_log_auth_event('login_eleve', false, [
+                'email'  => $email,
+                'role'   => (string)$row['role'],
+                'reason' => 'gate_locked',
+            ]);
             eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
         }
         eq_counter_clear($keyMail);
-        eq_auth_success((int)$row['id']);
+        eq_auth_success((int)$row['id'], 'login');
         break;
     }
 
     case 'register': {
+        $normEmail = eq_normalize_email($in['email'] ?? '');
         if (!eq_gate_is_allowed()) {
+            eq_log_auth_event('register', false, [
+                'email'  => $normEmail,
+                'role'   => 'eleve',
+                'reason' => 'gate_locked',
+            ]);
             eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
         }
         if (eq_site_config('allowRegistration', true) === false) {
+            eq_log_auth_event('register', false, [
+                'email'  => $normEmail,
+                'role'   => 'eleve',
+                'reason' => 'registration_disabled',
+            ]);
             eq_fail('Les inscriptions sont temporairement fermées par l\'administrateur.', 403);
         }
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $ip = eq_client_ip();
         $keyReg = 'eq_reg_ip:' . sha1($ip);
-        if (eq_counter_get($keyReg) >= EQ_REGISTER_MAX_PER_IP) {
+        $cntReg = eq_counter_get($keyReg);
+        if ($cntReg >= EQ_REGISTER_MAX_PER_IP) {
+            eq_log_auth_event('rate_limit', false, [
+                'email'   => $normEmail,
+                'role'    => 'eleve',
+                'reason'  => 'register_rate_limited',
+                'counter' => $cntReg,
+            ]);
             eq_fail('Trop de créations de comptes depuis cette adresse. Réessayez plus tard.', 429);
         }
         $res = eq_create_account(
@@ -146,18 +213,32 @@ switch ($action) {
             'eleve'
         );
         if (is_string($res)) {
-            eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
+            $newCnt = eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
+            eq_log_auth_event('register', false, [
+                'email'   => $normEmail,
+                'role'    => 'eleve',
+                'reason'  => $res === 'Cet e-mail est déjà utilisé.' ? 'email_exists' : 'invalid_input',
+                'counter' => $newCnt,
+            ]);
             eq_fail($res, $res === 'Cet e-mail est déjà utilisé.' ? 409 : 400);
         }
         eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
         // Autorise la migration initiale unique de la progression invité vers ce nouveau compte (120 s max)
         $_SESSION['eq_guest_migration_uid'] = $res;
         $_SESSION['eq_guest_migration_until'] = time() + 120;
-        eq_auth_success($res);
+        eq_auth_success($res, 'register');
         break;
     }
 
     case 'logout': {
+        $prevUser = eq_current_user();
+        if ($prevUser) {
+            eq_log_auth_event('logout', true, [
+                'email'  => (string)$prevUser['email'],
+                'role'   => (string)$prevUser['role'],
+                'reason' => 'ok',
+            ]);
+        }
         unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
         session_regenerate_id(true);
         $csrf = eq_rotate_csrf();
@@ -220,7 +301,6 @@ switch ($action) {
             if (strlen($pw) < EQ_PASSWORD_MIN_LEN || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
                 eq_fail('Le mot de passe doit contenir entre 6 et 128 caractères.');
             }
-            // Compte administrateur : exige la politique de mot de passe robuste (et session admin active)
             if ($user['role'] === 'admin') {
                 if (!eq_is_admin($user)) {
                     eq_fail('Validation administrateur (PIN) requise pour modifier ce mot de passe.', 403);
@@ -230,7 +310,6 @@ switch ($action) {
                     eq_fail($pwErr);
                 }
             } else {
-                // Compte élève : exige le mot de passe actuel pour changer son mot de passe
                 $currentPw = (string)($patch['currentPassword'] ?? '');
                 $storedRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [(int)$user['id']])->fetch();
                 $rehash = false;
@@ -240,7 +319,7 @@ switch ($action) {
             }
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$user['id']]);
             if ($user['role'] === 'admin') {
-                eq_append_server_audit($user['email'], 'password_reset', 'Mot de passe administrateur mis à jour');
+                eq_append_server_audit((string)$user['email'], 'password_reset', 'Mot de passe administrateur mis à jour');
             }
         }
         eq_forget_user();
@@ -251,29 +330,57 @@ switch ($action) {
     case 'verify_pin': {
         $user = eq_current_user();
         if (!$user || $user['role'] !== 'admin') {
+            eq_log_auth_event('pin_admin', false, [
+                'email'  => $user ? (string)$user['email'] : '',
+                'role'   => $user ? (string)$user['role'] : 'visiteur',
+                'reason' => 'forbidden',
+            ]);
             eq_fail('Accès réservé aux administrateurs.', 403);
         }
         if (!eq_admin_pin_enabled()) {
             $_SESSION['pin_ok'] = true;
             $_SESSION['admin_last_active'] = time();
+            eq_log_auth_event('pin_admin', true, [
+                'email'  => (string)$user['email'],
+                'role'   => 'admin',
+                'reason' => 'pin_disabled',
+            ]);
             eq_json(['ok' => true]);
         }
         $key = 'eq_pin:' . (int)$user['id'];
-        if (eq_counter_get($key) >= 5) {
+        $cntPin = eq_counter_get($key);
+        if ($cntPin >= 5) {
+            eq_log_auth_event('rate_limit', false, [
+                'email'   => (string)$user['email'],
+                'role'    => 'admin',
+                'reason'  => 'pin_rate_limited',
+                'counter' => $cntPin,
+            ]);
             eq_fail('Trop d\'essais de code PIN. Réessayez dans quelques minutes.', 429);
         }
         $sec = eq_get_global_json('admin_security');
         $pin = trim((string)($in['pin'] ?? ''));
         if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''))) {
-            eq_counter_hit($key, EQ_LOGIN_WINDOW);
-            eq_append_server_audit($user['email'], 'pin_fail', 'Échec de vérification du code PIN administrateur');
+            $newPinCnt = eq_counter_hit($key, EQ_LOGIN_WINDOW);
+            eq_log_auth_event('pin_admin', false, [
+                'email'   => (string)$user['email'],
+                'role'    => 'admin',
+                'reason'  => 'bad_pin',
+                'counter' => $newPinCnt,
+            ]);
+            eq_append_server_audit((string)$user['email'], 'pin_fail', 'Échec de vérification du code PIN administrateur');
             usleep(300000);
             eq_fail('Code PIN administrateur incorrect.', 401);
         }
         eq_counter_clear($key);
         $_SESSION['pin_ok'] = true;
         $_SESSION['admin_last_active'] = time();
-        eq_append_server_audit($user['email'], 'pin_ok', 'Code PIN administrateur validé');
+        eq_log_auth_event('pin_admin', true, [
+            'email'  => (string)$user['email'],
+            'role'   => 'admin',
+            'reason' => 'ok',
+        ]);
+        eq_append_server_audit((string)$user['email'], 'pin_ok', 'Code PIN administrateur validé');
         eq_json([
             'ok'          => true,
             'state'       => eq_build_state($user),

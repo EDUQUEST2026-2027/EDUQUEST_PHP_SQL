@@ -4372,10 +4372,10 @@ const _effectiveSubjectsCache = new Map();
  * Délègue strictement à AdminStore.isSubjectAllowedForNiveau(subject, niveau, filiere).
  */
 /**
- * Questions de la table MySQL questions_bank (workflow n8n), injectées par PHP
- * dans window.EDUQUEST_SERVER.questions sur dashboard.php et map.php.
- * Retourne les leçons correspondant à la matière (identifiant OU nom, sans accents
- * ni casse) et à la classe donnée. Liste vide hors mode serveur.
+ * Questions de la table MySQL `questions_bank` (SQL-first + workflow n8n),
+ * injectées par PHP dans `window.EDUQUEST_SERVER.questions` sur dashboard.php
+ * et map.php (ou chargées à la demande via `api/quiz.php { action: 'list' }`).
+ * Prioritaires sur les questions JS intégrées (mode secours).
  */
 function getServerBankLessons(subject, niveau, filiere) {
     const srv = (typeof window !== 'undefined') ? window.EDUQUEST_SERVER : null;
@@ -4399,14 +4399,65 @@ function getServerBankLessons(subject, niveau, filiere) {
     const activeFil = filiere ? normFil(filiere, niv) : '';
     const keys = new Set([normText(subject.id) + '|' + niv, normText(subject.name) + '|' + niv]);
     const out = [];
+    const seenIds = new Set();
     keys.forEach(k => (getServerBankLessons._index.get(k) || []).forEach(q => {
+        if (q.bankId && seenIds.has(q.bankId)) return;
         if (q.filiere && q.filiere !== 'all' && activeFil) {
             const qFil = normFil(q.filiere, niv);
             if (qFil !== activeFil) return;
         }
+        if (q.bankId) seenIds.add(q.bankId);
         out.push({ ...q });
     }));
     return out;
+}
+
+/**
+ * Recharge à la demande depuis `api/quiz.php { action: 'list' }` les questions SQL
+ * d'une matière/classe donnée et rafraîchit l'index mémoire local.
+ *
+ * @param {string|null} [matiere]
+ * @param {string|null} [niveau]
+ * @param {string|null} [filiere]
+ * @returns {Promise<number>} Nombre de questions SQL fusionnées
+ */
+async function refreshServerBankQuestions(matiere, niveau, filiere) {
+    const srv = (typeof window !== 'undefined') ? window.EDUQUEST_SERVER : null;
+    if (!srv || srv.dbMode !== 'sql' || !window.EduSync || typeof window.EduSync.postApi !== 'function') return 0;
+    const reqKey = `${matiere || '*'}::${niveau || '*'}::${filiere || '*'}`;
+    if (!refreshServerBankQuestions._done) refreshServerBankQuestions._done = new Set();
+    if (refreshServerBankQuestions._done.has(reqKey)) return 0;
+    try {
+        const res = await window.EduSync.postApi('quiz.php', {
+            action: 'list',
+            matiere: matiere || undefined,
+            level: niveau || undefined,
+            filiere: filiere || undefined,
+        });
+        if (!res || !res.ok || !Array.isArray(res.questions)) return 0;
+        refreshServerBankQuestions._done.add(reqKey);
+        if (!Array.isArray(srv.questions)) srv.questions = [];
+        const existing = new Set(srv.questions.map(e => e && e.q && e.q.bankId).filter(Boolean));
+        let added = 0;
+        res.questions.forEach(entry => {
+            const bid = entry && entry.q && entry.q.bankId;
+            if (!bid || !existing.has(bid)) {
+                srv.questions.push(entry);
+                if (bid) existing.add(bid);
+                added++;
+            }
+        });
+        if (added > 0) {
+            getServerBankLessons._index = null;
+            _effectiveSubjectsCache.clear();
+        }
+        return added;
+    } catch (_) {
+        return 0;
+    }
+}
+if (typeof window !== 'undefined') {
+    window.EduQuestRefreshBank = refreshServerBankQuestions;
 }
 
 function getEffectiveSubjects(niveau, filiere) {
@@ -4457,12 +4508,27 @@ function getEffectiveSubjects(niveau, filiere) {
     }
 
     const canExtend = typeof QuestionBank !== 'undefined' && typeof QuestionBank.extend === 'function';
+    const aiCfg = (typeof AdminStore !== 'undefined' && typeof AdminStore.getAiConfig === 'function')
+        ? AdminStore.getAiConfig()
+        : {};
+    const isSqlMode = Boolean(typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.dbMode === 'sql');
+    const sqlOnly = Boolean(isSqlMode && aiCfg && aiCfg.sqlOnlyQuestions === true);
+
     const extended = filtered.map(s0 => {
-        // Questions MySQL (questions_bank) ajoutées après les questions intégrées, dans la limite de 100 niveaux
+        // Priorité #1 : questions SQL (questions_bank) en tête ; leçons JS uniquement en complément / mode secours
         const baseLessons = Array.isArray(s0.lessons) ? s0.lessons : [];
-        const bank = getServerBankLessons(s0, currentNiv, currentFil).slice(0, Math.max(0, 100 - baseLessons.length));
-        const s = bank.length ? { ...s0, lessons: baseLessons.concat(bank) } : s0;
-        const out = (s._custom || !canExtend) ? { ...s } : QuestionBank.extend(s, 100, currentNiv);
+        const bank = getServerBankLessons(s0, currentNiv, currentFil).slice(0, 100);
+        let mergedLessons;
+        if (sqlOnly) {
+            mergedLessons = bank;
+        } else if (bank.length > 0) {
+            const remain = Math.max(0, 100 - bank.length);
+            mergedLessons = bank.concat(baseLessons.slice(0, remain));
+        } else {
+            mergedLessons = baseLessons;
+        }
+        const s = (bank.length > 0 || sqlOnly) ? { ...s0, lessons: mergedLessons } : s0;
+        const out = (sqlOnly || s._custom || !canExtend) ? { ...s } : QuestionBank.extend(s, 100, currentNiv);
         out._isSpecialty = isFiliereUsed
             && typeof AdminStore !== 'undefined'
             && typeof AdminStore.isSubjectSpecialtyForFiliere === 'function'

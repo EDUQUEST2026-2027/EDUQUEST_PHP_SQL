@@ -305,11 +305,15 @@ const AdminStore = (() => {
         { id: 'ai-turing', name: 'IA Turing', role: 'Algorithmique & Adaptative', icon: '💻', color: '#3ddc97', variantOffset: 4, hintPrefix: 'Décomposition logique (Turing) : ', enabled: true },
     ];
 
-    // Configuration par défaut de l'intégration IA (Multi-IA + Make.com + Adaptatif + Personas locales)
+    // Configuration par défaut de l'intégration IA (n8n + Multi-IA + Adaptatif + Personas locales)
     const DEFAULT_AI_CONFIG = {
-        generateWebhookUrl: '',        // Webhook POST de génération (Make, rétrocompatible)
-        validateWebhookUrl: '',        // Webhook POST de validation (Make, rétrocompatible)
-        providers: [],                 // Pool multi-IA [{ id, name, type, endpoint, validateEndpoint, apiKey, model, enabled, weight }]
+        generateWebhookUrl: '',        // URL Webhook POST n8n de génération (unitaire et lot)
+        validateWebhookUrl: '',        // URL Webhook POST n8n de validation distante (optionnel)
+        n8nAuthHeader: 'X-N8N-Token',  // En-tête HTTP secret envoyé aux webhooks n8n
+        n8nAuthToken: '',              // Jeton secret n8n (jamais exposé au client en clair)
+        autoSaveGeneratedToSql: true,  // Enregistre automatiquement en SQL les questions générées par n8n/IA
+        sqlOnlyQuestions: false,       // Si true, n'utilise que questions_bank (aucun complément secours JS)
+        providers: [],                 // Pool multi-IA [{ id, name, type, endpoint, validateEndpoint, apiKey, authHeader, authToken, model, enabled, weight }]
         adaptiveMode: true,            // Active la difficulté adaptative et la non-répétition
         selectionStrategy: 'random',   // 'random' | 'round_robin'
         fetchTimeoutMs: 8000,          // Délai avant repli local en millisecondes
@@ -827,12 +831,32 @@ const AdminStore = (() => {
        ======================================================================= */
 
     /**
-     * Retourne la liste brute des niveaux (personnalisés ou `DEFAULT_LEVELS`).
+     * Retourne le catalogue injecté depuis MySQL (`window.EDUQUEST_SERVER.catalog`)
+     * uniquement lorsque la base SQL est active (`dbMode === 'sql'`).
+     * Retourne null en mode secours JS (hors-ligne / DB indisponible).
+     *
+     * @returns {Object|null}
+     */
+    function _sqlCatalog() {
+        const srv = (typeof window !== 'undefined') ? window.EDUQUEST_SERVER : null;
+        if (!srv || srv.dbMode !== 'sql' || !srv.catalog || typeof srv.catalog !== 'object') return null;
+        return srv.catalog;
+    }
+
+    /**
+     * Retourne la liste brute des niveaux :
+     * 1. Surcharge active de session (`_data().levels`)
+     * 2. Base SQL prioritaire (`niveaux_config` via `_sqlCatalog().levels`)
+     * 3. Mode secours JS (`DEFAULT_LEVELS`) uniquement si SQL indisponible.
+     *
      * @returns {Array<{id: string, label: string, band: 'college'|'lycee'}>}
      */
     function _rawLevels() {
         const stored = _data().levels;
-        return (Array.isArray(stored) && stored.length > 0) ? stored : DEFAULT_LEVELS;
+        if (Array.isArray(stored) && stored.length > 0) return stored;
+        const sqlCat = _sqlCatalog();
+        if (sqlCat && Array.isArray(sqlCat.levels) && sqlCat.levels.length > 0) return sqlCat.levels;
+        return DEFAULT_LEVELS;
     }
 
     /**
@@ -1114,12 +1138,19 @@ const AdminStore = (() => {
     }
 
     /**
-     * Retourne la liste brute des filières (surchargée ou `DEFAULT_FILIERES`).
+     * Retourne la liste brute des filières :
+     * 1. Surcharge active de session (`_data().filieres`)
+     * 2. Base SQL prioritaire (`filieres_config` via `_sqlCatalog().filieres`)
+     * 3. Mode secours JS (`DEFAULT_FILIERES`) uniquement si SQL indisponible.
+     *
      * @returns {Array<Object>}
      */
     function _rawFilieres() {
         const stored = _data().filieres;
-        return (Array.isArray(stored) && stored.length > 0) ? stored : DEFAULT_FILIERES;
+        if (Array.isArray(stored) && stored.length > 0) return stored;
+        const sqlCat = _sqlCatalog();
+        if (sqlCat && Array.isArray(sqlCat.filieres) && sqlCat.filieres.length > 0) return sqlCat.filieres;
+        return DEFAULT_FILIERES;
     }
 
     /**
@@ -1622,29 +1653,21 @@ const AdminStore = (() => {
             }
             return sub;
         };
-        const result = (Array.isArray(rawSubjects) ? rawSubjects : []).map(raw => {
-            const rule = SUBJECT_DEFAULT_RULES[raw.id];
-            const out = _clone(raw);
-            if (rule) {
-                out.band = rule.band || out.band || 'all';
-                if (Array.isArray(rule.allowedNiveaux) && rule.allowedNiveaux.length > 0) {
-                    out.allowedNiveaux = _clone(rule.allowedNiveaux);
-                }
-                if (Array.isArray(rule.allowedFilieres) && rule.allowedFilieres.length > 0) {
-                    out.allowedFilieres = _clone(rule.allowedFilieres);
-                }
-                if (Array.isArray(rule.specialtyFilieres)) {
-                    out.specialtyFilieres = _clone(rule.specialtyFilieres);
-                }
-            } else {
-                if (!out.band) out.band = 'all';
-            }
-            const ov = data.subjects.overrides[raw.id];
+
+        const sqlCat = _sqlCatalog();
+        const sqlSubjects = (sqlCat && Array.isArray(sqlCat.subjects) && sqlCat.subjects.length > 0)
+            ? sqlCat.subjects
+            : null;
+        const rawList = Array.isArray(rawSubjects) ? rawSubjects : [];
+
+        const applyAdminOverlay = (baseObj, rawOrigin) => {
+            const out = baseObj;
+            const ov = data.subjects.overrides[out.id];
             if (!ov) return enforceStrictCollege(out);
             if (typeof ov.name === 'string' && ov.name.trim()) out.name = ov.name.trim();
             if (typeof ov.icon === 'string' && ov.icon.trim()) {
                 const cleanIcon = ov.icon.trim();
-                const rawIsland = typeof raw.island === 'string' ? raw.island.trim() : '';
+                const rawIsland = (rawOrigin && typeof rawOrigin.island === 'string') ? rawOrigin.island.trim() : '';
                 out.icon = cleanIcon;
                 if (cleanIcon !== rawIsland) {
                     out.island = '';
@@ -1666,8 +1689,83 @@ const AdminStore = (() => {
             if (typeof ov.description === 'string') out.description = ov.description;
             if (Array.isArray(ov.lessons) && ov.lessons.length) out.lessons = _clone(ov.lessons);
             return enforceStrictCollege(out);
-        });
+        };
+
+        let result;
+        const includedIds = new Set();
+
+        if (sqlSubjects) {
+            // Priorité #1 : catalogue SQL `matieres_config` (ordre, visibilité, soft-delete push-safe)
+            const rawById = new Map(rawList.map(r => [r.id, r]));
+            result = sqlSubjects.map(sqlSub => {
+                const raw = rawById.get(sqlSub.id) || null;
+                const rule = SUBJECT_DEFAULT_RULES[sqlSub.id];
+                const out = raw ? _clone(raw) : { id: sqlSub.id, lessons: [] };
+                if (typeof sqlSub.name === 'string' && sqlSub.name.trim()) out.name = sqlSub.name.trim();
+                if (typeof sqlSub.icon === 'string' && sqlSub.icon.trim()) {
+                    const cleanIcon = sqlSub.icon.trim();
+                    const rawIsland = (raw && typeof raw.island === 'string') ? raw.island.trim() : '';
+                    out.icon = cleanIcon;
+                    if (rawIsland && cleanIcon !== rawIsland) {
+                        out.island = '';
+                        out._iconOverridden = true;
+                    }
+                }
+                if (typeof sqlSub.description === 'string') out.description = sqlSub.description;
+                out.band = sqlSub.band || (rule && rule.band) || out.band || 'all';
+                if (Array.isArray(sqlSub.allowedNiveaux) && sqlSub.allowedNiveaux.length > 0) {
+                    out.allowedNiveaux = _clone(sqlSub.allowedNiveaux);
+                    out._allowedNiveauxExplicit = true;
+                } else if (rule && Array.isArray(rule.allowedNiveaux) && rule.allowedNiveaux.length > 0) {
+                    out.allowedNiveaux = _clone(rule.allowedNiveaux);
+                }
+                if (Array.isArray(sqlSub.allowedFilieres) && sqlSub.allowedFilieres.length > 0) {
+                    out.allowedFilieres = _clone(sqlSub.allowedFilieres);
+                } else if (rule && Array.isArray(rule.allowedFilieres) && rule.allowedFilieres.length > 0) {
+                    out.allowedFilieres = _clone(rule.allowedFilieres);
+                }
+                if (Array.isArray(sqlSub.specialtyFilieres) && sqlSub.specialtyFilieres.length > 0) {
+                    out.specialtyFilieres = _clone(sqlSub.specialtyFilieres);
+                } else if (rule && Array.isArray(rule.specialtyFilieres)) {
+                    out.specialtyFilieres = _clone(rule.specialtyFilieres);
+                }
+                out.enabled = sqlSub.enabled !== false;
+                if (sqlSub.isCustom) out._custom = true;
+                includedIds.add(out.id);
+                return applyAdminOverlay(out, raw);
+            });
+        } else {
+            // Mode secours JS : matières intégrées + règles par défaut
+            result = rawList.map(raw => {
+                const rule = SUBJECT_DEFAULT_RULES[raw.id];
+                const out = _clone(raw);
+                if (rule) {
+                    out.band = rule.band || out.band || 'all';
+                    if (Array.isArray(rule.allowedNiveaux) && rule.allowedNiveaux.length > 0) {
+                        out.allowedNiveaux = _clone(rule.allowedNiveaux);
+                    }
+                    if (Array.isArray(rule.allowedFilieres) && rule.allowedFilieres.length > 0) {
+                        out.allowedFilieres = _clone(rule.allowedFilieres);
+                    }
+                    if (Array.isArray(rule.specialtyFilieres)) {
+                        out.specialtyFilieres = _clone(rule.specialtyFilieres);
+                    }
+                } else if (!out.band) {
+                    out.band = 'all';
+                }
+                includedIds.add(out.id);
+                return applyAdminOverlay(out, raw);
+            });
+        }
+
         data.subjects.customs.forEach(c => {
+            if (includedIds.has(c.id)) {
+                const idx = result.findIndex(item => item.id === c.id);
+                if (idx !== -1 && Array.isArray(c.lessons) && c.lessons.length) {
+                    result[idx].lessons = _clone(c.lessons);
+                }
+                return;
+            }
             result.push(enforceStrictCollege({
                 id: c.id,
                 name: c.name,
@@ -2274,10 +2372,12 @@ const AdminStore = (() => {
        CONFIGURATION GLOBALE DU SITE & IA
        ----------------------------------------------------------------------- */
 
-    /** Configuration effective du site (paramètres généraux, chrono, multiplicateurs, modules). */
+    /** Configuration effective du site (SQL `configuration_site` prioritaire sur `DEFAULT_SITE_CONFIG`). */
     function getSiteConfig() {
         const data = _data();
-        return Object.assign({}, DEFAULT_SITE_CONFIG, data.siteConfig || {});
+        const sqlCat = _sqlCatalog();
+        const sqlSite = (sqlCat && sqlCat.siteConfig && typeof sqlCat.siteConfig === 'object') ? sqlCat.siteConfig : {};
+        return Object.assign({}, DEFAULT_SITE_CONFIG, sqlSite, data.siteConfig || {});
     }
 
     /** Sauvegarde la configuration globale du site. */
@@ -2389,19 +2489,22 @@ const AdminStore = (() => {
         return { ok: true, siteConfig: getSiteConfig() };
     }
 
-    /** Normalise un fournisseur du pool multi-IA. */
+    /** Normalise un fournisseur du pool multi-IA (convertit silencieusement `make_webhook` → `n8n_webhook`). */
     function _normalizeAiProvider(p, idx = 0) {
         if (!p || typeof p !== 'object') return null;
-        const type = ['make_webhook', 'openai_compatible', 'gemini'].includes(p.type) ? p.type : 'make_webhook';
+        const rawType = p.type === 'make_webhook' ? 'n8n_webhook' : p.type;
+        const type = ['n8n_webhook', 'openai_compatible', 'gemini'].includes(rawType) ? rawType : 'n8n_webhook';
         const endpoint = String(p.endpoint || '').trim();
         const validateEndpoint = String(p.validateEndpoint || '').trim();
         const name = String(p.name || `IA #${idx + 1}`).trim() || `IA #${idx + 1}`;
         const id = String(p.id || slug(name) || `ia-${idx + 1}`).trim();
         const apiKey = String(p.apiKey || '').trim();
+        const authHeader = String(p.authHeader || '').trim();
+        const authToken = String(p.authToken || '').trim();
         const model = String(p.model || '').trim();
         const enabled = p.enabled !== false;
         const weight = Math.max(1, Math.min(10, parseInt(p.weight, 10) || 1));
-        return { id, name, type, endpoint, validateEndpoint, apiKey, model, enabled, weight };
+        return { id, name, type, endpoint, validateEndpoint, apiKey, authHeader, authToken, model, enabled, weight };
     }
 
     /** Normalise une persona IA pédagogique locale (pilotable depuis le panneau admin). */
@@ -2418,13 +2521,19 @@ const AdminStore = (() => {
         return { id, name, role, icon, color, hintPrefix, variantOffset, enabled };
     }
 
-    /** Configuration effective de l'intégration IA (Multi-IA + Make + Adaptatif + Personas locales). */
+    /** Configuration effective de l'intégration IA (n8n + Multi-IA + Adaptatif + Personas locales, SQL prioritaire). */
     function getAiConfig() {
         const data = _data();
-        const merged = Object.assign(_clone(DEFAULT_AI_CONFIG), data.aiConfig || {});
+        const sqlCat = _sqlCatalog();
+        const sqlAi = (sqlCat && sqlCat.aiConfig && typeof sqlCat.aiConfig === 'object') ? sqlCat.aiConfig : {};
+        const merged = Object.assign(_clone(DEFAULT_AI_CONFIG), sqlAi, data.aiConfig || {});
         merged.providers = Array.isArray(merged.providers)
             ? merged.providers.map((p, i) => _normalizeAiProvider(p, i)).filter(Boolean)
             : [];
+        merged.n8nAuthHeader = String(merged.n8nAuthHeader || 'X-N8N-Token').trim() || 'X-N8N-Token';
+        merged.n8nAuthToken = String(merged.n8nAuthToken || '').trim();
+        merged.autoSaveGeneratedToSql = merged.autoSaveGeneratedToSql !== false;
+        merged.sqlOnlyQuestions = Boolean(merged.sqlOnlyQuestions);
         merged.adaptiveMode = merged.adaptiveMode !== false;
         merged.selectionStrategy = (merged.selectionStrategy === 'round_robin') ? 'round_robin' : 'random';
         merged.enableLocalPersonas = merged.enableLocalPersonas !== false;
@@ -2436,7 +2545,7 @@ const AdminStore = (() => {
         return merged;
     }
 
-    /** Sauvegarde la configuration de l'IA (pool multi-IA, webhooks Make.com, mode adaptatif, personas locales et délai). */
+    /** Sauvegarde la configuration de l'IA (pool multi-IA, webhooks n8n, en-tête secret, SQL-only, personas). */
     function saveAiConfig(values) {
         if (!values || typeof values !== 'object') return { ok: false, error: 'Configuration invalide.' };
         const cur = getAiConfig();
@@ -2457,6 +2566,18 @@ const AdminStore = (() => {
         const showAiBadgeInQuiz = typeof values.showAiBadgeInQuiz === 'boolean'
             ? values.showAiBadgeInQuiz
             : (cur.showAiBadgeInQuiz !== false);
+        const autoSaveGeneratedToSql = typeof values.autoSaveGeneratedToSql === 'boolean'
+            ? values.autoSaveGeneratedToSql
+            : (cur.autoSaveGeneratedToSql !== false);
+        const sqlOnlyQuestions = typeof values.sqlOnlyQuestions === 'boolean'
+            ? values.sqlOnlyQuestions
+            : Boolean(cur.sqlOnlyQuestions);
+        const n8nAuthHeader = (typeof values.n8nAuthHeader === 'string' && values.n8nAuthHeader.trim())
+            ? values.n8nAuthHeader.trim()
+            : (cur.n8nAuthHeader || 'X-N8N-Token');
+        const n8nAuthToken = (typeof values.n8nAuthToken === 'string')
+            ? values.n8nAuthToken.trim()
+            : (cur.n8nAuthToken || '');
         const storedRawPersonas = (_data().aiConfig && Object.prototype.hasOwnProperty.call(_data().aiConfig, 'localPersonas'))
             ? _data().aiConfig.localPersonas
             : null;
@@ -2467,6 +2588,10 @@ const AdminStore = (() => {
         const clean = {
             generateWebhookUrl: (typeof values.generateWebhookUrl === 'string') ? values.generateWebhookUrl.trim() : (cur.generateWebhookUrl || ''),
             validateWebhookUrl: (typeof values.validateWebhookUrl === 'string') ? values.validateWebhookUrl.trim() : (cur.validateWebhookUrl || ''),
+            n8nAuthHeader,
+            n8nAuthToken,
+            autoSaveGeneratedToSql,
+            sqlOnlyQuestions,
             providers,
             adaptiveMode,
             selectionStrategy,
@@ -2611,14 +2736,19 @@ const AdminStore = (() => {
     function exportJson(options) {
         const includeSecrets = Boolean(options && options.includeSecrets === true);
         const snapshot = _clone(_data());
-        if (snapshot && snapshot.aiConfig && Array.isArray(snapshot.aiConfig.providers)) {
-            snapshot.aiConfig.providers = snapshot.aiConfig.providers.map(p => {
-                if (!p || typeof p !== 'object') return p;
-                if (!includeSecrets || p.apiKey === '__SERVER_SECRET__') {
-                    return { ...p, apiKey: '' };
-                }
-                return p;
-            });
+        if (snapshot && snapshot.aiConfig) {
+            if (!includeSecrets || snapshot.aiConfig.n8nAuthToken === '__SERVER_SECRET__') {
+                snapshot.aiConfig.n8nAuthToken = '';
+            }
+            if (Array.isArray(snapshot.aiConfig.providers)) {
+                snapshot.aiConfig.providers = snapshot.aiConfig.providers.map(p => {
+                    if (!p || typeof p !== 'object') return p;
+                    const copy = { ...p };
+                    if (!includeSecrets || copy.apiKey === '__SERVER_SECRET__') copy.apiKey = '';
+                    if (!includeSecrets || copy.authToken === '__SERVER_SECRET__') copy.authToken = '';
+                    return copy;
+                });
+            }
         }
         return JSON.stringify(snapshot, null, 2);
     }
@@ -2928,12 +3058,13 @@ const AdminStore = (() => {
         deleteBadge,
         resetBadges,
 
-        // Export / import / réinitialisation
+        // Export / import / réinitialisation & mode SQL
         exportJson,
         importJson,
         resetAll,
         clearLocalGameData,
         invalidateCache: () => { cache = null; },
+        isSqlMode: () => Boolean(_sqlCatalog()),
     };
 })();
 

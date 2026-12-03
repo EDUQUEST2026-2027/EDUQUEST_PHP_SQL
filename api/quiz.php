@@ -1,13 +1,20 @@
 <?php
-/* =============================================================================
-   API/QUIZ.PHP — EDUQUEST v2.1.2 — Correction SERVEUR des réponses (questions_bank)
-   -----------------------------------------------------------------------------
-   Empêche toute lecture des bonnes réponses dans le code source / DevTools :
-   les réponses de `questions_bank` ne quittent JAMAIS le serveur avant soumission.
-   Requête : POST JSON { action: 'check', bankId: 42, answer: ... }
-   Réponse : { ok: true, isCorrect: bool, explanation: string, answerKey: object }
-   Rate-limit : 60 soumissions / 60 s par joueur connecté ou par empreinte IP.
-   ============================================================================= */
+/**
+ * API/QUIZ.PHP — EDUQUEST v3.0.0 — Chargement & correction serveur des questions SQL (`questions_bank`)
+ *
+ * Empêche toute lecture des bonnes réponses dans le code source / DevTools :
+ * les réponses de `questions_bank` ne quittent JAMAIS le serveur avant soumission.
+ *
+ * Requêtes : POST JSON + CSRF
+ *   - `{ action: 'list', matiere?, level?, filiere?, limit? }` :
+ *       Charge à la demande les questions publiques SQL filtrées (sans bonnes réponses).
+ *   - `{ action: 'check', bankId: 42, answer: ... }` :
+ *       Corrige la réponse côté serveur et enregistre optionnellement dans `questions_historique`.
+ *
+ * Rate-limit : 60 requêtes / 60 s par joueur connecté ou empreinte IP.
+ *
+ * @package EduQuest\API
+ */
 
 declare(strict_types=1);
 
@@ -22,12 +29,39 @@ const EQ_QUIZ_RL_WINDOW = 60;
 const EQ_QUIZ_RL_MAX = 60;
 
 $user = eq_current_user();
-$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1((string)($_SERVER['REMOTE_ADDR'] ?? 'unknown')));
-if (eq_counter_hit('eq_quiz:' . $rlId, EQ_QUIZ_RL_WINDOW) > EQ_QUIZ_RL_MAX) {
-    eq_fail('Trop de soumissions de réponses. Ralentissez quelques secondes.', 429);
+if (!eq_gate_is_allowed($user)) {
+    eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+}
+
+$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1(eq_client_ip()));
+if (!eq_is_admin($user) && eq_counter_hit('eq_quiz:' . $rlId, EQ_QUIZ_RL_WINDOW) > EQ_QUIZ_RL_MAX) {
+    eq_fail('Trop de requêtes de quiz. Ralentissez quelques secondes.', 429);
 }
 
 switch ($action) {
+
+    case 'list': {
+        $matiere = isset($in['matiere']) && is_string($in['matiere']) && trim($in['matiere']) !== ''
+            ? eq_str_sub(trim($in['matiere']), 0, 80)
+            : null;
+        $level = isset($in['level']) && is_string($in['level']) && trim($in['level']) !== ''
+            ? eq_str_sub(trim($in['level']), 0, 32)
+            : null;
+        $filiere = isset($in['filiere']) && is_string($in['filiere']) && trim($in['filiere']) !== ''
+            ? eq_str_sub(trim($in['filiere']), 0, 64)
+            : null;
+        $limit = isset($in['limit']) ? max(1, min(EQ_BANK_MAX_QUESTIONS, (int)$in['limit'])) : 500;
+
+        $ready = eq_db_ready();
+        $questions = $ready ? eq_bank_questions_public($matiere, $level, $filiere, $limit) : [];
+        eq_json([
+            'ok'        => true,
+            'dbMode'    => $ready ? 'sql' : 'fallback',
+            'questions' => $questions,
+            'count'     => count($questions),
+        ]);
+        break;
+    }
 
     case 'check': {
         $bankId = isset($in['bankId']) ? (int)$in['bankId'] : 0;
@@ -48,7 +82,7 @@ switch ($action) {
                     [(string)$user['id'], $bankId, $graded['isCorrect'] ? 1 : 0, eq_now()]
                 );
             } catch (Throwable $e) {
-                // Table questions_historique facultative ou schéma n8n différent : on n'interrompt pas le quiz
+                // Table facultative : on n'interrompt pas le quiz
             }
         }
 

@@ -1,32 +1,22 @@
 /* ==========================================================================
-   SERVER-SYNC.JS — EDUQUEST v2.1.2
-   Pont bidirectionnel entre le stockage client (localStorage) et MySQL (PHP).
+   SERVER-SYNC.JS — EDUQUEST v3.0.0
+   Pont bidirectionnel SQL-First entre le client (localStorage) et MySQL (PHP).
 
    RÔLE ARCHITECTURAL :
-   1. Hydratation initiale : au chargement, PHP injecte window.EDUQUEST_SERVER
-      ({ apiBase, csrf, user, state, generatedAt }). L'état lu en base est
-      recopié dans localStorage AVANT le démarrage de db.js / app.js afin que
-      le moteur de jeu lise de manière transparente les données SQL.
+   1. Priorité SQL : au chargement, PHP injecte window.EDUQUEST_SERVER
+      ({ dbMode, apiBase, csrf, user, state, catalog, questions, generatedAt }).
+      En mode `dbMode === 'sql'`, l'état serveur prévaut sur localStorage pour
+      garantir la persistance push-safe des réglages administrateur.
    2. Interception transparente : chaque écriture/suppression du jeu sur une
       clé synchronisable « eduquest_* » du compte connecté (ou globale admin)
       est mise en file d'attente persistée puis transmise par lots à
       api/sync.php (débounce + envoi keepalive à la fermeture de page).
    3. Résilience hors-ligne & anti-écrasement : la file d'attente survit aux
       rechargements et coupures réseau ; une clé en attente n'est jamais
-      écrasée par un état serveur antérieur (protégé par horodatage STAMP_KEY).
-
-   Les joueurs invités (non connectés) jouent exclusivement en local.
+      écrasée par un état serveur antérieur.
 
    DÉPENDANCES : window.EDUQUEST_SERVER (injecté par PHP), window.localStorage
-   EXPORTS     : window.EduSync (consommé par js/db.js et js/ai-provider.js)
-
-   SOMMAIRE :
-   1. Configuration, constantes & état interne
-   2. Primitives d'accès brut & filtrage des clés
-   3. Hydratation : base SQL → localStorage
-   4. Envoi par lots : localStorage → api/sync.php
-   5. Interception du prototype Storage
-   6. Démarrage, cycle de vie & API publique window.EduSync
+   EXPORTS     : window.EduSync (consommé par db.js, ai-provider.js, app.js, admin)
    ========================================================================== */
 (function () {
     'use strict';
@@ -40,8 +30,7 @@
     try { LS = window.localStorage; } catch (_) { return; }
     if (!LS) return;
 
-    // Références aux méthodes natives capturées AVANT le monkey-patching afin
-    // d'éviter toute boucle infinie lors de l'hydratation ou de la gestion de file.
+    // Références aux méthodes natives capturées AVANT le monkey-patching
     const proto = Object.getPrototypeOf(LS);
     const rawSet = proto.setItem;
     const rawRemove = proto.removeItem;
@@ -62,11 +51,11 @@
     let user = CFG.user || null;
     let csrf = String(CFG.csrf || '');
     let scope = user ? scopeOf(user.email) : null;
+    let dbMode = CFG.dbMode === 'sql' ? 'sql' : 'fallback';
+    let catalog = (CFG.catalog && typeof CFG.catalog === 'object') ? CFG.catalog : null;
     let flushTimer = null;
     let flushing = false;
     let inFlightFlush = null;
-    // Numéro de séquence monotone : identifie chaque version locale d'une clé en file
-    // afin de ne supprimer de la file que les versions effectivement acquittées.
     let seq = Date.now();
 
     /* ================= 2. PRIMITIVES D'ACCÈS BRUT & FILTRAGE DES CLÉS ================= */
@@ -82,55 +71,30 @@
         return 'u_' + String(email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
     }
 
-    /**
-     * Lit une clé dans localStorage via la méthode native (sans interception).
-     *
-     * @param {string} k - Nom de la clé.
-     * @returns {string|null} Valeur stockée ou null si absente / stockage bloqué.
-     */
+    /** @param {string} k @returns {string|null} */
     function get(k) { try { return rawGet.call(LS, k); } catch (_) { return null; } }
-
-    /**
-     * Écrit une clé dans localStorage via la méthode native (sans déclencher markPending).
-     *
-     * @param {string} k - Nom de la clé.
-     * @param {string} v - Valeur sérialisée.
-     */
+    /** @param {string} k @param {string} v */
     function set(k, v) { try { rawSet.call(LS, k, v); } catch (_) { } }
-
-    /**
-     * Supprime une clé dans localStorage via la méthode native (sans déclencher markPending).
-     *
-     * @param {string} k - Nom de la clé à supprimer.
-     */
+    /** @param {string} k */
     function del(k) { try { rawRemove.call(LS, k); } catch (_) { } }
 
-    /**
-     * Lit la table des clés en attente d'envoi (`{ [key]: seqNumber }`).
-     *
-     * @returns {Record<string, number>} Dictionnaire des clés en attente.
-     */
+    /** @returns {Record<string, number>} */
     function readPending() {
         try { return JSON.parse(get(PENDING_KEY) || '{}') || {}; } catch (_) { return {}; }
     }
 
-    /**
-     * Persiste la file d'attente ou la supprime complètement si elle est vide.
-     *
-     * @param {Record<string, number>} p - Dictionnaire mis à jour des clés en attente.
-     */
+    /** @param {Record<string, number>} p */
     function writePending(p) {
         if (Object.keys(p).length) set(PENDING_KEY, JSON.stringify(p));
         else del(PENDING_KEY);
     }
 
     /**
-     * Détermine si une clé appartient au périmètre personnel d'un compte donné
-     * (préfixe exact ou clé de progression par matière `eduquest_prog_<scope>_*`).
+     * Détermine si une clé appartient au périmètre personnel d'un compte donné.
      *
      * @param {string} k - Clé localStorage à tester.
      * @param {string|null} [sc] - Scope explicite (par défaut celui du joueur connecté).
-     * @returns {boolean} True si la clé relève de ce compte.
+     * @returns {boolean}
      */
     function isUserKey(k, sc) {
         const s = sc === undefined ? scope : sc;
@@ -144,7 +108,7 @@
      * Les clés GLOBAL_KEYS ne sont autorisées qu'en rôle administrateur.
      *
      * @param {string} k - Clé localStorage à vérifier.
-     * @returns {boolean} True si la clé est éligible à la synchronisation.
+     * @returns {boolean}
      */
     function isSyncable(k) {
         if (!user) return false;
@@ -157,7 +121,7 @@
     /**
      * Synchronise la clé `eduquest_session` lue par js/db.js avec l'utilisateur PHP courant.
      *
-     * @param {{username:string, email:string, role?:string}|null} u - Utilisateur connecté ou null.
+     * @param {{username:string, email:string, role?:string}|null} u
      */
     function writeSession(u) {
         if (u) {
@@ -171,25 +135,51 @@
     }
 
     /**
-     * Applique l'état renvoyé par le serveur dans localStorage (les clés absentes
-     * côté serveur sont purgées localement), tout en préservant strictement les
-     * clés présentes dans la file d'attente locale.
+     * Applique l'état renvoyé par MySQL dans localStorage (priorité SQL stricte) :
+     * - Pour un non-admin, les clés globales (`eduquest_admin_data`, etc.) issues
+     *   de SQL écrasent systématiquement tout reliquat localStorage.
+     * - Les clés en attente d'envoi légitime du compte connecté sont préservées.
      *
      * @param {Record<string, string>|null} state - Clés/valeurs provenant de MySQL.
-     * @param {number} [generatedAt] - Horodatage serveur (ms/s) pour rejeter un cache périmé.
+     * @param {number} [generatedAt] - Horodatage serveur (ms).
      * @returns {boolean} False si l'instantané est plus ancien que le dernier stamp connu.
      */
     function applyState(state, generatedAt) {
+        const incoming = state || {};
+        const pending = readPending();
+        const isAdminUser = Boolean(user && user.role === 'admin');
+
+        // Un utilisateur non-admin ne peut jamais bloquer les clés globales serveur
+        if (!isAdminUser) {
+            let cleaned = false;
+            GLOBAL_KEYS.forEach(gk => {
+                if (pending[gk] !== undefined) {
+                    delete pending[gk];
+                    cleaned = true;
+                }
+            });
+            if (cleaned) writePending(pending);
+        }
+
         const stamp = parseInt(get(STAMP_KEY) || '0', 10) || 0;
         if (generatedAt && stamp && generatedAt < stamp) {
-            return false; // page servie depuis un cache plus ancien que nos dernières données
+            // En mode SQL, applique quand même les clés globales serveur pour refléter les réglages admin
+            if (dbMode === 'sql') {
+                GLOBAL_KEYS.forEach(gk => {
+                    if (pending[gk] === undefined && typeof incoming[gk] === 'string') {
+                        set(gk, incoming[gk]);
+                    }
+                });
+                if (typeof window !== 'undefined' && window.AdminStore && typeof window.AdminStore.invalidateCache === 'function') {
+                    try { window.AdminStore.invalidateCache(); } catch (_) { }
+                }
+            }
+            return false;
         }
-        const pending = readPending();
-        const incoming = state || {};
+
         Object.keys(incoming).forEach(k => {
             if (pending[k] === undefined && typeof incoming[k] === 'string') set(k, incoming[k]);
         });
-        // Collecte puis suppression différée (évite de muter LS pendant son itération par index)
         const stale = [];
         for (let i = 0; i < LS.length; i++) {
             const k = LS.key(i);
@@ -198,7 +188,6 @@
         }
         stale.forEach(del);
         if (generatedAt) set(STAMP_KEY, String(generatedAt));
-        // Invalide le cache mémoire d'AdminStore pour refléter immédiatement la configuration SQL
         if (typeof window !== 'undefined' && window.AdminStore && typeof window.AdminStore.invalidateCache === 'function') {
             try { window.AdminStore.invalidateCache(); } catch (_) { }
         }
@@ -207,12 +196,7 @@
 
     /* ================= 4. ENVOI PAR LOTS : LOCALSTORAGE → API/SYNC.PHP ================= */
 
-    /**
-     * Enregistre une clé modifiée dans la file persistée avec un numéro de séquence
-     * unique et planifie un envoi groupé (débounce).
-     *
-     * @param {string} k - Clé localStorage venant d'être modifiée ou supprimée.
-     */
+    /** @param {string} k */
     function markPending(k) {
         const p = readPending();
         p[k] = ++seq;
@@ -220,12 +204,7 @@
         scheduleFlush();
     }
 
-    /**
-     * Planifie (ou replanifie) l'envoi de la file d'attente après un court délai
-     * pour regrouper plusieurs écritures consécutives en une seule requête HTTP.
-     *
-     * @param {number} [delay=700] - Délai avant exécution de flush() en millisecondes.
-     */
+    /** @param {number} [delay=700] */
     function scheduleFlush(delay) {
         if (flushTimer) clearTimeout(flushTimer);
         flushTimer = setTimeout(() => { flushTimer = null; flush(); }, typeof delay === 'number' ? delay : 700);
@@ -233,18 +212,14 @@
 
     /**
      * Transmet au serveur (`api/sync.php`) toutes les clés synchronisables en attente.
-     * Sérialise proprement les appels concurrents (attend l'envoi en cours puis relance
-     * immédiatement une passe si de nouvelles clés ont été ajoutées entre-temps) afin
-     * qu'une sauvegarde explicite (`await EduSync.flush()`) n'échoue jamais par collision.
      *
-     * @param {{keepalive?:boolean}} [opts] - Options d'envoi (`keepalive` sur fermeture d'onglet).
+     * @param {{keepalive?:boolean}} [opts]
      * @returns {Promise<{ok:boolean, status?:number, error?:string, applied?:string[], ignored?:string[]}>}
      */
     async function flush(opts) {
         if (!user) return { ok: true, applied: [], ignored: [] };
         const isKeepalive = Boolean(opts && opts.keepalive);
 
-        // Si un flush normal est déjà en cours, on l'attend puis on vérifie s'il reste des clés en attente
         if (flushing && !isKeepalive) {
             if (inFlightFlush) {
                 try { await inFlightFlush; } catch (_) { }
@@ -260,7 +235,6 @@
 
         const pending = readPending();
         const keys = Object.keys(pending).filter(isSyncable);
-        // Les clés qui ne concernent plus le compte connecté sont abandonnées
         const dropped = Object.keys(pending).filter(k => keys.indexOf(k) === -1);
         if (dropped.length) {
             const p = readPending();
@@ -282,7 +256,6 @@
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
                     body,
-                    // La spécification Fetch limite keepalive à ~64 Ko par requête.
                     keepalive: isKeepalive && body.length < 60000,
                 });
                 const data = await res.json().catch(() => null);
@@ -294,14 +267,13 @@
                 const ignored = Array.isArray(data.ignored) ? data.ignored : [];
                 const done = applied.concat(ignored);
                 const p = readPending();
-                // N'efface une clé de la file que si aucune écriture plus récente n'a eu lieu.
                 done.forEach(k => { if (p[k] === sent[k]) delete p[k]; });
                 writePending(p);
                 if (data.serverTime) set(STAMP_KEY, String(data.serverTime));
                 if (Object.keys(p).some(isSyncable)) scheduleFlush();
                 return { ok: true, applied, ignored };
             } catch (_) {
-                scheduleFlush(5000); // réseau indisponible : nouvel essai plus tard
+                scheduleFlush(5000);
                 return { ok: false, error: 'Réseau indisponible.' };
             } finally {
                 flushing = false;
@@ -314,10 +286,39 @@
         return result;
     }
 
+    /**
+     * Appelle un endpoint PHP (`api/<file>`) en POST JSON avec le jeton CSRF courant.
+     *
+     * @param {string} file - Nom du script dans `api/` (ex. `'quiz.php'`, `'questions.php'`).
+     * @param {Object} [payload] - Corps JSON envoyé.
+     * @returns {Promise<Object>} Réponse JSON décodée.
+     */
+    async function postApi(file, payload) {
+        const res = await fetch(CFG.apiBase + file, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrf,
+            },
+            body: JSON.stringify(Object.assign({ csrf }, payload || {})),
+        });
+        const data = await res.json().catch(() => null);
+        if (data && typeof data.csrf === 'string' && data.csrf.trim()) {
+            csrf = data.csrf.trim();
+            CFG.csrf = csrf;
+        }
+        if (!res.ok) {
+            const err = new Error((data && data.error) || ('HTTP ' + res.status));
+            err.status = res.status;
+            err.data = data;
+            throw err;
+        }
+        return data || { ok: true };
+    }
+
     /* ================= 5. INTERCEPTION DU PROTOTYPE STORAGE ================= */
 
-    // Intercepte setItem/removeItem uniquement sur l'instance window.localStorage
-    // (sessionStorage partage le même prototype Storage et doit rester intact).
     proto.setItem = function (k, v) {
         rawSet.call(this, k, v);
         if (this === LS && isSyncable(String(k))) markPending(String(k));
@@ -332,29 +333,41 @@
     if (applyState(CFG.state, CFG.generatedAt)) {
         writeSession(user);
     }
-    // Reprise automatique d'une file résiduelle issue d'une session interrompue
     if (Object.keys(readPending()).length) scheduleFlush(300);
 
-    // Déclenchement fiable sur fermeture/navigation ou passage en arrière-plan (mobile/PWA)
     window.addEventListener('pagehide', () => { flush({ keepalive: true }); });
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') flush({ keepalive: true });
     });
 
     /**
-     * API globale exposée sur `window.EduSync` pour piloter l'authentification
-     * sans rechargement (js/db.js) et fournir le jeton CSRF courant (js/ai-provider.js).
+     * API globale exposée sur `window.EduSync`.
      */
     window.EduSync = {
+        /** @returns {'sql'|'fallback'} Mode de stockage actif. */
+        get dbMode() { return dbMode; },
+        /** @returns {boolean} True lorsque la base SQL est active et prioritaire. */
+        get isSqlMode() { return dbMode === 'sql'; },
+        /** @returns {Object|null} Catalogue SQL (niveaux, filières, matières, siteConfig, aiConfig). */
+        get catalog() { return catalog; },
+        /**
+         * Met à jour le catalogue SQL en mémoire (ex. après modification en panneau admin)
+         * et invalide le cache d'AdminStore.
+         *
+         * @param {Object|null} nextCatalog
+         */
+        setCatalog(nextCatalog) {
+            catalog = (nextCatalog && typeof nextCatalog === 'object') ? nextCatalog : null;
+            CFG.catalog = catalog;
+            if (typeof window !== 'undefined' && window.AdminStore && typeof window.AdminStore.invalidateCache === 'function') {
+                try { window.AdminStore.invalidateCache(); } catch (_) { }
+            }
+        },
         /** @returns {object|null} Copie défensive du profil utilisateur connecté. */
         get user() { return user ? { ...user } : null; },
         /** @returns {string} Jeton CSRF actif pour les appels API PHP. */
         get csrf() { return csrf; },
-        /**
-         * Met à jour le jeton CSRF courant (ex. après connexion ou rotation de session).
-         *
-         * @param {string} nextCsrf - Nouveau jeton CSRF non vide.
-         */
+        /** @param {string} nextCsrf */
         setCsrf(nextCsrf) {
             if (typeof nextCsrf === 'string' && nextCsrf.trim()) {
                 csrf = nextCsrf.trim();
@@ -364,22 +377,19 @@
         /** @returns {string} URL de base des endpoints PHP (`api/`). */
         get apiBase() { return CFG.apiBase; },
         flush,
+        postApi,
         /**
          * Bascule l'utilisateur connecté et applique l'état renvoyé par le serveur.
-         * En cas de déconnexion, purge les clés locales déjà synchronisées du compte
-         * précédent afin d'éviter toute fuite de données sur un poste partagé.
          *
-         * @param {object|null} nextUser - Nouveau compte connecté, ou null lors d'une déconnexion.
-         * @param {Record<string, string>} [state] - État serveur à hydrater pour le nouveau compte.
-         * @param {number} [generatedAt] - Horodatage serveur associé à `state`.
+         * @param {object|null} nextUser
+         * @param {Record<string, string>} [state]
+         * @param {number} [generatedAt]
          */
         setUser(nextUser, state, generatedAt) {
             const prevScope = scope;
             user = nextUser ? { ...nextUser } : null;
             scope = user ? scopeOf(user.email) : null;
             if (!user && prevScope) {
-                // Déconnexion : les données du compte restent en base, on nettoie ce poste
-                // (sauf les modifications pas encore envoyées, renvoyées à la prochaine connexion)
                 const pending = readPending();
                 const mine = [];
                 for (let i = 0; i < LS.length; i++) {
