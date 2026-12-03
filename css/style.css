@@ -1002,6 +1002,40 @@
     width: 100%;
 }
 
+/* Bouton flottant de recentrage sur le personnage (apparaît si l'élève scrolle loin) */
+.map-recenter-btn {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 45;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(200, 168, 75, 0.55);
+    background: rgba(13, 19, 48, 0.9);
+    color: #f4e6be;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 14px rgba(200, 168, 75, 0.2);
+    backdrop-filter: blur(8px);
+    transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.map-recenter-btn:hover {
+    transform: translateY(-2px);
+    background: rgba(24, 34, 78, 0.96);
+    border-color: rgba(245, 208, 108, 0.85);
+}
+
+.map-recenter-btn[hidden] {
+    display: none;
+}
+
 /* Illustration de l'îlot de la matière, très discrète, derrière le chemin
    et les niveaux (z-index négatif) — purement décorative. */
 .subject-bg-island {

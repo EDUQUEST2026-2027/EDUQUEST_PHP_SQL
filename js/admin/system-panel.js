@@ -155,12 +155,19 @@
         error: '',
         migrationReport: null,
         aiTestResult: null,
+        importKind: 'rules',
+        importText: '',
+        importOverwrite: false,
+        importResult: null,
+        generatedSql: '',
     };
 
     const PUSH_SAFE_LABELS = {
         niveaux_config: 'Niveaux scolaires',
         filieres_config: 'Filières',
         matieres_config: 'Matières',
+        succes_config: 'Succès & Badges',
+        regles_jeu_config: 'Règles de jeu',
         configuration_site: 'Configuration site',
         configuration_ia: 'Configuration IA / n8n',
     };
@@ -237,7 +244,7 @@
                     <div class="adm-stat"><b>${st ? api.esc(st.version || '3.0.0') : '…'}</b><span>Version</span></div>
                     <div class="adm-stat"><b>${db && db.latencyMs != null ? (db.latencyMs + ' ms') : '—'}</b><span>Latence SQL</span></div>
                     <div class="adm-stat"><b>${db && db.serverVersion ? api.esc(String(db.serverVersion).split('-')[0]) : '—'}</b><span>MySQL / MariaDB</span></div>
-                    <div class="adm-stat"><b>${tableNames.length - missing.length}/${tableNames.length || 18}</b><span>Tables SQL</span></div>
+                    <div class="adm-stat"><b>${tableNames.length - missing.length}/${tableNames.length || 20}</b><span>Tables SQL</span></div>
                     <div class="adm-stat"><b>${st && st.aiConfigured ? 'Actif' : 'Local'}</b><span>Connecteur n8n/IA</span></div>
                 </div>
 
@@ -299,7 +306,85 @@
             </div>
 
             <div class="adm-card">
-                <h2>🗄️ Inventaire des 18 tables MySQL</h2>
+                <h2>🔄 Import &amp; Conversion JS → SQL (Matières, Succès &amp; Règles de jeu)</h2>
+                <p class="adm-hint">
+                    Migrez en 1 clic les données JS intégrées vers MySQL (<code>matieres_config</code>, <code>succes_config</code>, <code>regles_jeu_config</code>), ou collez/chargez vos propres règles, succès ou matières en <b>JS / JSON</b> pour les convertir automatiquement en SQL et les importer en base.
+                </p>
+
+                <div class="adm-toolbar" style="margin-top:10px; flex-wrap:wrap; gap:8px;">
+                    <button type="button" class="adm-btn adm-btn-ok" data-sys-act="import_builtin_subjects" ${state.busyAction ? 'disabled' : ''}>
+                        📚 ${state.busyAction === 'import_builtin_subjects' ? 'Import matières…' : 'Importer les Matières JS → SQL'}
+                    </button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-sys-act="import_builtin_badges" ${state.busyAction ? 'disabled' : ''}>
+                        🏆 ${state.busyAction === 'import_builtin_badges' ? 'Import succès…' : 'Importer tous les Succès JS → SQL'}
+                    </button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-sys-act="import_builtin_rules" ${state.busyAction ? 'disabled' : ''}>
+                        ⚙️ ${state.busyAction === 'import_builtin_rules' ? 'Import règles…' : 'Importer les Règles de jeu JS → SQL'}
+                    </button>
+                </div>
+
+                <div style="margin-top:14px; border-top:1px dashed rgba(154,167,216,0.22); padding-top:12px;">
+                    <h3 style="font-family:'Cinzel',serif; font-size:15px; color:var(--cyan); margin:0 0 8px;">🧩 Convertisseur JS / JSON → SQL personnalisé</h3>
+                    <div class="adm-grid-2" style="gap:10px; align-items:end;">
+                        <div class="adm-field">
+                            <label for="admJsImpKind">Table SQL cible</label>
+                            <select class="adm-select" id="admJsImpKind">
+                                <option value="rules"${state.importKind === 'rules' ? ' selected' : ''}>⚙️ Règles de jeu (regles_jeu_config)</option>
+                                <option value="badges"${state.importKind === 'badges' ? ' selected' : ''}>🏆 Succès &amp; Badges (succes_config)</option>
+                                <option value="subjects"${state.importKind === 'subjects' ? ' selected' : ''}>📚 Matières (matieres_config)</option>
+                            </select>
+                        </div>
+                        <div class="adm-field">
+                            <label for="admJsImpFile">Charger un fichier .js ou .json (optionnel)</label>
+                            <input class="adm-input" type="file" id="admJsImpFile" accept=".js,.json,.txt">
+                        </div>
+                    </div>
+
+                    <div class="adm-field" style="margin-top:8px;">
+                        <label for="admJsImpText">Code JS (<code>const ... = {...}</code>, <code>[...]</code>) ou JSON à convertir en SQL</label>
+                        <textarea class="adm-textarea" id="admJsImpText" rows="7" placeholder="Collez ici vos règles JS (ex: const REGLES = { rewards: { xpBase: 20 } };), un tableau de succès ou de matières…">${api.esc(state.importText)}</textarea>
+                    </div>
+
+                    <div class="adm-toolbar" style="margin-top:8px; flex-wrap:wrap; gap:8px; align-items:center;">
+                        <label class="adm-feature-toggle" style="margin:0;">
+                            <input type="checkbox" id="admJsImpOverwrite"${state.importOverwrite ? ' checked' : ''}>
+                            Écraser aussi les lignes déjà modifiées en admin (<code>modifie_par_admin = 1</code>)
+                        </label>
+                    </div>
+
+                    <div class="adm-toolbar" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
+                        <button type="button" class="adm-btn adm-btn-ok" data-sys-act="import_custom_js" ${state.busyAction ? 'disabled' : ''}>
+                            🗄️ ${state.busyAction === 'import_custom_js' ? 'Conversion & import…' : 'Convertir &amp; Importer dans MySQL'}
+                        </button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-sys-act="convert_to_sql" ${state.busyAction ? 'disabled' : ''}>
+                            📄 Convertir en aperçu SQL
+                        </button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-sys-act="load_sample_js" ${state.busyAction ? 'disabled' : ''}>
+                            💡 Charger un exemple JS
+                        </button>
+                        ${state.generatedSql ? `
+                            <button type="button" class="adm-btn adm-btn-ghost" data-sys-act="download_sql">
+                                ⬇️ Télécharger .sql
+                            </button>` : ''}
+                    </div>
+
+                    ${state.importResult ? `
+                        <div class="adm-note ${state.importResult.ok ? 'ok' : 'warn'}" style="margin-top:10px;">
+                            ${state.importResult.ok
+                                ? `<b>✓ Import SQL (${api.esc(state.importResult.label)}) :</b> ${api.esc(state.importResult.inserted)} ajouté(s), ${api.esc(state.importResult.updated)} mis à jour, ${api.esc(state.importResult.skipped)} protégé(s) ignoré(s), ${api.esc(state.importResult.rejected)} rejeté(s).`
+                                : `<b>⚠️ Conversion / import impossible :</b> ${api.esc(state.importResult.error || 'Erreur inconnue')}`}
+                        </div>` : ''}
+
+                    ${state.generatedSql ? `
+                        <div class="adm-field" style="margin-top:10px;">
+                            <label>Script SQL généré (prêt pour phpMyAdmin ou archive)</label>
+                            <textarea class="adm-textarea" id="admJsSqlPreview" rows="8" readonly style="font-family:monospace; font-size:0.82rem;">${api.esc(state.generatedSql)}</textarea>
+                        </div>` : ''}
+                </div>
+            </div>
+
+            <div class="adm-card">
+                <h2>🗄️ Inventaire des ${tableNames.length || 20} tables MySQL</h2>
                 ${tableNames.length === 0
                     ? '<div class="adm-note">Aucune donnée SQL chargée. Cliquez sur « Actualiser le diagnostic ».</div>'
                     : `<div class="adm-table-wrap">
@@ -331,6 +416,38 @@
         root.querySelectorAll('[data-sys-act]').forEach(btn => {
             btn.addEventListener('click', () => handleAction(btn.getAttribute('data-sys-act')));
         });
+
+        const kindSel = document.getElementById('admJsImpKind');
+        if (kindSel) {
+            kindSel.addEventListener('change', () => {
+                state.importKind = kindSel.value || 'rules';
+                state.generatedSql = '';
+            });
+        }
+        const txtEl = document.getElementById('admJsImpText');
+        if (txtEl) {
+            txtEl.addEventListener('input', () => { state.importText = txtEl.value; });
+        }
+        const ovEl = document.getElementById('admJsImpOverwrite');
+        if (ovEl) {
+            ovEl.addEventListener('change', () => { state.importOverwrite = Boolean(ovEl.checked); });
+        }
+        const fileEl = document.getElementById('admJsImpFile');
+        if (fileEl) {
+            fileEl.addEventListener('change', () => {
+                const file = fileEl.files && fileEl.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    state.importText = String(reader.result || '');
+                    state.importResult = null;
+                    state.generatedSql = '';
+                    render();
+                    window.EduAdminApi.toast(`Fichier « ${file.name} » chargé ✔`, 'ok');
+                };
+                reader.readAsText(file, 'utf-8');
+            });
+        }
     }
 
     async function loadStatus() {
@@ -394,6 +511,130 @@
             } catch (err) {
                 state.aiTestResult = { ok: false, error: (err && err.message) ? err.message : 'Échec du test IA.' };
                 api.toast('Test n8n / IA en échec', 'err');
+            } finally {
+                state.busyAction = '';
+                render();
+            }
+            return;
+        }
+        if (act === 'load_sample_js') {
+            const imp = window.EduJsSqlImporter;
+            if (!imp) return;
+            state.importKind = (document.getElementById('admJsImpKind') || {}).value || state.importKind;
+            state.importText = imp.getSampleJs(state.importKind);
+            state.generatedSql = '';
+            state.importResult = null;
+            render();
+            return;
+        }
+        if (act === 'convert_to_sql') {
+            const imp = window.EduJsSqlImporter;
+            if (!imp) { api.toast('Module EduJsSqlImporter indisponible.', 'err'); return; }
+            state.importKind = (document.getElementById('admJsImpKind') || {}).value || state.importKind;
+            state.importText = (document.getElementById('admJsImpText') || {}).value || '';
+            state.importOverwrite = Boolean((document.getElementById('admJsImpOverwrite') || {}).checked);
+            const parsed = imp.parseJsOrJson(state.importText);
+            if (!parsed.ok) {
+                state.importResult = { ok: false, error: parsed.error };
+                state.generatedSql = '';
+                render();
+                return;
+            }
+            const items = imp.normalizeItems(state.importKind, parsed.data);
+            if (!items.length) {
+                state.importResult = { ok: false, error: 'Aucun élément valide détecté pour la table cible choisie.' };
+                state.generatedSql = '';
+                render();
+                return;
+            }
+            state.generatedSql = imp.toSql(state.importKind, items, state.importOverwrite);
+            state.importResult = null;
+            api.toast(`SQL généré pour ${items.length} élément(s) ✔`, 'ok');
+            render();
+            return;
+        }
+        if (act === 'download_sql') {
+            if (!state.generatedSql) return;
+            api.downloadText(`eduquest-${state.importKind}.sql`, state.generatedSql, 'application/sql;charset=utf-8');
+            return;
+        }
+        if (act === 'import_custom_js') {
+            const imp = window.EduJsSqlImporter;
+            if (!imp) { api.toast('Module EduJsSqlImporter indisponible.', 'err'); return; }
+            state.importKind = (document.getElementById('admJsImpKind') || {}).value || state.importKind;
+            state.importText = (document.getElementById('admJsImpText') || {}).value || '';
+            state.importOverwrite = Boolean((document.getElementById('admJsImpOverwrite') || {}).checked);
+            const parsed = imp.parseJsOrJson(state.importText);
+            if (!parsed.ok) {
+                state.importResult = { ok: false, error: parsed.error };
+                render();
+                return;
+            }
+            const items = imp.normalizeItems(state.importKind, parsed.data);
+            if (!items.length) {
+                state.importResult = { ok: false, error: 'Aucun élément valide détecté pour cette table.' };
+                render();
+                return;
+            }
+            const labels = { subjects: 'Matières', badges: 'Succès', rules: 'Règles de jeu' };
+            if (!confirm(`Convertir et importer ${items.length} élément(s) (${labels[state.importKind] || state.importKind}) dans MySQL ?`)) {
+                return;
+            }
+            state.busyAction = 'import_custom_js';
+            state.generatedSql = imp.toSql(state.importKind, items, state.importOverwrite);
+            state.importResult = null;
+            render();
+            try {
+                const res = await imp.importItems(state.importKind, items, state.importOverwrite);
+                if (state.status) {
+                    if (res.db) state.status.db = res.db;
+                    if (res.pushSafe) state.status.pushSafe = res.pushSafe;
+                }
+                state.importResult = Object.assign({ ok: true, label: labels[state.importKind] || state.importKind }, res);
+                api.toast(`Import SQL terminé : ${res.inserted} ajouté(s), ${res.updated} mis à jour ✔`, 'ok');
+            } catch (err) {
+                state.importResult = { ok: false, error: (err && err.message) || 'Erreur lors de l\'import SQL.' };
+                api.toast(state.importResult.error, 'err');
+            } finally {
+                state.busyAction = '';
+                render();
+            }
+            return;
+        }
+        if (act === 'import_builtin_subjects' || act === 'import_builtin_badges' || act === 'import_builtin_rules') {
+            const imp = window.EduJsSqlImporter;
+            if (!imp) { api.toast('Module EduJsSqlImporter indisponible.', 'err'); return; }
+            const kindMap = {
+                import_builtin_subjects: { kind: 'subjects', label: 'Matières' },
+                import_builtin_badges: { kind: 'badges', label: 'Succès & Badges' },
+                import_builtin_rules: { kind: 'rules', label: 'Règles de jeu' },
+            };
+            const cfg = kindMap[act];
+            const items = imp.extractBuiltIn(cfg.kind);
+            if (!items.length) {
+                api.toast(`Aucun élément JS trouvé pour ${cfg.label}.`, 'err');
+                return;
+            }
+            const overwrite = Boolean((document.getElementById('admJsImpOverwrite') || {}).checked);
+            if (!confirm(`Importer ${items.length} élément(s) « ${cfg.label} » depuis le JS intégré vers MySQL ?${overwrite ? '\n(Les lignes modifiées en admin seront aussi mises à jour.)' : '\n(Mode push-safe : les lignes déjà modifiées en admin seront préservées.)'}`)) {
+                return;
+            }
+            state.busyAction = act;
+            state.importKind = cfg.kind;
+            state.importResult = null;
+            state.generatedSql = imp.toSql(cfg.kind, items, overwrite);
+            render();
+            try {
+                const res = await imp.importItems(cfg.kind, items, overwrite);
+                if (state.status) {
+                    if (res.db) state.status.db = res.db;
+                    if (res.pushSafe) state.status.pushSafe = res.pushSafe;
+                }
+                state.importResult = Object.assign({ ok: true, label: cfg.label }, res);
+                api.toast(`${cfg.label} → SQL : ${res.inserted} ajouté(s), ${res.updated} mis à jour ✔`, 'ok');
+            } catch (err) {
+                state.importResult = { ok: false, error: (err && err.message) || 'Erreur lors de l\'import SQL.' };
+                api.toast(state.importResult.error, 'err');
             } finally {
                 state.busyAction = '';
                 render();

@@ -269,6 +269,44 @@ CREATE TABLE IF NOT EXISTS questions_bank (
     INDEX idx_qbank_source (source, actif)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -----------------------------------------------------------------------------
+-- A15b. succes_config : référentiel SQL des succès & badges (officiels + custom)
+--       Alimenté par le panneau admin et l'importateur JS → SQL (push-safe).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS succes_config (
+    id                VARCHAR(80)  PRIMARY KEY,
+    icone             VARCHAR(30)  NOT NULL DEFAULT '🏆',
+    nom               VARCHAR(150) NOT NULL,
+    description       TEXT         DEFAULT NULL,
+    categorie         VARCHAR(50)  NOT NULL DEFAULT 'progression',
+    bande             VARCHAR(20)  NOT NULL DEFAULT 'all', -- 'all' | 'college' | 'lycee'
+    filieres_json     TEXT         NOT NULL,
+    condition_expr    VARCHAR(255) DEFAULT NULL,
+    ordre             INT          NOT NULL DEFAULT 100,
+    actif             TINYINT(1)   NOT NULL DEFAULT 1,
+    est_custom        TINYINT(1)   NOT NULL DEFAULT 0,
+    supprime          TINYINT(1)   NOT NULL DEFAULT 0,
+    modifie_par_admin TINYINT(1)   NOT NULL DEFAULT 0,
+    modifie_le        DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_succes_ordre (supprime, actif, ordre),
+    INDEX idx_succes_cat (categorie, bande)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A15c. regles_jeu_config : règles de jeu, barèmes XP/pièces, combos & quêtes
+--       Alimentée par l'admin et le convertisseur JS → SQL (push-safe).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS regles_jeu_config (
+    cle               VARCHAR(100) PRIMARY KEY,
+    categorie         VARCHAR(50)  NOT NULL DEFAULT 'gameplay',
+    valeur_json       MEDIUMTEXT   NOT NULL,
+    description       VARCHAR(255) DEFAULT NULL,
+    actif             TINYINT(1)   NOT NULL DEFAULT 1,
+    modifie_par_admin TINYINT(1)   NOT NULL DEFAULT 0,
+    modifie_le        DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_regles_cat (categorie, actif)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =============================================================================
 -- 3. SÉCURITÉ, JOURNALISATION CONNEXIONS / BRUTE-FORCE & RATE-LIMITING
 -- =============================================================================

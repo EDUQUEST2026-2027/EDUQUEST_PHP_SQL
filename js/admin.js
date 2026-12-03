@@ -829,7 +829,10 @@
         return `
             <div>
                     <div class="adm-card">
-                        <h2>Matières <small>${list.length}</small></h2>
+                        <div class="adm-toolbar">
+                            <h2 style="margin:0;">Matières <small>${list.length}</small></h2>
+                            <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.importBuiltInToSql('subjects')">🚀 Importer matières JS → SQL</button>
+                        </div>
                         <div class="adm-form-row" style="gap:10px; flex-wrap:wrap; align-items:flex-end;">
                             <div class="adm-field" style="flex:2; min-width:240px;">
                                 <label for="admSubjectSelect">Choisir une matière à modifier</label>
@@ -1661,7 +1664,8 @@
             <div class="adm-card">
                 <div class="adm-toolbar">
                     <h2 style="margin:0;">🏆 Gestion des Succès &amp; Badges <small>${filtered.length}/${allBadges.length} affiché(s)</small></h2>
-                    <div class="adm-right" style="display:flex; gap:8px;">
+                    <div class="adm-right" style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.importBuiltInToSql('badges')">🚀 Importer succès JS → SQL</button>
                         <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.newBadge()">+ Ajouter un succès</button>
                     </div>
                 </div>
@@ -1978,7 +1982,13 @@
 
         return `
             <div class="adm-card">
-                <h2>🎁 Gestion des Récompenses & de l'Économie</h2>
+                <div class="adm-toolbar">
+                    <h2 style="margin:0;">🎁 Gestion des Récompenses & de l'Économie</h2>
+                    <div class="adm-right" style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.importBuiltInToSql('rules')">🚀 Importer règles JS → SQL</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.setTab('system')">🧩 Convertisseur JS → SQL</button>
+                    </div>
+                </div>
                 <p class="adm-hint">Réglez la générosité des gains en XP, en pièces et les bonus accordés aux élèves pour chaque action de jeu.</p>
 
                 <div class="adm-card" style="border-color: rgba(95,212,230,0.35); margin-top: 14px;">
@@ -4971,6 +4981,34 @@
             renderTabContent();
             if (await flushAdminToServer()) {
                 toast('Succès supprimé.', 'ok');
+            }
+        },
+        async importBuiltInToSql(kind) {
+            const imp = window.EduJsSqlImporter;
+            const api = window.EduAdminApi;
+            if (!imp || !api) {
+                toast('Module d\'import JS → SQL indisponible.', 'err');
+                return;
+            }
+            if (!api.isSqlMode()) {
+                toast('Mode Secours JS actif : connectez MySQL pour importer en SQL.', 'err');
+                return;
+            }
+            const labels = { subjects: 'Matières', badges: 'Succès & Badges', rules: 'Règles de jeu' };
+            const label = labels[kind] || kind;
+            const items = imp.extractBuiltIn(kind);
+            if (!items.length) {
+                toast(`Aucun élément JS trouvé pour ${label}.`, 'err');
+                return;
+            }
+            if (!confirm(`Importer ${items.length} élément(s) « ${label} » depuis le JS vers MySQL (push-safe : les éléments déjà modifiés en admin sont préservés) ?`)) {
+                return;
+            }
+            try {
+                const res = await imp.importItems(kind, items, false);
+                toast(`${label} → SQL : ${res.inserted} ajouté(s), ${res.updated} mis à jour, ${res.skipped} protégé(s) ✔`, 'ok');
+            } catch (err) {
+                toast((err && err.message) || `Erreur lors de l'import SQL (${label}).`, 'err');
             }
         },
         toggleBadgeUnlock(id) {

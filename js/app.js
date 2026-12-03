@@ -3001,7 +3001,8 @@ function initMap() {
      * @returns {{x: number, y: number}} x en % de la largeur, y en px dans la piste
      */
     const LEVEL_SPACING = 130; // Distance verticale (px) entre deux niveaux
-    const TRACK_PADDING = 160; // Marge (px) en haut et en bas de la piste
+    // Marge haut/bas >= 50% de la hauteur d'écran pour que même les niveaux 1 et 100 soient centrés
+    const TRACK_PADDING = Math.max(180, Math.round(((typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 800) * 0.5));
     const trackHeight = TOTAL_LEVELS * LEVEL_SPACING + TRACK_PADDING * 2;
 
     function levelCoords(i) {
@@ -3339,37 +3340,94 @@ function initMap() {
      * @param {number} levelNumber - Numéro du niveau cible (1 à 6)
      * @param {boolean} animate    - true pour une transition animée, false pour immédiat
      */
-    function positionCharacter(levelNumber, animate) {
+    let activeCharacterLevel = 1;
+    let characterMoveTimer = null;
+
+    /**
+     * Positionne le personnage sur le niveau donné et maintient la caméra
+     * centrée sur lui pour voir la carte défiler à mesure qu'il avance.
+     *
+     * @param {number}  levelNumber - Numéro du niveau cible (1 à TOTAL_LEVELS)
+     * @param {boolean} animate     - true pour une transition animée, false pour immédiat
+     * @param {boolean} [center=true] - true pour centrer la carte sur le personnage
+     */
+    function positionCharacter(levelNumber, animate, center = true) {
         const character = document.getElementById('character');
         if (!character) return;
-        const { x, y } = levelCoords(levelNumber);
+        const clamped = Math.max(1, Math.min(TOTAL_LEVELS, Number(levelNumber) || 1));
+        activeCharacterLevel = clamped;
+        const { x, y } = levelCoords(clamped);
+
+        if (characterMoveTimer) {
+            clearTimeout(characterMoveTimer);
+            characterMoveTimer = null;
+        }
 
         if (animate) {
-            // Petit délai pour que la transition CSS ait le temps de s'appliquer
-            setTimeout(() => {
+            // Petit délai pour que la modale se ferme et que la transition CSS + caméra s'animent ensemble
+            characterMoveTimer = setTimeout(() => {
+                characterMoveTimer = null;
                 character.style.left = x + '%';
                 character.style.top  = y + 'px';
-            }, 100);
+                if (center !== false) scrollToLevel(clamped, true);
+            }, 120);
         } else {
             // Placement immédiat (ex: au chargement de la page)
             character.style.left = x + '%';
             character.style.top  = y + 'px';
+            if (center !== false) scrollToLevel(clamped, false);
         }
     }
 
     /**
-     * Fait défiler la piste pour centrer verticalement un niveau donné dans
-     * la fenêtre. Appelée une seule fois au chargement, sur le niveau courant
-     * — indispensable ici puisque la piste peut être bien plus haute que
-     * l'écran (jusqu'à 100 niveaux).
+     * Fait défiler la piste pour centrer verticalement le personnage (et son
+     * niveau) dans la zone visible sous l'en-tête.
      */
     function scrollToLevel(levelNumber, smooth) {
         const viewport = document.getElementById('level-map-viewport');
         if (!viewport) return;
-        const { y } = levelCoords(levelNumber);
-        const target = Math.max(0, y - viewport.clientHeight / 2);
+        const clamped = Math.max(1, Math.min(TOTAL_LEVELS, Number(levelNumber) || 1));
+        const { y } = levelCoords(clamped);
+        // Légèrement sous le milieu (52%) car le personnage se tient au-dessus du point y et le header est en haut
+        const maxScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+        const target = Math.max(0, Math.min(maxScroll, y - viewport.clientHeight * 0.52));
         viewport.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
     }
+
+    // Bouton discret « Recentrer » affiché uniquement si l'élève a scrollé loin du personnage
+    (function initMapRecenterControl() {
+        const viewport = document.getElementById('level-map-viewport');
+        if (!viewport) return;
+        let recenterBtn = document.getElementById('map-recenter-btn');
+        if (!recenterBtn) {
+            recenterBtn = document.createElement('button');
+            recenterBtn.type = 'button';
+            recenterBtn.id = 'map-recenter-btn';
+            recenterBtn.className = 'map-recenter-btn';
+            recenterBtn.hidden = true;
+            recenterBtn.setAttribute('aria-label', 'Recentrer la carte sur mon personnage');
+            recenterBtn.innerHTML = `${eqIcon('compass', 15, 'gold')}<span>Recentrer</span>`;
+            recenterBtn.addEventListener('click', () => {
+                scrollToLevel(activeCharacterLevel, true);
+            });
+            document.body.appendChild(recenterBtn);
+        }
+        const updateVisibility = () => {
+            const { y } = levelCoords(activeCharacterLevel);
+            const idealTop = Math.max(0, y - viewport.clientHeight * 0.52);
+            const dist = Math.abs(viewport.scrollTop - idealTop);
+            recenterBtn.hidden = dist < Math.max(180, viewport.clientHeight * 0.35);
+        };
+        viewport.addEventListener('scroll', updateVisibility, { passive: true });
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                scrollToLevel(activeCharacterLevel, false);
+                updateVisibility();
+            }, 120);
+        });
+    })();
 
     /**
      * Met à jour l'apparence visuelle de tous les boutons de niveau.
@@ -3377,8 +3435,9 @@ function initMap() {
      * Optimisé avec levelButtonsCache (évite 100 querySelector à chaque appel).
      *
      * @param {object} progress - Objet progression complet
+     * @param {{animateCharacter?: boolean, center?: boolean}} [opts]
      */
-    function renderLevels(progress) {
+    function renderLevels(progress, opts = {}) {
         const currentLevel = findCurrentLevel(progress); // Trouve le niveau courant
 
         for (let i = 1; i <= TOTAL_LEVELS; i++) {
@@ -3407,8 +3466,8 @@ function initMap() {
             }
         }
 
-        // Positionne le personnage sur le niveau courant
-        positionCharacter(currentLevel, false);
+        // Positionne le personnage sur le niveau courant et suit avec la caméra
+        positionCharacter(currentLevel, Boolean(opts.animateCharacter), opts.center !== false);
     }
 
     /* --- Chargement initial de la progression (asynchrone) --- */
@@ -3579,7 +3638,7 @@ function initMap() {
         }
 
         saveProgress(progress);
-        renderLevels(progress);
+        renderLevels(progress, { animateCharacter: true, center: true });
 
         if (clampedStars > 0 && !skipRewards) {
             Celebrate.confetti();

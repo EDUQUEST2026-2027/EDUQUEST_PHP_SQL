@@ -128,16 +128,16 @@ function eq_query(string $sql, array $params = []): PDOStatement
 function eq_table_exists(string $table): bool
 {
     static $cache = [];
-    if (array_key_exists($table, $cache)) {
-        return $cache[$table];
+    if (!empty($cache[$table])) {
+        return true;
     }
     try {
         eq_pdo()->query('SELECT 1 FROM ' . eq_sql_ident($table) . ' LIMIT 1');
         $cache[$table] = true;
+        return true;
     } catch (Throwable $e) {
-        $cache[$table] = false;
+        return false;
     }
-    return $cache[$table];
 }
 
 /**
@@ -152,8 +152,8 @@ function eq_column_exists(string $table, string $column): bool
 {
     static $cache = [];
     $key = $table . '.' . $column;
-    if (array_key_exists($key, $cache)) {
-        return $cache[$key];
+    if (!empty($cache[$key])) {
+        return true;
     }
     try {
         $st = eq_query(
@@ -161,11 +161,14 @@ function eq_column_exists(string $table, string $column): bool
             . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1',
             [$table, $column]
         );
-        $cache[$key] = ($st->fetchColumn() !== false);
+        if ($st->fetchColumn() !== false) {
+            $cache[$key] = true;
+            return true;
+        }
     } catch (Throwable $e) {
-        $cache[$key] = false;
+        // Colonne absente ou erreur transitoire
     }
-    return $cache[$key];
+    return false;
 }
 
 /**
@@ -198,6 +201,8 @@ function eq_db_health(): array
         'lecons_manuelles',
         'medias',
         'questions_bank',
+        'succes_config',
+        'regles_jeu_config',
         'logs_connexion',
         'logs_audit',
         'kv_counters',

@@ -49,6 +49,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/core/game-rules.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/quiz-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
@@ -56,6 +57,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/ai-provider.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/features/daily-quests.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/app.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/admin/js-sql-importer.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin/system-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin/questions-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin/logs-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>

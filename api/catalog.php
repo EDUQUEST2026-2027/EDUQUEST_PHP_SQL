@@ -24,7 +24,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../includes/bootstrap.php';
 
-eq_api_init();
+eq_api_init(524288);
 
 $admin = eq_current_user();
 if (!$admin || !eq_is_admin($admin)) {
@@ -32,7 +32,7 @@ if (!$admin || !eq_is_admin($admin)) {
 }
 $adminEmail = (string)$admin['email'];
 
-$in = eq_input();
+$in = eq_input(524288);
 $action = (string)($in['action'] ?? '');
 
 /**
@@ -42,7 +42,7 @@ $action = (string)($in['action'] ?? '');
  */
 function eq_catalog_push_safe_stats(): array
 {
-    $tables = ['niveaux_config', 'filieres_config', 'matieres_config', 'configuration_site', 'configuration_ia'];
+    $tables = ['niveaux_config', 'filieres_config', 'matieres_config', 'succes_config', 'regles_jeu_config', 'configuration_site', 'configuration_ia'];
     $out = [];
     foreach ($tables as $t) {
         if (!eq_table_exists($t)) {
@@ -89,6 +89,8 @@ switch ($action) {
             'levelsAll'   => eq_catalog_get_levels(true),
             'filieresAll' => eq_catalog_get_filieres(true),
             'subjectsAll' => eq_catalog_get_subjects(true),
+            'badgesAll'   => eq_catalog_get_badges(true),
+            'rulesAll'    => eq_catalog_get_rules(false),
         ]);
         break;
     }
@@ -234,6 +236,135 @@ switch ($action) {
             'ok'       => true,
             'aiConfig' => eq_catalog_get_ai_config(false, true),
         ]);
+        break;
+    }
+
+    case 'import_subjects_batch': {
+        $items = is_array($in['items'] ?? null) ? array_slice($in['items'], 0, 200) : [];
+        if (!$items) {
+            eq_fail('Aucune matière à importer.', 400);
+        }
+        $overwriteAdmin = !empty($in['overwriteAdmin']);
+        $res = eq_catalog_import_subjects($items, $overwriteAdmin);
+        eq_log_audit_event(
+            $adminEmail,
+            'catalog_import_subjects',
+            "Import JS → SQL matières : {$res['inserted']} ajoutée(s), {$res['updated']} mise(s) à jour, {$res['skipped']} protégée(s), {$res['rejected']} ignorée(s)",
+            'matieres_config'
+        );
+        eq_json([
+            'ok'       => true,
+            'inserted' => $res['inserted'],
+            'updated'  => $res['updated'],
+            'skipped'  => $res['skipped'],
+            'rejected' => $res['rejected'],
+            'total'    => count(eq_catalog_get_subjects(false)),
+            'db'       => eq_db_health(),
+            'pushSafe' => eq_catalog_push_safe_stats(),
+        ]);
+        break;
+    }
+
+    case 'import_badges_batch': {
+        $items = is_array($in['items'] ?? null) ? array_slice($in['items'], 0, 500) : [];
+        if (!$items) {
+            eq_fail('Aucun succès à importer.', 400);
+        }
+        if (!eq_table_exists('succes_config')) {
+            if (!function_exists('eq_run_safe_migrations')) {
+                require_once __DIR__ . '/../outils/migrate.php';
+            }
+            eq_run_safe_migrations(null, false);
+        }
+        $overwriteAdmin = !empty($in['overwriteAdmin']);
+        $res = eq_catalog_import_badges($items, $overwriteAdmin);
+        eq_log_audit_event(
+            $adminEmail,
+            'catalog_import_badges',
+            "Import JS → SQL succès : {$res['inserted']} ajouté(s), {$res['updated']} mis à jour, {$res['skipped']} protégé(s), {$res['rejected']} ignoré(s)",
+            'succes_config'
+        );
+        eq_json([
+            'ok'       => true,
+            'inserted' => $res['inserted'],
+            'updated'  => $res['updated'],
+            'skipped'  => $res['skipped'],
+            'rejected' => $res['rejected'],
+            'total'    => count(eq_catalog_get_badges(false)),
+            'db'       => eq_db_health(),
+            'pushSafe' => eq_catalog_push_safe_stats(),
+        ]);
+        break;
+    }
+
+    case 'import_rules_batch': {
+        $items = is_array($in['items'] ?? null) ? array_slice($in['items'], 0, 500) : [];
+        if (!$items) {
+            eq_fail('Aucune règle de jeu à importer.', 400);
+        }
+        if (!eq_table_exists('regles_jeu_config')) {
+            if (!function_exists('eq_run_safe_migrations')) {
+                require_once __DIR__ . '/../outils/migrate.php';
+            }
+            eq_run_safe_migrations(null, false);
+        }
+        $overwriteAdmin = !empty($in['overwriteAdmin']);
+        $res = eq_catalog_import_rules($items, $overwriteAdmin);
+        eq_log_audit_event(
+            $adminEmail,
+            'catalog_import_rules',
+            "Import JS → SQL règles : {$res['inserted']} ajoutée(s), {$res['updated']} mise(s) à jour, {$res['skipped']} protégée(s), {$res['rejected']} ignorée(s)",
+            'regles_jeu_config'
+        );
+        eq_json([
+            'ok'       => true,
+            'inserted' => $res['inserted'],
+            'updated'  => $res['updated'],
+            'skipped'  => $res['skipped'],
+            'rejected' => $res['rejected'],
+            'total'    => count(eq_catalog_get_rules(true)),
+            'db'       => eq_db_health(),
+            'pushSafe' => eq_catalog_push_safe_stats(),
+        ]);
+        break;
+    }
+
+    case 'save_badge': {
+        $badge = is_array($in['badge'] ?? null) ? $in['badge'] : $in;
+        if (!eq_catalog_save_badge($badge, true)) {
+            eq_fail('Impossible d\'enregistrer ce succès.', 400);
+        }
+        $id = trim((string)($badge['id'] ?? ''));
+        eq_log_audit_event($adminEmail, 'catalog_save_badge', 'Succès enregistré : ' . $id, 'succes_config:' . $id);
+        eq_json(['ok' => true, 'badges' => eq_catalog_get_badges(false)]);
+        break;
+    }
+
+    case 'delete_badge': {
+        $id = trim((string)($in['id'] ?? ''));
+        if ($id === '' || !eq_catalog_delete_badge($id)) {
+            eq_fail('Succès introuvable.', 404);
+        }
+        eq_log_audit_event($adminEmail, 'catalog_delete_badge', 'Succès masqué (push-safe) : ' . $id, 'succes_config:' . $id);
+        eq_json(['ok' => true, 'badges' => eq_catalog_get_badges(false)]);
+        break;
+    }
+
+    case 'save_rule': {
+        $rule = is_array($in['rule'] ?? null) ? $in['rule'] : $in;
+        $cle = trim((string)($rule['key'] ?? $rule['cle'] ?? ''));
+        if ($cle === '' || (!array_key_exists('value', $rule) && !array_key_exists('valeur', $rule))) {
+            eq_fail('Clé et valeur de règle requises.', 400);
+        }
+        $val = array_key_exists('value', $rule) ? $rule['value'] : $rule['valeur'];
+        $cat = (string)($rule['category'] ?? $rule['categorie'] ?? 'gameplay');
+        $desc = (string)($rule['description'] ?? '');
+        $actif = !array_key_exists('active', $rule) || !empty($rule['active']);
+        if (!eq_catalog_save_rule($cle, $val, $cat, $desc, $actif, true)) {
+            eq_fail('Impossible d\'enregistrer cette règle.', 400);
+        }
+        eq_log_audit_event($adminEmail, 'catalog_save_rule', 'Règle enregistrée : ' . $cle, 'regles_jeu_config:' . $cle);
+        eq_json(['ok' => true, 'rules' => eq_catalog_get_rules(false)]);
         break;
     }
 

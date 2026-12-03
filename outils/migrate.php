@@ -268,6 +268,22 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             'cree_le'            => 'ADD COLUMN `cree_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
             'modifie_le'         => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
         ],
+        'succes_config' => [
+            'condition_expr'    => 'ADD COLUMN `condition_expr` VARCHAR(255) DEFAULT NULL',
+            'ordre'             => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 100',
+            'actif'             => 'ADD COLUMN `actif` TINYINT(1) NOT NULL DEFAULT 1',
+            'est_custom'        => 'ADD COLUMN `est_custom` TINYINT(1) NOT NULL DEFAULT 0',
+            'supprime'          => 'ADD COLUMN `supprime` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_le'        => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
+        ],
+        'regles_jeu_config' => [
+            'categorie'         => "ADD COLUMN `categorie` VARCHAR(50) NOT NULL DEFAULT 'gameplay'",
+            'description'       => 'ADD COLUMN `description` VARCHAR(255) DEFAULT NULL',
+            'actif'             => 'ADD COLUMN `actif` TINYINT(1) NOT NULL DEFAULT 1',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
+            'modifie_le'        => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
+        ],
     ];
 
     foreach ($columnMigrations as $table => $cols) {

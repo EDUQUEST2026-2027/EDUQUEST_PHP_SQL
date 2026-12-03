@@ -554,6 +554,381 @@ function eq_catalog_save_subject(array $sub): bool
 }
 
 /**
+ * Importe par lots des matières issues de JS/JSON dans `matieres_config` (push-safe).
+ *
+ * @param array<int, array<string, mixed>> $items          Liste de matières
+ * @param bool                             $overwriteAdmin Si false, préserve les lignes `modifie_par_admin = 1` / `supprime = 1`
+ * @return array{inserted: int, updated: int, skipped: int, rejected: int}
+ */
+function eq_catalog_import_subjects(array $items, bool $overwriteAdmin = false): array
+{
+    $res = ['inserted' => 0, 'updated' => 0, 'skipped' => 0, 'rejected' => 0];
+    if (!eq_table_exists('matieres_config')) {
+        return $res;
+    }
+    $hasV3Cols = eq_column_exists('matieres_config', 'modifie_par_admin');
+    $now = eq_now();
+    foreach (array_values($items) as $idx => $sub) {
+        if (!is_array($sub)) {
+            $res['rejected']++;
+            continue;
+        }
+        $id = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($sub['id'] ?? ''))) ?? '';
+        $nom = eq_str_sub(trim((string)($sub['name'] ?? $sub['nom'] ?? '')), 0, 100);
+        if ($id === '' || strlen($id) > 50 || $nom === '') {
+            $res['rejected']++;
+            continue;
+        }
+        $existing = eq_query(
+            $hasV3Cols ? 'SELECT id, modifie_par_admin, supprime FROM matieres_config WHERE id = ?' : 'SELECT id FROM matieres_config WHERE id = ?',
+            [$id]
+        )->fetch();
+        if ($existing && !$overwriteAdmin && $hasV3Cols && (!empty($existing['modifie_par_admin']) || !empty($existing['supprime']))) {
+            $res['skipped']++;
+            continue;
+        }
+        $icone = eq_str_sub(trim((string)($sub['icon'] ?? $sub['icone'] ?? $sub['island'] ?? 'Image/ile/maths.svg')), 0, 100);
+        $bandRaw = (string)($sub['band'] ?? $sub['bande'] ?? 'all');
+        $bande = in_array($bandRaw, ['all', 'college', 'lycee'], true) ? $bandRaw : 'all';
+        $classes = is_array($sub['allowedNiveaux'] ?? $sub['classes'] ?? null)
+            ? array_values(array_map('strval', $sub['allowedNiveaux'] ?? $sub['classes']))
+            : ['6eme', '5eme', '4eme', '3eme'];
+        $filieres = is_array($sub['allowedFilieres'] ?? $sub['filieres'] ?? null)
+            ? array_values(array_map('strval', $sub['allowedFilieres'] ?? $sub['filieres']))
+            : ['all'];
+        $specs = is_array($sub['specialtyFilieres'] ?? $sub['specialites'] ?? null)
+            ? array_values(array_map('strval', $sub['specialtyFilieres'] ?? $sub['specialites']))
+            : [];
+        $row = [
+            'id'            => $id,
+            'nom'           => $nom,
+            'icone'         => $icone,
+            'bande'         => $bande,
+            'classes_json'  => json_encode($classes, JSON_UNESCAPED_UNICODE),
+            'filieres_json' => json_encode($filieres, JSON_UNESCAPED_UNICODE),
+            'active'        => array_key_exists('enabled', $sub) ? (!empty($sub['enabled']) ? 1 : 0) : (array_key_exists('active', $sub) ? (!empty($sub['active']) ? 1 : 0) : 1),
+            'est_custom'    => !empty($sub['isCustom']) || !empty($sub['est_custom']) ? 1 : 0,
+            'description'   => eq_str_sub(trim((string)($sub['desc'] ?? $sub['description'] ?? '')), 0, 1000),
+            'modifie_le'    => $now,
+        ];
+        if ($hasV3Cols) {
+            $row['specialites_json'] = json_encode($specs, JSON_UNESCAPED_UNICODE);
+            $row['ordre'] = max(0, min(9999, (int)($sub['order'] ?? $sub['ordre'] ?? ($idx + 1))));
+            $row['supprime'] = 0;
+            $row['modifie_par_admin'] = $overwriteAdmin ? 1 : 0;
+        }
+        eq_upsert('matieres_config', $row, ['id']);
+        if ($existing) {
+            $res['updated']++;
+        } else {
+            $res['inserted']++;
+        }
+    }
+    eq_catalog_reset_cache();
+    return $res;
+}
+
+/* ---------------------------------------------------------------------------
+   SUCCÈS / BADGES (`succes_config`) — LECTURE, SAUVEGARDE & IMPORT JS → SQL
+   --------------------------------------------------------------------------- */
+
+/**
+ * Retourne les succès stockés dans `succes_config`.
+ *
+ * @param bool $includeDeleted Inclut les succès supprimés logiquement (admin)
+ * @return array<int, array<string, mixed>>
+ */
+function eq_catalog_get_badges(bool $includeDeleted = false): array
+{
+    $cacheKey = 'badges_' . ($includeDeleted ? 'all' : 'active');
+    return eq_catalog_cached($cacheKey, static function () use ($includeDeleted): array {
+        if (!eq_table_exists('succes_config')) {
+            return [];
+        }
+        try {
+            $sql = 'SELECT id, icone, nom, description, categorie, bande, filieres_json, condition_expr, '
+                . 'ordre, actif, est_custom, supprime, modifie_par_admin '
+                . 'FROM succes_config '
+                . ($includeDeleted ? '' : 'WHERE supprime = 0 ')
+                . 'ORDER BY ordre ASC, id ASC';
+            $rows = eq_query($sql)->fetchAll();
+            $out = [];
+            foreach ($rows as $r) {
+                $fil = json_decode((string)$r['filieres_json'], true);
+                $out[] = [
+                    'id'              => (string)$r['id'],
+                    'icon'            => (string)$r['icone'],
+                    'name'            => (string)$r['nom'],
+                    'desc'            => (string)($r['description'] ?? ''),
+                    'category'        => (string)$r['categorie'],
+                    'band'            => (string)$r['bande'],
+                    'allowedFilieres' => is_array($fil) && $fil ? array_values($fil) : ['all'],
+                    'condition'       => (string)($r['condition_expr'] ?? ''),
+                    'order'           => (int)$r['ordre'],
+                    'disabled'        => empty($r['actif']),
+                    'isCustom'        => !empty($r['est_custom']),
+                    'deleted'         => !empty($r['supprime']),
+                    'modifiedByAdmin' => !empty($r['modifie_par_admin']),
+                ];
+            }
+            return $out;
+        } catch (Throwable $e) {
+            return [];
+        }
+    });
+}
+
+/**
+ * Enregistre (crée ou met à jour) un succès dans `succes_config`.
+ *
+ * @param array<string, mixed> $badge  Définition du succès
+ * @param bool                 $asAdmin Marque `modifie_par_admin = 1`
+ * @return bool
+ */
+function eq_catalog_save_badge(array $badge, bool $asAdmin = true): bool
+{
+    if (!eq_table_exists('succes_config')) {
+        return false;
+    }
+    $id = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($badge['id'] ?? ''))) ?? '';
+    $nom = eq_str_sub(trim((string)($badge['name'] ?? $badge['nom'] ?? '')), 0, 150);
+    if ($id === '' || strlen($id) > 80 || $nom === '') {
+        return false;
+    }
+    $bandRaw = (string)($badge['band'] ?? $badge['bande'] ?? 'all');
+    $bande = in_array($bandRaw, ['all', 'college', 'lycee'], true) ? $bandRaw : 'all';
+    $filieres = is_array($badge['allowedFilieres'] ?? $badge['filieres'] ?? null)
+        ? array_values(array_map('strval', $badge['allowedFilieres'] ?? $badge['filieres']))
+        : ['all'];
+    if (!$filieres) {
+        $filieres = ['all'];
+    }
+    $actif = array_key_exists('disabled', $badge)
+        ? (empty($badge['disabled']) ? 1 : 0)
+        : (array_key_exists('actif', $badge) ? (!empty($badge['actif']) ? 1 : 0) : 1);
+
+    eq_upsert('succes_config', [
+        'id'                => $id,
+        'icone'             => eq_str_sub(trim((string)($badge['icon'] ?? $badge['icone'] ?? '🏆')), 0, 30) ?: '🏆',
+        'nom'               => $nom,
+        'description'       => eq_str_sub(trim((string)($badge['desc'] ?? $badge['description'] ?? '')), 0, 1000),
+        'categorie'         => eq_str_sub(trim((string)($badge['category'] ?? $badge['categorie'] ?? 'progression')), 0, 50) ?: 'progression',
+        'bande'             => $bande,
+        'filieres_json'     => json_encode($filieres, JSON_UNESCAPED_UNICODE),
+        'condition_expr'    => eq_str_sub(trim((string)($badge['condition'] ?? $badge['condition_expr'] ?? '')), 0, 255) ?: null,
+        'ordre'             => max(0, min(9999, (int)($badge['order'] ?? $badge['ordre'] ?? 100))),
+        'actif'             => $actif,
+        'est_custom'        => !empty($badge['isCustom']) || !empty($badge['est_custom']) ? 1 : 0,
+        'supprime'          => 0,
+        'modifie_par_admin' => $asAdmin ? 1 : 0,
+        'modifie_le'        => eq_now(),
+    ], ['id']);
+    eq_catalog_reset_cache();
+    return true;
+}
+
+/**
+ * Suppression logique (push-safe) d'un succès dans `succes_config`.
+ *
+ * @param string $id Identifiant du succès
+ * @return bool
+ */
+function eq_catalog_delete_badge(string $id): bool
+{
+    if (!eq_table_exists('succes_config') || !preg_match('/^[a-zA-Z0-9_-]{1,80}$/', $id)) {
+        return false;
+    }
+    eq_query(
+        'UPDATE succes_config SET supprime = 1, actif = 0, modifie_par_admin = 1, modifie_le = ? WHERE id = ?',
+        [eq_now(), $id]
+    );
+    eq_catalog_reset_cache();
+    return true;
+}
+
+/**
+ * Importe par lots des succès issus de JS/JSON dans `succes_config` (push-safe).
+ *
+ * @param array<int, array<string, mixed>> $items          Liste de succès
+ * @param bool                             $overwriteAdmin Si false, préserve les lignes modifiées/supprimées en admin
+ * @return array{inserted: int, updated: int, skipped: int, rejected: int}
+ */
+function eq_catalog_import_badges(array $items, bool $overwriteAdmin = false): array
+{
+    $res = ['inserted' => 0, 'updated' => 0, 'skipped' => 0, 'rejected' => 0];
+    if (!eq_table_exists('succes_config')) {
+        return $res;
+    }
+    foreach (array_values($items) as $idx => $badge) {
+        if (!is_array($badge)) {
+            $res['rejected']++;
+            continue;
+        }
+        $id = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($badge['id'] ?? ''))) ?? '';
+        $nom = trim((string)($badge['name'] ?? $badge['nom'] ?? ''));
+        if ($id === '' || strlen($id) > 80 || $nom === '') {
+            $res['rejected']++;
+            continue;
+        }
+        $existing = eq_query('SELECT id, modifie_par_admin, supprime FROM succes_config WHERE id = ?', [$id])->fetch();
+        if ($existing && !$overwriteAdmin && (!empty($existing['modifie_par_admin']) || !empty($existing['supprime']))) {
+            $res['skipped']++;
+            continue;
+        }
+        if (!isset($badge['order']) && !isset($badge['ordre'])) {
+            $badge['order'] = $idx + 1;
+        }
+        if (eq_catalog_save_badge($badge, $overwriteAdmin)) {
+            if ($existing) {
+                $res['updated']++;
+            } else {
+                $res['inserted']++;
+            }
+        } else {
+            $res['rejected']++;
+        }
+    }
+    eq_catalog_reset_cache();
+    return $res;
+}
+
+/* ---------------------------------------------------------------------------
+   RÈGLES DE JEU (`regles_jeu_config`) — LECTURE, SAUVEGARDE & IMPORT JS → SQL
+   --------------------------------------------------------------------------- */
+
+/**
+ * Retourne les règles de jeu enregistrées dans `regles_jeu_config`.
+ *
+ * @param bool $onlyActive Ne retourne que les règles actives
+ * @return array<string, array<string, mixed>> Dictionnaire `cle => { key, category, value, description, active, modifiedByAdmin }`
+ */
+function eq_catalog_get_rules(bool $onlyActive = true): array
+{
+    $cacheKey = 'game_rules_' . ($onlyActive ? 'active' : 'all');
+    return eq_catalog_cached($cacheKey, static function () use ($onlyActive): array {
+        if (!eq_table_exists('regles_jeu_config')) {
+            return [];
+        }
+        try {
+            $sql = 'SELECT cle, categorie, valeur_json, description, actif, modifie_par_admin '
+                . 'FROM regles_jeu_config '
+                . ($onlyActive ? 'WHERE actif = 1 ' : '')
+                . 'ORDER BY categorie ASC, cle ASC';
+            $rows = eq_query($sql)->fetchAll();
+            $out = [];
+            foreach ($rows as $r) {
+                $decoded = json_decode((string)$r['valeur_json'], true);
+                if (json_last_error() !== JSON_ERROR_NONE) {
+                    $decoded = eq_catalog_cast_value((string)$r['valeur_json']);
+                }
+                $cle = (string)$r['cle'];
+                $out[$cle] = [
+                    'key'             => $cle,
+                    'category'        => (string)$r['categorie'],
+                    'value'           => $decoded,
+                    'description'     => (string)($r['description'] ?? ''),
+                    'active'          => !empty($r['actif']),
+                    'modifiedByAdmin' => !empty($r['modifie_par_admin']),
+                ];
+            }
+            return $out;
+        } catch (Throwable $e) {
+            return [];
+        }
+    });
+}
+
+/**
+ * Enregistre une règle de jeu dans `regles_jeu_config`.
+ *
+ * @param string $cle         Identifiant unique de la règle (ex. `rewards.xpBase`, `combo.multipliers`, `quests.pool`)
+ * @param mixed  $valeur      Valeur typée (scalaire, tableau ou objet associatif sérialisé en JSON)
+ * @param string $categorie   Catégorie (`rewards` | `chrono` | `combo` | `stars` | `boosters` | `quests` | `gameplay`)
+ * @param string $description Description lisible
+ * @param bool   $actif       Règle active
+ * @param bool   $asAdmin     Marque `modifie_par_admin = 1`
+ * @return bool
+ */
+function eq_catalog_save_rule(
+    string $cle,
+    $valeur,
+    string $categorie = 'gameplay',
+    string $description = '',
+    bool $actif = true,
+    bool $asAdmin = true
+): bool {
+    if (!eq_table_exists('regles_jeu_config')) {
+        return false;
+    }
+    $cle = preg_replace('/[^a-zA-Z0-9_.-]/', '', trim($cle)) ?? '';
+    if ($cle === '' || strlen($cle) > 100) {
+        return false;
+    }
+    $encoded = json_encode($valeur, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    if (!is_string($encoded)) {
+        return false;
+    }
+    eq_upsert('regles_jeu_config', [
+        'cle'               => $cle,
+        'categorie'         => eq_str_sub(trim($categorie) ?: 'gameplay', 0, 50),
+        'valeur_json'       => $encoded,
+        'description'       => eq_str_sub(trim($description), 0, 255) ?: null,
+        'actif'             => $actif ? 1 : 0,
+        'modifie_par_admin' => $asAdmin ? 1 : 0,
+        'modifie_le'        => eq_now(),
+    ], ['cle']);
+    eq_catalog_reset_cache();
+    return true;
+}
+
+/**
+ * Importe par lots des règles de jeu (issues de JS/JSON) dans `regles_jeu_config` (push-safe).
+ *
+ * @param array<int, array<string, mixed>> $items          Liste `{ key|cle, value|valeur, category|categorie?, description?, active? }`
+ * @param bool                             $overwriteAdmin Si false, préserve les lignes `modifie_par_admin = 1`
+ * @return array{inserted: int, updated: int, skipped: int, rejected: int}
+ */
+function eq_catalog_import_rules(array $items, bool $overwriteAdmin = false): array
+{
+    $res = ['inserted' => 0, 'updated' => 0, 'skipped' => 0, 'rejected' => 0];
+    if (!eq_table_exists('regles_jeu_config')) {
+        return $res;
+    }
+    foreach ($items as $item) {
+        if (!is_array($item)) {
+            $res['rejected']++;
+            continue;
+        }
+        $cle = preg_replace('/[^a-zA-Z0-9_.-]/', '', trim((string)($item['key'] ?? $item['cle'] ?? $item['id'] ?? ''))) ?? '';
+        if ($cle === '' || strlen($cle) > 100 || (!array_key_exists('value', $item) && !array_key_exists('valeur', $item))) {
+            $res['rejected']++;
+            continue;
+        }
+        $val = array_key_exists('value', $item) ? $item['value'] : $item['valeur'];
+        $cat = (string)($item['category'] ?? $item['categorie'] ?? 'gameplay');
+        $desc = (string)($item['description'] ?? $item['desc'] ?? '');
+        $actif = array_key_exists('active', $item) ? !empty($item['active']) : (!array_key_exists('actif', $item) || !empty($item['actif']));
+
+        $existing = eq_query('SELECT cle, modifie_par_admin FROM regles_jeu_config WHERE cle = ?', [$cle])->fetch();
+        if ($existing && !$overwriteAdmin && !empty($existing['modifie_par_admin'])) {
+            $res['skipped']++;
+            continue;
+        }
+        if (eq_catalog_save_rule($cle, $val, $cat, $desc, $actif, $overwriteAdmin)) {
+            if ($existing) {
+                $res['updated']++;
+            } else {
+                $res['inserted']++;
+            }
+        } else {
+            $res['rejected']++;
+        }
+    }
+    eq_catalog_reset_cache();
+    return $res;
+}
+
+/**
  * Suppression logique (push-safe) d'une matière dans `matieres_config`.
  *
  * @param string $id Identifiant de matière
@@ -794,6 +1169,49 @@ function eq_catalog_sync_from_admin_data(array $adminData): void
                 }
             }
         }
+
+        // Succès : overrides + customs dans succes_config
+        if (isset($adminData['badges']) && is_array($adminData['badges']) && eq_table_exists('succes_config')) {
+            if (isset($adminData['badges']['overrides']) && is_array($adminData['badges']['overrides'])) {
+                foreach ($adminData['badges']['overrides'] as $bid => $ov) {
+                    if (!is_string($bid) || !preg_match('/^[a-zA-Z0-9_-]{1,80}$/', $bid) || !is_array($ov)) {
+                        continue;
+                    }
+                    if (!empty($ov['_deleted'])) {
+                        eq_catalog_delete_badge($bid);
+                        continue;
+                    }
+                    if (!empty($ov['name'])) {
+                        $ov['id'] = $bid;
+                        eq_catalog_save_badge($ov, true);
+                    }
+                }
+            }
+            if (isset($adminData['badges']['customs']) && is_array($adminData['badges']['customs'])) {
+                foreach ($adminData['badges']['customs'] as $idx => $cb) {
+                    if (!is_array($cb) || empty($cb['id'])) {
+                        continue;
+                    }
+                    $cb['isCustom'] = true;
+                    $cb['order'] = 200 + (int)$idx;
+                    eq_catalog_save_badge($cb, true);
+                }
+            }
+        }
+
+        // Règles de jeu : barème récompenses & pool de quêtes dans regles_jeu_config
+        if (eq_table_exists('regles_jeu_config')) {
+            if (isset($adminData['rewards']) && is_array($adminData['rewards'])) {
+                foreach ($adminData['rewards'] as $rk => $rv) {
+                    if (is_string($rk) && $rk !== '') {
+                        eq_catalog_save_rule('rewards.' . $rk, $rv, 'rewards', 'Paramètre récompense ' . $rk, true, true);
+                    }
+                }
+            }
+            if (isset($adminData['questPool']) && is_array($adminData['questPool'])) {
+                eq_catalog_save_rule('quests.pool', array_values($adminData['questPool']), 'quests', 'Pool des quêtes quotidiennes', true, true);
+            }
+        }
     } catch (Throwable $e) {
         // Ne bloque jamais la sauvegarde principale si une table secondaire n'est pas encore migrée
     }
@@ -838,6 +1256,8 @@ function eq_catalog_public_payload(bool $isAdmin = false, string $scope = 'full'
         'levels'                 => eq_catalog_get_levels(false),
         'filieres'               => eq_catalog_get_filieres(false),
         'subjects'               => eq_catalog_get_subjects(false),
+        'badges'                 => eq_catalog_get_badges(false),
+        'gameRules'              => eq_catalog_get_rules(true),
         'siteConfig'             => eq_catalog_get_site_config(),
         'sqlOnlyQuestions'       => !empty($ai['sqlOnlyQuestions']),
         'autoSaveGeneratedToSql' => !array_key_exists('autoSaveGeneratedToSql', $ai) || !empty($ai['autoSaveGeneratedToSql']),
