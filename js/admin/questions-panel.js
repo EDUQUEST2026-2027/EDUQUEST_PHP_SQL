@@ -236,15 +236,21 @@
     function extractFallbackLessons(matiere, level) {
         const out = [];
         try {
-            if (typeof QuestionBank !== 'undefined' && typeof QuestionBank.getLessons === 'function') {
-                const list = QuestionBank.getLessons(matiere, level);
-                if (Array.isArray(list)) {
-                    list.forEach(item => {
-                        if (item && typeof item === 'object' && item.q) {
-                            out.push(Object.assign({ matiere, level }, item));
-                        }
-                    });
+            let list = null;
+            if (typeof QuestionBank !== 'undefined') {
+                if (typeof QuestionBank.extend === 'function') {
+                    const ext = QuestionBank.extend({ id: matiere, name: matiere, lessons: [] }, 100, level);
+                    list = ext && Array.isArray(ext.lessons) ? ext.lessons : null;
+                } else if (typeof QuestionBank.getQuestionsForNiveau === 'function') {
+                    list = QuestionBank.getQuestionsForNiveau(matiere, level);
                 }
+            }
+            if (Array.isArray(list)) {
+                list.forEach(item => {
+                    if (item && typeof item === 'object' && item.q && !item._lazyPlaceholder) {
+                        out.push(Object.assign({ matiere, level }, item));
+                    }
+                });
             }
         } catch { /* fallback */ }
 
@@ -690,7 +696,7 @@
 
     async function notifyGameBankRefresh() {
         if (typeof window.EduQuestRefreshBank === 'function') {
-            try { await window.EduQuestRefreshBank(); } catch { /* optionnel */ }
+            try { await window.EduQuestRefreshBank(null, null, null, true); } catch { /* optionnel */ }
         }
     }
 

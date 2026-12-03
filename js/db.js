@@ -62,7 +62,10 @@ const DB = (() => {
     // Booléen pratique : vrai uniquement si une API REST externe (API_URL) est configurée
     const USE_API = API_URL !== null;
 
-    const SERVER = (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.apiBase)
+    const SERVER = (typeof window !== 'undefined'
+        && window.EDUQUEST_SERVER
+        && window.EDUQUEST_SERVER.dbMode !== 'fallback'
+        && window.EDUQUEST_SERVER.apiBase)
         ? window.EDUQUEST_SERVER
         : null;
     // Cache mémoire de la dernière liste de membres renvoyée par api/members.php

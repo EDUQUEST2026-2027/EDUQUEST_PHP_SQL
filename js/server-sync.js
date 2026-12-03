@@ -188,7 +188,7 @@
         for (let i = 0; i < LS.length; i++) {
             const k = LS.key(i);
             if (!k || pending[k] !== undefined || Object.prototype.hasOwnProperty.call(incoming, k)) continue;
-            if (GLOBAL_KEYS.indexOf(k) !== -1 || (!keepMissingUserKeys && isUserKey(k))) stale.push(k);
+            if (!keepMissingUserKeys && (GLOBAL_KEYS.indexOf(k) !== -1 || isUserKey(k))) stale.push(k);
         }
         stale.forEach(del);
         if (generatedAt && !keepMissingUserKeys) set(STAMP_KEY, String(generatedAt));

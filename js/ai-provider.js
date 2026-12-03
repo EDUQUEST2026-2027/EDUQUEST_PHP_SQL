@@ -263,7 +263,7 @@
     function getServerConfig() {
         const w = (typeof window !== 'undefined') ? window : root;
         const srv = w && w.EDUQUEST_SERVER;
-        return (srv && typeof srv.apiBase === 'string' && srv.apiBase) ? srv : null;
+        return (srv && srv.dbMode !== 'fallback' && typeof srv.apiBase === 'string' && srv.apiBase) ? srv : null;
     }
 
     function getServerCsrf(srv) {

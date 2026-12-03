@@ -6,9 +6,35 @@
    eq_head_bridge(true, $eqMapSubject) charge uniquement la matière active.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
-$eqMapSubject = (isset($_GET['matiere']) && is_string($_GET['matiere']) && preg_match('/^[a-zA-Z0-9_-]{1,100}$/', trim($_GET['matiere'])))
-    ? trim($_GET['matiere'])
-    : null;
+$eqMapRawSubject = (isset($_GET['matiere']) && is_string($_GET['matiere'])) ? trim($_GET['matiere']) : '';
+$eqMapSubject = null;
+if ($eqMapRawSubject !== '' && eq_db_ready()) {
+    $eqLower = function_exists('mb_strtolower') ? mb_strtolower($eqMapRawSubject, 'UTF-8') : strtolower($eqMapRawSubject);
+    $eqStaticMap = [
+        'mathématiques' => 'maths', 'mathematiques' => 'maths', 'français' => 'francais',
+        'géographie' => 'geo', 'geographie' => 'geo', 'technologie' => 'techno',
+        'philosophie' => 'philo', 'philo' => 'philo', 'arts & musique' => 'arts', 'arts' => 'arts',
+        'nsi & numérique' => 'nsi', 'ses (économie)' => 'ses', 'hggsp (géopolitique)' => 'hggsp',
+        "sciences de l'ingénieur" => 'si', 'management & gestion' => 'msgn', 'droit & économie' => 'droit_eco',
+        'mercatique (marketing)' => 'mercatique', 'i2d (innovation & éco)' => 'i2d', 'sin (info & numérique)' => 'sin',
+        'cybersécurité' => 'cybersecurite', 'réseaux & systèmes' => 'reseaux',
+    ];
+    foreach (eq_catalog_get_subjects(false) as $eqSub) {
+        $sid = (string)($eqSub['id'] ?? '');
+        $sname = (string)($eqSub['name'] ?? '');
+        $sidLow = strtolower($sid);
+        $snameLow = function_exists('mb_strtolower') ? mb_strtolower($sname, 'UTF-8') : strtolower($sname);
+        if ($eqLower === $sidLow || $eqLower === $snameLow) {
+            $eqMapSubject = $sid;
+            break;
+        }
+    }
+    if ($eqMapSubject === null && isset($eqStaticMap[$eqLower])) {
+        $eqMapSubject = $eqStaticMap[$eqLower];
+    } elseif ($eqMapSubject === null && preg_match('/^[a-z0-9_-]{1,80}$/', $eqMapRawSubject)) {
+        $eqMapSubject = $eqMapRawSubject;
+    }
+}
 $eqMapUser = eq_current_user();
 $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUser['niveau']))
     ? trim($eqMapUser['niveau'])

@@ -2525,7 +2525,15 @@ const AdminStore = (() => {
     function getAiConfig() {
         const data = _data();
         const sqlCat = _sqlCatalog();
-        const sqlAi = (sqlCat && sqlCat.aiConfig && typeof sqlCat.aiConfig === 'object') ? sqlCat.aiConfig : {};
+        const sqlAi = (sqlCat && sqlCat.aiConfig && typeof sqlCat.aiConfig === 'object')
+            ? Object.assign({}, sqlCat.aiConfig)
+            : {};
+        if (sqlCat && typeof sqlCat.sqlOnlyQuestions === 'boolean' && sqlAi.sqlOnlyQuestions === undefined) {
+            sqlAi.sqlOnlyQuestions = sqlCat.sqlOnlyQuestions;
+        }
+        if (sqlCat && typeof sqlCat.autoSaveGeneratedToSql === 'boolean' && sqlAi.autoSaveGeneratedToSql === undefined) {
+            sqlAi.autoSaveGeneratedToSql = sqlCat.autoSaveGeneratedToSql;
+        }
         const merged = Object.assign(_clone(DEFAULT_AI_CONFIG), sqlAi, data.aiConfig || {});
         merged.providers = Array.isArray(merged.providers)
             ? merged.providers.map((p, i) => _normalizeAiProvider(p, i)).filter(Boolean)

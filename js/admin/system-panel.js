@@ -106,7 +106,7 @@
         });
         const data = await res.json().catch(() => null);
         if (data && typeof data.csrf === 'string' && data.csrf) {
-            if (window.EduSync) window.EduSync.csrf = data.csrf;
+            if (window.EduSync && typeof window.EduSync.setCsrf === 'function') window.EduSync.setCsrf(data.csrf);
             if (window.EDUQUEST_SERVER) window.EDUQUEST_SERVER.csrf = data.csrf;
         }
         if (!res.ok || !data || data.ok === false) {
@@ -383,7 +383,11 @@
             try {
                 const res = await api.post('ai.php', { action: 'test' });
                 state.aiTestResult = res;
-                api.toast('Connexion n8n / IA validée ✔', 'ok');
+                if (res && res.ok) {
+                    api.toast('Connexion n8n / IA validée ✔', 'ok');
+                } else {
+                    api.toast((res && res.error) ? res.error : 'Test n8n / IA en échec', 'err');
+                }
             } catch (err) {
                 state.aiTestResult = { ok: false, error: (err && err.message) ? err.message : 'Échec du test IA.' };
                 api.toast('Test n8n / IA en échec', 'err');
@@ -398,8 +402,9 @@
                 state.busyAction = 'refresh_bank';
                 render();
                 try {
-                    const list = await window.EduQuestRefreshBank();
-                    api.toast(`Cache questions SQL actualisé (${Array.isArray(list) ? list.length : 0} question(s)) ✔`, 'ok');
+                    const count = await window.EduQuestRefreshBank(null, null, null, true);
+                    const total = typeof count === 'number' ? count : (Array.isArray(count) ? count.length : 0);
+                    api.toast(`Cache questions SQL actualisé (${total} question(s)) ✔`, 'ok');
                 } catch (err) {
                     api.toast((err && err.message) || 'Impossible d\'actualiser la banque SQL.', 'err');
                 } finally {

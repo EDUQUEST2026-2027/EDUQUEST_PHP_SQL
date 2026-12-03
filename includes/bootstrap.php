@@ -426,7 +426,7 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
     if (!eq_db_ready()) {
         $fallbackJson = json_encode([
             'dbMode'       => 'fallback',
-            'apiBase'      => 'api/',
+            'apiBase'      => '',
             'csrf'         => '',
             'user'         => null,
             'state'        => new stdClass(),
@@ -437,7 +437,22 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
             'hasServerAi'  => false,
             'questions'    => [],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-        echo '<script>window.EDUQUEST_SERVER = ' . $fallbackJson . "; console.warn('[EDUQUEST] Base SQL indisponible : mode secours JS actif (sql/schema.sql).');</script>\n";
+        $verJs = json_encode('?v=' . EQ_VERSION, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo '<script>window.EDUQUEST_SERVER = ' . $fallbackJson
+            . '; window.ensureFallbackQuestionBank = window.ensureFallbackQuestionBank || function(){'
+            . 'if(window.QuestionBank)return Promise.resolve(window.QuestionBank);'
+            . 'if(window.__eqFallbackBankP)return window.__eqFallbackBankP;'
+            . 'var load=function(u){return new Promise(function(ok,ko){var s=document.createElement("script");s.src=u+' . $verJs . ';s.async=false;s.onload=ok;s.onerror=ko;(document.body||document.head).appendChild(s);});};'
+            . 'window.__eqFallbackBankP=(typeof window.QuestionExpander==="undefined"?load("js/core/question-expander.js"):Promise.resolve())'
+            . '.then(function(){return typeof window.QuestionBank==="undefined"?load("js/question-bank.js"):undefined;})'
+            . '.then(function(){return window.QuestionBank||null;})'
+            . '.catch(function(){window.__eqFallbackBankP=null;return null;});'
+            . 'return window.__eqFallbackBankP;};'
+            . " console.warn('[EDUQUEST] Base SQL indisponible : mode secours JS actif (sql/schema.sql).');</script>\n";
+        if ($withQuestions) {
+            echo '    <script src="' . eq_asset('js/core/question-expander.js') . "\"></script>\n";
+            echo '    <script src="' . eq_asset('js/question-bank.js') . "\"></script>\n";
+        }
         return;
     }
     $user = eq_current_user();

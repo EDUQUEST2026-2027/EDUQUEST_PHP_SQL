@@ -3617,6 +3617,15 @@ function initMap() {
     /** Charge une nouvelle question via AiProvider (Multi-IA + AdaptiveEngine local + Personas). */
     async function loadQuestionForAttempt(attempt, levelNumber, { excludeProviderId = null, excludePersonaId = null } = {}) {
         const idx = levelNumber - 1;
+        const initialSlot = (carteSubject && carteSubject.lessons[idx]) ? carteSubject.lessons[idx] : null;
+        if ((!initialSlot || !initialSlot.bankId) && typeof refreshServerBankQuestions === 'function') {
+            const added = await refreshServerBankQuestions(effectiveSubjectId, niveauActuel, filiereActuelle);
+            if (added > 0) {
+                DASH_SUBJECTS = getEffectiveSubjects(niveauActuel, filiereActuelle);
+                const refreshed = DASH_SUBJECTS.find(s => s.id === effectiveSubjectId);
+                if (refreshed) carteSubject = refreshed;
+            }
+        }
         const duration = (typeof QuizTimer !== 'undefined') ? QuizTimer.getConfiguredDuration() : 45;
         attempt.chronoDuration = duration;
         try {
@@ -4490,12 +4499,12 @@ function getServerBankLessons(subject, niveau, filiere) {
  * @param {string|null} [filiere]
  * @returns {Promise<number>} Nombre de questions SQL fusionnées
  */
-async function refreshServerBankQuestions(matiere, niveau, filiere) {
+async function refreshServerBankQuestions(matiere, niveau, filiere, force = false) {
     const srv = (typeof window !== 'undefined') ? window.EDUQUEST_SERVER : null;
     if (!srv || srv.dbMode !== 'sql' || !window.EduSync || typeof window.EduSync.postApi !== 'function') return 0;
     const reqKey = `${matiere || '*'}::${niveau || '*'}::${filiere || '*'}`;
     if (!refreshServerBankQuestions._done) refreshServerBankQuestions._done = new Set();
-    if (refreshServerBankQuestions._done.has(reqKey)) return 0;
+    if (!force && refreshServerBankQuestions._done.has(reqKey)) return 0;
     try {
         const res = await window.EduSync.postApi('quiz.php', {
             action: 'list',
@@ -4505,22 +4514,36 @@ async function refreshServerBankQuestions(matiere, niveau, filiere) {
         });
         if (!res || !res.ok || !Array.isArray(res.questions)) return 0;
         refreshServerBankQuestions._done.add(reqKey);
+        if (force && !matiere && !niveau && !filiere) {
+            srv.questions = res.questions.slice();
+            getServerBankLessons._index = null;
+            _effectiveSubjectsCache.clear();
+            return srv.questions.length;
+        }
         if (!Array.isArray(srv.questions)) srv.questions = [];
-        const existing = new Set(srv.questions.map(e => e && e.q && e.q.bankId).filter(Boolean));
+        const existingIdx = new Map();
+        srv.questions.forEach((e, i) => {
+            const bid = e && e.q && e.q.bankId;
+            if (bid) existingIdx.set(bid, i);
+        });
         let added = 0;
+        let updated = 0;
         res.questions.forEach(entry => {
             const bid = entry && entry.q && entry.q.bankId;
-            if (!bid || !existing.has(bid)) {
+            if (!bid || !existingIdx.has(bid)) {
                 srv.questions.push(entry);
-                if (bid) existing.add(bid);
+                if (bid) existingIdx.set(bid, srv.questions.length - 1);
                 added++;
+            } else if (force) {
+                srv.questions[existingIdx.get(bid)] = entry;
+                updated++;
             }
         });
-        if (added > 0) {
+        if (added > 0 || updated > 0) {
             getServerBankLessons._index = null;
             _effectiveSubjectsCache.clear();
         }
-        return added;
+        return force ? res.questions.length : added;
     } catch (_) {
         return 0;
     }
