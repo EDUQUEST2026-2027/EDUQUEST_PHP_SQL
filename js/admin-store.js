@@ -441,6 +441,50 @@ const AdminStore = (() => {
         catch { return null; }
     }
 
+    /** Indique si la valeur est un objet dictionnaire (excluant null et les tableaux JS). */
+    function _isPlainObject(v) {
+        return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+    }
+
+    /** Retourne `v` si c'est un objet dictionnaire, sinon un objet vide `{}`. */
+    function _ensurePlainObject(v) {
+        return _isPlainObject(v) ? v : {};
+    }
+
+    /**
+     * Garantit l'intégrité structurelle de l'arbre de configuration admin :
+     * répare automatiquement tout dictionnaire corrompu en tableau `[]`
+     * (ex. issu d'un ancien ré-encodage JSON PHP `json_decode(..., true)`).
+     */
+    function _sanitizeTree(d) {
+        if (!_isPlainObject(d.subjects)) {
+            d.subjects = { overrides: {}, customs: [] };
+        } else {
+            d.subjects.overrides = _ensurePlainObject(d.subjects.overrides);
+            if (!Array.isArray(d.subjects.customs)) d.subjects.customs = [];
+        }
+        d.credits = _ensurePlainObject(d.credits);
+        if (!_isPlainObject(d.shop)) {
+            d.shop = { overrides: {}, customs: [] };
+        } else {
+            d.shop.overrides = _ensurePlainObject(d.shop.overrides);
+            if (!Array.isArray(d.shop.customs)) d.shop.customs = [];
+        }
+        if (!_isPlainObject(d.badges)) {
+            d.badges = { overrides: {}, customs: [] };
+        } else {
+            d.badges.overrides = _ensurePlainObject(d.badges.overrides);
+            if (!Array.isArray(d.badges.customs)) d.badges.customs = [];
+        }
+        if (!_isPlainObject(d.rewards)) d.rewards = null;
+        if (!_isPlainObject(d.siteConfig)) d.siteConfig = null;
+        if (!_isPlainObject(d.aiConfig)) d.aiConfig = null;
+        if (!Array.isArray(d.levels)) d.levels = null;
+        if (!Array.isArray(d.filieres)) d.filieres = null;
+        if (!Array.isArray(d.quests)) d.quests = null;
+        return d;
+    }
+
     /**
      * Met à jour le cache mémoire et sérialise la configuration dans `localStorage`.
      * Retourne `false` si le navigateur rejette l'écriture (ex. QuotaExceededError).
@@ -449,6 +493,7 @@ const AdminStore = (() => {
      * @returns {boolean} `true` si persisté dans `localStorage`, `false` en cas d'échec.
      */
     function _write(d) {
+        _sanitizeTree(d);
         cache = d;
         try {
             localStorage.setItem(LS_KEY, JSON.stringify(d));
@@ -467,15 +512,8 @@ const AdminStore = (() => {
     function _data() {
         if (cache) return cache;
         const d = _read();
-        if (d && d.v === 1 && d.subjects && Array.isArray(d.subjects.customs)) {
-            if (!d.shop) d.shop = { overrides: {}, customs: [] };
-            if (!d.rewards) d.rewards = null;
-            if (!d.badges) d.badges = { overrides: {}, customs: [] };
-            if (!d.siteConfig) d.siteConfig = null;
-            if (!d.aiConfig) d.aiConfig = null;
-            if (d.filieres === undefined) d.filieres = null;
-            if (d.quests === undefined) d.quests = null;
-            cache = d;
+        if (d && d.v === 1 && _isPlainObject(d.subjects) && Array.isArray(d.subjects.customs)) {
+            cache = _sanitizeTree(d);
         } else {
             cache = {
                 v: 1,
@@ -1634,6 +1672,7 @@ const AdminStore = (() => {
                 icon: c.icon,
                 band: c.band || 'all',
                 allowedNiveaux: _clone(c.allowedNiveaux || []),
+                _allowedNiveauxExplicit: Boolean(c._allowedNiveauxExplicit),
                 allowedFilieres: (Array.isArray(c.allowedFilieres) && c.allowedFilieres.length > 0) ? _clone(c.allowedFilieres) : ['all'],
                 specialtyFilieres: Array.isArray(c.specialtyFilieres) ? _clone(c.specialtyFilieres) : [],
                 enabled: c.enabled !== false,
@@ -1700,6 +1739,7 @@ const AdminStore = (() => {
                 icon: c.icon,
                 band: c.band || 'all',
                 allowedNiveaux: _clone(c.allowedNiveaux || []),
+                _allowedNiveauxExplicit: Boolean(c._allowedNiveauxExplicit),
                 allowedFilieres: (Array.isArray(c.allowedFilieres) && c.allowedFilieres.length > 0) ? _clone(c.allowedFilieres) : ['all'],
                 specialtyFilieres: Array.isArray(c.specialtyFilieres) ? _clone(c.specialtyFilieres) : [],
                 enabled: c.enabled !== false,
@@ -1741,15 +1781,19 @@ const AdminStore = (() => {
             if (nameV) custom.name = nameV;
             if (iconV) custom.icon = iconV;
             if (bandV !== undefined) custom.band = bandV;
-            if (allowedNiveaux !== undefined) custom.allowedNiveaux = allowedNiveaux;
+            if (allowedNiveaux !== undefined) {
+                custom.allowedNiveaux = allowedNiveaux;
+                custom._allowedNiveauxExplicit = true;
+            }
             if (allowedFilieres !== undefined) custom.allowedFilieres = allowedFilieres;
             if (specialtyFilieres !== undefined) custom.specialtyFilieres = specialtyFilieres;
             if (enabled !== undefined) custom.enabled = enabled;
             if (descV !== undefined) custom.description = descV;
-            _save();
+            if (!_save()) return { ok: false, error: 'Stockage local saturé ou bloqué : impossible d\'enregistrer la matière.' };
             return { ok: true, subject: _clone(custom) };
         }
         // Matière système → on travaille dans les surcharges
+        data.subjects.overrides = _ensurePlainObject(data.subjects.overrides);
         const ov = data.subjects.overrides[id] || (data.subjects.overrides[id] = {});
         if (nameV) ov.name = nameV;
         if (iconV) ov.icon = iconV;
@@ -1759,7 +1803,7 @@ const AdminStore = (() => {
         if (specialtyFilieres !== undefined) ov.specialtyFilieres = specialtyFilieres;
         if (enabled !== undefined) ov.enabled = enabled;
         if (descV !== undefined) ov.description = descV;
-        _save();
+        if (!_save()) return { ok: false, error: 'Stockage local saturé ou bloqué : impossible d\'enregistrer la matière.' };
         return { ok: true, override: _clone(ov) };
     }
 
@@ -2679,20 +2723,20 @@ const AdminStore = (() => {
             }
         }
 
-        if (parsed.credits && typeof parsed.credits === 'object') {
+        if (_isPlainObject(parsed.credits)) {
             const cr = _validateCredits(parsed.credits, {});
             if (!cr.ok) return cr;
             candidate.credits = cr.clean;
         }
 
-        if (parsed.badges && typeof parsed.badges === 'object') {
+        if (_isPlainObject(parsed.badges)) {
             candidate.badges = {
-                overrides: (parsed.badges.overrides && typeof parsed.badges.overrides === 'object') ? _clone(parsed.badges.overrides) : {},
+                overrides: _isPlainObject(parsed.badges.overrides) ? _clone(parsed.badges.overrides) : {},
                 customs: Array.isArray(parsed.badges.customs) ? _clone(parsed.badges.customs) : [],
             };
         }
-        if (parsed.shop && typeof parsed.shop === 'object') {
-            const shopOv = (parsed.shop.overrides && typeof parsed.shop.overrides === 'object') ? _clone(parsed.shop.overrides) : {};
+        if (_isPlainObject(parsed.shop)) {
+            const shopOv = _isPlainObject(parsed.shop.overrides) ? _clone(parsed.shop.overrides) : {};
             Object.keys(shopOv).forEach(k => {
                 if (shopOv[k] && typeof shopOv[k] === 'object') {
                     if (shopOv[k].color) shopOv[k].color = _safeHex(shopOv[k].color, '#c8a84b');
@@ -2704,7 +2748,7 @@ const AdminStore = (() => {
                 : [];
             candidate.shop = { overrides: shopOv, customs: shopCust };
         }
-        if (parsed.rewards && typeof parsed.rewards === 'object') {
+        if (_isPlainObject(parsed.rewards)) {
             candidate.rewards = {
                 xpBase: _parseIntPreserveZero(parsed.rewards.xpBase, DEFAULT_REWARDS.xpBase, 1, 5000),
                 coinsBase: _parseIntPreserveZero(parsed.rewards.coinsBase, DEFAULT_REWARDS.coinsBase, 0, 5000),
@@ -2717,10 +2761,10 @@ const AdminStore = (() => {
 
         // 2) Validation réussie à 100 % → commit atomique
         cache = candidate;
-        if (parsed.siteConfig && typeof parsed.siteConfig === 'object') {
+        if (_isPlainObject(parsed.siteConfig)) {
             saveSiteConfig(parsed.siteConfig);
         }
-        if (parsed.aiConfig && typeof parsed.aiConfig === 'object') {
+        if (_isPlainObject(parsed.aiConfig)) {
             saveAiConfig(parsed.aiConfig);
         }
         _save();

@@ -150,6 +150,9 @@ switch ($action) {
             eq_fail($res, $res === 'Cet e-mail est déjà utilisé.' ? 409 : 400);
         }
         eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
+        // Autorise la migration initiale unique de la progression invité vers ce nouveau compte (120 s max)
+        $_SESSION['eq_guest_migration_uid'] = $res;
+        $_SESSION['eq_guest_migration_until'] = time() + 120;
         eq_auth_success($res);
         break;
     }

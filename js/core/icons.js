@@ -66,7 +66,6 @@
         scroll: '<path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor" fill-opacity="0.16"/><path d="M8 9h7M8 13h7M8 17h4"/>',
         mail: '<rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" fill-opacity="0.16"/><path d="M3 7l9 6 9-6"/>',
         github: '<path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" fill="currentColor" fill-opacity="0.14"/>',
-        google: '<path d="M20 12.2c0-.6-.1-1.2-.2-1.8H12v3.5h4.5a3.9 3.9 0 0 1-1.7 2.5v2.1h2.7A8 8 0 0 0 20 12.2z" fill="currentColor" fill-opacity="0.24"/><path d="M12 20a8 8 0 1 1 5.4-13.9l-2.3 2.2A4.9 4.9 0 1 0 16.5 14"/>',
 
         // Jeu, Progression, Récompenses, Quêtes & HUD
         island: '<path d="M3 16c4 4 14 4 18 0l-3-2H6l-3 2z" fill="currentColor" fill-opacity="0.22"/><path d="M6 14c1.5-2.5 10.5-2.5 12 0"/><path d="M12 13V7M12 7c-2-1.5-4.5-1-5.5 1M12 7c2-1.5 4.5-1 5.5 1M12 7c-.8-2.5-2.5-3.5-4-3.5M12 7c.8-2.5 2.5-3.5 4-3.5"/>',
@@ -156,7 +155,7 @@
         '🎵': 'music', '🔔': 'bell',
         '🔒': 'lock', '🔐': 'lock', '🛡️': 'shield', '🛡': 'shield', '🔑': 'key',
         '⚖': 'scales', '⚖️': 'scales', '🍪': 'cookie', '🏢': 'building',
-        '📜': 'scroll', '📧': 'mail', '🐙': 'github', '🔵': 'google',
+        '📜': 'scroll', '📧': 'mail', '🐙': 'github',
         '🏝️': 'island', '🏝': 'island', '🛍️': 'shop', '🛍': 'shop',
         '🏆': 'trophy', '🏅': 'medal', '👑': 'crown',
         '⭐': 'starFilled', '🌟': 'star', '☆': 'starEmpty',

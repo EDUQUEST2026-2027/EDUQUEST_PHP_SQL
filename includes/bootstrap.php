@@ -21,7 +21,7 @@ require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
 
-const EQ_VERSION = '2.1.7';
+const EQ_VERSION = '2.1.9';
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 
@@ -325,33 +325,34 @@ function eq_fail(string $message, int $status = 400, array $extra = []): void
 }
 
 /** Corps JSON de la requête (tableau associatif), borné en taille pour éviter les DoS mémoire. */
-function eq_input(int $maxBytes = EQ_MAX_API_BYTES_USER): array
+function eq_input(?int $maxBytes = null): array
 {
     static $input = null;
     static $rawLen = null;
+    $limit = $maxBytes ?? (int)($GLOBALS['eq_api_max_bytes'] ?? EQ_MAX_API_BYTES_USER);
     if ($input === null) {
         $contentLen = isset($_SERVER['CONTENT_LENGTH']) ? (int)$_SERVER['CONTENT_LENGTH'] : 0;
-        if ($contentLen > $maxBytes) {
+        if ($contentLen > $limit) {
             eq_fail('Requête trop volumineuse.', 413);
         }
-        $raw = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+        $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
         if ($raw === false) {
             $raw = '';
         }
         $rawLen = strlen($raw);
-        if ($rawLen > $maxBytes) {
+        if ($rawLen > $limit) {
             eq_fail('Requête trop volumineuse.', 413);
         }
         $decoded = $raw !== '' ? json_decode($raw, true) : null;
         $input = is_array($decoded) ? $decoded : $_POST;
-    } elseif ($rawLen !== null && $rawLen > $maxBytes) {
+    } elseif ($rawLen !== null && $rawLen > $limit) {
         eq_fail('Requête trop volumineuse.', 413);
     }
     return $input;
 }
 
 /** Vérifie le jeton CSRF (en-tête X-CSRF-Token, champ POST `csrf` ou corps JSON). */
-function eq_require_csrf(int $maxBytes = EQ_MAX_API_BYTES_USER): void
+function eq_require_csrf(?int $maxBytes = null): void
 {
     $sent = $_SERVER['HTTP_X_CSRF_TOKEN']
         ?? $_SERVER['REDIRECT_HTTP_X_CSRF_TOKEN']
@@ -372,6 +373,7 @@ function eq_api_init(?int $maxBytes = null): void
         eq_fail('Base de données indisponible ou tables non créées (voir creation_tables.txt).', 503);
     }
     $limit = $maxBytes ?? (eq_is_admin() ? EQ_MAX_API_BYTES_ADMIN : EQ_MAX_API_BYTES_USER);
+    $GLOBALS['eq_api_max_bytes'] = $limit;
     eq_require_csrf($limit);
 }
 

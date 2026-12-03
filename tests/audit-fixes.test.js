@@ -313,4 +313,156 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         const swJs = read('service-worker.js');
         assert.ok(swJs.includes("cache: 'no-cache'"), 'service-worker.js doit revalider les fichiers applicatifs sans servir un cache disque périmé');
     });
+
+    test('Retrait complet de l’authentification Google (HTML, CSS, JS et icônes)', () => {
+        const indexPhp = read('index.php');
+        assert.ok(!indexPhp.includes('googleLogin'), 'index.php ne doit plus contenir le bouton #googleLogin');
+        assert.ok(!indexPhp.includes('google-login-button'), 'index.php ne doit plus référencer .google-login-button');
+        assert.ok(!indexPhp.includes('login-separator'), 'index.php ne doit plus contenir le séparateur - OU -');
+
+        const styleCss = read('css/style.css');
+        assert.ok(!styleCss.includes('.google-login-button'), 'style.css ne doit plus définir .google-login-button');
+        assert.ok(!styleCss.includes('.login-separator'), 'style.css ne doit plus définir .login-separator');
+
+        const appJs = read('js/app.js');
+        assert.ok(!appJs.includes('googleLogin'), 'app.js ne doit plus référencer googleLogin');
+    });
+
+    test('Persistance matières & filières (Allemand / BTS CIEL) : auto-réparation overrides=[] et flush serveur', () => {
+        const { setupTestEnv } = require('./test-helper');
+        setupTestEnv();
+        const Curriculum = require('../js/core/curriculum');
+        globalThis.Curriculum = Curriculum;
+        delete require.cache[require.resolve('../js/admin-store')];
+        const AdminStore = require('../js/admin-store');
+
+        // 1. Simule un état déjà corrompu par un ancien json_decode(..., true) -> json_encode() PHP
+        localStorage.setItem('eduquest_admin_data', JSON.stringify({
+            v: 1,
+            siteConfig: null,
+            aiConfig: null,
+            levels: null,
+            filieres: null,
+            quests: null,
+            subjects: { overrides: [], customs: [] },
+            credits: [],
+            shop: { overrides: [], customs: [] },
+            rewards: null,
+            badges: { overrides: [], customs: [] },
+        }));
+        AdminStore.invalidateCache();
+
+        // 2. Restreint Allemand à Voie Générale & HLP/LLCE uniquement (sans BTS CIEL ni Bac Pro CIEL)
+        const saved = AdminStore.saveSubjectMeta('allemand', {
+            allowedFilieres: ['generale', 'hlp_llce'],
+        });
+        assert.equal(saved.ok, true);
+
+        // 3. Recharge complètement depuis localStorage (simule rechargement de page / dashboard élève)
+        AdminStore.invalidateCache();
+        const rawStored = JSON.parse(localStorage.getItem('eduquest_admin_data'));
+        assert.ok(rawStored && rawStored.subjects && !Array.isArray(rawStored.subjects.overrides), 'subjects.overrides doit être sérialisé en objet JSON {}');
+        assert.deepEqual(rawStored.subjects.overrides.allemand.allowedFilieres, ['generale', 'hlp_llce']);
+
+        const effective = AdminStore.applyOverrides([{ id: 'allemand', name: 'Allemand', icon: 'Image/ile/allemand.svg', lessons: [] }]);
+        const allemand = effective.find(s => s.id === 'allemand');
+        assert.ok(allemand, 'Allemand doit être présent dans le catalogue');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(allemand, 'bts1', 'bts_ciel'), false, 'BTS CIEL 1 ne doit plus avoir accès à Allemand');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(allemand, 'bts2', 'bts_ciel'), false, 'BTS CIEL 2 ne doit plus avoir accès à Allemand');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(allemand, '2nde', 'bac_pro_ciel'), false, 'Bac Pro CIEL ne doit plus avoir accès à Allemand');
+        assert.equal(AdminStore.isSubjectAllowedForNiveau(allemand, '2nde', 'generale'), true, 'Voie Générale doit conserver accès à Allemand');
+
+        // 4. Vérifie la réparation côté PHP (stdClass), la limite 4 Mo en sync admin et le flush admin.js
+        const statePhp = read('includes/state.php');
+        assert.ok(statePhp.includes('function eq_normalize_admin_data_objects('), 'includes/state.php doit normaliser les objets admin_data');
+        assert.ok(statePhp.includes('json_decode($rawJson, false)'), 'eq_sanitize_admin_data_for_client doit décoder en stdClass pour préserver {}');
+        assert.ok(statePhp.includes('json_decode($value, false)'), 'eq_save_admin_key doit décoder en stdClass pour préserver {}');
+
+        const bootPhp = read('includes/bootstrap.php');
+        assert.ok(bootPhp.includes("$GLOBALS['eq_api_max_bytes'] = $limit;"), 'eq_api_init doit mémoriser la limite admin pour eq_input()');
+
+        const syncPhp = read('api/sync.php');
+        assert.ok(syncPhp.includes('EQ_MAX_API_BYTES_ADMIN'), 'api/sync.php doit appliquer la limite admin de 4 Mo à eq_input()');
+
+        const adminJs = read('js/admin.js');
+        assert.ok(adminJs.includes('async function flushAdminToServer()'), 'admin.js doit centraliser le flush serveur immédiat');
+    });
+
+    test('QuestionBank.extend — variants non-énumérable : JSON.stringify(lessons) et JSON.stringify(lesson.variants) sans boucle circulaire', () => {
+        const { setupTestEnv } = require('./test-helper');
+        setupTestEnv();
+        const Curriculum = require('../js/core/curriculum');
+        globalThis.Curriculum = Curriculum;
+        const QuestionExpander = require('../js/core/question-expander');
+        globalThis.QuestionExpander = QuestionExpander;
+        delete require.cache[require.resolve('../js/question-bank')];
+        const QuestionBank = require('../js/question-bank');
+
+        const ext = QuestionBank.extend({ id: 'maths', name: 'Mathématiques', lessons: [] }, 10, '6eme');
+        assert.ok(Array.isArray(ext.lessons) && ext.lessons.length === 10);
+        // Déclenche explicitement le getter lazy `variants` puis vérifie JSON.stringify sur les leçons ET sur variants
+        assert.equal(ext.lessons[0].variants.length, 3);
+        assert.doesNotThrow(() => JSON.stringify(ext.lessons), 'JSON.stringify(ext.lessons) ne doit jamais lever de TypeError circulaire');
+        assert.doesNotThrow(() => JSON.stringify(ext.lessons[0]), 'JSON.stringify(lesson) ne doit jamais lever de TypeError circulaire');
+        assert.doesNotThrow(() => JSON.stringify(ext.lessons[0].variants), 'JSON.stringify(lesson.variants) ne doit jamais lever de TypeError circulaire');
+    });
+
+    test('DB.register — conserve et migre la progression invité vers le nouveau compte puis nettoie la portée guest', async () => {
+        const { setupTestEnv } = require('./test-helper');
+        setupTestEnv();
+        delete require.cache[require.resolve('../js/db')];
+        const DB = require('../js/db');
+
+        // 1. Le joueur joue sans compte (portée guest)
+        assert.equal(DB.getCurrentUser(), null);
+        DB.setNiveau('bts1');
+        DB.setFiliere('bts_ciel');
+        DB.saveOption('dash_xp', '240');
+        DB.saveOption('dash_coins', '95');
+        await DB.saveProgress('maths', 'bts1', {
+            levels: {
+                1: { unlocked: true, stars: 3 },
+                2: { unlocked: true, stars: 2 },
+                3: { unlocked: true, stars: 0 },
+            },
+        });
+        DB.addBooster('boost-shield', 2);
+        DB.recordLevelVictory();
+        DB.saveDailyQuests({ date: '2026-12-03', quests: [{ id: 'q1', progress: 2 }] });
+
+        // 2. Création de compte : doit migrer toute la progression invité
+        const reg = await DB.register('neo@ecole.fr', 'Néo', 'secret123');
+        assert.equal(reg.ok, true);
+        assert.equal(reg.migratedGuest, true);
+        assert.equal(DB.getNiveau(), 'bts1');
+        assert.equal(DB.getFiliere(), 'bts_ciel');
+        assert.equal(DB.getOption('dash_xp'), '240');
+        assert.equal(DB.getOption('dash_coins'), '95');
+        const prog = await DB.loadProgress('maths', 'bts1');
+        assert.equal(prog.levels[1].stars, 3);
+        assert.equal(prog.levels[2].stars, 2);
+        assert.equal(DB.getBoosters()['boost-shield'], 2);
+        assert.equal(DB.getStreak(), 1);
+        assert.equal(DB.getDailyQuests().date, '2026-12-03');
+
+        // 3. Déconnexion : la portée guest a été nettoyée (plus de doublon résiduel)
+        await DB.logout();
+        assert.equal(DB.getCurrentUser(), null);
+        assert.equal(DB.getOption('dash_xp'), null);
+        assert.equal(await DB.loadProgress('maths', 'bts1'), null);
+
+        // 4. Reconnexion au compte : toute la progression migrée est bien présente
+        const log = await DB.login('neo@ecole.fr', 'secret123');
+        assert.equal(log.ok, true);
+        assert.equal(DB.getOption('dash_xp'), '240');
+        assert.equal((await DB.loadProgress('maths', 'bts1')).levels[2].stars, 2);
+
+        // 5. Contrats PHP pour la fenêtre de migration invité unique à l'inscription
+        const authPhp = read('api/auth.php');
+        assert.ok(authPhp.includes('eq_guest_migration_uid'), 'api/auth.php doit armer la fenêtre de migration invité à l’inscription');
+        const syncPhp = read('api/sync.php');
+        assert.ok(syncPhp.includes('$isGuestMigration'), 'api/sync.php doit transmettre et consommer la fenêtre de migration invité');
+        const statePhp = read('includes/state.php');
+        assert.ok(statePhp.includes('ksort($levelsRaw, SORT_NUMERIC)'), 'eq_save_progress doit trier les niveaux par indice numérique');
+    });
 });

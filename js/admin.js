@@ -158,6 +158,31 @@
         toast._t = setTimeout(() => { el.className = 'adm-toast'; }, 3200);
     }
 
+    /**
+     * En mode serveur PHP/MySQL, pousse immédiatement `eduquest_admin_data` en base
+     * au lieu d'attendre le debounce de 700 ms et signale explicitement tout refus serveur.
+     */
+    async function flushAdminToServer() {
+        if (typeof DB === 'undefined' || !DB.serverMode || !window.EduSync || typeof window.EduSync.flush !== 'function') {
+            return true;
+        }
+        const syncRes = await window.EduSync.flush();
+        if (!syncRes || !syncRes.ok) {
+            const msg = syncRes && (syncRes.status === 401 || syncRes.status === 403 || syncRes.status === 419)
+                ? 'Session administrateur expirée ou PIN requis : reconnectez-vous pour enregistrer sur le serveur.'
+                : (syncRes && syncRes.error
+                    ? 'Sauvegarde serveur impossible : ' + syncRes.error
+                    : 'Sauvegarde serveur impossible : vérifiez la connexion MySQL.');
+            toast(msg, 'err');
+            return false;
+        }
+        if (Array.isArray(syncRes.ignored) && syncRes.ignored.includes('eduquest_admin_data')) {
+            toast('Le serveur a refusé la sauvegarde (vérifiez vos droits admin / code PIN).', 'err');
+            return false;
+        }
+        return true;
+    }
+
     function fmtDate(iso) {
         if (!iso) return '—';
         const d = new Date(iso);
@@ -2906,20 +2931,24 @@
             const tmp = S.levelsDraft[i]; S.levelsDraft[i] = S.levelsDraft[j]; S.levelsDraft[j] = tmp;
             renderTabContent();
         },
-        levelsSave() {
+        async levelsSave() {
             const r = AdminStore.saveLevels(S.levelsDraft);
             if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.levelsDraft = null;
             renderTabContent();
-            toast('Niveaux scolaires enregistrés ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Niveaux scolaires enregistrés ✔', 'ok');
+            }
         },
         levelsCancel() { S.levelsDraft = null; renderTabContent(); },
-        levelsReset() {
+        async levelsReset() {
             if (!confirm('Rétablir les niveaux scolaires par défaut (6ème → Terminale + BTS 1/2) ?')) return;
             AdminStore.resetLevels();
             S.levelsDraft = null;
             renderTabContent();
-            toast('Niveaux par défaut rétablis.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Niveaux par défaut rétablis.', 'ok');
+            }
         },
 
         /* ----- Matières ----- */
@@ -3075,25 +3104,29 @@
             S.filieresDraft.splice(i, 1);
             renderTabContent();
         },
-        filieresSave() {
+        async filieresSave() {
             if (!S.filieresDraft) return;
             const r = AdminStore.saveFilieres(S.filieresDraft);
             if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.filieresDraft = null;
             renderTabContent();
-            toast('Filières enregistrées ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Filières enregistrées ✔', 'ok');
+            }
         },
         filieresCancel() {
             S.filieresDraft = null;
             renderTabContent();
         },
-        filieresReset() {
+        async filieresReset() {
             const count = (typeof AdminStore !== 'undefined' && Array.isArray(AdminStore.DEFAULT_FILIERES)) ? AdminStore.DEFAULT_FILIERES.length : 18;
             if (!confirm(`Rétablir les ${count} filières officielles par défaut ?`)) return;
             AdminStore.resetFilieres();
             S.filieresDraft = null;
             renderTabContent();
-            toast('Filières officielles rétablies.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Filières officielles rétablies.', 'ok');
+            }
         },
 
         pickLesson(i) {
@@ -3115,7 +3148,7 @@
                 }
             }
         },
-        createSubject() {
+        async createSubject() {
             const name = (document.getElementById('admNewName') || {}).value || '';
             const icon = (document.getElementById('admNewIcon') || {}).value || '';
             const band = (document.getElementById('admNewBand') || {}).value || 'all';
@@ -3127,9 +3160,11 @@
             S.subjectList = [];
             S.subjectId = r.id;
             renderTabContent();
-            toast('Matière « ' + name + ' » créée. Ajoutez vos leçons.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Matière « ' + name + ' » créée. Ajoutez vos leçons.', 'ok');
+            }
         },
-        saveMeta() {
+        async saveMeta() {
             if (!S.subjectId) return;
             const name = (document.getElementById('admMetaName') || {}).value || '';
             const icon = (document.getElementById('admMetaIcon') || {}).value || '';
@@ -3146,7 +3181,9 @@
             if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.subjectList = [];
             renderTabContent();
-            toast('Matière, classes et filières enregistrées ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Matière, classes et filières enregistrées ✔', 'ok');
+            }
         },
         _readSubjectMetaInputs() {
             const patch = {};
@@ -3160,7 +3197,7 @@
             if (enabledEl) patch.enabled = Boolean(enabledEl.checked);
             return patch;
         },
-        toggleSubjectFiliere(filId) {
+        async toggleSubjectFiliere(filId) {
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
@@ -3178,11 +3215,13 @@
                 }
             }
             sub.allowedFilieres = current;
-            AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), allowedFilieres: current });
+            const r = AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), allowedFilieres: current });
+            if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.subjectList = [];
             renderTabContent();
+            await flushAdminToServer();
         },
-        toggleSubjectSpecialty(filId) {
+        async toggleSubjectSpecialty(filId) {
             if (!S.subjectId || !filId || filId === 'all') return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
@@ -3193,11 +3232,13 @@
                 specs.push(filId);
             }
             sub.specialtyFilieres = specs;
-            AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), specialtyFilieres: specs });
+            const r = AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), specialtyFilieres: specs });
+            if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.subjectList = [];
             renderTabContent();
+            await flushAdminToServer();
         },
-        onBandChange(band) {
+        async onBandChange(band) {
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
@@ -3210,12 +3251,15 @@
             } else {
                 sub.allowedNiveaux = allLevels.map(l => l.id);
             }
-            AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), band, allowedNiveaux: sub.allowedNiveaux });
+            const r = AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), band, allowedNiveaux: sub.allowedNiveaux });
+            if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.subjectList = [];
             renderTabContent();
-            toast('Cycle mis à jour : ' + (band === 'college' ? 'Collège' : band === 'lycee' ? 'Lycée' : 'Tous cycles'), 'ok');
+            if (await flushAdminToServer()) {
+                toast('Cycle mis à jour : ' + (band === 'college' ? 'Collège' : band === 'lycee' ? 'Lycée' : 'Tous cycles'), 'ok');
+            }
         },
-        toggleSubjectGrade(gradeId) {
+        async toggleSubjectGrade(gradeId) {
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
@@ -3230,20 +3274,24 @@
                 current.push(gradeId);
             }
             sub.allowedNiveaux = current;
-            AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), allowedNiveaux: current });
+            const r = AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), allowedNiveaux: current });
+            if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.subjectList = [];
             renderTabContent();
+            await flushAdminToServer();
         },
-        setAllSubjectGrades(checked) {
+        async setAllSubjectGrades(checked) {
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
             const allLevels = AdminStore.getLevels();
             const current = checked ? allLevels.map(l => l.id) : [];
             sub.allowedNiveaux = current;
-            AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), allowedNiveaux: current });
+            const r = AdminStore.saveSubjectMeta(S.subjectId, { ...ADM._readSubjectMetaInputs(), allowedNiveaux: current });
+            if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.subjectList = [];
             renderTabContent();
+            await flushAdminToServer();
         },
         setSubjectSubTab(tab) {
             S.subjectSubTab = tab;
@@ -3264,7 +3312,7 @@
             renderTabContent();
             toast('Variante aléatoire réinitialisée.', 'ok');
         },
-        importProceduralQuestion(idx) {
+        async importProceduralQuestion(idx) {
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
@@ -3299,7 +3347,9 @@
             S.subjectList = [];
             S.subjectSubTab = 'manual';
             renderTabContent();
-            toast('Question importée et liée à sa séquence (niveau ' + lessons.length + ') ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Question importée et liée à sa séquence (niveau ' + lessons.length + ') ✔', 'ok');
+            }
         },
         setSequenceFilter(seqId) {
             S.sequenceFilter = seqId || 'all';
@@ -3309,14 +3359,16 @@
             S.proceduralCount = Math.min(100, Math.max(10, parseInt(n, 10) || 30));
             renderTabContent();
         },
-        sortManualLessons() {
+        async sortManualLessons() {
             if (!S.subjectId) return;
             const res = AdminStore.sortSubjectLessonsBySequence(S.subjectId, S.studyGrade || '6eme');
             if (!res.ok) { toast(res.error || 'Tri impossible.', 'err'); return; }
             S.subjectList = [];
             S.editingLesson = null; S.lessonDraft = null;
             renderTabContent();
-            toast(`Leçons triées et liées en ${res.sequences || 1} séquence(s) (${res.count || 0} leçons) ✔`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(`Leçons triées et liées en ${res.sequences || 1} séquence(s) (${res.count || 0} leçons) ✔`, 'ok');
+            }
         },
         testLesson(i) {
             if (!S.subjectId) return;
@@ -3415,7 +3467,7 @@
             };
             renderTabContent();
         },
-        deleteSubject() {
+        async deleteSubject() {
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
@@ -3424,16 +3476,20 @@
             if (!r.ok) { toast(r.error || 'Suppression impossible.', 'err'); return; }
             S.subjectId = null; S.subjectList = [];
             renderTabContent();
-            toast('Matière supprimée.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Matière supprimée.', 'ok');
+            }
         },
-        resetSubject() {
+        async resetSubject() {
             if (!S.subjectId) return;
             if (!confirm('Retirer toutes les modifications (nom, icône, leçons) de cette matière ?')) return;
             AdminStore.resetSubject(S.subjectId);
             S.subjectList = [];
             S.editingLesson = null; S.lessonDraft = null;
             renderTabContent();
-            toast('Matière rétablie à l\'original.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Matière rétablie à l\'original.', 'ok');
+            }
         },
 
         /* ----- Leçons ----- */
@@ -3477,7 +3533,7 @@
             else Object.assign(S.lessonDraft, { q: d.q, items: ['', ''], targets: ['', ''] }, common);
             renderTabContent();
         },
-        lessonSave() {
+        async lessonSave() {
             if (!S.subjectId) return;
             const lesson = readLessonForm();
             const err = AdminStore.validateLesson(lesson);
@@ -3493,9 +3549,11 @@
             S.subjectList = [];
             S.editingLesson = null; S.lessonDraft = null;
             renderTabContent();
-            toast('Leçon enregistrée ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Leçon enregistrée ✔', 'ok');
+            }
         },
-        deleteLesson(i) {
+        async deleteLesson(i) {
             if (!S.subjectId) return;
             if (!confirm('Supprimer la leçon ' + (i + 1) + ' ?')) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
@@ -3508,9 +3566,11 @@
             S.subjectList = [];
             S.editingLesson = null; S.lessonDraft = null;
             renderTabContent();
-            toast('Leçon supprimée.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Leçon supprimée.', 'ok');
+            }
         },
-        lessonMove(i, dir) {
+        async lessonMove(i, dir) {
             if (!S.subjectId) return;
             const sub = subjectList().find(x => x.id === S.subjectId);
             if (!sub) return;
@@ -3524,6 +3584,7 @@
             if (S.editingLesson === i) S.editingLesson = j;
             else if (S.editingLesson === j) S.editingLesson = i;
             renderTabContent();
+            await flushAdminToServer();
         },
 
         /* ----- Boutique ----- */
@@ -3573,7 +3634,7 @@
             if (visual) visual.innerHTML = shopPreviewVisual(category, color, img, name);
             if (label) label.textContent = shopColorLabel(category);
         },
-        saveShopItem() {
+        async saveShopItem() {
             const id = (document.getElementById('admShopId') || {}).value || '';
             const name = (document.getElementById('admShopName') || {}).value || '';
             const category = (document.getElementById('admShopCategory') || {}).value || 'aura';
@@ -3590,27 +3651,33 @@
             }
             S.editingShopItem = null;
             renderTabContent();
-            toast('Article « ' + name + ' » enregistré ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Article « ' + name + ' » enregistré ✔', 'ok');
+            }
         },
-        deleteShopItem(id) {
+        async deleteShopItem(id) {
             const item = AdminStore.getShopItem(id);
             if (!item) return;
             if (!confirm('Supprimer ou masquer l\'article « ' + item.name + ' » de la boutique ?')) return;
             AdminStore.deleteShopItem(id);
             if (S.editingShopItem && S.editingShopItem.id === id) S.editingShopItem = null;
             renderTabContent();
-            toast('Article supprimé de la boutique.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Article supprimé de la boutique.', 'ok');
+            }
         },
-        resetShopItems() {
+        async resetShopItems() {
             if (!confirm('Rétablir tous les articles par défaut de la boutique ?')) return;
             AdminStore.resetShopItems();
             S.editingShopItem = null;
             renderTabContent();
-            toast('Boutique réinitialisée aux articles d\'origine.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Boutique réinitialisée aux articles d\'origine.', 'ok');
+            }
         },
 
         /* ----- Récompenses & Économie ----- */
-        rewardsSave() {
+        async rewardsSave() {
             const xpBase = parseInt((document.getElementById('admRwXpBase') || {}).value, 10);
             const coinsBase = parseInt((document.getElementById('admRwCoinsBase') || {}).value, 10);
             const chronoBonusMaxXp = parseInt((document.getElementById('admRwChronoXp') || {}).value, 10);
@@ -3626,13 +3693,17 @@
                 return;
             }
             renderTabContent();
-            toast('Récompenses et paramètres économiques enregistrés ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Récompenses et paramètres économiques enregistrés ✔', 'ok');
+            }
         },
-        rewardsReset() {
+        async rewardsReset() {
             if (!confirm('Rétablir les récompenses par défaut ?')) return;
             AdminStore.resetRewardsConfig();
             renderTabContent();
-            toast('Récompenses rétablies par défaut.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Récompenses rétablies par défaut.', 'ok');
+            }
         },
         async grantPlayerReward(xp, coins, reset = false) {
             let currentXp = parseInt(DB.getOption('dash_xp') || '0', 10);
@@ -3685,20 +3756,24 @@
             S.questsDraft.splice(idx, 1);
             renderTabContent();
         },
-        questsSave() {
+        async questsSave() {
             if (!S.questsDraft) return;
             const r = AdminStore.saveQuestPool(S.questsDraft);
             if (!r.ok) { toast(r.error || 'Enregistrement impossible.', 'err'); return; }
             S.questsDraft = null;
             renderTabContent();
-            toast('Pool de quêtes quotidiennes enregistré ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Pool de quêtes quotidiennes enregistré ✔', 'ok');
+            }
         },
-        questsReset() {
+        async questsReset() {
             if (!confirm('Rétablir le pool de quêtes quotidiennes par défaut ?')) return;
             AdminStore.resetQuestPool();
             S.questsDraft = null;
             renderTabContent();
-            toast('Pool de quêtes rétabli par défaut.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Pool de quêtes rétabli par défaut.', 'ok');
+            }
         },
         refreshTodayQuests() {
             if (typeof DailyQuests !== 'undefined' && typeof DailyQuests.resetToday === 'function') {
@@ -3828,7 +3903,7 @@
                 sel.value = filOpts[0].id;
             }
         },
-        saveSiteSettings() {
+        async saveSiteSettings() {
             const title = (document.getElementById('admSiteTitle') || {}).value;
             const tagline = (document.getElementById('admSiteTagline') || {}).value;
             const announcement = (document.getElementById('admSiteAnnouncement') || {}).value;
@@ -3890,15 +3965,19 @@
             });
             if (!r.ok) { toast(r.error || 'Erreur lors de la sauvegarde.', 'err'); return; }
             renderTabContent();
-            toast('Configuration intégrale du site enregistrée ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Configuration intégrale du site enregistrée ✔', 'ok');
+            }
         },
-        resetSiteSettings() {
+        async resetSiteSettings() {
             if (!confirm('Rétablir la configuration générale par défaut du site ?')) return;
             AdminStore.resetSiteConfig();
             renderTabContent();
-            toast('Configuration du site réinitialisée par défaut.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Configuration du site réinitialisée par défaut.', 'ok');
+            }
         },
-        saveAiSettings() {
+        async saveAiSettings() {
             const generateWebhookUrl = (document.getElementById('admAiGenUrl') || {}).value;
             const validateWebhookUrl = (document.getElementById('admAiValUrl') || {}).value;
             const fetchTimeoutMs = parseInt((document.getElementById('admAiTimeout') || {}).value, 10);
@@ -3914,9 +3993,11 @@
             });
             if (!r.ok) { toast(r.error || 'Erreur lors de la sauvegarde de l\'IA.', 'err'); return; }
             renderTabContent();
-            toast('Configuration Multi-IA, Adaptatif & Personas enregistrée ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Configuration Multi-IA, Adaptatif & Personas enregistrée ✔', 'ok');
+            }
         },
-        addLocalPersona() {
+        async addLocalPersona() {
             const name = ((document.getElementById('admNewPersonaName') || {}).value || '').trim();
             const role = ((document.getElementById('admNewPersonaRole') || {}).value || '').trim() || 'Adaptative';
             const icon = ((document.getElementById('admNewPersonaIcon') || {}).value || '').trim() || '✨';
@@ -3932,32 +4013,40 @@
             const r = AdminStore.saveAiConfig({ localPersonas: personas });
             if (!r.ok) { toast(r.error || 'Ajout impossible.', 'err'); return; }
             renderTabContent();
-            toast(`Persona « ${name} » ajoutée au lot local ✔`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(`Persona « ${name} » ajoutée au lot local ✔`, 'ok');
+            }
         },
-        toggleLocalPersona(idx) {
+        async toggleLocalPersona(idx) {
             const cur = AdminStore.getAiConfig();
             const personas = (cur.localPersonas || []).slice();
             if (!personas[idx]) return;
             personas[idx].enabled = personas[idx].enabled === false;
             AdminStore.saveAiConfig({ localPersonas: personas });
             renderTabContent();
-            toast(personas[idx].enabled ? `Persona « ${personas[idx].name} » activée.` : `Persona « ${personas[idx].name} » mise en pause.`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(personas[idx].enabled ? `Persona « ${personas[idx].name} » activée.` : `Persona « ${personas[idx].name} » mise en pause.`, 'ok');
+            }
         },
-        deleteLocalPersona(idx) {
+        async deleteLocalPersona(idx) {
             const cur = AdminStore.getAiConfig();
             const personas = (cur.localPersonas || []).slice();
             if (!personas[idx]) return;
             const removed = personas.splice(idx, 1)[0];
             AdminStore.saveAiConfig({ localPersonas: personas.length > 0 ? personas : null });
             renderTabContent();
-            toast(`Persona « ${removed.name} » retirée.`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(`Persona « ${removed.name} » retirée.`, 'ok');
+            }
         },
-        resetLocalPersonas() {
+        async resetLocalPersonas() {
             AdminStore.saveAiConfig({ localPersonas: null });
             renderTabContent();
-            toast('Les 5 personas IA locales par défaut ont été rétablies.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Les 5 personas IA locales par défaut ont été rétablies.', 'ok');
+            }
         },
-        addAiProvider() {
+        async addAiProvider() {
             const name = ((document.getElementById('admNewAiName') || {}).value || '').trim();
             const type = (document.getElementById('admNewAiType') || {}).value || 'make_webhook';
             const endpoint = ((document.getElementById('admNewAiEndpoint') || {}).value || '').trim();
@@ -3979,25 +4068,31 @@
             const r = AdminStore.saveAiConfig({ providers });
             if (!r.ok) { toast(r.error || 'Ajout impossible.', 'err'); return; }
             renderTabContent();
-            toast(`IA « ${name} » ajoutée au pool aléatoire ✔`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(`IA « ${name} » ajoutée au pool aléatoire ✔`, 'ok');
+            }
         },
-        toggleAiProvider(idx) {
+        async toggleAiProvider(idx) {
             const cur = AdminStore.getAiConfig();
             const providers = (cur.providers || []).slice();
             if (!providers[idx]) return;
             providers[idx].enabled = providers[idx].enabled === false;
             AdminStore.saveAiConfig({ providers });
             renderTabContent();
-            toast(providers[idx].enabled ? `IA « ${providers[idx].name} » activée.` : `IA « ${providers[idx].name} » mise en pause.`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(providers[idx].enabled ? `IA « ${providers[idx].name} » activée.` : `IA « ${providers[idx].name} » mise en pause.`, 'ok');
+            }
         },
-        deleteAiProvider(idx) {
+        async deleteAiProvider(idx) {
             const cur = AdminStore.getAiConfig();
             const providers = (cur.providers || []).slice();
             if (!providers[idx]) return;
             const removed = providers.splice(idx, 1)[0];
             AdminStore.saveAiConfig({ providers });
             renderTabContent();
-            toast(`IA « ${removed.name} » retirée du pool.`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(`IA « ${removed.name} » retirée du pool.`, 'ok');
+            }
         },
         async testSingleAiProvider(idx) {
             const cur = AdminStore.getAiConfig();
@@ -4017,11 +4112,13 @@
                 }
             }
         },
-        resetAiSettings() {
+        async resetAiSettings() {
             if (!confirm('Rétablir la configuration IA par défaut ?')) return;
             AdminStore.resetAiConfig();
             renderTabContent();
-            toast('Configuration IA réinitialisée par défaut.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Configuration IA réinitialisée par défaut.', 'ok');
+            }
         },
         async testAiSettings() {
             const resEl = document.getElementById('admAiTestResult');
@@ -4076,7 +4173,7 @@
             setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
             toast('Fichier téléchargé.', 'ok');
         },
-        importConfig() {
+        async importConfig() {
             const area = document.getElementById('admImportArea');
             if (!area || !area.value.trim()) { toast('Collez d\'abord un JSON exporté.', 'err'); return; }
             const r = AdminStore.importJson(area.value);
@@ -4085,9 +4182,11 @@
             area.value = '';
             S.subjectList = []; S.subjectId = null; S.levelsDraft = null; S.filieresDraft = null; S.questsDraft = null;
             renderPanel();
-            toast('Configuration importée ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Configuration importée ✔', 'ok');
+            }
         },
-        resetAdminConfig() {
+        async resetAdminConfig() {
             if (!confirm('Retirer TOUTES les personnalisations (niveaux, filières, matières, leçons, boutique, quêtes, succès) ?')) return;
             if (!confirm('Confirmez : cette action est irréversible.')) return;
             AdminStore.resetAll();
@@ -4095,7 +4194,9 @@
             S.subjectList = []; S.subjectId = null; S.editingLesson = null; S.lessonDraft = null;
             S.editingBadge = null; S.editingShopItem = null; S.levelsDraft = null; S.filieresDraft = null; S.questsDraft = null;
             renderPanel();
-            toast('Configuration administrateur réinitialisée.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Configuration administrateur réinitialisée.', 'ok');
+            }
         },
         resetProgress() {
             if (!confirm('Effacer la progression, les XP, les pièces et les badges de cet appareil ? Les comptes sont conservés.')) return;
@@ -4772,7 +4873,7 @@
             S.editingBadge = null;
             renderTabContent();
         },
-        saveBadge() {
+        async saveBadge() {
             const id = (document.getElementById('admBadgeId')?.value || '').trim();
             const name = (document.getElementById('admBadgeName')?.value || '').trim();
             const icon = (document.getElementById('admBadgeIcon')?.value || '').trim() || '🏆';
@@ -4790,13 +4891,17 @@
             AdminStore.saveBadge({ id, name, icon, category: cat, band, allowedFilieres, desc, condition });
             S.editingBadge = null;
             renderTabContent();
-            toast('Succès et filière cible enregistrés ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Succès et filière cible enregistrés ✔', 'ok');
+            }
         },
-        deleteBadge(id) {
+        async deleteBadge(id) {
             if (!confirm(`Supprimer le succès « ${id} » ?`)) return;
             AdminStore.deleteBadge(id);
             renderTabContent();
-            toast('Succès supprimé.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Succès supprimé.', 'ok');
+            }
         },
         toggleBadgeUnlock(id) {
             const unlocked = DB.getBadges();
@@ -4821,11 +4926,13 @@
             renderTabContent();
             toast('Succès de votre compte réinitialisés.', 'ok');
         },
-        resetBadgesCatalog() {
+        async resetBadgesCatalog() {
             if (!confirm('Rétablir la liste des succès par défaut ?')) return;
             AdminStore.resetBadges();
             renderTabContent();
-            toast('Catalogue de succès réinitialisé par défaut.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Catalogue de succès réinitialisé par défaut.', 'ok');
+            }
         },
     };
 

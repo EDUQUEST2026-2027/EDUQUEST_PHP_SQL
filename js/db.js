@@ -721,14 +721,128 @@ const DB = (() => {
         return { ok: false, error: 'Email ou mot de passe incorrect.' };
     }
 
+    const GUEST_EXACT_PREFIXES = [
+        { prefix: 'eduquest_opts_', legacyKey: KEYS.OPTIONS },
+        { prefix: 'eduquest_niveau_', legacyKey: KEYS.NIVEAU },
+        { prefix: 'eduquest_filiere_', legacyKey: KEYS.FILIERE },
+        { prefix: 'eduquest_quests_', legacyKey: KEYS.QUESTS },
+        { prefix: 'eduquest_boosters_', legacyKey: null },
+        { prefix: 'eduquest_boosters_history_', legacyKey: null },
+        { prefix: 'eduquest_streak_', legacyKey: null },
+        { prefix: 'eduquest_attempts_', legacyKey: null },
+        { prefix: 'eduquest_adaptive_', legacyKey: null },
+    ];
+
     /**
-     * Crée un nouveau compte joueur (rôle `'eleve'` par défaut) et ouvre
-     * automatiquement sa session après validation des champs.
+     * Capture toutes les données de progression et options enregistrées en mode
+     * invité (`guest` + clés legacy) avant la création d'un nouveau compte.
+     *
+     * @returns {{exact: Array<{prefix: string, value: string}>, progress: Array<{suffix: string, value: string}>, sourceKeys: string[]}|null}
+     */
+    function _snapshotGuestData() {
+        try {
+            const exact = [];
+            const progress = [];
+            const seenProg = new Set();
+            const sourceKeys = new Set();
+
+            GUEST_EXACT_PREFIXES.forEach(({ prefix, legacyKey }) => {
+                const guestKey = prefix + 'guest';
+                let val = localStorage.getItem(guestKey);
+                if (val !== null) {
+                    sourceKeys.add(guestKey);
+                } else if (legacyKey) {
+                    val = localStorage.getItem(legacyKey);
+                }
+                if (legacyKey && localStorage.getItem(legacyKey) !== null) {
+                    sourceKeys.add(legacyKey);
+                }
+                if (val !== null && val !== '') {
+                    exact.push({ prefix, value: val });
+                }
+            });
+
+            const progPrefix = 'eduquest_prog_guest_';
+            const legacyProgKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k) continue;
+                if (k.startsWith(progPrefix)) {
+                    const val = localStorage.getItem(k);
+                    sourceKeys.add(k);
+                    if (val !== null && val !== '') {
+                        const suffix = k.slice(progPrefix.length);
+                        if (suffix) {
+                            seenProg.add(suffix);
+                            progress.push({ suffix, value: val });
+                        }
+                    }
+                } else if (/^eduquest_.+_progress$/i.test(k) && !k.startsWith('eduquest_prog_')) {
+                    legacyProgKeys.push(k);
+                }
+            }
+
+            legacyProgKeys.forEach(k => {
+                const m = k.match(/^eduquest_(.+)_progress$/i);
+                sourceKeys.add(k);
+                if (!m || !m[1]) return;
+                const suffix = m[1].toLowerCase();
+                if (seenProg.has(suffix)) return;
+                const val = localStorage.getItem(k);
+                if (val !== null && val !== '') {
+                    seenProg.add(suffix);
+                    progress.push({ suffix, value: val });
+                }
+            });
+
+            if (exact.length === 0 && progress.length === 0) return null;
+            return { exact, progress, sourceKeys: Array.from(sourceKeys) };
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Transfère la progression capturée en mode invité vers la portée du compte
+     * nouvellement créé, puis nettoie les anciennes clés invité pour éviter les doublons.
+     *
+     * @param {{exact: Array<{prefix: string, value: string}>, progress: Array<{suffix: string, value: string}>, sourceKeys: string[]}|null} snapshot
+     * @returns {boolean} `true` si au moins une donnée invité a été transférée.
+     */
+    function _migrateGuestDataToCurrentUser(snapshot) {
+        if (!snapshot) return false;
+        const targetScope = _userScope();
+        if (!targetScope || targetScope === 'guest') return false;
+
+        let migrated = false;
+        try {
+            snapshot.exact.forEach(({ prefix, value }) => {
+                localStorage.setItem(prefix + targetScope, value);
+                migrated = true;
+            });
+            snapshot.progress.forEach(({ suffix, value }) => {
+                localStorage.setItem('eduquest_prog_' + targetScope + '_' + suffix, value);
+                migrated = true;
+            });
+            _optsCacheKey = null;
+            _optsCacheRaw = undefined;
+            _optsCacheObj = null;
+            snapshot.sourceKeys.forEach(k => {
+                try { localStorage.removeItem(k); } catch { }
+            });
+        } catch { }
+        return migrated;
+    }
+
+    /**
+     * Crée un nouveau compte joueur (rôle `'eleve'` par défaut), ouvre
+     * automatiquement sa session après validation des champs et migre
+     * la progression éventuellement réalisée en mode invité vers ce nouveau compte.
      *
      * @param {string} email - Adresse e-mail unique.
      * @param {string} username - Pseudo affiché dans l'application.
      * @param {string} password - Mot de passe en clair (6 caractères minimum).
-     * @returns {Promise<{ok: boolean, username?: string, role?: string, error?: string}>}
+     * @returns {Promise<{ok: boolean, username?: string, role?: string, migratedGuest?: boolean, error?: string}>}
      */
     async function register(email, username, password) {
         const cleanEmail = String(email || '').trim().toLowerCase();
@@ -742,15 +856,24 @@ const DB = (() => {
         if (String(password || '').length < 6) {
             return { ok: false, error: 'Le mot de passe doit contenir au moins 6 caractères.' };
         }
+        const guestSnapshot = !_getSession() ? _snapshotGuestData() : null;
         if (SERVER) {
             const res = await serverRequest('auth.php', { action: 'register', email: cleanEmail, username: cleanUser, password });
-            return res.ok ? _applyServerLogin(res.data) : { ok: false, error: res.error };
+            if (!res.ok) return { ok: false, error: res.error };
+            const loginRes = _applyServerLogin(res.data);
+            const migratedGuest = _migrateGuestDataToCurrentUser(guestSnapshot);
+            if (migratedGuest && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.flush === 'function') {
+                try { await window.EduSync.flush(); } catch { }
+            }
+            return { ...loginRes, migratedGuest };
         }
         if (USE_API) {
             const res = await apiRequest('POST', '/auth/register', { email: cleanEmail, username: cleanUser, password });
             if (res.ok && res.data && res.data.token) {
                 // Connexion automatique après inscription réussie
                 _setSession({ token: res.data.token, username: cleanUser, email: cleanEmail, role: _normalizeRole(res.data.role) });
+                const migratedGuest = _migrateGuestDataToCurrentUser(guestSnapshot);
+                return { ok: true, username: cleanUser, migratedGuest };
             }
             return res.ok
                 ? { ok: true, username: cleanUser }
@@ -765,7 +888,8 @@ const DB = (() => {
         users.push({ email: cleanEmail, username: cleanUser, password: await _secureHash(password), role: 'eleve', created: new Date().toISOString() });
         _setLocalUsers(users);
         _setSession({ token: 'local_' + Date.now(), username: cleanUser, email: cleanEmail, role: 'eleve' });
-        return { ok: true, username: cleanUser };
+        const migratedGuest = _migrateGuestDataToCurrentUser(guestSnapshot);
+        return { ok: true, username: cleanUser, migratedGuest };
     }
 
     /**

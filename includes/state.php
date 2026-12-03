@@ -170,34 +170,80 @@ function eq_has_server_ai(): bool
 }
 
 /**
+ * Garantit que les dictionnaires JSON d'admin_data restent toujours des objets
+ * (`stdClass` → `{}` en JSON) et jamais des tableaux PHP vides (`[]`).
+ * Corrige aussi à la volée les anciens snapshots déjà corrompus en base MySQL.
+ */
+function eq_normalize_admin_data_objects(object $data): object
+{
+    if (!isset($data->subjects) || !($data->subjects instanceof stdClass)) {
+        $data->subjects = (object)['overrides' => new stdClass(), 'customs' => []];
+    } else {
+        if (!isset($data->subjects->overrides) || !($data->subjects->overrides instanceof stdClass)) {
+            $data->subjects->overrides = new stdClass();
+        }
+        if (!isset($data->subjects->customs) || !is_array($data->subjects->customs)) {
+            $data->subjects->customs = [];
+        }
+    }
+
+    if (!isset($data->credits) || !($data->credits instanceof stdClass)) {
+        $data->credits = new stdClass();
+    }
+
+    foreach (['shop', 'badges'] as $section) {
+        if (!isset($data->$section) || !($data->$section instanceof stdClass)) {
+            $data->$section = (object)['overrides' => new stdClass(), 'customs' => []];
+        } else {
+            if (!isset($data->$section->overrides) || !($data->$section->overrides instanceof stdClass)) {
+                $data->$section->overrides = new stdClass();
+            }
+            if (!isset($data->$section->customs) || !is_array($data->$section->customs)) {
+                $data->$section->customs = [];
+            }
+        }
+    }
+
+    foreach (['siteConfig', 'aiConfig', 'rewards'] as $optObj) {
+        if (property_exists($data, $optObj) && $data->$optObj !== null && !($data->$optObj instanceof stdClass)) {
+            $data->$optObj = null;
+        }
+    }
+
+    return $data;
+}
+
+/**
  * Nettoie admin_data avant envoi au navigateur :
  * - Ne divulgue JAMAIS les clés API (providers[].apiKey) ni aux visiteurs ni dans le HTML.
  * - Pour les non-admins : masque également les URLs privées d'endpoints/webhooks IA.
+ * - Décode en stdClass (associative=false) afin de préserver `{}` vs `[]` lors du ré-encodage.
  */
 function eq_sanitize_admin_data_for_client(string $rawJson, bool $isAdmin): string
 {
-    $data = json_decode($rawJson, true);
-    if (!is_array($data)) {
+    $data = json_decode($rawJson, false);
+    if (!($data instanceof stdClass)) {
         return $rawJson;
     }
-    if (isset($data['aiConfig']) && is_array($data['aiConfig'])) {
+    $data = eq_normalize_admin_data_objects($data);
+    if (isset($data->aiConfig) && $data->aiConfig instanceof stdClass) {
         if (!$isAdmin) {
             // Les élèves / visiteurs ne voient jamais les URLs de webhooks privés ni les clés API
-            $data['aiConfig']['generateWebhookUrl'] = '';
-            $data['aiConfig']['validateWebhookUrl'] = '';
+            $data->aiConfig->generateWebhookUrl = '';
+            $data->aiConfig->validateWebhookUrl = '';
         }
-        if (isset($data['aiConfig']['providers']) && is_array($data['aiConfig']['providers'])) {
-            foreach ($data['aiConfig']['providers'] as $i => $p) {
-                if (!is_array($p)) {
+        if (isset($data->aiConfig->providers) && is_array($data->aiConfig->providers)) {
+            foreach ($data->aiConfig->providers as $p) {
+                if (!($p instanceof stdClass)) {
                     continue;
                 }
-                $hasKey = !empty($p['apiKey']) && is_string($p['apiKey']);
+                $hasKey = !empty($p->apiKey) && is_string($p->apiKey);
                 if ($isAdmin) {
-                    $data['aiConfig']['providers'][$i]['apiKey'] = $hasKey ? EQ_SECRET_MASK : '';
+                    $p->apiKey = $hasKey ? EQ_SECRET_MASK : '';
                 } else {
-                    $data['aiConfig']['providers'][$i]['apiKey'] = '';
-                    $data['aiConfig']['providers'][$i]['endpoint'] = '';
-                    $data['aiConfig']['providers'][$i]['validateEndpoint'] = '';
+                    $p->apiKey = '';
+                    $p->endpoint = '';
+                    $p->validateEndpoint = '';
                 }
             }
         }
@@ -361,7 +407,7 @@ function eq_free_shop_item_ids(): array
 /**
  * @return bool true si la clé a été enregistrée, false si elle est ignorée (non autorisée / invalide)
  */
-function eq_apply_change(array $user, string $key, ?string $value): bool
+function eq_apply_change(array $user, string $key, ?string $value, bool $isGuestMigration = false): bool
 {
     $uid = (int)$user['id'];
     $s = eq_scope($user['email']);
@@ -376,7 +422,7 @@ function eq_apply_change(array $user, string $key, ?string $value): bool
     }
 
     if ($key === 'eduquest_opts_' . $s) {
-        return eq_save_options($uid, $value, $isAdmin);
+        return eq_save_options($uid, $value, $isAdmin, $isGuestMigration);
     }
     if ($key === 'eduquest_niveau_' . $s || $key === 'eduquest_filiere_' . $s) {
         $col = $key === 'eduquest_niveau_' . $s ? 'niveau' : 'filiere';
@@ -392,11 +438,11 @@ function eq_apply_change(array $user, string $key, ?string $value): bool
         return eq_save_quests($uid, $value);
     }
     if ($key === 'eduquest_boosters_' . $s) {
-        return eq_save_boosters($uid, $value, $isAdmin);
+        return eq_save_boosters($uid, $value, $isAdmin, $isGuestMigration);
     }
     foreach (EQ_DATA_KEYS as $cle => $prefix) {
         if ($key === $prefix . $s) {
-            return eq_save_data($uid, $cle, $value, $isAdmin);
+            return eq_save_data($uid, $cle, $value, $isAdmin, $isGuestMigration);
         }
     }
     $progPrefix = 'eduquest_prog_' . $s . '_';
@@ -406,7 +452,7 @@ function eq_apply_change(array $user, string $key, ?string $value): bool
         if ($pos === false || $pos === 0) {
             return false;
         }
-        return eq_save_progress($uid, substr($rest, 0, $pos), substr($rest, $pos + 1), $value, $isAdmin);
+        return eq_save_progress($uid, substr($rest, 0, $pos), substr($rest, $pos + 1), $value, $isAdmin, $isGuestMigration);
     }
     return false;
 }
@@ -422,7 +468,7 @@ function eq_apply_change(array $user, string $key, ?string $value): bool
  * @param bool        $isAdmin Si true, lève les plafonds anti-triche pour la modération
  * @return bool true si persisté, false si rejeté
  */
-function eq_save_options(int $uid, ?string $value, bool $isAdmin = false): bool
+function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $isGuestMigration = false): bool
 {
     if ($value === null) {
         if (!$isAdmin) {
@@ -459,12 +505,14 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false): bool
 
     if (!$isAdmin) {
         // Garde-fou anti-triche XP / pièces : bloque les injections arbitraires (ex. +999999 en console)
-        if ($xp - $oldXp > EQ_MAX_XP_DELTA_PER_SYNC || $xp < 0) {
+        $maxXpDelta = $isGuestMigration ? 25000 : EQ_MAX_XP_DELTA_PER_SYNC;
+        $maxCoinsDelta = $isGuestMigration ? 10000 : EQ_MAX_COINS_DELTA_PER_SYNC;
+        if ($xp - $oldXp > $maxXpDelta || $xp < 0) {
             error_log("[EDUQUEST anti-cheat] XP suspect refusé pour joueur #$uid ($oldXp -> $xp)");
             $xp = $oldXp;
             $opts->dash_xp = (string)$oldXp;
         }
-        if ($coins - $oldCoins > EQ_MAX_COINS_DELTA_PER_SYNC || $coins < 0) {
+        if ($coins - $oldCoins > $maxCoinsDelta || $coins < 0) {
             error_log("[EDUQUEST anti-cheat] Pièces suspectes refusées pour joueur #$uid ($oldCoins -> $coins)");
             $coins = $oldCoins;
             $opts->dash_coins = (string)$oldCoins;
@@ -495,7 +543,11 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false): bool
                     }
                 }
                 // Si un élève ajoute des articles payants SANS baisse de pièces (ou > 5 d'un coup), on refuse l'ajout
-                if (count($newlyAddedPaid) > 0 && ($coins >= $oldCoins || count($newlyAddedPaid) > 5)) {
+                // (en migration invité unique à l'inscription, on autorise jusqu'à 20 articles acquis hors-ligne)
+                $shopSuspicious = $isGuestMigration
+                    ? (count($newlyAddedPaid) > 20)
+                    : (count($newlyAddedPaid) > 0 && ($coins >= $oldCoins || count($newlyAddedPaid) > 5));
+                if ($shopSuspicious) {
                     error_log("[EDUQUEST anti-cheat] Déblocage boutique suspect refusé pour joueur #$uid (" . implode(',', $newlyAddedPaid) . ')');
                     $ids = array_values(array_diff($ids, $newlyAddedPaid));
                     $opts->dash_ownedSkins = json_encode($ids, JSON_UNESCAPED_UNICODE);
@@ -597,7 +649,7 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false): bool
  * @param bool        $isAdmin Autorise les sauts / suppressions manuelles depuis admin.php
  * @return bool true si persisté, false si rejeté
  */
-function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $value, bool $isAdmin = false): bool
+function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $value, bool $isAdmin = false, bool $isGuestMigration = false): bool
 {
     $matiere = eq_str_sub(trim($matiere), 0, 100);
     $niveau = eq_str_sub(trim($niveau), 0, 50);
@@ -634,21 +686,25 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
         }
     }
 
+    $levelsRaw = $data['levels'];
+    ksort($levelsRaw, SORT_NUMERIC);
+
     $wanted = [];
-    foreach ($data['levels'] as $num => $lvl) {
+    foreach ($levelsRaw as $num => $lvl) {
         $n = (int)$num;
         if ($n < 1 || $n > EQ_MAX_LEVEL || !is_array($lvl)) {
             continue;
         }
         // Anti-triche saut de niveaux : empêche un élève de débloquer le niveau 100 d'un seul coup
-        if (!$isAdmin && $n > $maxExistingUnlocked + EQ_MAX_LEVEL_JUMP_PER_SYNC) {
+        // (en migration invité unique à l'inscription, la continuité 1→N reste strictement exigée)
+        if (!$isAdmin && !$isGuestMigration && $n > $maxExistingUnlocked + EQ_MAX_LEVEL_JUMP_PER_SYNC) {
             continue;
         }
         $stars = max(0, min(3, (int)($lvl['stars'] ?? 0)));
         $unlocked = !empty($lvl['unlocked']) || $stars > 0;
         if ($unlocked) {
-            // Vérifie la continuité : pour gagner des étoiles au niveau N>1, le niveau N-1 doit être réussi
-            if (!$isAdmin && $n > 1 && $stars > 0) {
+            // Vérifie la continuité : pour débloquer ou gagner des étoiles au niveau N>1, le niveau N-1 doit être réussi
+            if (!$isAdmin && $n > 1 && ($stars > 0 || $isGuestMigration)) {
                 $prevStars = isset($wanted[$n - 1])
                     ? $wanted[$n - 1]['stars']
                     : (isset($existing[$n - 1]) ? (int)$existing[$n - 1]['etoiles'] : 0);
@@ -730,7 +786,7 @@ function eq_save_quests(int $uid, ?string $value): bool
  * @param bool        $isAdmin Lève la limite de gain si true
  * @return bool true si enregistré, false si invalide
  */
-function eq_save_boosters(int $uid, ?string $value, bool $isAdmin = false): bool
+function eq_save_boosters(int $uid, ?string $value, bool $isAdmin = false, bool $isGuestMigration = false): bool
 {
     if ($value === null) {
         eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND categorie = 'booster'", [$uid]);
@@ -764,7 +820,8 @@ function eq_save_boosters(int $uid, ?string $value, bool $isAdmin = false): bool
         $oldQty = $existingMap[$id] ?? 0;
         if (!$isAdmin && $cleanQty > $oldQty) {
             $gain = $cleanQty - $oldQty;
-            if ($totalGain + $gain > EQ_MAX_BOOSTER_GAIN_PER_SYNC) {
+            $maxBoosterGain = $isGuestMigration ? 25 : EQ_MAX_BOOSTER_GAIN_PER_SYNC;
+            if ($totalGain + $gain > $maxBoosterGain) {
                 error_log("[EDUQUEST anti-cheat] Gain de boosters suspect refusé pour joueur #$uid ($id: $oldQty -> $cleanQty)");
                 $cleanQty = $oldQty;
             } else {
@@ -798,7 +855,7 @@ function eq_save_boosters(int $uid, ?string $value, bool $isAdmin = false): bool
  * @param bool        $isAdmin Autorise les opérations privilégiées (reset admin)
  * @return bool true si enregistré, false si refusé
  */
-function eq_save_data(int $uid, string $cle, ?string $value, bool $isAdmin = false): bool
+function eq_save_data(int $uid, string $cle, ?string $value, bool $isAdmin = false, bool $isGuestMigration = false): bool
 {
     if ($value === null) {
         if (!$isAdmin && $cle === 'attempts') {
@@ -825,11 +882,12 @@ function eq_save_data(int $uid, string $cle, ?string $value, bool $isAdmin = fal
         $newCount = max(0, (int)($decoded['count'] ?? 0));
         $newBest = max(0, (int)($decoded['best'] ?? 0));
         if (!$isAdmin) {
-            if ($newCount - $oldStreak > EQ_MAX_STREAK_JUMP_PER_SYNC) {
+            $maxStreakJump = $isGuestMigration ? 30 : EQ_MAX_STREAK_JUMP_PER_SYNC;
+            if ($newCount - $oldStreak > $maxStreakJump) {
                 $newCount = $oldStreak;
                 $decoded['count'] = $newCount;
             }
-            if ($newBest - $oldBest > EQ_MAX_STREAK_JUMP_PER_SYNC) {
+            if ($newBest - $oldBest > $maxStreakJump) {
                 $newBest = max($oldBest, $newCount);
                 $decoded['best'] = $newBest;
             }
@@ -865,10 +923,11 @@ function eq_save_admin_key(string $key, ?string $value): bool
         if (strlen($value) > EQ_MAX_API_BYTES_ADMIN) {
             return false;
         }
-        $data = json_decode($value, true);
-        if (!is_array($data)) {
+        $dataObj = json_decode($value, false);
+        if (!($dataObj instanceof stdClass)) {
             return false;
         }
+        $dataObj = eq_normalize_admin_data_objects($dataObj);
 
         // Préserve les clés API existantes si l'interface admin renvoie le marqueur __SERVER_SECRET__
         $oldData = eq_get_global_json('admin_data');
@@ -880,44 +939,50 @@ function eq_save_admin_key(string $key, ?string $value): bool
                 }
             }
         }
-        if (isset($data['aiConfig']['providers']) && is_array($data['aiConfig']['providers'])) {
-            foreach ($data['aiConfig']['providers'] as $idx => $np) {
-                if (!is_array($np)) {
+        if (
+            isset($dataObj->aiConfig) && $dataObj->aiConfig instanceof stdClass
+            && isset($dataObj->aiConfig->providers) && is_array($dataObj->aiConfig->providers)
+        ) {
+            foreach ($dataObj->aiConfig->providers as $np) {
+                if (!($np instanceof stdClass)) {
                     continue;
                 }
-                $pid = (string)($np['id'] ?? '');
-                $sentKey = isset($np['apiKey']) ? (string)$np['apiKey'] : '';
+                $pid = isset($np->id) ? (string)$np->id : '';
+                $sentKey = isset($np->apiKey) ? (string)$np->apiKey : '';
                 if ($sentKey === EQ_SECRET_MASK && isset($oldKeysById[$pid])) {
-                    $data['aiConfig']['providers'][$idx]['apiKey'] = $oldKeysById[$pid];
+                    $np->apiKey = $oldKeysById[$pid];
                 }
             }
-            $value = (string)json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         }
+        $value = (string)json_encode($dataObj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         eq_set_global('admin_data', $value);
+        $data = json_decode($value, true);
         // Copies lisibles dans configuration_site / configuration_ia (clés API masquées dans configuration_ia)
-        foreach (['siteConfig' => 'configuration_site', 'aiConfig' => 'configuration_ia'] as $field => $table) {
-            if (!isset($data[$field]) || !is_array($data[$field])) {
-                continue;
-            }
-            foreach ($data[$field] as $cle => $v) {
-                if (strlen((string)$cle) > 100) {
+        if (is_array($data)) {
+            foreach (['siteConfig' => 'configuration_site', 'aiConfig' => 'configuration_ia'] as $field => $table) {
+                if (!isset($data[$field]) || !is_array($data[$field])) {
                     continue;
                 }
-                if ($field === 'aiConfig' && $cle === 'providers' && is_array($v)) {
-                    $v = array_map(static function ($p) {
-                        if (!is_array($p)) {
+                foreach ($data[$field] as $cle => $v) {
+                    if (strlen((string)$cle) > 100) {
+                        continue;
+                    }
+                    if ($field === 'aiConfig' && $cle === 'providers' && is_array($v)) {
+                        $v = array_map(static function ($p) {
+                            if (!is_array($p)) {
+                                return $p;
+                            }
+                            $p['apiKey'] = !empty($p['apiKey']) ? '***' : '';
                             return $p;
-                        }
-                        $p['apiKey'] = !empty($p['apiKey']) ? '***' : '';
-                        return $p;
-                    }, $v);
-                }
-                $str = is_bool($v) ? ($v ? 'true' : 'false') : (is_scalar($v) ? (string)$v : json_encode($v, JSON_UNESCAPED_UNICODE));
-                try {
-                    eq_upsert($table, ['cle' => (string)$cle, 'valeur' => (string)$str, 'modifie_le' => eq_now()], ['cle'], ['valeur', 'modifie_le']);
-                } catch (Throwable $e) {
-                    // Table miroir optionnelle
+                        }, $v);
+                    }
+                    $str = is_bool($v) ? ($v ? 'true' : 'false') : (is_scalar($v) ? (string)$v : json_encode($v, JSON_UNESCAPED_UNICODE));
+                    try {
+                        eq_upsert($table, ['cle' => (string)$cle, 'valeur' => (string)$str, 'modifie_le' => eq_now()], ['cle'], ['valeur', 'modifie_le']);
+                    } catch (Throwable $e) {
+                        // Table miroir optionnelle
+                    }
                 }
             }
         }

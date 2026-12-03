@@ -447,17 +447,6 @@ require __DIR__ . '/includes/bootstrap.php';
                     <p class="login-description-text">Connectez-vous pour sauvegarder votre progression</p>
                 </div>
 
-                <button type="button" class="menu-button primary google-login-button" id="googleLogin">
-                    <svg class="eq-icon eq-icon--cyan" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M20 12.2c0-.6-.1-1.2-.2-1.8H12v3.5h4.5a3.9 3.9 0 0 1-1.7 2.5v2.1h2.7A8 8 0 0 0 20 12.2z" fill="currentColor" fill-opacity="0.24" />
-                        <path d="M12 20a8 8 0 1 1 5.4-13.9l-2.3 2.2A4.9 4.9 0 1 0 16.5 14" />
-                    </svg> SE CONNECTER AVEC GOOGLE
-                </button>
-
-                <div class="login-separator">
-                    <span class="login-separator-text">- OU -</span>
-                </div>
-
                 <input type="email" id="loginEmail" placeholder="votre@email.com" class="login-input"
                     autocomplete="email">
 

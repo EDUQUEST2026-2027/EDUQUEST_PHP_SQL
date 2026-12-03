@@ -6078,7 +6078,7 @@ const QuestionBank = (() => {
         if (lesson.variants && lesson.variants.length > 0) return lesson;
         let cachedVariants = null;
         Object.defineProperty(lesson, 'variants', {
-            enumerable: true,
+            enumerable: false,
             configurable: true,
             get() {
                 if (!cachedVariants) {

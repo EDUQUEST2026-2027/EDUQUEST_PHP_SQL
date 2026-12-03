@@ -28,7 +28,7 @@ if (!$isAdmin && eq_counter_hit($rlKey, 60) > 60) {
     eq_fail('Trop de synchronisations rapprochées. Réessayez dans un instant.', 429);
 }
 
-$changes = eq_input()['changes'] ?? null;
+$changes = eq_input($isAdmin ? EQ_MAX_API_BYTES_ADMIN : EQ_MAX_API_BYTES_USER)['changes'] ?? null;
 if (!is_array($changes)) {
     eq_fail('Format invalide.');
 }
@@ -41,6 +41,10 @@ if (count($changes) > $maxKeys) {
 $applied = [];
 $ignored = [];
 $pdo = eq_pdo();
+$isGuestMigration = !$isAdmin
+    && isset($_SESSION['eq_guest_migration_uid'], $_SESSION['eq_guest_migration_until'])
+    && (int)$_SESSION['eq_guest_migration_uid'] === (int)$user['id']
+    && time() <= (int)$_SESSION['eq_guest_migration_until'];
 
 foreach ($changes as $key => $value) {
     $key = (string)$key;
@@ -50,7 +54,7 @@ foreach ($changes as $key => $value) {
     }
     try {
         $pdo->beginTransaction();
-        $ok = eq_apply_change($user, $key, $value);
+        $ok = eq_apply_change($user, $key, $value, $isGuestMigration);
         $pdo->commit();
         if ($ok) {
             $applied[] = $key;
@@ -64,6 +68,10 @@ foreach ($changes as $key => $value) {
         error_log('[EDUQUEST sync] ' . $key . ' : ' . $e->getMessage());
         $ignored[] = $key;
     }
+}
+
+if ($isGuestMigration && count($applied) > 0) {
+    unset($_SESSION['eq_guest_migration_uid'], $_SESSION['eq_guest_migration_until']);
 }
 
 eq_json(['ok' => true, 'applied' => $applied, 'ignored' => $ignored, 'serverTime' => eq_ms()]);

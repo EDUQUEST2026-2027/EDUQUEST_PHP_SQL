@@ -23,7 +23,7 @@
 
 /* ================= 1. MANIFESTE DE PRÉCACHAGE ================= */
 
-const CACHE_NAME = 'eduquest-cache-v2.3.1';
+const CACHE_NAME = 'eduquest-cache-v2.3.3';
 const PRECACHE_CONCURRENCY = 6;
 
 /** Ressources cœur précachées avec `credentials: 'omit'` (coquilles anonymes uniquement). */

@@ -69,20 +69,28 @@ function resetStorage() {
 }
 
 test.describe('Filières (18 voies officielles) & Programme officiel', () => {
-    test('DB.getFiliere / DB.setFiliere persiste la filière et l\'isole par compte', async () => {
+    test('DB.getFiliere / DB.setFiliere persiste la filière, migre le mode invité à l\'inscription et isole les comptes', async () => {
         resetStorage();
         assert.equal(DB.getFiliere(), 'generale');
         DB.setFiliere('ciel');
         assert.equal(DB.getFiliere(), 'ciel');
 
+        // Création du compte Alice depuis le mode invité : hérite de la filière invité
         const r1 = await DB.register('alice@test.fr', 'Alice', 'secret123');
         assert.equal(r1.ok, true);
-        assert.equal(DB.getFiliere(), 'generale');
+        assert.equal(DB.getFiliere(), 'ciel');
         DB.setFiliere('stmg');
         assert.equal(DB.getFiliere(), 'stmg');
 
+        // Déconnexion : le mode invité a été nettoyé après migration et reste isolé d'Alice
         await DB.logout();
-        assert.equal(DB.getFiliere(), 'ciel', 'Le compte invité garde sa propre filière');
+        assert.equal(DB.getFiliere(), 'generale', 'Le mode invité est réinitialisé après migration vers le nouveau compte');
+        DB.setFiliere('sti2d');
+        assert.equal(DB.getFiliere(), 'sti2d');
+
+        // Reconnexion d'Alice : sa propre filière est conservée indépendamment de l'invité
+        await DB.login('alice@test.fr', 'secret123');
+        assert.equal(DB.getFiliere(), 'stmg');
     });
 
     test('Collège (6e → 3e) : programme officiel strict et Espagnol dès la 5ème', () => {

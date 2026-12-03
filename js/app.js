@@ -1087,7 +1087,6 @@ function initAccueil() {
 function initConnexion() {
     /* --- Récupération des éléments HTML de la page login.html --- */
 
-    const googleLogin    = document.getElementById('googleLogin');    // Bouton connexion Google
     const classicLogin   = document.getElementById('classicLogin');   // Bouton "Connexion" (email+mdp)
     const registerBtn    = document.getElementById('registerBtn');    // Bouton "Créer un compte"
     const logoutBtn      = document.getElementById('logoutBtn');      // Bouton "Se déconnecter"
@@ -1151,13 +1150,6 @@ function initConnexion() {
             tabLogin.classList.remove('active');
             if (panelRegister) panelRegister.hidden = false;
             if (panelLogin)    panelLogin.hidden    = true;
-        });
-    }
-
-    /* --- Connexion via Google (OAuth — à configurer) --- */
-    if (googleLogin) {
-        googleLogin.addEventListener('click', () => {
-            showNotification('Connexion Google — disponible dès activation d\'un serveur OAuth.', 'success');
         });
     }
 
@@ -1228,7 +1220,11 @@ function initConnexion() {
             try {
                 const result = await DB.register(email, username, password);
                 if (result && result.ok) {
-                    showNotification('Compte créé ! Bienvenue, ' + result.username + ' !');
+                    showNotification(
+                        result.migratedGuest
+                            ? 'Compte créé et progression conservée ! Bienvenue, ' + result.username + ' !'
+                            : 'Compte créé ! Bienvenue, ' + result.username + ' !'
+                    );
                     setTimeout(() => {
                         const m = document.getElementById('modalLogin');
                         if (m) m.hidden = true;
