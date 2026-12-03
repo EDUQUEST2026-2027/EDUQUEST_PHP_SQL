@@ -753,4 +753,43 @@ test.describe('Non-régression — Intégrité FACT_BANKS, AdminStore, QuizEngin
         assert.equal(res.isCorrect, false);
         assert.equal(comboStock, 1, 'Flamme Éternelle ne doit pas être consommée sans série/combo actif');
     });
+
+    test('Administration Filières : pilotage autorisé dès la 6ème (Collège → BTS 2) avec persistance et affichage dynamique', () => {
+        AdminStore.resetAll();
+        // Vérifie que l'UI admin ne filtre plus les niveaux des filières sur band === 'lycee'
+        const adminJs = fs.readFileSync(path.join(ROOT, 'js', 'admin.js'), 'utf8');
+        const renderFilBlock = adminJs.slice(adminJs.indexOf('function renderFilieres()'), adminJs.indexOf('function subjectList()'));
+        assert.ok(renderFilBlock.includes('const allLevels = AdminStore.getLevels();'), 'renderFilieres doit exposer tous les niveaux (6e → BTS 2)');
+        assert.ok(renderFilBlock.includes("'6eme': '6e'"), 'Les pastilles 6e-3e doivent être affichées dans le tableau Filières');
+
+        // Par défaut, aucune filière n'est cochée au collège
+        assert.equal(AdminStore.isFiliereApplicable('6eme'), false);
+        assert.equal(AdminStore.getFilieresForNiveau('6eme').length, 0);
+
+        // L'admin coche 6ème, 5ème, 4ème, 3ème sur la filière 'generale'
+        const filieres = AdminStore.getFilieres();
+        const edited = filieres.map(f => f.id === 'generale'
+            ? { ...f, allowedNiveaux: ['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale'] }
+            : f
+        );
+        const saveRes = AdminStore.saveFilieres(edited);
+        assert.equal(saveRes.ok, true, saveRes.error || 'saveFilieres doit réussir');
+
+        // Les classes collège sont bien persistées et rendent le sélecteur de filière applicable
+        const savedGen = AdminStore.getFilieres().find(f => f.id === 'generale');
+        assert.ok(savedGen.allowedNiveaux.includes('6eme'));
+        assert.ok(savedGen.allowedNiveaux.includes('3eme'));
+        assert.equal(AdminStore.isFiliereApplicable('6eme'), true);
+        assert.equal(AdminStore.isFiliereApplicable('3eme'), true);
+        assert.equal(AdminStore.getFilieresForNiveau('6eme').some(f => f.id === 'generale'), true);
+        assert.equal(AdminStore.isFiliereAllowedForNiveau('generale', '6eme'), true);
+
+        // Le référentiel reste valide et les badges collège restent visibles en 6ème
+        const val = AdminStore.validateCurriculum();
+        assert.equal(val.ok, true, `validateCurriculum doit rester cohérent : ${(val.errors || []).join(' | ')}`);
+        assert.equal(AdminStore.isBadgeRelevantFor({ id: 'b_col', band: 'college', allowedFilieres: ['all'] }, '6eme', 'generale'), true);
+        assert.equal(AdminStore.isBadgeRelevantFor({ id: 'b_lyc', band: 'lycee', allowedFilieres: ['generale'] }, '6eme', 'generale'), false);
+
+        AdminStore.resetAll();
+    });
 });

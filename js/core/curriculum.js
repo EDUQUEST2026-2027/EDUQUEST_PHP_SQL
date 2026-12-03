@@ -391,7 +391,7 @@
             id: 'techno', name: 'Technologie', icon: '⚙', island: 'Image/ile/technologie.svg',
             band: 'college', allowedNiveaux: COLLEGE_ONLY, allowedFilieres: ['all'],
             specialtyFilieres: [],
-            description: 'Algorithmique, capteurs, matériaux et réseaux du collège',
+            description: 'Objets techniques, matériaux, énergie, capteurs et algorithmes au collège',
         },
         {
             id: 'arts', name: 'Arts & Musique', icon: '🎨', island: 'Image/ile/arts.svg',
@@ -696,7 +696,10 @@
             bts2: [ch('negotiation-bts', 'Négociation, présentation de projet et compte rendu'), ch('veille-internationale', 'Veille technologique, juridique et économique internationale'), ch('examen-bts', 'Préparation orale et écrite niveau B2+')],
         }),
         allemand: Object.freeze({
-            college: [ch('articles-declinaisons', 'Articles (der/die/das), genres et cas (nominatif/accusatif)'), ch('verbes-present-parfait', 'Verbes forts/faibles, présent, parfait et modaux'), ch('syntaxe-v2-weil', 'Place du verbe (V2, inversion, subordonnées weil/dass)'), ch('lexique-dach', 'Vocabulaire quotidien et culture D-A-CH')],
+            '6eme': [ch('articles-genres-6e', 'Articles (der/die/das), genres et majuscules'), ch('verbes-present-6e', 'Verbes courants au présent et place V2'), ch('lexique-dach-6e', 'Se présenter, nombres et culture D-A-CH')],
+            '5eme': [ch('verbes-forts-modaux-5e', 'Verbes forts, particules séparables et modaux'), ch('negation-perfekt-5e', 'Négation (kein/nicht) et découverte du Perfekt'), ch('vie-quotidienne-5e', 'Vie quotidienne, ville et traditions D-A-CH')],
+            '4eme': [ch('declinaisons-4e', 'Déclinaisons (nominatif, accusatif, datif) et prépositions'), ch('syntaxe-weil-4e', 'Subordonnées (weil, dass) et modaux'), ch('perfekt-culture-4e', 'Perfekt, récits et repères germanophones')],
+            '3eme': [ch('preterit-futur-3e', 'Prétérit (Präteritum), futur I et comparatifs'), ch('syntaxe-complexe-3e', 'Relatives, wenn/als et expression du but (um…zu)'), ch('histoire-dach-3e', 'Histoire franco-allemande et société D-A-CH')],
             lycee: [ch('declinaisons-datif-genitif', 'Datif, génitif et prépositions mixtes'), ch('passif-konjunktiv', 'Passif, prétérit, Konjunktiv II et relatives'), ch('argumentation-de', 'Connecteurs argumentatifs et syntaxe complexe'), ch('civilisation-dach', 'Histoire, société et culture des pays germanophones')],
             bts: [ch('wirtschaftsdeutsch', 'Allemand professionnel et correspondance d\'entreprise'), ch('fachsprache', 'Lexique technique, commercial et numérique'), ch('interkulturell', 'Communication interculturelle franco-allemande')],
         }),
@@ -736,9 +739,9 @@
         }),
         techno: Object.freeze({
             '6eme': [ch('objets-fonctions', 'Fonctions d\'usage, d\'estime et solutions techniques'), ch('materiaux-familles', 'Familles de matériaux et recyclage'), ch('energies-chaines', 'Chaînes d\'énergie simples et mouvements')],
-            '5eme': [ch('architecture-habitat-5e', 'Ouvrages, structures et contraintes mécaniques'), ch('capteurs-algo-5e', 'Capteurs, actionneurs et premiers algorithmes (Scratch)')],
-            '4eme': [ch('reseaux-college', 'Réseaux informatiques, IP, routeurs et Internet'), ch('systemes-automatises', 'Chaîne d\'information, programmation conditionnelle et CAO')],
-            '3eme': [ch('prototypage-fab', 'Impression 3D, cahier des charges et cycle de vie (ACV)'), ch('algorithmique-brevet', 'Algorithmes, boucles, variables et objets connectés')],
+            '5eme': [ch('architecture-habitat-5e', 'Ouvrages, structures et contraintes mécaniques'), ch('materiaux-energie-5e', 'Chaîne d\'énergie, matériaux et écoconception'), ch('capteurs-algo-5e', 'Capteurs, actionneurs et premiers algorithmes (Scratch)')],
+            '4eme': [ch('chaine-info-4e', 'Chaîne d\'information, capteurs et traitement logique'), ch('cao-modelisation-4e', 'Modélisation 3D, CAO et conception technique'), ch('systemes-automatises', 'Programmation conditionnelle et systèmes automatisés')],
+            '3eme': [ch('prototypage-fab', 'Cahier des charges, impression 3D et cycle de vie (ACV)'), ch('systemes-pilotes-3e', 'Chaînes d\'énergie et d\'information des systèmes pilotés'), ch('algorithmique-brevet', 'Algorithmes, boucles et variables (préparation Brevet)')],
         }),
         arts: Object.freeze({
             college: [ch('couleurs-composition', 'Couleurs primaires, contrastes et composition'), ch('perspective-architecture', 'Perspective, volumes et architecture'), ch('mouvements-art', 'Grands mouvements artistiques et œuvres clés'), ch('musique-rythme', 'Rythmes, familles d\'instruments et écoute musicale')],
@@ -956,7 +959,7 @@
             }
             for (const n of f.allowedNiveaux) {
                 if (!levelIds.has(n)) errors.push(`Filière "${f.id}" référence un niveau inconnu "${n}".`);
-                if (cycleForNiveau(n) === 'college') errors.push(`Filière "${f.id}" autorisée à tort au collège ("${n}").`);
+                if (!customFilieres && cycleForNiveau(n) === 'college') errors.push(`Filière "${f.id}" autorisée à tort au collège ("${n}").`);
             }
         }
 
@@ -998,12 +1001,11 @@
                 }
             }
 
-            // Vérifier qu'au moins un niveau lycée/BTS est compatible avec les filières autorisées
-            const lyceeNivs = nivs.filter(n => bandForNiveau(n) === 'lycee');
-            if (lyceeNivs.length > 0 && !fils.includes('all')) {
+            // Vérifier qu'au moins un niveau autorisé est compatible avec les filières autorisées
+            if (nivs.length > 0 && !fils.includes('all')) {
                 for (const fid of fils) {
                     const fObj = filList.find(x => x.id === fid);
-                    if (fObj && !lyceeNivs.some(n => fObj.allowedNiveaux.includes(n))) {
+                    if (fObj && !nivs.some(n => fObj.allowedNiveaux.includes(n))) {
                         errors.push(`Matière "${s.id}" autorise la filière "${fid}" mais aucun niveau commun n'existe.`);
                     }
                 }

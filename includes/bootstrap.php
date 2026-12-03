@@ -21,7 +21,7 @@ require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
 
-const EQ_VERSION = '2.1.9';
+const EQ_VERSION = '2.2.1';
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 

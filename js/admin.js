@@ -682,7 +682,7 @@
         const count = draft.length;
         const allSubs = subjectList();
         const allBadges = AdminStore.getBadges();
-        const lyceeLevels = AdminStore.getLevels().filter(l => l.band === 'lycee');
+        const allLevels = AdminStore.getLevels();
 
         const validation = (typeof AdminStore.validateCurriculum === 'function')
             ? AdminStore.validateCurriculum()
@@ -700,13 +700,14 @@
         const rows = draft.map((f, i) => {
             const allowedNivs = (Array.isArray(f.allowedNiveaux) && f.allowedNiveaux.length)
                 ? f.allowedNiveaux
-                : lyceeLevels.map(l => l.id);
+                : allLevels.filter(l => l.band === 'lycee').map(l => l.id);
             const sampleNiv = allowedNivs[0] || 'terminale';
             const subCount = allSubs.filter(s => AdminStore.isSubjectAllowedForNiveau(s, sampleNiv, f.id)).length;
             const badgeCount = allBadges.filter(b => AdminStore.isBadgeRelevantFor(b, sampleNiv, f.id)).length;
-            const nivPills = lyceeLevels.map(l => {
+            const nivPills = allLevels.map(l => {
                 const checked = allowedNivs.includes(l.id);
-                const shortLbl = l.id === 'bts1' ? 'BTS 1' : l.id === 'bts2' ? 'BTS 2' : (l.id === 'terminale' ? 'Tle' : (l.label || l.id));
+                const shortMap = { '6eme': '6e', '5eme': '5e', '4eme': '4e', '3eme': '3e', '2nde': '2nde', '1ere': '1ère', terminale: 'Tle', bts1: 'BTS 1', bts2: 'BTS 2' };
+                const shortLbl = shortMap[l.id] || l.label || l.id;
                 return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" style="padding:2px 7px; font-size:0.74rem;" data-idx="${i}" data-niv="${esc(l.id)}" onclick="ADM.filToggleNiveau(Number(this.dataset.idx), this.dataset.niv)" title="${esc(l.label || l.id)}">${checked ? '✓' : '○'} ${esc(shortLbl)}</button>`;
             }).join('');
             return `
@@ -740,7 +741,7 @@
                 <h2>🧭 Filières &amp; Voies d'études <small>${draft.filter(f => f.enabled !== false).length} active(s) sur ${count}</small></h2>
                 ${diagBanner}
                 <div class="adm-note">
-                    Pilotez ici les filières proposées aux élèves du <b>Lycée (2de → Terminale)</b> et de <b>BTS (1ère &amp; 2ème année)</b> ainsi que leurs <b>niveaux d'études autorisés</b> (ex. BTS SIO/MCO/CG uniquement en BTS 1-2 ; spécialités de 1ère/Tle uniquement en 1ère/Tle).
+                    Pilotez ici les filières et leurs <b>niveaux d'études autorisés sur toutes les classes (6ème → BTS 2)</b>. Dès qu'une filière est cochée sur une classe de Collège (6e à 3e), le sélecteur de filière devient automatiquement disponible pour les élèves de cette classe.
                 </div>
                 <div class="adm-table-wrap">
                     <table class="adm-table">
@@ -3060,10 +3061,11 @@
         },
         filToggleNiveau(i, nivId) {
             if (!S.filieresDraft || !S.filieresDraft[i] || !nivId) return;
-            const lyceeLevels = AdminStore.getLevels().filter(l => l.band === 'lycee').map(l => l.id);
+            const allLevelIds = AdminStore.getLevels().map(l => l.id);
+            const fallbackLevels = AdminStore.getLevels().filter(l => l.band === 'lycee').map(l => l.id);
             let cur = (Array.isArray(S.filieresDraft[i].allowedNiveaux) && S.filieresDraft[i].allowedNiveaux.length)
                 ? S.filieresDraft[i].allowedNiveaux.slice()
-                : lyceeLevels.slice();
+                : fallbackLevels.slice();
             if (cur.includes(nivId)) {
                 if (cur.length <= 1) {
                     toast('Une filière doit être associée à au moins un niveau d\'étude.', 'err');
@@ -3073,7 +3075,8 @@
             } else {
                 cur.push(nivId);
             }
-            S.filieresDraft[i].allowedNiveaux = cur;
+            // Conserve l'ordre canonique des classes (6e -> BTS 2)
+            S.filieresDraft[i].allowedNiveaux = allLevelIds.filter(id => cur.includes(id));
             renderTabContent();
         },
         filAdd() {

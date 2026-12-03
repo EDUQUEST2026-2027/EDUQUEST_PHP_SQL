@@ -1233,7 +1233,6 @@ const AdminStore = (() => {
      * @returns {boolean}
      */
     function isFiliereAllowedForNiveau(filiereOrId, niveauId) {
-        if (!isFiliereApplicable(niveauId)) return false;
         const norm = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
             ? QuestionBank.normalizeNiveau(niveauId)
             : (_Curriculum ? _Curriculum.normalizeNiveau(niveauId) : String(niveauId || '2nde').toLowerCase().trim());
@@ -1248,17 +1247,18 @@ const AdminStore = (() => {
     }
 
     /**
-     * Retourne les filières autorisées pour un niveau d'étude donné (vide au collège).
+     * Retourne les filières autorisées pour un niveau d'étude donné (vide au collège
+     * par défaut, ou actives dès que l'administrateur associe des filières à ce niveau).
      *
      * @param {string} niveauId - Code niveau scolaire.
      * @param {{includeDisabled?: boolean}} [options={}] - Inclure les filières désactivées.
      * @returns {Array<Object>}
      */
     function getFilieresForNiveau(niveauId, { includeDisabled = false } = {}) {
-        if (!isFiliereApplicable(niveauId)) return [];
         const base = includeDisabled ? getFilieres() : getActiveFilieres();
         const matching = base.filter(f => isFiliereAllowedForNiveau(f, niveauId));
-        return matching.length > 0 ? matching : base;
+        if (matching.length > 0) return matching;
+        return isFiliereApplicable(niveauId) ? base : [];
     }
 
     /**
@@ -1374,7 +1374,8 @@ const AdminStore = (() => {
 
     /**
      * Indique si le sélecteur de filière s'applique à ce niveau scolaire
-     * (`true` au Lycée et en BTS, `false` au Collège).
+     * (`true` au Lycée/BTS, et également au Collège dès qu'au moins une filière
+     * active autorise explicitement cette classe dans l'administration).
      *
      * @param {string} niveauId
      * @returns {boolean}
@@ -1382,9 +1383,10 @@ const AdminStore = (() => {
     function isFiliereApplicable(niveauId) {
         const norm = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
             ? QuestionBank.normalizeNiveau(niveauId)
-            : String(niveauId || '6eme').toLowerCase().trim();
+            : (_Curriculum ? _Curriculum.normalizeNiveau(niveauId) : String(niveauId || '6eme').toLowerCase().trim());
         const b = levelBand(norm) || (['2nde', '1ere', 'terminale', 'bts1', 'bts2'].includes(norm) ? 'lycee' : 'college');
-        return b === 'lycee';
+        if (b === 'lycee') return true;
+        return getActiveFilieres().some(f => Array.isArray(f.allowedNiveaux) && f.allowedNiveaux.includes(norm));
     }
 
     /**
@@ -2171,13 +2173,17 @@ const AdminStore = (() => {
         if (!badge) return false;
         const band = _normalizeBadgeBand(badge.band);
         const allowedFil = _normalizeBadgeFilieres(badge.allowedFilieres);
-        const isLyceeOrBts = isFiliereApplicable(niveauId || '6eme');
+        const norm = (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function')
+            ? QuestionBank.normalizeNiveau(niveauId || '6eme')
+            : (_Curriculum ? _Curriculum.normalizeNiveau(niveauId || '6eme') : String(niveauId || '6eme').toLowerCase().trim());
+        const curBand = levelBand(norm) || (['2nde', '1ere', 'terminale', 'bts1', 'bts2'].includes(norm) ? 'lycee' : 'college');
+        const isLyceeOrBts = curBand === 'lycee';
 
         if (band === 'college' && isLyceeOrBts) return false;
         if (band === 'lycee' && !isLyceeOrBts) return false;
 
-        if (isLyceeOrBts) {
-            const curFil = normalizeFiliereId(filiereId || 'generale', niveauId || '2nde');
+        if (isFiliereApplicable(norm)) {
+            const curFil = normalizeFiliereId(filiereId || 'generale', norm);
             if (!allowedFil.includes('all') && !allowedFil.includes(curFil)) {
                 return false;
             }

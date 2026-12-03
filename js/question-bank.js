@@ -1014,86 +1014,161 @@ const QuestionBank = (() => {
      */
     function generateFrenchLesson(index, norm, variant, rng) {
         const verbs = [
-            { inf: "chanter", pres: ["chante", "chantes", "chante", "chantons", "chantez", "chantent"], imp: ["chantais", "chantais", "chantait", "chantions", "chantiez", "chantaient"], fut: ["chanterai", "chanteras", "chantera", "chanterons", "chanterez", "chanteront"] },
-            { inf: "finir", pres: ["finis", "finis", "finit", "finissons", "finissez", "finissent"], imp: ["finissais", "finissais", "finissait", "finissions", "finissiez", "finissaient"], fut: ["finirai", "finiras", "finira", "finirons", "finirez", "finiront"] },
-            { inf: "aller", pres: ["vais", "vas", "va", "allons", "allez", "vont"], imp: ["allais", "allais", "allait", "allions", "alliez", "allaient"], fut: ["irai", "iras", "ira", "irons", "irez", "iront"] },
-            { inf: "faire", pres: ["fais", "fais", "fait", "faisons", "faites", "font"], imp: ["faisais", "faisais", "faisait", "faisions", "faisiez", "faisaient"], fut: ["ferai", "feras", "fera", "ferons", "ferez", "feront"] },
-            { inf: "prendre", pres: ["prends", "prends", "prend", "prenons", "prenez", "prennent"], imp: ["prenais", "prenais", "prenait", "prenions", "preniez", "prenaient"], fut: ["prendrai", "prendras", "prendra", "prendrons", "prendrez", "prendront"] },
-            { inf: "venir", pres: ["viens", "viens", "vient", "venons", "venez", "viennent"], imp: ["venais", "venais", "venait", "venions", "veniez", "venaient"], fut: ["viendrai", "viendras", "viendra", "viendrons", "viendrez", "viendront"] },
-            { inf: "pouvoir", pres: ["peux", "peux", "peut", "pouvons", "pouvez", "peuvent"], imp: ["pouvais", "pouvais", "pouvait", "pouvions", "pouviez", "pouvaient"], fut: ["pourrai", "pourras", "pourra", "pourrons", "pourrez", "pourront"] },
-            { inf: "être", pres: ["suis", "es", "est", "sommes", "êtes", "sont"], imp: ["étais", "étais", "était", "étions", "étiez", "étaient"], fut: ["serai", "seras", "sera", "serons", "serez", "seront"] },
-            { inf: "avoir", pres: ["ai", "as", "a", "avons", "avez", "ont"], imp: ["avais", "avais", "avait", "avions", "aviez", "avaient"], fut: ["aurai", "auras", "aura", "aurons", "aurez", "auront"] },
-            { inf: "voir", pres: ["vois", "vois", "voit", "voyons", "voyez", "voient"], imp: ["voyais", "voyais", "voyait", "voyions", "voyiez", "voyaient"], fut: ["verrai", "verras", "verra", "verrons", "verrez", "verront"] },
-            { inf: "savoir", pres: ["sais", "sais", "sait", "savons", "savez", "savent"], imp: ["savais", "savais", "savait", "savions", "saviez", "savaient"], fut: ["saurai", "sauras", "saura", "saurons", "saurez", "sauront"] },
-            { inf: "dire", pres: ["dis", "dis", "dit", "disons", "dites", "disent"], imp: ["disais", "disais", "disait", "disions", "disiez", "disaient"], fut: ["dirai", "diras", "dira", "dirons", "direz", "diront"] },
-            { inf: "vouloir", pres: ["veux", "veux", "veut", "voulons", "voulez", "veulent"], imp: ["voulais", "voulais", "voulait", "voulions", "vouliez", "voulaient"], fut: ["voudrai", "voudras", "voudra", "voudrons", "voudrez", "voudront"] },
+            { inf: "chanter", pres: ["chante", "chantes", "chante", "chantons", "chantez", "chantent"], imp: ["chantais", "chantais", "chantait", "chantions", "chantiez", "chantaient"], fut: ["chanterai", "chanteras", "chantera", "chanterons", "chanterez", "chanteront"], ps: ["chantai", "chantas", "chanta", "chantâmes", "chantâtes", "chantèrent"], cond: ["chanterais", "chanterais", "chanterait", "chanterions", "chanteriez", "chanteraient"], subj: ["chante", "chantes", "chante", "chantions", "chantiez", "chantent"] },
+            { inf: "finir", pres: ["finis", "finis", "finit", "finissons", "finissez", "finissent"], imp: ["finissais", "finissais", "finissait", "finissions", "finissiez", "finissaient"], fut: ["finirai", "finiras", "finira", "finirons", "finirez", "finiront"], ps: ["finis", "finis", "finit", "finîmes", "finîtes", "finirent"], cond: ["finirais", "finirais", "finirait", "finirions", "finiriez", "finiraient"], subj: ["finisse", "finisses", "finisse", "finissions", "finissiez", "finissent"] },
+            { inf: "aller", pres: ["vais", "vas", "va", "allons", "allez", "vont"], imp: ["allais", "allais", "allait", "allions", "alliez", "allaient"], fut: ["irai", "iras", "ira", "irons", "irez", "iront"], ps: ["allai", "allas", "alla", "allâmes", "allâtes", "allèrent"], cond: ["irais", "irais", "irait", "irions", "iriez", "iraient"], subj: ["aille", "ailles", "aille", "allions", "alliez", "aillent"] },
+            { inf: "faire", pres: ["fais", "fais", "fait", "faisons", "faites", "font"], imp: ["faisais", "faisais", "faisait", "faisions", "faisiez", "faisaient"], fut: ["ferai", "feras", "fera", "ferons", "ferez", "feront"], ps: ["fis", "fis", "fit", "fîmes", "fîtes", "firent"], cond: ["ferais", "ferais", "ferait", "ferions", "feriez", "feraient"], subj: ["fasse", "fasses", "fasse", "fassions", "fassiez", "fassent"] },
+            { inf: "prendre", pres: ["prends", "prends", "prend", "prenons", "prenez", "prennent"], imp: ["prenais", "prenais", "prenait", "prenions", "preniez", "prenaient"], fut: ["prendrai", "prendras", "prendra", "prendrons", "prendrez", "prendront"], ps: ["pris", "pris", "prit", "prîmes", "prîtes", "prirent"], cond: ["prendrais", "prendrais", "prendrait", "prendrions", "prendriez", "prendraient"], subj: ["prenne", "prennes", "prenne", "prenions", "preniez", "prennent"] },
+            { inf: "venir", pres: ["viens", "viens", "vient", "venons", "venez", "viennent"], imp: ["venais", "venais", "venait", "venions", "veniez", "venaient"], fut: ["viendrai", "viendras", "viendra", "viendrons", "viendrez", "viendront"], ps: ["vins", "vins", "vint", "vînmes", "vîntes", "vinrent"], cond: ["viendrais", "viendrais", "viendrait", "viendrions", "viendriez", "viendraient"], subj: ["vienne", "viennes", "vienne", "venions", "veniez", "viennent"] },
+            { inf: "pouvoir", pres: ["peux", "peux", "peut", "pouvons", "pouvez", "peuvent"], imp: ["pouvais", "pouvais", "pouvait", "pouvions", "pouviez", "pouvaient"], fut: ["pourrai", "pourras", "pourra", "pourrons", "pourrez", "pourront"], ps: ["pus", "pus", "put", "pûmes", "pûtes", "purent"], cond: ["pourrais", "pourrais", "pourrait", "pourrions", "pourriez", "pourraient"], subj: ["puisse", "puisses", "puisse", "puissions", "puissiez", "puissent"] },
+            { inf: "être", pres: ["suis", "es", "est", "sommes", "êtes", "sont"], imp: ["étais", "étais", "était", "étions", "étiez", "étaient"], fut: ["serai", "seras", "sera", "serons", "serez", "seront"], ps: ["fus", "fus", "fut", "fûmes", "fûtes", "furent"], cond: ["serais", "serais", "serait", "serions", "seriez", "seraient"], subj: ["sois", "sois", "soit", "soyons", "soyez", "soient"] },
+            { inf: "avoir", pres: ["ai", "as", "a", "avons", "avez", "ont"], imp: ["avais", "avais", "avait", "avions", "aviez", "avaient"], fut: ["aurai", "auras", "aura", "aurons", "aurez", "auront"], ps: ["eus", "eus", "eut", "eûmes", "eûtes", "eurent"], cond: ["aurais", "aurais", "aurait", "aurions", "auriez", "auraient"], subj: ["aie", "aies", "ait", "ayons", "ayez", "aient"] },
+            { inf: "voir", pres: ["vois", "vois", "voit", "voyons", "voyez", "voient"], imp: ["voyais", "voyais", "voyait", "voyions", "voyiez", "voyaient"], fut: ["verrai", "verras", "verra", "verrons", "verrez", "verront"], ps: ["vis", "vis", "vit", "vîmes", "vîtes", "virent"], cond: ["verrais", "verrais", "verrait", "verrions", "verriez", "verraient"], subj: ["voie", "voies", "voie", "voyions", "voyiez", "voient"] },
+            { inf: "savoir", pres: ["sais", "sais", "sait", "savons", "savez", "savent"], imp: ["savais", "savais", "savait", "savions", "saviez", "savaient"], fut: ["saurai", "sauras", "saura", "saurons", "saurez", "sauront"], ps: ["sus", "sus", "sut", "sûmes", "sûtes", "surent"], cond: ["saurais", "saurais", "saurait", "saurions", "sauriez", "sauraient"], subj: ["sache", "saches", "sache", "sachions", "sachiez", "sachent"] },
+            { inf: "dire", pres: ["dis", "dis", "dit", "disons", "dites", "disent"], imp: ["disais", "disais", "disait", "disions", "disiez", "disaient"], fut: ["dirai", "diras", "dira", "dirons", "direz", "diront"], ps: ["dis", "dis", "dit", "dîmes", "dîtes", "dirent"], cond: ["dirais", "dirais", "dirait", "dirions", "diriez", "diraient"], subj: ["dise", "dises", "dise", "disions", "disiez", "disent"] },
+            { inf: "vouloir", pres: ["veux", "veux", "veut", "voulons", "voulez", "veulent"], imp: ["voulais", "voulais", "voulait", "voulions", "vouliez", "voulaient"], fut: ["voudrai", "voudras", "voudra", "voudrons", "voudrez", "voudront"], ps: ["voulus", "voulus", "voulut", "voulûmes", "voulûtes", "voulurent"], cond: ["voudrais", "voudrais", "voudrait", "voudrions", "voudriez", "voudraient"], subj: ["veuille", "veuilles", "veuille", "voulions", "vouliez", "veuillent"] },
         ];
         const persons = ["je", "tu", "il/elle", "nous", "vous", "ils/elles"];
         const pIndex = Math.floor(rng() * persons.length);
         const vObj = verbs[Math.floor(rng() * verbs.length)];
-        const tenses = ['présent', 'imparfait', 'futur'];
+        let tenses;
+        if (norm === '6eme') {
+            tenses = ['présent', 'imparfait', 'futur'];
+        } else if (norm === '5eme') {
+            tenses = ['présent', 'imparfait', 'futur', 'passé simple'];
+        } else if (norm === '4eme' || norm === '3eme') {
+            tenses = ['imparfait', 'passé simple', 'conditionnel présent', 'subjonctif présent'];
+        } else {
+            tenses = ['passé simple', 'conditionnel présent', 'subjonctif présent'];
+        }
         const tense = tenses[Math.floor(rng() * tenses.length)];
 
-        let forms = vObj.pres;
-        if (tense === 'imparfait') forms = vObj.imp;
-        if (tense === 'futur') forms = vObj.fut;
-
+        const tenseMap = {
+            'présent': vObj.pres,
+            'imparfait': vObj.imp,
+            'futur': vObj.fut,
+            'passé simple': vObj.ps,
+            'conditionnel présent': vObj.cond,
+            'subjonctif présent': vObj.subj,
+        };
+        const forms = tenseMap[tense] || vObj.pres;
         const correct = forms[pIndex];
-        const allVerbForms = [...forms, ...vObj.pres, ...vObj.imp, ...vObj.fut];
+        const allVerbForms = [...forms, ...vObj.pres, ...vObj.imp, ...vObj.fut, ...vObj.ps, ...vObj.cond, ...vObj.subj];
         const wrongs = uniqueStringWrongs(correct, forms.filter((_, i) => i !== pIndex), allVerbForms);
         const { opts, correct: correctIdx } = shuffleOptions([correct, ...wrongs], 0, rng);
+        const promptSubj = tense === 'subjonctif présent'
+            ? `« que ${persons[pIndex] === 'il/elle' ? "qu'il/qu'elle" : (persons[pIndex] === 'ils/elles' ? "qu'ils/qu'elles" : persons[pIndex])} »`.replace('« que qu\'', '« qu\'')
+            : `avec le pronom « ${persons[pIndex]} »`;
 
         return {
             type: 'qcm',
             title: 'Niveau ' + (index + 1),
-            q: `Conjugue le verbe « ${vObj.inf} » ${auTemps(tense)} avec le pronom « ${persons[pIndex]} » :`,
+            q: tense === 'subjonctif présent'
+                ? `Conjugue le verbe « ${vObj.inf} » au subjonctif présent (ex : il faut que...) avec « ${persons[pIndex]} » :`
+                : `Conjugue le verbe « ${vObj.inf} » ${auTemps(tense)} ${promptSubj} :`,
             opts,
             correct: correctIdx,
-            exp: `${auTempsCap(tense)}, on écrit : ${jeForm(persons[pIndex], correct)}.`
+            exp: `${auTempsCap(tense)}, le verbe « ${vObj.inf} » s'écrit : ${tense === 'subjonctif présent' ? 'que ' : ''}${jeForm(persons[pIndex], correct)}.`
         };
     }
 
     /* --- 1.2 Langues vivantes (Anglais, Espagnol, Allemand) & Sciences Humaines / Sciences --- */
 
     /**
-     * Générateur procédural pour l'Anglais : verbes irréguliers (prétérit et participe passé)
-     * tirés depuis un deck mélangé de façon déterministe pour éviter toute répétition consécutive.
+     * Générateur procédural pour l'Anglais calibré strictement par classe (programme officiel) :
+     * - 6ème : présent simple (`be`, `have`, 3e personne `-s`) et vocabulaire quotidien (sans participe passé)
+     * - 5ème : prétérit des verbes irréguliers fondamentaux et présent continu (sans participe passé)
+     * - 4ème → BTS : prétérit et participe passé (Present Perfect / voix passive)
      *
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
      * @param {number} variant - Numéro de variante.
      * @param {function(): number} rng - PRNG déterministe.
-     * @returns {Object} Leçon QCM de conjugaison anglaise.
+     * @returns {Object} Leçon QCM d'anglais.
      */
     function generateEnglishLesson(index, norm, variant, rng) {
-        const irregulars = [
-            { inf: "to speak", pret: "spoke", pp: "spoken", fr: "parler" },
-            { inf: "to write", pret: "wrote", pp: "written", fr: "écrire" },
-            { inf: "to see", pret: "saw", pp: "seen", fr: "voir" },
+        if (norm === '6eme') {
+            if (procIdx(index, variant) % 2 === 0) {
+                const presentItems = [
+                    { q: "Complete with 'be' in the present simple: 'She ___ ten years old.'", ans: "is", wrongs: ["am", "are", "be"], exp: "With 'she / he / it', the verb 'to be' is conjugated 'is'." },
+                    { q: "Complete with 'be' in the present simple: 'We ___ in the classroom.'", ans: "are", wrongs: ["is", "am", "be"], exp: "With 'we / you / they', the verb 'to be' takes the form 'are'." },
+                    { q: "Complete in the present simple: 'Tom ___ football every Wednesday.'", ans: "plays", wrongs: ["play", "playing", "is play"], exp: "At the 3rd person singular (he/she/it), present simple verbs take '-s': Tom plays." },
+                    { q: "Complete the negative sentence: 'I ___ like spinach.'", ans: "don't", wrongs: ["doesn't", "am not", "no"], exp: "With 'I / you / we / they', we use the auxiliary 'don't' + base verb." },
+                    { q: "Complete the negative sentence: 'She ___ have a cat.'", ans: "doesn't", wrongs: ["don't", "isn't", "haven't"], exp: "With 'he / she / it', we use 'doesn't' + base verb (without -s)." },
+                    { q: "Complete with 'have got': 'My brother ___ a blue bike.'", ans: "has got", wrongs: ["have got", "is got", "are got"], exp: "At the 3rd person singular (my brother = he), we use 'has got'." },
+                    { q: "Complete the question: '___ you speak English?'", ans: "Do", wrongs: ["Does", "Are", "Is"], exp: "In the present simple with 'you', questions start with the auxiliary 'Do'." },
+                    { q: "Complete the question: '___ your sister live in Paris?'", ans: "Does", wrongs: ["Do", "Is", "Has"], exp: "At the 3rd person singular ('your sister' = she), present simple questions start with 'Does'." },
+                    { q: "Complete in the present simple: 'My mother ___ to work by bus.'", ans: "goes", wrongs: ["go", "going", "gos"], exp: "Verbs ending in '-o' (like 'go') take '-es' at the 3rd person singular: she goes." },
+                    { q: "Complete with the possessive adjective: 'This is Paul. ___ dog is very friendly.'", ans: "His", wrongs: ["Her", "Its", "Their"], exp: "For a boy/man (Paul), the possessive adjective is 'his'." },
+                ];
+                const deck = seededShuffle(presentItems, 'en6-gram:' + variant);
+                const item = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
+                const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+                const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+                return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+            }
+            const vocab6 = [
+                { en: "bedroom", fr: "la chambre", wrongs: ["la cuisine", "le jardin", "la salle de bain"] },
+                { en: "kitchen", fr: "la cuisine", wrongs: ["le salon", "la chambre", "le grenier"] },
+                { en: "Thursday", fr: "jeudi", wrongs: ["mardi", "mercredi", "vendredi"] },
+                { en: "Wednesday", fr: "mercredi", wrongs: ["lundi", "jeudi", "samedi"] },
+                { en: "breakfast", fr: "le petit-déjeuner", wrongs: ["le dîner", "le déjeuner", "le goûter"] },
+                { en: "library", fr: "la bibliothèque", wrongs: ["la librairie", "la cantine", "le gymnase"] },
+                { en: "autumn (fall)", fr: "l'automne", wrongs: ["le printemps", "l'hiver", "l'été"] },
+                { en: "spring", fr: "le printemps", wrongs: ["l'automne", "l'été", "l'hiver"] },
+                { en: "schoolbag", fr: "le cartable", wrongs: ["la trousse", "le cahier", "la règle"] },
+                { en: "pencil case", fr: "la trousse", wrongs: ["le crayon", "le classeur", "le tableau"] },
+                { en: "cousin", fr: "le cousin / la cousine", wrongs: ["l'oncle", "le neveu", "le voisin"] },
+                { en: "weather", fr: "la météo / le temps qu'il fait", wrongs: ["l'heure", "la saison", "la plume"] },
+            ];
+            const deck = seededShuffle(vocab6, 'en6-vocab:' + variant);
+            const item = deck[(Math.floor(index / 2) + variant * 5) % deck.length];
+            const wrongs = uniqueStringWrongs(item.fr, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.fr, ...wrongs], 0, rng);
+            return {
+                type: 'qcm',
+                title: 'Niveau ' + (index + 1),
+                q: `En anglais (6ème), comment traduit-on le mot « ${item.en} » ?`,
+                opts,
+                correct,
+                exp: `En anglais, le mot « ${item.en} » signifie « ${item.fr} ».`
+            };
+        }
+
+        const irregularsBasic = [
             { inf: "to go", pret: "went", pp: "gone", fr: "aller" },
-            { inf: "to take", pret: "took", pp: "taken", fr: "prendre" },
-            { inf: "to give", pret: "gave", pp: "given", fr: "donner" },
+            { inf: "to see", pret: "saw", pp: "seen", fr: "voir" },
             { inf: "to eat", pret: "ate", pp: "eaten", fr: "manger" },
             { inf: "to drink", pret: "drank", pp: "drunk", fr: "boire" },
+            { inf: "to make", pret: "made", pp: "made", fr: "fabriquer / faire" },
+            { inf: "to come", pret: "came", pp: "come", fr: "venir" },
+            { inf: "to take", pret: "took", pp: "taken", fr: "prendre" },
+            { inf: "to give", pret: "gave", pp: "given", fr: "donner" },
+            { inf: "to buy", pret: "bought", pp: "bought", fr: "acheter" },
+            { inf: "to write", pret: "wrote", pp: "written", fr: "écrire" },
+            { inf: "to speak", pret: "spoke", pp: "spoken", fr: "parler" },
+            { inf: "to read", pret: "read", pp: "read", fr: "lire" },
+        ];
+        const irregularsFull = [
+            ...irregularsBasic.filter(v => v.inf !== 'to read'),
             { inf: "to know", pret: "knew", pp: "known", fr: "savoir" },
             { inf: "to think", pret: "thought", pp: "thought", fr: "penser" },
-            { inf: "to make", pret: "made", pp: "made", fr: "fabriquer" },
-            { inf: "to come", pret: "came", pp: "come", fr: "venir" },
             { inf: "to break", pret: "broke", pp: "broken", fr: "casser" },
             { inf: "to choose", pret: "chose", pp: "chosen", fr: "choisir" },
             { inf: "to drive", pret: "drove", pp: "driven", fr: "conduire" },
             { inf: "to fall", pret: "fell", pp: "fallen", fr: "tomber" },
             { inf: "to fly", pret: "flew", pp: "flown", fr: "voler (dans les airs)" },
             { inf: "to forget", pret: "forgot", pp: "forgotten", fr: "oublier" },
-            { inf: "to buy", pret: "bought", pp: "bought", fr: "acheter" },
             { inf: "to teach", pret: "taught", pp: "taught", fr: "enseigner" }
         ];
-        const deck = seededShuffle(irregulars, 'en-deck:' + norm + ':v' + variant);
+        const list = norm === '5eme' ? irregularsBasic.filter(v => v.inf !== 'to read') : irregularsFull;
+        const deck = seededShuffle(list, 'en-deck:' + norm + ':v' + variant);
         const slot = Math.floor(index / 2) + variant * 3;
         const item = deck[slot % deck.length];
-        const askPastParticiple = (Math.floor(slot / deck.length) + procIdx(index, variant)) % 2 === 1;
+        // En 5ème, on n'interroge que le prétérit (le Present Perfect / participe passé commence en 4ème)
+        const askPastParticiple = norm !== '5eme' && ((Math.floor(slot / deck.length) + procIdx(index, variant)) % 2 === 1);
         const baseVerb = item.inf.replace('to ', '');
-        const otherForms = irregulars.filter(x => x.inf !== item.inf);
+        const otherForms = list.filter(x => x.inf !== item.inf);
         const randomOther1 = otherForms[Math.floor(rng() * otherForms.length)];
         const randomOther2 = otherForms[(Math.floor(rng() * otherForms.length) + 1) % otherForms.length];
 
@@ -1113,7 +1188,7 @@ const QuestionBank = (() => {
                 q: `What is the past participle of '${item.inf}' (${item.fr})?`,
                 opts,
                 correct: cIdx,
-                exp: `The forms are : ${item.inf} - ${item.pret} - ${item.pp}.`
+                exp: `The three forms of this irregular verb are: ${item.inf} – ${item.pret} – ${item.pp}.`
             };
         } else {
             const correct = item.pret;
@@ -1131,14 +1206,14 @@ const QuestionBank = (() => {
                 q: `What is the simple past (preterite) of '${item.inf}' (${item.fr})?`,
                 opts,
                 correct: cIdx,
-                exp: `The preterite of ${item.inf} is '${item.pret}'.`
+                exp: `The simple past (preterite) of the irregular verb '${item.inf}' is '${item.pret}'.`
             };
         }
     }
 
     /**
-     * Générateur procédural pour la Géographie : capitales mondiales tirées d'un deck
-     * déterministe avec distracteurs géographiquement plausibles du même pays.
+     * Générateur procédural pour la Géographie : grands repères mondiaux (6ème) et
+     * capitales mondiales tirées d'un deck déterministe avec distracteurs plausibles.
      *
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
@@ -1147,6 +1222,23 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon QCM de géographie.
      */
     function generateGeoLesson(index, norm, variant, rng) {
+        if (norm === '6eme' && procIdx(index, variant) % 2 === 0) {
+            const rep6 = [
+                { q: "Quel est le plus vaste océan de la planète Terre ?", ans: "l'océan Pacifique", wrongs: ["l'océan Atlantique", "l'océan Indien", "l'océan Arctique"], exp: "L'océan Pacifique couvre près d'un tiers de la surface de la Terre, entre l'Asie et les Amériques." },
+                { q: "Quel océan sépare l'Europe et l'Afrique du continent américain ?", ans: "l'océan Atlantique", wrongs: ["l'océan Pacifique", "l'océan Indien", "l'océan Austral"], exp: "L'océan Atlantique relie les façades européennes/africaines aux côtes américaines." },
+                { q: "Sur quel continent se situe le désert du Sahara ?", ans: "l'Afrique", wrongs: ["l'Asie", "l'Amérique du Sud", "l'Océanie"], exp: "Le Sahara est le plus grand désert chaud du monde et s'étend au nord du continent africain." },
+                { q: "Quelle grande chaîne de montagnes abrite l'Everest, plus haut sommet du monde ?", ans: "l'Himalaya", wrongs: ["les Alpes", "les Andes", "les Rocheuses"], exp: "L'Himalaya, en Asie, culmine au mont Everest à environ 8 849 mètres d'altitude." },
+                { q: "Comment appelle-t-on la ligne imaginaire qui sépare l'hémisphère Nord et l'hémisphère Sud ?", ans: "l'équateur", wrongs: ["le méridien de Greenwich", "le tropique du Cancer", "le cercle polaire"], exp: "L'équateur correspond à la latitude 0° et partage le globe en deux hémisphères." },
+                { q: "Quel grand fleuve traverse la forêt tropicale d'Amérique du Sud ?", ans: "l'Amazone", wrongs: ["le Nil", "le Danube", "le Mississippi"], exp: "L'Amazone traverse le Brésil et possède le plus grand débit d'eau douce au monde." },
+                { q: "Quel continent glacé entoure le pôle Sud ?", ans: "l'Antarctique", wrongs: ["l'Arctique", "l'Océanie", "l'Asie"], exp: "L'Antarctique est un continent recouvert d'une calotte glaciaire au pôle Sud (alors que l'Arctique est un océan gelé)." },
+                { q: "Comment appelle-t-on une grande ville qui concentre population, emplois, services et transports ?", ans: "une métropole", wrongs: ["un hameau", "une oasis", "un désert humain"], exp: "En géographie de 6ème, une métropole est une grande ville qui attire et commande un vaste territoire." },
+            ];
+            const deck6 = seededShuffle(rep6, 'geo6-rep:' + variant);
+            const item = deck6[(Math.floor(index / 2) + variant * 3) % deck6.length];
+            const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
         const capitals = [
             { country: "l'Italie", cap: "Rome", wrongs: ["Milan", "Venise", "Naples"] },
             { country: "l'Allemagne", cap: "Berlin", wrongs: ["Munich", "Francfort", "Hambourg"] },
@@ -1182,8 +1274,12 @@ const QuestionBank = (() => {
     }
 
     /**
-     * Générateur procédural pour la Physique : loi d'Ohm (U = R·I), puissance électrique
-     * (P = U·I), poids (P = m·g) et cinématique (d = v·t). Rotation équilibrée via `procIdx`.
+     * Générateur procédural pour la Physique strictement calibré par classe (BOEN) :
+     * - 6ème : conversions masse/volume/longueur, changements d'état de l'eau, conducteurs/isolants, sources d'énergie
+     * - 5ème : vitesse simple, masse volumique, circuits série/dérivation, lumière/ombres
+     * - 4ème : loi d'Ohm (U = R·I), cinématique (d = v·t), loi des tensions/nœuds, vitesse du son
+     * - 3ème : poids (P = m·g), puissance électrique (P = U·I), énergie (E = P·t), énergie cinétique (Ec = ½mv²)
+     * - 2nde / 1ère / Terminale / BTS : fréquence/période (f = 1/T), vergence, travail, ondes, constante RC (τ = RC), rendement.
      *
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
@@ -1192,71 +1288,306 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon QCM de physique appliquée.
      */
     function generatePhysicsLesson(index, norm, variant, rng) {
-        const kinds = ['ohm', 'puissance', 'cinetique', 'poids'];
-        const kind = kinds[procIdx(index, variant) % kinds.length];
+        const pIdx = procIdx(index, variant);
+
+        if (norm === '6eme') {
+            const kinds6 = ['conv_masse', 'conv_vol', 'conducteur', 'etat_eau'];
+            const kind = kinds6[pIdx % kinds6.length];
+            if (kind === 'conv_masse') {
+                const kg = 1 + Math.floor(rng() * 9);
+                const g = kg * 1000;
+                const wrongs = uniqueWrongs(g, [kg * 100, kg * 10, g + 500, g + 1000], false).map(n => `${n} g`);
+                const { opts, correct } = shuffleOptions([`${g} g`, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `En physique (6ème), combien de grammes représente une masse de ${kg} kg ?`,
+                    opts, correct,
+                    exp: `1 kilogramme vaut 1 000 grammes, donc ${kg} kg = ${kg} × 1 000 = ${g} g.`
+                };
+            }
+            if (kind === 'conv_vol') {
+                const l = 2 + Math.floor(rng() * 8);
+                const ml = l * 1000;
+                const wrongs = uniqueWrongs(ml, [l * 100, l * 10, ml + 500, Math.max(100, ml - 500)], false).map(n => `${n} mL`);
+                const { opts, correct } = shuffleOptions([`${ml} mL`, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `Un récipient contient ${l} litres d'eau. Quel volume cela représente-t-il en millilitres (mL) ?`,
+                    opts, correct,
+                    exp: `1 litre équivaut à 1 000 mL, donc ${l} L = ${l} × 1 000 = ${ml} mL.`
+                };
+            }
+            if (kind === 'conducteur') {
+                const mats = [
+                    { mat: "le fil de cuivre", type: "conducteur électrique", exp: "Le cuivre est un métal qui laisse facilement circuler le courant électrique : c'est un conducteur." },
+                    { mat: "la règle en plastique", type: "isolant électrique", exp: "Le plastique ne laisse pas passer le courant électrique : c'est un isolant qui protège les câbles." },
+                    { mat: "le papier d'aluminium", type: "conducteur électrique", exp: "L'aluminium est un métal conducteur qui laisse passer le courant électrique dans un circuit fermé." },
+                    { mat: "le bois sec", type: "isolant électrique", exp: "Le bois sec bloque le passage du courant électrique : c'est un matériau isolant." },
+                    { mat: "le verre", type: "isolant électrique", exp: "Le verre ne laisse pas circuler le courant électrique : c'est un isolant électrique." },
+                    { mat: "le fer", type: "conducteur électrique", exp: "Comme tous les métaux, le fer est un conducteur électrique qui laisse passer le courant." },
+                ];
+                const item = mats[Math.floor(pIdx / kinds6.length) % mats.length];
+                const other = item.type === 'conducteur électrique' ? 'isolant électrique' : 'conducteur électrique';
+                const { opts, correct } = shuffleOptions([item.type, other, "source d'énergie", "récepteur lumineux"], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `Dans un circuit électrique simple (6ème), comment classe-t-on ${item.mat} ?`,
+                    opts, correct, exp: item.exp
+                };
+            }
+            const temps = [
+                { q: "À pression atmosphérique normale, à quelle température la glace fond-elle pour devenir liquide ?", ans: "0 °C", wrongs: ["100 °C", "20 °C", "-10 °C"], exp: "À pression normale, la fusion de la glace (passage solide → liquide) se fait à 0 °C." },
+                { q: "À pression atmosphérique normale, à quelle température l'eau pure se met-elle à bouillir ?", ans: "100 °C", wrongs: ["0 °C", "50 °C", "80 °C"], exp: "À pression normale, la vaporisation par ébullition de l'eau pure a lieu à 100 °C." },
+                { q: "Quelle source d'énergie renouvelable utilise le vent pour produire de l'électricité ?", ans: "l'énergie éolienne", wrongs: ["le charbon", "le pétrole", "le gaz naturel"], exp: "Le vent fait tourner les pales des éoliennes : c'est une source d'énergie renouvelable." },
+                { q: "Comment appelle-t-on un mouvement dont la trajectoire est une ligne droite ?", ans: "un mouvement rectiligne", wrongs: ["un mouvement circulaire", "un mouvement curviligne", "un mouvement aléatoire"], exp: "Lorsque la trajectoire suivie par un objet est une droite, le mouvement est dit rectiligne." },
+            ];
+            const item = temps[Math.floor(pIdx / kinds6.length) % temps.length];
+            const { opts, correct } = shuffleOptions([item.ans, ...item.wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
+
+        if (norm === '5eme') {
+            const kinds5 = ['vitesse_5e', 'masse_vol_5e', 'circuit_5e', 'lumiere_5e'];
+            const kind = kinds5[pIdx % kinds5.length];
+            if (kind === 'vitesse_5e') {
+                const v = (2 + Math.floor(rng() * 8)) * 10;
+                const t = 2 + Math.floor(rng() * 4);
+                const d = v * t;
+                const wrongs = uniqueWrongs(d, [d + v, Math.max(10, d - 20), v + t, d * 2], false).map(n => `${n} km`);
+                const { opts, correct } = shuffleOptions([`${d} km`, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `Un cycliste ou un véhicule roule à une vitesse constante de ${v} km/h pendant ${t} heures. Quelle distance parcourt-il ?`,
+                    opts, correct,
+                    exp: `À vitesse constante, la distance parcourue vaut d = v × t = ${v} × ${t} = ${d} km.`
+                };
+            }
+            if (kind === 'masse_vol_5e') {
+                const vol = [2, 4, 5, 10][Math.floor(rng() * 4)];
+                const rho = [1, 2, 3, 8][Math.floor(rng() * 4)];
+                const m = vol * rho;
+                const wrongs = uniqueWrongs(rho, [rho + 1, rho + 2, m, vol], false).map(n => `${n} g/cm³`);
+                const { opts, correct } = shuffleOptions([`${rho} g/cm³`, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `Un échantillon solide a une masse de ${m} g pour un volume de ${vol} cm³. Quelle est sa masse volumique ρ = m / V ?`,
+                    opts, correct,
+                    exp: `La masse volumique se calcule par ρ = m / V = ${m} / ${vol} = ${rho} g/cm³.`
+                };
+            }
+            if (kind === 'circuit_5e') {
+                const items = [
+                    { q: "Dans un circuit en dérivation comprenant deux lampes, si une lampe grille, que fait l'autre lampe ?", ans: "Elle continue de briller", wrongs: ["Elle s'éteint aussitôt", "Elle éclate", "La pile se court-circuite"], exp: "En dérivation, chaque lampe possède sa propre boucle : si l'une grille, l'autre continue de fonctionner." },
+                    { q: "Combien de boucles de courant comporte un circuit électrique en série ?", ans: "Une seule boucle", wrongs: ["Au moins deux boucles", "Trois boucles parallèles", "Aucune boucle fermée"], exp: "Dans un circuit en série, tous les dipôles sont branchés les uns à la suite des autres sur une unique boucle." },
+                    { q: "Que se passe-t-il si l'on relie directement les deux bornes d'une pile avec un fil conducteur ?", ans: "Un court-circuit dangereux (échauffement)", wrongs: ["La pile se recharge", "La tension devient nulle sans risque", "Les lampes brillent mieux"], exp: "Relier directement les bornes d'un générateur crée un court-circuit pouvant provoquer un fort échauffement et un incendie." },
+                    { q: "Dans un schéma normalisé, quel symbole représente un interrupteur ouvert ?", ans: "Un trait interrompu par un segment relevé", wrongs: ["Un cercle avec une croix", "Un cercle avec un M", "Deux traits parallèles de longueurs différentes"], exp: "L'interrupteur ouvert empêche le courant de circuler ; le cercle avec croix est la lampe, le cercle avec M le moteur." },
+                ];
+                const item = items[Math.floor(pIdx / kinds5.length) % items.length];
+                const { opts, correct } = shuffleOptions([item.ans, ...item.wrongs], 0, rng);
+                return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+            }
+            const lum = [
+                { q: "Dans un milieu transparent et homogène comme l'air, comment se propage la lumière ?", ans: "En ligne droite", wrongs: ["En zigzag", "En spirale", "Uniquement vers le bas"], exp: "La lumière se propage toujours en ligne droite dans un milieu transparent et homogène (propagation rectiligne)." },
+                { q: "Parmi ces objets, lequel est une source primaire de lumière ?", ans: "Le Soleil", wrongs: ["La Lune", "Un miroir", "Un écran de cinéma éteint"], exp: "Une source primaire produit sa propre lumière (Soleil, lampe allumée) ; la Lune ne fait que diffuser la lumière du Soleil." },
+                { q: "Comment appelle-t-on la zone non éclairée qui se forme derrière un objet opaque sur un écran ?", ans: "L'ombre portée", wrongs: ["L'ombre propre", "Le rayon incident", "La source secondaire"], exp: "L'ombre portée apparaît sur l'écran derrière l'objet ; l'ombre propre est la face sombre située sur l'objet lui-même." },
+                { q: "Lors d'une éclipse de Soleil, quel astre s'interpose entre le Soleil et la Terre ?", ans: "La Lune", wrongs: ["Mars", "Vénus", "Jupiter"], exp: "La Lune passe exactement entre le Soleil et la Terre et projette son ombre sur une zone de la Terre." },
+            ];
+            const item = lum[Math.floor(pIdx / kinds5.length) % lum.length];
+            const { opts, correct } = shuffleOptions([item.ans, ...item.wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
+
+        // 4ème : loi d'Ohm, vitesse d=vt, additivité des tensions / loi des nœuds, vitesse du son
+        let kinds;
+        if (norm === '4eme') {
+            kinds = ['ohm', 'cinetique', 'tensions_serie', 'son_dist'];
+        } else if (norm === '3eme') {
+            kinds = ['poids', 'puissance', 'energie_wh', 'ec_3e'];
+        } else if (norm === '2nde') {
+            kinds = ['frequence', 'cinetique', 'vergence', 'ohm'];
+        } else if (norm === '1ere') {
+            kinds = ['puissance', 'ec_3e', 'travail', 'frequence'];
+        } else if (norm === 'terminale') {
+            kinds = ['rc_tau', 'ec_3e', 'frequence', 'travail'];
+        } else {
+            // bts1 / bts2
+            kinds = ['puissance', 'frequence', 'rc_tau', 'rendement_bts'];
+        }
+        const kind = kinds[pIdx % kinds.length];
 
         if (kind === 'ohm') {
-            const r = 10 * (1 + Math.floor(rng() * 9)); // 10 à 90 ohms
-            const i = 2 + Math.floor(rng() * 5); // 2 à 6 A (évite r*i === r/i)
+            const r = 10 * (1 + Math.floor(rng() * 9));
+            const i = 2 + Math.floor(rng() * 5);
             const u = r * i;
             const wrongs = uniqueWrongs(u, [u + 10, Math.round(r / i), u * 2, Math.max(1, u - r)], false).map(n => `${n} V`);
             const { opts, correct } = shuffleOptions([`${u} V`, ...wrongs], 0, rng);
             return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
-                q: `D'après la loi d'Ohm (U = R × I), quelle est la tension aux bornes d'un dipôle de résistance R = ${r} Ω traversé par un courant de ${i} A ?`,
-                opts,
-                correct,
-                exp: `U = R × I = ${r} × ${i} = ${u} V.`
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `D'après la loi d'Ohm (U = R × I), quelle est la tension aux bornes d'une résistance R = ${r} Ω traversée par un courant de ${i} A ?`,
+                opts, correct,
+                exp: `La loi d'Ohm donne U = R × I = ${r} Ω × ${i} A = ${u} V.`
             };
-        } else if (kind === 'puissance') {
+        }
+        if (kind === 'tensions_serie') {
+            const u1 = 2 + Math.floor(rng() * 7);
+            const u2 = 2 + Math.floor(rng() * 7);
+            const uGen = u1 + u2;
+            const wrongs = uniqueWrongs(uGen, [Math.abs(u1 - u2) || uGen + 1, u1 * u2, uGen + 2, Math.max(1, uGen - 2)], false).map(n => `${n} V`);
+            const { opts, correct } = shuffleOptions([`${uGen} V`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Dans un circuit en série, deux lampes reçoivent des tensions U₁ = ${u1} V et U₂ = ${u2} V. Quelle est la tension du générateur (loi d'additivité) ?`,
+                opts, correct,
+                exp: `D'après la loi d'additivité des tensions en série : U_générateur = U₁ + U₂ = ${u1} + ${u2} = ${uGen} V.`
+            };
+        }
+        if (kind === 'son_dist') {
+            const sec = 2 + Math.floor(rng() * 6);
+            const dist = sec * 340;
+            const wrongs = uniqueWrongs(dist, [dist + 340, Math.max(100, dist - 340), sec * 300, dist * 2], false).map(n => `${n} m`);
+            const { opts, correct } = shuffleOptions([`${dist} m`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Le son se propage à environ 340 m/s dans l'air. Quelle distance parcourt-il en ${sec} secondes (orage entendu après l'éclair) ?`,
+                opts, correct,
+                exp: `Avec d = v × t = 340 m/s × ${sec} s = ${dist} m, l'orage se situe à environ ${dist} mètres.`
+            };
+        }
+        if (kind === 'puissance') {
             const u = [12, 24, 110, 230][Math.floor(rng() * 4)];
             const i = 2 + Math.floor(rng() * 6);
             const p = u * i;
             const wrongs = uniqueWrongs(p, [Math.max(1, p - u), p + u, Math.round(u / i), p * 2], false).map(n => `${n} W`);
             const { opts, correct } = shuffleOptions([`${p} W`, ...wrongs], 0, rng);
             return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
-                q: `Sous une tension U = ${u} V, un appareil absorbe un courant de ${i} A. Quelle est sa puissance électrique P = U × I ?`,
-                opts,
-                correct,
-                exp: `P = U × I = ${u} × ${i} = ${p} W.`
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Sous une tension U = ${u} V, un appareil absorbe un courant d'intensité I = ${i} A. Quelle est sa puissance électrique P = U × I ?`,
+                opts, correct,
+                exp: `La puissance électrique vaut P = U × I = ${u} V × ${i} A = ${p} W.`
             };
-        } else if (kind === 'poids') {
+        }
+        if (kind === 'energie_wh') {
+            const pW = [100, 200, 500, 1000, 2000][Math.floor(rng() * 5)];
+            const h = 2 + Math.floor(rng() * 5);
+            const e = pW * h;
+            const wrongs = uniqueWrongs(e, [pW + h, e + pW, Math.max(50, e - pW), e * 2], false).map(n => `${n} Wh`);
+            const { opts, correct } = shuffleOptions([`${e} Wh`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Un appareil électrique de puissance P = ${pW} W fonctionne pendant t = ${h} h. Quelle énergie électrique E = P × t consomme-t-il ?`,
+                opts, correct,
+                exp: `L'énergie électrique consommée vaut E = P × t = ${pW} W × ${h} h = ${e} Wh.`
+            };
+        }
+        if (kind === 'ec_3e') {
+            const m = [2, 4, 6, 8, 10][Math.floor(rng() * 5)];
+            const v = [2, 4, 5, 6, 10][Math.floor(rng() * 5)];
+            const ec = Math.round(0.5 * m * v * v);
+            const wrongs = uniqueWrongs(ec, [m * v * v, m * v, ec + 10, Math.max(2, ec - 5)], false).map(n => `${n} J`);
+            const { opts, correct } = shuffleOptions([`${ec} J`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Un solide de masse m = ${m} kg se déplace à la vitesse v = ${v} m/s. Quelle est son énergie cinétique Ec = ½ × m × v² ?`,
+                opts, correct,
+                exp: `Ec = 0,5 × ${m} × ${v}² = 0,5 × ${m} × ${v * v} = ${ec} J.`
+            };
+        }
+        if (kind === 'poids') {
             const m = 2 + Math.floor(rng() * 15);
-            const g = 10; // approximation scolaire standard (10 N/kg)
+            const g = 10;
             const p = m * g;
             const wrongs = uniqueWrongs(p, [m + g, p + 10, Math.max(1, p - 10), m * 2], false).map(n => `${n} N`);
             const { opts, correct } = shuffleOptions([`${p} N`, ...wrongs], 0, rng);
             return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
+                type: 'qcm', title: 'Niveau ' + (index + 1),
                 q: `Sur Terre (g ≈ 10 N/kg), quel est le poids P = m × g d'un objet de masse m = ${m} kg ?`,
-                opts,
-                correct,
-                exp: `P = m × g = ${m} × 10 = ${p} N.`
-            };
-        } else {
-            const v = (2 + Math.floor(rng() * 8)) * 10; // 20 à 90 km/h
-            const t = 2 + Math.floor(rng() * 4); // 2 à 5 h
-            const d = v * t;
-            const wrongs = uniqueWrongs(d, [d + v, Math.max(1, d - 20), v + t, d * 2], false).map(n => `${n} km`);
-            const { opts, correct } = shuffleOptions([`${d} km`, ...wrongs], 0, rng);
-            return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
-                q: `Un véhicule roule à une vitesse moyenne de ${v} km/h pendant ${t} heures. Quelle distance parcourt-il ?`,
-                opts,
-                correct,
-                exp: `Distance = vitesse × temps = ${v} × ${t} = ${d} km.`
+                opts, correct,
+                exp: `Le poids se calcule par P = m × g = ${m} kg × 10 N/kg = ${p} N.`
             };
         }
+        if (kind === 'frequence') {
+            const fList = [2, 4, 5, 10, 20, 50, 100];
+            const f = fList[Math.floor(rng() * fList.length)];
+            const tMs = Math.round(1000 / f);
+            const wrongs = uniqueWrongs(f, [f * 2, Math.max(1, Math.round(f / 2)), tMs, f + 10], false).map(n => `${n} Hz`);
+            const { opts, correct } = shuffleOptions([`${f} Hz`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Un signal périodique a une période T = ${tMs} ms (${tMs / 1000} s). Quelle est sa fréquence f = 1 / T ?`,
+                opts, correct,
+                exp: `La fréquence est l'inverse de la période en secondes : f = 1 / (${tMs / 1000}) = ${f} Hz.`
+            };
+        }
+        if (kind === 'vergence') {
+            const c = [2, 4, 5, 10, 20][Math.floor(rng() * 5)];
+            const fCm = Math.round(100 / c);
+            const wrongs = uniqueWrongs(c, [c * 2, Math.max(1, c - 1), fCm, c + 5], false).map(n => `${n} δ`);
+            const { opts, correct } = shuffleOptions([`${c} δ`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Une lentille mince convergente a une distance focale f' = ${fCm} cm (${fCm / 100} m). Quelle est sa vergence C = 1 / f' ?`,
+                opts, correct,
+                exp: `La vergence vaut C = 1 / f' (en mètres) = 1 / ${fCm / 100} = ${c} dioptries (δ).`
+            };
+        }
+        if (kind === 'travail') {
+            const f = (2 + Math.floor(rng() * 8)) * 10;
+            const d = 2 + Math.floor(rng() * 8);
+            const w = f * d;
+            const wrongs = uniqueWrongs(w, [f + d, w + f, Math.max(10, w - f), w * 2], false).map(n => `${n} J`);
+            const { opts, correct } = shuffleOptions([`${w} J`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Une force constante F = ${f} N s'exerce dans le sens d'un déplacement rectiligne de d = ${d} m. Quel est le travail W = F × d ?`,
+                opts, correct,
+                exp: `Pour une force colinéaire au déplacement, W = F × d = ${f} N × ${d} m = ${w} J.`
+            };
+        }
+        if (kind === 'rc_tau') {
+            const rK = [1, 2, 4, 5, 10][Math.floor(rng() * 5)];
+            const cUf = [10, 20, 50, 100][Math.floor(rng() * 4)];
+            const tauMs = rK * cUf; // kΩ * µF = ms
+            const wrongs = uniqueWrongs(tauMs, [tauMs * 2, Math.max(5, Math.round(tauMs / 2)), rK + cUf, tauMs + 10], false).map(n => `${n} ms`);
+            const { opts, correct } = shuffleOptions([`${tauMs} ms`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Dans un circuit RC série avec R = ${rK} kΩ et C = ${cUf} µF, que vaut la constante de temps τ = R × C ?`,
+                opts, correct,
+                exp: `τ = R × C = (${rK} × 10³ Ω) × (${cUf} × 10⁻⁶ F) = ${tauMs} × 10⁻³ s = ${tauMs} ms.`
+            };
+        }
+        if (kind === 'rendement_bts') {
+            const pa = [200, 400, 500, 1000][Math.floor(rng() * 4)];
+            const eta = [60, 75, 80, 85, 90][Math.floor(rng() * 5)];
+            const pu = Math.round((pa * eta) / 100);
+            const wrongs = uniqueWrongs(eta, [100 - eta, eta + 5, Math.max(10, eta - 10), Math.min(99, eta + 10)], false).map(n => `${n} %`);
+            const { opts, correct } = shuffleOptions([`${eta} %`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Un convertisseur absorbe ${pa} W et délivre ${pu} W de puissance utile. Quel est son rendement énergétique η = Pu / Pa ?`,
+                opts, correct,
+                exp: `Le rendement vaut η = (${pu} / ${pa}) × 100 = ${eta} %.`
+            };
+        }
+        const v = (2 + Math.floor(rng() * 8)) * 10;
+        const t = 2 + Math.floor(rng() * 4);
+        const d = v * t;
+        const wrongs = uniqueWrongs(d, [d + v, Math.max(1, d - 20), v + t, d * 2], false).map(n => `${n} km`);
+        const { opts, correct } = shuffleOptions([`${d} km`, ...wrongs], 0, rng);
+        return {
+            type: 'qcm', title: 'Niveau ' + (index + 1),
+            q: `Un véhicule roule à une vitesse moyenne de ${v} km/h pendant ${t} heures. Quelle distance parcourt-il ?`,
+            opts, correct,
+            exp: `La distance parcourue vaut d = v × t = ${v} km/h × ${t} h = ${d} km.`
+        };
     }
 
     /**
-     * Générateur procédural pour la Chimie : tableau périodique (alternance symbole
-     * chimique et numéro atomique Z sur un deck déterministe de 20 éléments clés).
+     * Générateur procédural pour la Chimie strictement calibré par classe (BOEN) :
+     * - 6ème / 5ème : mélanges, séparation, conservation de la masse, changements d'état et tests d'identification (ZÉRO atome/Z !)
+     * - 4ème : symboles chimiques courants et formules de molécules simples (H₂O, CO₂, CH₄, O₂... — ZÉRO numéro atomique Z !)
+     * - 3ème : symboles chimiques, numéro atomique Z (protons), pH et ions courants
+     * - 2nde / 1ère / Terminale : symboles, Z, quantité de matière (n = m/M) et concentrations.
      *
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
@@ -1265,6 +1596,118 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon QCM de chimie.
      */
     function generateChemistryLesson(index, norm, variant, rng) {
+        const pIdx = procIdx(index, variant);
+
+        if (norm === '6eme' || norm === '5eme') {
+            if (pIdx % 3 === 0) {
+                const mEau = (5 + Math.floor(rng() * 15)) * 10;
+                const mSel = 5 + Math.floor(rng() * 20);
+                const mTot = mEau + mSel;
+                const wrongs = uniqueWrongs(mTot, [mEau, mEau - mSel, mTot + 10, mTot - 5], false).map(n => `${n} g`);
+                const { opts, correct } = shuffleOptions([`${mTot} g`, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `On dissout ${mSel} g de sel dans ${mEau} g d'eau. Quelle est la masse totale de l'eau salée obtenue ?`,
+                    opts, correct,
+                    exp: `Lors d'une dissolution, la masse se conserve : ${mEau} g + ${mSel} g = ${mTot} g.`
+                };
+            }
+            const items65 = norm === '6eme' ? [
+                { q: "Quelle technique utilise un filtre pour séparer un solide insoluble (comme du sable) d'un liquide ?", ans: "la filtration", wrongs: ["la fusion", "la solidification", "l'aimantation"], exp: "La filtration retient les particules solides dans le filtre et laisse passer le liquide limpide (le filtrat)." },
+                { q: "Comment appelle-t-on un mélange dans lequel on distingue plusieurs constituants à l'œil nu (ex : eau + huile) ?", ans: "un mélange hétérogène", wrongs: ["un mélange homogène", "un corps pur", "une solution saturée"], exp: "Dans un mélange hétérogène (comme l'eau et l'huile ou l'eau boueuse), on voit plusieurs constituants distincts." },
+                { q: "Comment appelle-t-on le liquide dans lequel on dissout un solide (comme l'eau qui dissout le sucre) ?", ans: "le solvant", wrongs: ["le soluté", "le filtrat", "le résidu"], exp: "L'eau est le solvant et le sucre dissous est le soluté ; ensemble ils forment une solution." },
+                { q: "Quelle méthode consiste à laisser reposer un mélange eau + terre pour que les particules lourdes tombent au fond ?", ans: "la décantation", wrongs: ["la distillation", "la combustion", "la sublimation"], exp: "Lors de la décantation, les particules les plus denses se déposent progressivement au fond du récipient." },
+                { q: "Lorsque le sucre ne peut plus se dissoudre dans l'eau et reste au fond du verre, la solution est dite :", ans: "saturée", wrongs: ["homogène", "gazeuse", "pure"], exp: "Au-delà de la limite de solubilité, l'eau ne peut plus dissoudre davantage de soluté : la solution est saturée." },
+                { q: "Pour récupérer le sel dissous dans l'eau de mer dans un marais salant, quel phénomène utilise-t-on ?", ans: "l'évaporation", wrongs: ["la filtration", "la décantation", "la solidification"], exp: "Sous l'effet du soleil et du vent, l'eau s'évapore et laisse derrière elle les cristaux de sel." },
+            ] : [
+                { q: "Si l'on fait fondre 150 g de glace dans un récipient fermé, quelle masse d'eau liquide obtient-on ?", ans: "150 g (la masse se conserve)", wrongs: ["135 g (elle diminue)", "165 g (elle augmente)", "75 g (elle est divisée par deux)"], exp: "Lors d'un changement d'état, le volume peut varier mais la masse se conserve toujours : 150 g de glace donnent 150 g d'eau liquide." },
+                { q: "Quel réactif en poudre blanche devient bleu au contact de l'eau ?", ans: "le sulfate de cuivre anhydre", wrongs: ["l'eau de chaux", "le papier pH", "le sel de cuisine"], exp: "Le sulfate de cuivre anhydre est le test caractéristique de reconnaissance de l'eau (blanc → bleu)." },
+                { q: "Quel liquide limpide se trouble (devient blanc) en présence de dioxyde de carbone (CO₂) ?", ans: "l'eau de chaux", wrongs: ["l'eau distillée", "le sulfate de cuivre", "le vinaigre blanc"], exp: "L'eau de chaux se trouble au contact du dioxyde de carbone : c'est le test de reconnaissance du CO₂." },
+                { q: "Comment appelle-t-on le passage de l'état gazeux (vapeur d'eau) à l'état liquide (buée) ?", ans: "la liquéfaction", wrongs: ["la fusion", "la vaporisation", "la solidification"], exp: "La liquéfaction est le passage de l'état gazeux à l'état liquide (par exemple la formation de buée sur une vitre froide)." },
+                { q: "Comment appelle-t-on deux liquides qui forment un mélange homogène (comme l'eau et le sirop) ?", ans: "des liquides miscibles", wrongs: ["des liquides non miscibles", "des solides solubles", "des corps purs"], exp: "Deux liquides qui se mélangent parfaitement en une seule phase homogène sont dits miscibles." },
+                { q: "Comment appelle-t-on le passage de l'état liquide à l'état solide ?", ans: "la solidification", wrongs: ["la fusion", "la vaporisation", "la liquéfaction"], exp: "La solidification transforme un liquide en solide (pour l'eau pure, elle se produit à 0 °C)." },
+            ];
+            const deck = seededShuffle(items65, 'chem65:' + norm + ':v' + variant);
+            const item = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
+            const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
+
+        if (norm === '4eme') {
+            if (pIdx % 2 === 0) {
+                const elem4 = [
+                    { name: "l'Hydrogène", sym: "H" }, { name: "le Carbone", sym: "C" },
+                    { name: "l'Azote", sym: "N" }, { name: "l'Oxygène", sym: "O" },
+                    { name: "le Fer", sym: "Fe" }, { name: "le Cuivre", sym: "Cu" },
+                    { name: "le Chlore", sym: "Cl" }, { name: "le Sodium", sym: "Na" },
+                    { name: "l'Or", sym: "Au" }, { name: "l'Argent", sym: "Ag" },
+                ];
+                const deck = seededShuffle(elem4, 'chem4-sym:v' + variant);
+                const el = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
+                const others = seededShuffle(elem4.filter(x => x.sym !== el.sym).map(x => x.sym), 'c4w:' + index + ':' + variant);
+                const wrongs = uniqueStringWrongs(el.sym, others);
+                const { opts, correct } = shuffleOptions([el.sym, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `En chimie (4ème), quel est le symbole chimique de l'atome ${deNom(el.name)} ?`,
+                    opts, correct,
+                    exp: `L'atome ${deNom(el.name)} est représenté par le symbole chimique ${el.sym}.`
+                };
+            }
+            const mol4 = [
+                { mol: "l'eau", form: "H₂O", comp: "2 atomes d'hydrogène et 1 atome d'oxygène", wrongs: ["CO₂", "O₂", "CH₄"] },
+                { mol: "le dioxyde de carbone", form: "CO₂", comp: "1 atome de carbone et 2 atomes d'oxygène", wrongs: ["H₂O", "CO", "O₂"] },
+                { mol: "le dioxygène", form: "O₂", comp: "2 atomes d'oxygène", wrongs: ["O₃", "H₂O", "N₂"] },
+                { mol: "le diazote (gaz majoritaire de l'air)", form: "N₂", comp: "2 atomes d'azote", wrongs: ["O₂", "CO₂", "NH₃"] },
+                { mol: "le méthane (gaz de ville)", form: "CH₄", comp: "1 atome de carbone et 4 atomes d'hydrogène", wrongs: ["CO₂", "H₂O", "C₂H₆"] },
+                { mol: "le dihydrogène", form: "H₂", comp: "2 atomes d'hydrogène", wrongs: ["H₂O", "O₂", "He"] },
+            ];
+            const deck = seededShuffle(mol4, 'chem4-mol:v' + variant);
+            const item = deck[(Math.floor(index / 2) + variant * 5) % deck.length];
+            const wrongs = uniqueStringWrongs(item.form, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.form, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Quelle est la formule chimique de la molécule ${deNom(item.mol)} ?`,
+                opts, correct,
+                exp: `La molécule ${deNom(item.mol)} a pour formule ${item.form} (${item.comp}).`
+            };
+        }
+
+        // 3ème et Lycée : symboles, numéro atomique Z, et pour Lycée calculs de masse molaire / concentration
+        if ((norm === '2nde' || norm === '1ere' || norm === 'terminale') && pIdx % 3 === 2) {
+            if (norm === '2nde') {
+                const m = [4, 6, 8, 10, 12, 20][Math.floor(rng() * 6)];
+                const v = [2, 4, 5][Math.floor(rng() * 3)];
+                const cm = Math.round((m / v) * 10) / 10;
+                const cmStr = String(cm).replace('.', ',');
+                const wrongs = uniqueStringWrongs(`${cmStr} g/L`, [
+                    `${String(m * v).replace('.', ',')} g/L`,
+                    `${String(Math.round((cm + 2) * 10) / 10).replace('.', ',')} g/L`,
+                    `${String(Math.max(0.5, Math.round((cm * 2) * 10) / 10)).replace('.', ',')} g/L`
+                ]);
+                const { opts, correct } = shuffleOptions([`${cmStr} g/L`, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `On dissout une masse m = ${m} g de soluté dans un volume V = ${v} L de solution. Quelle est la concentration en masse C_m = m / V ?`,
+                    opts, correct,
+                    exp: `La concentration en masse vaut C_m = m / V = ${m} g / ${v} L = ${cmStr} g/L.`
+                };
+            }
+            const M = [12, 16, 18, 40, 44][Math.floor(rng() * 5)];
+            const n = 2 + Math.floor(rng() * 5);
+            const m = M * n;
+            const wrongs = uniqueWrongs(n, [n + 1, Math.max(1, n - 1), n * 2, M], false).map(x => `${x} mol`);
+            const { opts, correct } = shuffleOptions([`${n} mol`, ...wrongs], 0, rng);
+            return {
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Quelle quantité de matière n = m / M correspond à une masse m = ${m} g d'une espèce de masse molaire M = ${M} g/mol ?`,
+                opts, correct,
+                exp: `La quantité de matière vaut n = m / M = ${m} / ${M} = ${n} mol.`
+            };
+        }
+
         const elements = [
             { name: "l'Hydrogène", sym: "H", z: 1 },
             { name: "l'Hélium", sym: "He", z: 2 },
@@ -1290,111 +1733,174 @@ const QuestionBank = (() => {
         const deck = seededShuffle(elements, 'chem-deck:' + norm + ':v' + variant);
         const slot = Math.floor(index / 2) + variant * 5;
         const el = deck[slot % deck.length];
-        const askSymbol = (Math.floor(slot / deck.length) + procIdx(index, variant)) % 2 === 0;
+        const askSymbol = (Math.floor(slot / deck.length) + pIdx) % 2 === 0;
 
         if (askSymbol) {
             const others = seededShuffle(elements.filter(x => x.sym !== el.sym).map(x => x.sym), 'chem:' + index + ':' + variant);
             const wrongs = uniqueStringWrongs(el.sym, others);
             const { opts, correct } = shuffleOptions([el.sym, ...wrongs], 0, rng);
             return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
+                type: 'qcm', title: 'Niveau ' + (index + 1),
                 q: `Quel est le symbole chimique ${deNom(el.name)} ?`,
-                opts,
-                correct,
-                exp: `Le symbole ${deNom(el.name)} est ${el.sym}.`
-            };
-        } else {
-            const wrongs = uniqueWrongs(el.z, [el.z + 1, el.z + 2, el.z - 1, el.z + 4], false).filter(n => n > 0);
-            while (wrongs.length < 3) wrongs.push(el.z + wrongs.length + 3);
-            const { opts, correct } = shuffleOptions([`${el.z}`, ...wrongs.slice(0, 3).map(String)], 0, rng);
-            return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
-                q: `Quel est le numéro atomique Z (nombre de protons) ${deNom(el.name)} ?`,
-                opts,
-                correct,
-                exp: `Le numéro atomique Z ${deNom(el.name)} est ${el.z}.`
+                opts, correct,
+                exp: `Dans le tableau périodique, le symbole chimique ${deNom(el.name)} est ${el.sym}.`
             };
         }
+        const wrongs = uniqueWrongs(el.z, [el.z + 1, el.z + 2, el.z - 1, el.z + 4], false).filter(n => n > 0);
+        while (wrongs.length < 3) wrongs.push(el.z + wrongs.length + 3);
+        const { opts, correct } = shuffleOptions([`${el.z}`, ...wrongs.slice(0, 3).map(String)], 0, rng);
+        return {
+            type: 'qcm', title: 'Niveau ' + (index + 1),
+            q: `Quel est le numéro atomique Z (nombre de protons) ${deNom(el.name)} ?`,
+            opts, correct,
+            exp: `Le numéro atomique Z ${deNom(el.name)} est ${el.z} (son noyau contient ${el.z} protons).`
+        };
     }
 
     /**
-     * Générateur procédural pour la Technologie (Collège) : binaire 4 bits, conversion
-     * octets/bits, échelles de plan technique et énergie électrique (Wh).
+     * Générateur procédural pour la Technologie (Collège — programme officiel Cycle 3 & Cycle 4 2024) :
+     * ZÉRO IP, ZÉRO routeur/switch, ZÉRO binaire 4 bits ou conversion bits/octets.
+     * - 6ème : familles de matériaux, fonctions d'usage/estime, sources d'énergie et mouvements
+     * - 5ème : contraintes mécaniques, propriétés des matériaux, chaîne d'énergie et blocs Scratch simples
+     * - 4ème : chaîne d'information (acquérir/traiter/communiquer), capteurs/actionneurs, échelles de plan, condition Si...Sinon
+     * - 3ème : cahier des charges, cycle de vie (ACV), échelles CAO et trace d'algorithme à boucle/variable (Brevet).
      *
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
      * @param {number} variant - Numéro de variante.
      * @param {function(): number} rng - PRNG déterministe.
-     * @returns {Object} Leçon QCM de technologie.
+     * @returns {Object} Leçon QCM de technologie du collège.
      */
     function generateTechnoLesson(index, norm, variant, rng) {
-        const kinds = ['bin4', 'octets_bits', 'echelle', 'energie_temps'];
-        const kind = kinds[procIdx(index, variant) % kinds.length];
+        const pIdx = procIdx(index, variant);
 
-        if (kind === 'bin4') {
-            const val = 1 + ((index * 5 + variant * 3 + Math.floor(rng() * 15)) % 15);
-            const bin = val.toString(2).padStart(4, '0');
-            const wrongs = uniqueWrongs(val, [val + 1, val + 2, Math.max(0, val - 1), val ^ 4], false);
-            const { opts, correct } = shuffleOptions([`${val}`, ...wrongs.map(String)], 0, rng);
-            return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
-                q: `En binaire sur 4 bits, quelle est la valeur décimale du mot binaire ${bin} ?`,
-                opts,
-                correct,
-                exp: `En binaire, ${bin} correspond au nombre décimal ${val}.`
-            };
+        if (norm === '6eme') {
+            const items6 = [
+                { q: "À quelle grande famille de matériaux appartient le chêne (bois massif) ?", ans: "Les matériaux organiques", wrongs: ["Les métaux", "Les céramiques", "Les matériaux composites"], exp: "Le bois, le papier, le cuir et le coton sont des matériaux organiques issus du vivant (végétal ou animal)." },
+                { q: "À quelle famille de matériaux appartiennent l'aluminium, le fer et le cuivre ?", ans: "Les métaux", wrongs: ["Les matières plastiques", "Les céramiques", "Les matériaux organiques"], exp: "L'aluminium, le fer et le cuivre sont des métaux : ils sont brillants, résistants et conducteurs." },
+                { q: "À quelle famille de matériaux appartiennent le verre, la porcelaine et la brique ?", ans: "Les céramiques (et verres)", wrongs: ["Les métaux", "Les polymères plastiques", "Les matériaux organiques"], exp: "Le verre, la faïence et la terre cuite appartiennent à la famille des céramiques, d'origine minérale." },
+                { q: "Quel mouvement effectue la roue d'un vélo autour de son axe ?", ans: "Un mouvement de rotation", wrongs: ["Un mouvement de translation rectiligne", "Un mouvement immobile", "Un mouvement oscillant"], exp: "La roue tourne autour de son moyeu (axe fixe) : c'est un mouvement de rotation." },
+                { q: "Quel mouvement effectue un tiroir que l'on ouvre en ligne droite ?", ans: "Un mouvement de translation", wrongs: ["Un mouvement de rotation", "Un mouvement circulaire", "Un mouvement hélicoïdal"], exp: "Tous les points du tiroir se déplacent parallèlement en ligne droite : c'est une translation." },
+                { q: "Quelle est la différence entre la fonction d'usage et la fonction d'estime d'un vélo ?", ans: "L'usage = se déplacer ; l'estime = plaire par son style et sa couleur", wrongs: ["L'usage = le prix ; l'estime = le poids", "L'usage = le recyclage ; l'estime = la fabrication", "Il n'y a aucune différence"], exp: "La fonction d'usage répond à « À quoi sert l'objet ? » tandis que la fonction d'estime dépend des goûts de l'utilisateur." },
+                { q: "Quelle source d'énergie fait avancer un vélo classique (sans assistance électrique) ?", ans: "L'énergie musculaire", wrongs: ["L'énergie nucléaire", "L'énergie fossile", "L'énergie géothermique"], exp: "Les jambes du cycliste fournissent une énergie musculaire transmise à la roue arrière par le pédalier et la chaîne." },
+                { q: "Pourquoi trie-t-on les bouteilles en plastique et les canettes en aluminium ?", ans: "Pour les recycler et économiser les matières premières", wrongs: ["Pour les enfouir plus vite", "Pour augmenter leur masse", "Pour bloquer le courant électrique"], exp: "Le tri sélectif permet de recycler les matériaux afin de préserver les ressources naturelles et limiter les déchets." },
+            ];
+            const deck = seededShuffle(items6, 'tech6:v' + variant);
+            const item = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
+            const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
         }
-        if (kind === 'octets_bits') {
-            const octets = 2 + Math.floor(rng() * 12);
-            const bits = octets * 8;
-            const wrongs = uniqueWrongs(bits, [octets * 4, octets * 10, bits + 8, Math.max(8, bits - 8)], false).map(n => `${n} bits`);
-            const { opts, correct } = shuffleOptions([`${bits} bits`, ...wrongs], 0, rng);
+
+        if (norm === '5eme') {
+            const items5 = [
+                { q: "Quelle sollicitation mécanique subit le câble tendu d'un pont suspendu qui porte le tablier ?", ans: "La traction", wrongs: ["La compression", "La torsion", "Le cisaillement"], exp: "Le câble est tiré à ses deux extrémités : il travaille en traction." },
+                { q: "Quelle sollicitation mécanique subit un pilier en béton qui supporte le poids d'un pont ?", ans: "La compression", wrongs: ["La traction", "La flexion", "La rotation"], exp: "Le pilier est écrasé sous la charge du tablier : il subit un effort de compression." },
+                { q: "Quelle sollicitation subit une planche de bois qui se courbe au milieu lorsqu'on marche dessus ?", ans: "La flexion", wrongs: ["La compression pure", "La traction pure", "L'isolation"], exp: "Une poutre ou planche appuyée aux extrémités qui se courbe sous une charge travaille en flexion." },
+                { q: "Dans une chaîne d'énergie, quel élément réalise la fonction « Alimenter » d'une trottinette électrique ?", ans: "La batterie", wrongs: ["Le moteur", "Les freins", "Le guidon"], exp: "La batterie stocke et fournit l'énergie électrique au système : elle assure la fonction « Alimenter »." },
+                { q: "Dans une chaîne d'énergie, quel composant convertit l'énergie électrique en mouvement de rotation ?", ans: "Le moteur électrique", wrongs: ["La pile", "L'interrupteur", "Le fil conducteur"], exp: "Le moteur électrique assure la fonction « Convertir » en transformant l'énergie électrique en énergie mécanique." },
+                { q: "Dans Scratch, quel bloc jaune déclenche le démarrage d'un script au lancement du projet ?", ans: "« Quand le drapeau vert est cliqué »", wrongs: ["« Avancer de 10 pas »", "« Attendre 1 seconde »", "« Répéter 10 fois »"], exp: "Le bloc événementiel « Quand le drapeau vert est cliqué » lance l'exécution du programme." },
+                { q: "Pour isoler thermiquement les murs d'une maison et réduire le chauffage, quel matériau choisit-on ?", ans: "La laine de bois ou la laine de verre", wrongs: ["Une plaque d'acier", "Une tôle de cuivre", "Un bloc d'aluminium"], exp: "La laine de bois et la laine de verre emprisonnent l'air et conduisent très mal la chaleur : ce sont d'excellents isolants thermiques." },
+                { q: "Dans un objet automatisé, quel élément détecte la présence d'une personne devant une porte automatique ?", ans: "Un capteur de mouvement (ou de présence)", wrongs: ["Un moteur", "Un engrenage", "Une batterie"], exp: "Le capteur acquiert une grandeur physique de l'environnement (ici le mouvement) pour la transmettre au système." },
+            ];
+            const deck = seededShuffle(items5, 'tech5:v' + variant);
+            const item = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
+            const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
+
+        if (norm === '4eme') {
+            const kinds4 = ['echelle', 'cond_algo', 'chaine_4e'];
+            const kind = kinds4[pIdx % kinds4.length];
+            if (kind === 'echelle') {
+                const ech = [10, 20, 50, 100][Math.floor(rng() * 4)];
+                const planCm = 2 + Math.floor(rng() * 9);
+                const reelCm = planCm * ech;
+                const wrongs = uniqueWrongs(reelCm, [reelCm + ech, Math.max(10, reelCm - ech), planCm + ech, reelCm * 2], false).map(n => `${n} cm`);
+                const { opts, correct } = shuffleOptions([`${reelCm} cm`, ...wrongs], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `Sur un plan technique (4ème) à l'échelle 1/${ech}, une pièce mesure ${planCm} cm. Quelle est sa longueur réelle ?`,
+                    opts, correct,
+                    exp: `À l'échelle 1/${ech}, les dimensions réelles sont ${ech} fois plus grandes : ${planCm} × ${ech} = ${reelCm} cm.`
+                };
+            }
+            if (kind === 'cond_algo') {
+                const seuil = 18 + Math.floor(rng() * 8);
+                const mesure = seuil + (rng() > 0.5 ? (2 + Math.floor(rng() * 5)) : -(2 + Math.floor(rng() * 5)));
+                const isHigh = mesure > seuil;
+                const correct = isHigh ? "Le ventilateur s'allume" : "Le ventilateur reste éteint";
+                const other = isHigh ? "Le ventilateur reste éteint" : "Le ventilateur s'allume";
+                const { opts, correct: cIdx } = shuffleOptions([correct, other, "Le capteur s'éteint", "La température devient nulle"], 0, rng);
+                return {
+                    type: 'qcm', title: 'Niveau ' + (index + 1),
+                    q: `Un programme indique : « SI température > ${seuil} °C ALORS allumer ventilateur SINON éteindre ventilateur ». Si le capteur mesure ${mesure} °C, que se passe-t-il ?`,
+                    opts, correct: cIdx,
+                    exp: `Comme ${mesure} °C est ${isHigh ? 'strictement supérieur' : 'inférieur ou égal'} au seuil de ${seuil} °C, la branche exécutée donne : ${correct.toLowerCase()}.`
+                };
+            }
+            const items4 = [
+                { q: "Dans la chaîne d'information d'un système automatisé, quelles sont les 3 fonctions dans l'ordre ?", ans: "Acquérir, Traiter, Communiquer", wrongs: ["Alimenter, Convertir, Transmettre", "Dessiner, Fabriquer, Vendre", "Mesurer, Chauffer, Éclairer"], exp: "La chaîne d'information suit toujours l'ordre : Acquérir (capteur) → Traiter (carte programmable) → Communiquer (ordres/afficheur)." },
+                { q: "Dans un robot suiveur de ligne, quel composant assure la fonction « Traiter » de la chaîne d'information ?", ans: "La carte programmable (microcontrôleur)", wrongs: ["La pile 9 V", "Les roues motrices", "Le châssis en plastique"], exp: "La carte programmable exécute le programme qui traite les données des capteurs pour commander les actionneurs." },
+                { q: "Quel acronyme désigne la Conception Assistée par Ordinateur permettant de modéliser une pièce en 3D ?", ans: "La CAO", wrongs: ["La TVA", "L'ACV", "Le GPS"], exp: "La CAO (Conception Assistée par Ordinateur) permet de dessiner et d'assembler des pièces en 3D avant fabrication." },
+                { q: "Dans un éclairage automatique de couloir, quel composant est l'actionneur ?", ans: "La lampe (LED)", wrongs: ["Le détecteur de présence", "Le capteur de luminosité", "Le programme"], exp: "L'actionneur agit sur l'environnement en convertissant l'énergie : ici la lampe produit de la lumière." },
+            ];
+            const item = items4[Math.floor(pIdx / kinds4.length) % items4.length];
+            const { opts, correct } = shuffleOptions([item.ans, ...item.wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
+
+        // 3ème (Brevet) : trace d'algorithme boucle+variable, échelles CAO, cahier des charges & ACV
+        const kinds3 = ['algo_boucle', 'echelle', 'cdcf_acv'];
+        const kind = kinds3[pIdx % kinds3.length];
+        if (kind === 'algo_boucle') {
+            const init = 2 + Math.floor(rng() * 8);
+            const step = 2 + Math.floor(rng() * 6);
+            const reps = 3 + Math.floor(rng() * 5);
+            const res = init + step * reps;
+            const wrongs = uniqueWrongs(res, [init + step, step * reps, res + step, Math.max(1, res - step)], false);
+            const { opts, correct } = shuffleOptions([String(res), ...wrongs.map(String)], 0, rng);
             return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
-                q: `Un fichier pèse ${octets} octets. Combien de bits cela représente-t-il (1 octet = 8 bits) ?`,
-                opts,
-                correct,
-                exp: `${octets} octets × 8 = ${bits} bits.`
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Dans un algorithme (type Brevet), on met la variable « score » à ${init}, puis on répète ${reps} fois : « ajouter ${step} à score ». Quelle est la valeur finale de « score » ?`,
+                opts, correct,
+                exp: `La boucle ajoute ${step} exactement ${reps} fois : ${init} + (${reps} × ${step}) = ${init} + ${step * reps} = ${res}.`
             };
         }
         if (kind === 'echelle') {
-            const ech = [10, 20, 50, 100][Math.floor(rng() * 4)];
-            const planCm = 2 + Math.floor(rng() * 9);
-            const reelCm = planCm * ech;
-            const wrongs = uniqueWrongs(reelCm, [reelCm + ech, Math.max(10, reelCm - ech), planCm + ech, reelCm * 2], false).map(n => `${n} cm`);
-            const { opts, correct } = shuffleOptions([`${reelCm} cm`, ...wrongs], 0, rng);
+            const ech = [5, 10, 20, 50][Math.floor(rng() * 4)];
+            const reelMm = (2 + Math.floor(rng() * 8)) * ech;
+            const planMm = Math.round(reelMm / ech);
+            const wrongs = uniqueWrongs(planMm, [planMm + 2, Math.max(1, planMm - 1), reelMm, planMm * 2], false).map(n => `${n} mm`);
+            const { opts, correct } = shuffleOptions([`${planMm} mm`, ...wrongs], 0, rng);
             return {
-                type: 'qcm',
-                title: 'Niveau ' + (index + 1),
-                q: `Sur un plan technique à l'échelle 1/${ech}, une pièce mesure ${planCm} cm. Quelle est sa longueur réelle ?`,
-                opts,
-                correct,
-                exp: `À l'échelle 1/${ech}, on multiplie par ${ech} : ${planCm} × ${ech} = ${reelCm} cm.`
+                type: 'qcm', title: 'Niveau ' + (index + 1),
+                q: `Une pièce réelle mesure ${reelMm} mm. Sur un dessin technique à l'échelle 1:${ech}, quelle longueur doit-on tracer ?`,
+                opts, correct,
+                exp: `À l'échelle 1:${ech}, on divise la longueur réelle par ${ech} : ${reelMm} / ${ech} = ${planMm} mm.`
             };
         }
-        const pW = [10, 20, 50, 100, 200][Math.floor(rng() * 5)];
-        const h = 2 + Math.floor(rng() * 6);
-        const wh = pW * h;
-        const wrongs = uniqueWrongs(wh, [pW + h, wh + pW, Math.max(10, wh - pW), wh * 2], false).map(n => `${n} Wh`);
-        const { opts, correct } = shuffleOptions([`${wh} Wh`, ...wrongs], 0, rng);
-        return {
-            type: 'qcm',
-            title: 'Niveau ' + (index + 1),
-            q: `Un appareil électrique d'une puissance de ${pW} W fonctionne pendant ${h} heures. Quelle énergie consomme-t-il (E = P × t) ?`,
-            opts,
-            correct,
-            exp: `E = P × t = ${pW} W × ${h} h = ${wh} Wh.`
-        };
+        const items3 = [
+            { q: "Dans un cahier des charges fonctionnel (3ème), que précise un « critère d'appréciation » ?", ans: "La grandeur mesurable permettant d'évaluer si la contrainte est respectée", wrongs: ["Le nom du vendeur en magasin", "Uniquement la couleur du logo", "Le numéro de série de l'usine"], exp: "Chaque fonction ou contrainte du cahier des charges est évaluée par des critères mesurables (masse, autonomie, coût) associés à un niveau." },
+            { q: "Quelles sont les grandes étapes d'une Analyse du Cycle de Vie (ACV) d'un objet technique ?", ans: "Extraction, fabrication, transport, utilisation et fin de vie", wrongs: ["Achat, publicité et promotion", "Uniquement la fabrication en usine", "Dessin, impression et vente"], exp: "L'ACV évalue les impacts environnementaux d'un produit sur tout son cycle, de l'extraction des matières premières au recyclage ou élimination." },
+            { q: "Comment appelle-t-on le procédé d'impression 3D qui dépose la matière couche par couche ?", ans: "La fabrication additive", wrongs: ["L'usinage par enlèvement de matière", "Le moulage par sable", "Le pliage à froid"], exp: "L'impression 3D est un procédé de fabrication additive : elle ajoute du matériau (comme le PLA) couche par couche à partir d'un fichier 3D." },
+            { q: "Pour un algorithme de barrière automatique : « SI badge_valide ET capteur_voiture ALORS ouvrir ». Que faut-il pour qu'elle s'ouvre ?", ans: "Les deux conditions doivent être vraies en même temps", wrongs: ["Une seule des deux conditions suffit", "Aucune des deux conditions", "Uniquement que le badge soit refusé"], exp: "L'opérateur logique ET n'est vrai que lorsque les deux conditions sont simultanément vérifiées." },
+        ];
+        const item = items3[Math.floor(pIdx / kinds3.length) % items3.length];
+        const { opts, correct } = shuffleOptions([item.ans, ...item.wrongs], 0, rng);
+        return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
     }
 
     /**
-     * Générateur procédural pour l'Histoire : repères chronologiques majeurs
-     * (de l'Antiquité à l'époque contemporaine). Les décalages de distracteurs sont
-     * calibrés selon l'époque et bornés à `<= 2024` (aucune date future ni an 0).
+     * Générateur procédural pour l'Histoire strictement filtré par époque et classe (BOEN) :
+     * - 6ème : Préhistoire & Antiquité (-3300 à 476)
+     * - 5ème : Moyen Âge & Temps modernes (476 à 1715)
+     * - 4ème : XVIIIe siècle (Lumières, Révolution, Empire) & XIXe siècle (1789 à 1905)
+     * - 3ème : XXe–XXIe siècles (1914 à 1992)
+     * - 2nde : Antiquité méditerranéenne → Révolution française (jusqu'à 1799)
+     * - 1ère : Europe & France du XIXe siècle à 1918 (1815 à 1918)
+     * - Terminale : De la crise de 1929 à nos jours.
      *
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
@@ -1403,32 +1909,91 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon QCM d'histoire.
      */
     function generateHistoryLesson(index, norm, variant, rng) {
-        const events = [
-            { event: "la prise de la Bastille", year: 1789, era: "Révolution française" },
-            { event: "le sacre de Napoléon Ier empereur", year: 1804, era: "Premier Empire" },
-            { event: "l'armistice de la Première Guerre mondiale", year: 1918, era: "Grande Guerre" },
-            { event: "l'appel du 18 juin par le général de Gaulle", year: 1940, era: "Seconde Guerre mondiale" },
-            { event: "la chute du mur de Berlin", year: 1989, era: "Guerre froide" },
-            { event: "la bataille de Marignan (François Ier)", year: 1515, era: "Renaissance" },
-            { event: "l'Édit de Nantes par Henri IV", year: 1598, era: "Guerres de religion" },
-            { event: "le couronnement de Charlemagne à Rome", year: 800, era: "Moyen Âge" },
-            { event: "la bataille d'Alésia (César et Vercingétorix)", year: -52, era: "Antiquité" },
-            { event: "la proclamation de la Ve République en France", year: 1958, era: "Époque contemporaine" },
-            { event: "l'abolition de l'esclavage en France par Victor Schœlcher", year: 1848, era: "XIXe siècle" },
-            { event: "la loi de séparation des Églises et de l'État en France", year: 1905, era: "IIIe République" },
-            { event: "le débarquement allié en Normandie", year: 1944, era: "Seconde Guerre mondiale" },
-            { event: "les accords d'Évian marquant l'indépendance de l'Algérie", year: 1962, era: "Décolonisation" },
-            { event: "la signature du traité de Versailles", year: 1919, era: "Entre-deux-guerres" },
-            { event: "l'apparition des premiers systèmes d'écriture en Mésopotamie", year: -3300, era: "Antiquité" },
-            { event: "la prise de Constantinople par les Ottomans", year: 1453, era: "Fin du Moyen Âge" },
-            { event: "l'arrivée de Christophe Colomb aux Caraïbes", year: 1492, era: "Grandes Découvertes" },
-            { event: "l'exécution de Louis XVI sur la guillotine", year: 1793, era: "Révolution française" },
-            { event: "la signature du traité de Rome (CEE)", year: 1957, era: "Construction européenne" },
-            { event: "la chute de l'Empire romain d'Occident", year: 476, era: "Fin de l'Antiquité" },
-            { event: "le sacre d'Hugues Capet, roi des Francs", year: 987, era: "Moyen Âge" },
-            { event: "la dissolution officielle de l'URSS", year: 1991, era: "Fin de la Guerre froide" },
-            { event: "l'adoption de la Déclaration universelle des droits de l'homme", year: 1948, era: "Après-guerre" },
-        ];
+        const eventsByGrade = {
+            '6eme': [
+                { event: "l'apparition des premiers systèmes d'écriture en Mésopotamie", year: -3300, era: "Orient ancien" },
+                { event: "la fondation légendaire de la ville de Rome", year: -753, era: "Rome antique" },
+                { event: "l'instauration de la démocratie à Athènes par Clisthène", year: -508, era: "Grèce antique" },
+                { event: "la bataille de Marathon (victoire athénienne face aux Perses)", year: -490, era: "Grèce antique" },
+                { event: "la conquête de la Gaule et la bataille d'Alésia (César et Vercingétorix)", year: -52, era: "Rome antique" },
+                { event: "le début du principat d'Auguste, premier empereur romain", year: -27, era: "Empire romain" },
+                { event: "l'édit de Caracalla accordant la citoyenneté romaine aux hommes libres de l'Empire", year: 212, era: "Empire romain" },
+                { event: "l'édit de Milan autorisant la liberté de culte pour les chrétiens", year: 313, era: "Empire romain" },
+                { event: "la chute de l'Empire romain d'Occident", year: 476, era: "Fin de l'Antiquité" },
+            ],
+            '5eme': [
+                { event: "le début de l'Hégire (calendrier musulman)", year: 622, era: "Monde musulman" },
+                { event: "le couronnement de Charlemagne comme empereur à Rome", year: 800, era: "Empire carolingien" },
+                { event: "le sacre d'Hugues Capet, roi des Francs", year: 987, era: "Royaume capétien" },
+                { event: "la victoire de Philippe Auguste à la bataille de Bouvines", year: 1214, era: "Moyen Âge" },
+                { event: "la délivrance d'Orléans par Jeanne d'Arc pendant la guerre de Cent Ans", year: 1429, era: "Fin du Moyen Âge" },
+                { event: "la prise de Constantinople par les Ottomans", year: 1453, era: "Fin du Moyen Âge" },
+                { event: "l'arrivée de Christophe Colomb aux Caraïbes", year: 1492, era: "Grandes Découvertes" },
+                { event: "la bataille de Marignan remportée par François Ier", year: 1515, era: "Renaissance" },
+                { event: "la signature de l'Édit de Nantes par Henri IV", year: 1598, era: "Guerres de religion" },
+                { event: "le début du règne personnel de Louis XIV", year: 1661, era: "Monarchie absolue" },
+            ],
+            '4eme': [
+                { event: "la publication du premier volume de l'Encyclopédie de Diderot et d'Alembert", year: 1751, era: "Siècle des Lumières" },
+                { event: "la prise de la Bastille et la Déclaration des droits de l'homme et du citoyen", year: 1789, era: "Révolution française" },
+                { event: "la proclamation de la Ire République française", year: 1792, era: "Révolution française" },
+                { event: "l'exécution de Louis XVI sur la guillotine", year: 1793, era: "Révolution française" },
+                { event: "le sacre de Napoléon Ier empereur des Français", year: 1804, era: "Premier Empire" },
+                { event: "l'abolition définitive de l'esclavage en France par Victor Schœlcher", year: 1848, era: "IIe République" },
+                { event: "la proclamation de la IIIe République française", year: 1870, era: "IIIe République" },
+                { event: "les lois Jules Ferry rendant l'école primaire gratuite, laïque et obligatoire", year: 1882, era: "IIIe République" },
+                { event: "la loi de séparation des Églises et de l'État en France", year: 1905, era: "IIIe République" },
+            ],
+            '3eme': [
+                { event: "le début de la Première Guerre mondiale", year: 1914, era: "Première Guerre mondiale" },
+                { event: "la bataille de Verdun", year: 1916, era: "Première Guerre mondiale" },
+                { event: "l'armistice mettant fin aux combats de la Première Guerre mondiale", year: 1918, era: "Première Guerre mondiale" },
+                { event: "l'arrivée au pouvoir du Front populaire en France (congés payés)", year: 1936, era: "Entre-deux-guerres" },
+                { event: "l'appel du 18 juin lancé depuis Londres par le général de Gaulle", year: 1940, era: "Seconde Guerre mondiale" },
+                { event: "le débarquement allié en Normandie et le droit de vote des femmes en France", year: 1944, era: "Seconde Guerre mondiale" },
+                { event: "la signature du traité de Rome créant la CEE", year: 1957, era: "Construction européenne" },
+                { event: "la proclamation de la Ve République française", year: 1958, era: "Ve République" },
+                { event: "les accords d'Évian marquant l'indépendance de l'Algérie", year: 1962, era: "Décolonisation" },
+                { event: "la chute du mur de Berlin", year: 1989, era: "Fin de la Guerre froide" },
+                { event: "la signature du traité de Maastricht fondant l'Union européenne", year: 1992, era: "Construction européenne" },
+            ],
+            '2nde': [
+                { event: "l'instauration de la démocratie athénienne par Clisthène", year: -508, era: "Méditerranée antique" },
+                { event: "le début du principat d'Auguste à Rome", year: -27, era: "Méditerranée antique" },
+                { event: "la prise de Constantinople par les Ottomans", year: 1453, era: "Ouverture atlantique" },
+                { event: "l'arrivée de Christophe Colomb aux Caraïbes", year: 1492, era: "Grandes Découvertes" },
+                { event: "la publication des 95 thèses de Martin Luther à Wittenberg", year: 1517, era: "Réforme protestante" },
+                { event: "la signature de l'Édit de Nantes par Henri IV", year: 1598, era: "État moderne" },
+                { event: "le Bill of Rights limitant le pouvoir royal en Angleterre", year: 1689, era: "Modèle britannique" },
+                { event: "la Déclaration d'indépendance des États-Unis", year: 1776, era: "Révolution américaine" },
+                { event: "la prise de la Bastille et l'adoption de la DDHC", year: 1789, era: "Révolution française" },
+            ],
+            '1ere': [
+                { event: "le Congrès de Vienne redessinant la carte de l'Europe", year: 1815, era: "Europe du XIXe siècle" },
+                { event: "le « Printemps des peuples » et l'abolition de l'esclavage en France", year: 1848, era: "Révolutions de 1848" },
+                { event: "le coup d'État de Louis-Napoléon Bonaparte (prélude au Second Empire)", year: 1851, era: "Second Empire" },
+                { event: "la Commune de Paris et la proclamation de l'Empire allemand", year: 1871, era: "IIIe République" },
+                { event: "les lois Jules Ferry sur l'école laïque et obligatoire", year: 1882, era: "Projet républicain" },
+                { event: "la conférence de Berlin sur le partage colonial de l'Afrique", year: 1885, era: "Colonisation" },
+                { event: "la publication de « J'accuse… ! » par Émile Zola (affaire Dreyfus)", year: 1898, era: "IIIe République" },
+                { event: "la loi de séparation des Églises et de l'État", year: 1905, era: "IIIe République" },
+                { event: "le déclenchement de la Première Guerre mondiale", year: 1914, era: "Grande Guerre" },
+                { event: "l'armistice de la Première Guerre mondiale", year: 1918, era: "Grande Guerre" },
+            ],
+            terminale: [
+                { event: "le krach boursier de Wall Street déclenchant la Grande Dépression", year: 1929, era: "Crise des années 1930" },
+                { event: "la nomination d'Adolf Hitler comme chancelier en Allemagne", year: 1933, era: "Régimes totalitaires" },
+                { event: "l'adoption de la Déclaration universelle des droits de l'homme (ONU)", year: 1948, era: "Après-guerre" },
+                { event: "la conférence de Bandung réunissant les pays nouvellement indépendants", year: 1955, era: "Décolonisation" },
+                { event: "la signature du traité de Rome instituant la CEE", year: 1957, era: "Construction européenne" },
+                { event: "la naissance de la Ve République française", year: 1958, era: "France depuis 1945" },
+                { event: "la crise des missiles de Cuba et les accords d'Évian", year: 1962, era: "Monde bipolaire" },
+                { event: "le premier choc pétrolier mettant fin aux Trente Glorieuses", year: 1973, era: "Tournant des années 1970" },
+                { event: "la chute du mur de Berlin", year: 1989, era: "Fin de la Guerre froide" },
+                { event: "la dissolution officielle de l'URSS", year: 1991, era: "Fin de la Guerre froide" },
+            ],
+        };
+        const events = eventsByGrade[norm] || eventsByGrade['3eme'];
         const deck = seededShuffle(events, 'hist-deck:' + norm + ':v' + variant);
         const item = deck[(Math.floor(index / 2) + variant * 7) % deck.length];
         const y = item.year;
@@ -1453,7 +2018,7 @@ const QuestionBank = (() => {
             q: `En quelle année s'est déroulé cet événement historique : ${item.event} ?`,
             opts,
             correct: cIdx,
-            exp: `Cet événement (${item.era}) a eu lieu en ${correctStr}.`
+            exp: `Cet événement majeur (${item.era}) a eu lieu en ${correctStr}.`
         };
     }
 
@@ -1632,20 +2197,46 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon QCM de SVT.
      */
     function generateSvtLesson(index, norm, variant, rng) {
-        const organs = [
-            { organ: "le cœur", system: "le système cardiovasculaire", role: "propulser le sang dans tout l'organisme", wrongs: ["digérer les aliments", "filtrer l'urine", "produire l'insuline"] },
-            { organ: "les poumons", system: "le système respiratoire", role: "assurer les échanges gazeux (O₂ et CO₂)", wrongs: ["sécréter la bile", "broyer les nutriments", "stocker le glycogène"] },
-            { organ: "l'estomac", system: "le système digestif", role: "brasser et commencer la digestion chimique des aliments", wrongs: ["transmettre l'influx nerveux", "pomper la lymphe", "produire les anticorps"] },
-            { organ: "les reins", system: "le système urinaire", role: "filtrer le sang pour éliminer les déchets sous forme d'urine", wrongs: ["absorber les vitamines", "ventiler les alvéoles", "fabriquer l'hémoglobine"] },
+        if (norm === '6eme') {
+            const svt6 = [
+                { q: "Quels sont les besoins nutritifs d'une plante verte pour fabriquer sa matière organique ?", ans: "Eau, sels minéraux, dioxyde de carbone (CO₂) et lumière", wrongs: ["Uniquement du sucre et du dioxygène", "De la viande et de l'azote pur", "Uniquement de l'obscurité et du sable"], exp: "Les végétaux chlorophylliens produisent leur matière organique grâce à l'eau, aux sels minéraux, au CO₂ et à la lumière." },
+                { q: "Quelle est l'unité de base microscopique qui compose tous les êtres vivants ?", ans: "La cellule", wrongs: ["Le caillou", "La goutte d'eau", "Le nerf"], exp: "Tous les êtres vivants (animaux, végétaux, champignons, bactéries) sont constitués d'une ou plusieurs cellules." },
+                { q: "Dans un sol forestier, quel est le rôle des décomposeurs (vers de terre, champignons, bactéries) ?", ans: "Transformer la matière organique morte en matière minérale", wrongs: ["Empêcher les plantes de pousser", "Fabriquer de la lumière solaire", "Produire du plastique naturel"], exp: "Les décomposeurs recyclent les feuilles mortes et débris organiques en matière minérale réutilisable par les végétaux." },
+                { q: "Quel attribut partagé caractérise tous les vertébrés dans la classification du vivant ?", ans: "Un squelette interne avec une colonne vertébrale", wrongs: ["Six pattes articulées et des antennes", "Une coquille externe calcaire", "Des feuilles vertes"], exp: "Les vertébrés (poissons, amphibiens, reptiles, oiseaux, mammifères) possèdent tous un squelette interne et une colonne vertébrale." },
+                { q: "Dans une chaîne alimentaire (herbe → lapin → renard), comment appelle-t-on le premier maillon végétal ?", ans: "Un producteur primaire", wrongs: ["Un super-prédateur", "Un carnivore", "Un parasite"], exp: "Les végétaux produisent la matière organique à partir de matière minérale : ce sont les producteurs primaires." },
+                { q: "Pourquoi la planète Terre permet-elle le développement de la vie ?", ans: "Elle possède de l'eau liquide, une atmosphère et une température adaptée", wrongs: ["Elle est la planète la plus proche du Soleil", "Elle ne possède aucune atmosphère", "Sa surface est entièrement gelée toute l'année"], exp: "La distance Terre-Soleil et l'atmosphère maintiennent une température moyenne d'environ 15 °C permettant l'eau à l'état liquide." },
+                { q: "À quoi sert la graine produite par une plante à fleurs ?", ans: "À assurer la dispersion et la naissance d'une nouvelle plante (germination)", wrongs: ["À absorber l'eau des nuages", "À digérer les insectes", "À réchauffer le sol en hiver"], exp: "La graine contient une minuscule plantule et des réserves nutritives qui germent lorsque les conditions sont favorables." },
+                { q: "Parmi ces planètes du système solaire, laquelle est une planète rocheuse (tellurique) ?", ans: "Mars", wrongs: ["Jupiter", "Saturne", "Neptune"], exp: "Les quatre planètes rocheuses (telluriques) les plus proches du Soleil sont Mercure, Vénus, la Terre et Mars." },
+            ];
+            const deck = seededShuffle(svt6, 'svt6-deck:v' + variant);
+            const item = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
+            const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
+
+        const organs5 = [
+            { organ: "le cœur", system: "le système cardiovasculaire", role: "propulser le sang dans tout l'organisme", wrongs: ["digérer les aliments", "filtrer l'urine", "fabriquer les nutriments"] },
+            { organ: "les poumons", system: "le système respiratoire", role: "assurer les échanges gazeux (O₂ et CO₂)", wrongs: ["broyer les aliments", "stocker l'eau potable", "pomper la bile"] },
+            { organ: "l'estomac", system: "le système digestif", role: "brasser et poursuivre la digestion des aliments", wrongs: ["filtrer l'air inspiré", "pomper le sang dans les artères", "produire la sueur"] },
+            { organ: "l'intestin grêle", system: "le système digestif", role: "absorber les nutriments vers le sang", wrongs: ["stocker les urines", "ventiler les alvéoles", "oxygéner le sang"] },
+            { organ: "les reins", system: "le système urinaire", role: "filtrer le sang pour éliminer les déchets sous forme d'urine", wrongs: ["digérer les glucides", "ventiler la cage thoracique", "transporter le dioxygène"] },
+            { organ: "la peau", system: "la barrière protectrice", role: "protéger l'organisme et réguler la température corporelle", wrongs: ["digérer l'amidon", "pomper le sang veineux", "absorber les nutriments"] },
+        ];
+        const organs4 = [
+            ...organs5,
+            { organ: "le cerveau", system: "le système nerveux central", role: "intégrer les informations et commander les mouvements", wrongs: ["sécréter l'acide gastrique", "filtrer le plasma sanguin", "stocker les urines"] },
+            { organ: "la rétine", system: "le système sensoriel visuel", role: "convertir la lumière en messages nerveux transmis au cerveau", wrongs: ["sécréter les larmes", "protéger le tympan", "filtrer le sang"] },
+            { organ: "le microbiote intestinal", system: "la symbiose digestive", role: "aider la digestion et protéger contre les bactéries pathogènes", wrongs: ["pomper le sang oxygéné", "transmettre la lumière au nerf optique", "fabriquer les globules rouges"] },
+        ];
+        const organsFull = [
+            ...organs4,
             { organ: "le pancréas", system: "le système endocrinien et digestif", role: "sécréter l'insuline et des enzymes digestives", wrongs: ["purifier l'air inspiré", "coaguler le sang", "produire les globules rouges"] },
-            { organ: "l'intestin grêle", system: "le système digestif", role: "absorber la majorité des nutriments vers le sang", wrongs: ["stocker les urines", "synthétiser l'ADN", "oxygéner le sang"] },
-            { organ: "le cerveau", system: "le système nerveux central", role: "intégrer les informations et commander les mouvements", wrongs: ["sécréter l'acide gastrique", "neutraliser les bactéries par la bile", "produire le liquide synovial"] },
             { organ: "le foie", system: "le système digestif", role: "produire la bile et réguler le stockage du glucose", wrongs: ["ventiler le thorax", "transmettre les ondes sonores", "fabriquer les spermatozoïdes"] },
             { organ: "la moelle osseuse", system: "le système immunitaire et sanguin", role: "produire les cellules sanguines (hématies, leucocytes, plaquettes)", wrongs: ["digérer les lipides", "contrôler l'équilibre auditif", "éliminer le CO₂ expiré"] },
-            { organ: "la rétine", system: "le système sensoriel visuel", role: "convertir la lumière en signaux nerveux transmis au cerveau", wrongs: ["sécréter les larmes", "protéger le tympan", "filtrer le plasma sanguin"] },
-            { organ: "la peau", system: "la barrière cutanée", role: "protéger l'organisme et réguler la température corporelle", wrongs: ["stocker la bile", "pomper le sang veineux", "broyer les protéines"] },
             { organ: "les plaquettes sanguines", system: "le système circulatoire", role: "assurer la coagulation du sang lors d'une blessure", wrongs: ["transporter le dioxygène", "produire des hormones sexuelles", "digérer l'amidon"] }
         ];
+        const organs = norm === '5eme' ? organs5 : (norm === '4eme' ? organs4 : organsFull);
         const deck = seededShuffle(organs, 'svt-deck:' + norm + ':v' + variant);
         const item = deck[(Math.floor(index / 2) + variant * 5) % deck.length];
         const wrongs = uniqueStringWrongs(item.role, item.wrongs);
@@ -1661,8 +2252,9 @@ const QuestionBank = (() => {
     }
 
     /**
-     * Générateur procédural pour l'EMC : numéros d'urgence et lignes citoyennes en France
-     * (15, 17, 18, 112, 3018, 119, 114, 115, 3919, 196).
+     * Générateur procédural pour l'EMC calibré par cycle :
+     * - Collège : numéros d'urgence et lignes citoyennes en France (15, 17, 18, 112, 3018, 119, 114, 115, 3919, 196).
+     * - Lycée : institutions de l'État de droit, autorités indépendantes et droits fondamentaux + numéros citoyens.
      *
      * @param {number} index - Indice du niveau (0-based).
      * @param {string} norm - Niveau scolaire normalisé.
@@ -1671,6 +2263,23 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon QCM d'EMC.
      */
     function generateEmcLesson(index, norm, variant, rng) {
+        if (bandForNiveau(norm) === 'lycee' && procIdx(index, variant) % 2 === 0) {
+            const inst = [
+                { q: "Quelle institution vérifie la conformité des lois votées avec la Constitution de 1958 ?", ans: "Le Conseil constitutionnel", wrongs: ["La Cour des comptes", "Le Conseil économique, social et environnemental", "La Cour d'assises"], exp: "Le Conseil constitutionnel (9 membres nommés) contrôle la constitutionnalité des lois, notamment via la QPC." },
+                { q: "Quelle autorité administrative indépendante veille au respect du RGPD et des données personnelles en France ?", ans: "La CNIL", wrongs: ["L'Arcom", "L'INSEE", "La Banque de France"], exp: "La CNIL (Commission nationale de l'informatique et des libertés) protège les libertés numériques des citoyens." },
+                { q: "Quelle autorité constitutionnelle indépendante peut être saisie gratuitement en cas de discrimination ou de litige avec un service public ?", ans: "Le Défenseur des droits", wrongs: ["Le Premier ministre", "Le Préfet de région", "La Cour pénale internationale"], exp: "Créé en 2008, le Défenseur des droits protège les droits des usagers, des enfants et lutte contre les discriminations." },
+                { q: "Quelle haute juridiction est au sommet de l'ordre administratif français ?", ans: "Le Conseil d'État", wrongs: ["La Cour de cassation", "Le Tribunal de commerce", "Le Conseil de prud'hommes"], exp: "En France, le Conseil d'État est la juridiction suprême de l'ordre administratif et conseille le Gouvernement." },
+                { q: "Quelle haute juridiction est au sommet de l'ordre judiciaire (civil et pénal) en France ?", ans: "La Cour de cassation", wrongs: ["Le Conseil d'État", "Le Sénat", "La Cour des comptes"], exp: "La Cour de cassation vérifie la bonne application de la loi par les tribunaux civils et pénaux." },
+                { q: "Où siège la Cour européenne des droits de l'homme (CEDH), liée au Conseil de l'Europe ?", ans: "À Strasbourg", wrongs: ["À Bruxelles", "À La Haye", "À Genève"], exp: "La CEDH siège à Strasbourg et veille au respect de la Convention européenne des droits de l'homme par 46 États." },
+                { q: "Quelle autorité indépendante régule la communication audiovisuelle et numérique (télévision, radio, plateformes) en France ?", ans: "L'Arcom", wrongs: ["La CNIL", "L'AMF", "L'ADEME"], exp: "L'Arcom (issue de la fusion du CSA et d'Hadopi en 2022) veille au pluralisme des médias et protège les mineurs." },
+                { q: "Quel texte adopté en 2004 possède valeur constitutionnelle en France pour protéger l'environnement ?", ans: "La Charte de l'environnement", wrongs: ["Le Code du travail", "La loi de 1901 sur les associations", "Le traité de Rome"], exp: "Adossée au préambule de la Constitution en 2005, la Charte de l'environnement consacre notamment le principe de précaution." },
+            ];
+            const deck = seededShuffle(inst, 'emc-lycee:' + norm + ':v' + variant);
+            const item = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
+            const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+            const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+            return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+        }
         const items = [
             { num: "15", service: "le SAMU (urgences médicales graves)" },
             { num: "17", service: "Police Secours ou la Gendarmerie" },
@@ -1694,7 +2303,7 @@ const QuestionBank = (() => {
             q: `En France, quel est le numéro de téléphone d'urgence à composer pour joindre ${item.service} ?`,
             opts,
             correct,
-            exp: `Pour joindre ${item.service}, il faut composer le ${item.num}.`
+            exp: `En France, pour joindre ${item.service}, il faut composer le ${item.num}.`
         };
     }
 
@@ -1780,7 +2389,7 @@ const QuestionBank = (() => {
                 exp: `Au présent de l'indicatif : ${pronouns[pIdx]} ${correct}.`
             };
         }
-        const vocab = [
+        const vocabCollege = [
             { es: "el libro", fr: "le livre", wrongs: ["la fenêtre", "la chaise", "le crayon"] },
             { es: "la ventana", fr: "la fenêtre", wrongs: ["la porte", "le mur", "le toit"] },
             { es: "el perro", fr: "le chien", wrongs: ["le chat", "le cheval", "l'oiseau"] },
@@ -1794,8 +2403,20 @@ const QuestionBank = (() => {
             { es: "nunca", fr: "jamais", wrongs: ["toujours", "souvent", "hier"] },
             { es: "mañana", fr: "demain / le matin", wrongs: ["hier", "maintenant", "ce soir"] },
             { es: "ayer", fr: "hier", wrongs: ["demain", "aujourd'hui", "bientôt"] },
-            { es: "sin embargo", fr: "cependant / toutefois", wrongs: ["par conséquent", "en plus", "c'est pourquoi"] },
         ];
+        const vocabLycee = [
+            { es: "sin embargo", fr: "cependant / toutefois", wrongs: ["par conséquent", "en plus", "c'est pourquoi"] },
+            { es: "por lo tanto", fr: "par conséquent / donc", wrongs: ["malgré tout", "bien que", "pendant que"] },
+            { es: "aunque", fr: "bien que / même si", wrongs: ["parce que", "afin que", "depuis que"] },
+            { es: "el medio ambiente", fr: "l'environnement", wrongs: ["la frontière", "la mairie", "la moitié"] },
+            { es: "la empresa", fr: "l'entreprise", wrongs: ["l'emprise", "la presse", "l'emprunt"] },
+            { es: "el presupuesto", fr: "le budget / le devis", wrongs: ["le prêt bancaire", "la facture", "le bénéfice"] },
+            { es: "desarrollar", fr: "développer", wrongs: ["détruire", "dérouler", "décourager"] },
+            { es: "lograr", fr: "réussir à / parvenir à", wrongs: ["louer", "lutter", "quitter"] },
+            { es: "el desafío", fr: "le défi / l'enjeu", wrongs: ["la défaite", "le défaut", "le départ"] },
+            { es: "a pesar de", fr: "malgré", wrongs: ["grâce à", "à cause de", "en faveur de"] },
+        ];
+        const vocab = bandForNiveau(norm) === 'lycee' ? vocabLycee : vocabCollege;
         const deck = seededShuffle(vocab, 'es-vocab:' + norm);
         const item = deck[(Math.floor(index / 2) + variant * 5) % deck.length];
         const wrongs = uniqueStringWrongs(item.fr, item.wrongs);
@@ -1890,7 +2511,7 @@ const QuestionBank = (() => {
                     exp: `En allemand, on dit « ${item.art} ${item.word} » (${item.fr}).`
                 };
             }
-            const cases = [
+            const allCases = [
                 { phrase: "Ich sehe ___ Hund. (der Hund — COD)", ans: "den", wrongs: ["der", "dem", "das"], exp: "Après « sehen », le COD est à l'accusatif : der → den." },
                 { phrase: "Sie kauft ___ neuen Computer. (der Computer — COD)", ans: "den", wrongs: ["der", "dem", "des"], exp: "« Kaufen » appelle l'accusatif : masculin singulier → den." },
                 { phrase: "Ich helfe ___ Freund. (der Freund — Datif)", ans: "dem", wrongs: ["den", "der", "das"], exp: "Le verbe « helfen » régit toujours le datif : der → dem." },
@@ -1898,10 +2519,12 @@ const QuestionBank = (() => {
                 { phrase: "Das Buch liegt auf ___ Tisch. (der Tisch — lieu fixe, Wo?)", ans: "dem", wrongs: ["den", "der", "das"], exp: "« Liegen » indique un lieu fixe (Wo ?) → Datif : der → dem." },
                 { phrase: "Ich lege das Buch auf ___ Tisch. (der Tisch — mouvement, Wohin?)", ans: "den", wrongs: ["dem", "der", "das"], exp: "« Legen » indique un déplacement (Wohin ?) → Accusatif : der → den." },
                 { phrase: "Er spricht mit ___ Lehrerin. (die Lehrerin — après mit)", ans: "der", wrongs: ["die", "dem", "den"], exp: "Au datif féminin singulier, l'article « die » devient « der »." },
-                { phrase: "Das Auto ___ Vaters steht vor dem Haus. (der Vater — Génitif)", ans: "des", wrongs: ["der", "dem", "den"], exp: "Au génitif masculin singulier, « der » devient « des » (+ -s/-es au nom)." },
                 { phrase: "Sie kommt aus ___ Schweiz. (die Schweiz — après aus)", ans: "der", wrongs: ["die", "dem", "das"], exp: "« Aus » régit toujours le datif : féminin die → der." },
                 { phrase: "Für ___ Projekt brauchen wir mehr Zeit. (das Projekt — après für)", ans: "das", wrongs: ["dem", "den", "der"], exp: "« Für » régit toujours l'accusatif : neutre das reste das." },
             ];
+            const cases = isLycee
+                ? [...allCases, { phrase: "Das Auto ___ Vaters steht vor dem Haus. (der Vater — Génitif)", ans: "des", wrongs: ["der", "dem", "den"], exp: "Au génitif masculin singulier, « der » devient « des » (+ -s/-es au nom)." }]
+                : allCases;
             const deck = seededShuffle(cases, 'de-cases:' + norm);
             const item = deck[(Math.floor(index / 4) + variant * 3) % deck.length];
             const wrongs = uniqueStringWrongs(item.ans, item.wrongs, ["der", "die", "das", "den", "dem", "des"]);
@@ -1917,7 +2540,25 @@ const QuestionBank = (() => {
         }
 
         if (mode === 2) {
-            // Auxiliaire du Perfekt (haben / sein)
+            if (norm === '6eme') {
+                // En 6ème : bases du quotidien (salutations, nombres, jours, présentations — pas de Perfekt)
+                const base6 = [
+                    { q: "En allemand (6ème), comment dit-on « Bonsoir » ?", ans: "Guten Abend", wrongs: ["Guten Morgen", "Gute Nacht", "Auf Wiedersehen"], exp: "En allemand, « Guten Abend » signifie « Bonsoir » (et « Guten Morgen » = bonjour le matin)." },
+                    { q: "En allemand, quel nombre correspond à « fünfzehn » ?", ans: "15", wrongs: ["5", "50", "14"], exp: "« Fünf » = 5 et « zehn » = 10, donc « fünfzehn » = 15." },
+                    { q: "En allemand, quel jour de la semaine est « Mittwoch » ?", ans: "mercredi", wrongs: ["lundi", "mardi", "jeudi"], exp: "« Mittwoch » (milieu de la semaine) signifie « mercredi »." },
+                    { q: "Comment répond-on « Je m'appelle Anna » en allemand ?", ans: "Ich heiße Anna", wrongs: ["Ich wohne Anna", "Ich gehe Anna", "Ich habe Anna"], exp: "Pour donner son prénom en allemand, on utilise le verbe « heißen » : Ich heiße Anna." },
+                    { q: "Quelle couleur allemande signifie « bleu » ?", ans: "blau", wrongs: ["rot", "grün", "gelb"], exp: "« Blau » = bleu, « rot » = rouge, « grün » = vert, « gelb » = jaune." },
+                    { q: "Comment dit-on « Au revoir » de manière formelle en allemand ?", ans: "Auf Wiedersehen", wrongs: ["Guten Tag", "Bitte schön", "Entschuldigung"], exp: "« Auf Wiedersehen » est la formule standard pour dire « Au revoir »." },
+                    { q: "Que signifie le mot interrogatif allemand « Wo? » ?", ans: "Où ? (lieu fixe)", wrongs: ["Quand ?", "Qui ?", "Pourquoi ?"], exp: "« Wo? » demande le lieu où l'on se trouve (ex : Wo wohnst du ? = Où habites-tu ?)." },
+                    { q: "Quel est le nombre « zwanzig » en allemand ?", ans: "20", wrongs: ["12", "2", "30"], exp: "« Zwanzig » signifie 20 (et « zwölf » signifie 12)." },
+                ];
+                const deck = seededShuffle(base6, 'de-6e:' + variant);
+                const item = deck[(Math.floor(index / 4) + variant * 3) % deck.length];
+                const wrongs = uniqueStringWrongs(item.ans, item.wrongs);
+                const { opts, correct } = shuffleOptions([item.ans, ...wrongs], 0, rng);
+                return { type: 'qcm', title: 'Niveau ' + (index + 1), q: item.q, opts, correct, exp: item.exp };
+            }
+            // Auxiliaire du Perfekt (haben / sein) — à partir de la 5ème
             const perfektItems = [
                 { subj: "Ich", part: "nach Berlin gefahren", aux: "bin", wrongs: ["habe", "ist", "hat"], exp: "« Fahren » exprime un déplacement (changement de lieu) → auxiliaire sein : ich bin gefahren." },
                 { subj: "Er", part: "ein interessantes Buch gelesen", aux: "hat", wrongs: ["ist", "habe", "bin"], exp: "« Lesen » est transitif → auxiliaire haben : er hat gelesen." },
@@ -3325,18 +3966,27 @@ const QuestionBank = (() => {
      * @returns {Object} Leçon QCM de HGGSP.
      */
     function generateHggspLesson(index, norm, variant, rng) {
-        const items = [
+        const items1ere = [
+            { q: "En quelle année l'Organisation des Nations Unies (ONU) a-t-elle été fondée par la Charte de San Francisco ?", ans: "1945", wrongs: ["1919", "1948", "1957"], exp: "L'ONU succède à la SDN en 1945 pour organiser le multilatéralisme et la paix internationale." },
+            { q: "Quel politologue américain a théorisé l'opposition entre « hard power » et « soft power » ?", ans: "Joseph Nye", wrongs: ["Samuel Huntington", "Francis Fukuyama", "Zbigniew Brzezinski"], exp: "Joseph Nye définit le soft power comme la capacité d'attraction culturelle, diplomatique et idéologique." },
+            { q: "En quelle année la chute du mur de Berlin a-t-elle mis fin à cette frontière emblématique de l'Europe ?", ans: "1989", wrongs: ["1961", "1979", "1995"], exp: "Érigé en août 1961, le mur de Berlin tombe le 9 novembre 1989, ouvrant la voie à la réunification." },
+            { q: "Quel traité signé en 1957 institue la Communauté Économique Européenne (CEE) entre six États ?", ans: "le traité de Rome", wrongs: ["le traité de Lisbonne", "le traité de Versailles", "le traité d'Amsterdam"], exp: "Les six États fondateurs signent le traité de Rome le 25 mars 1957 pour construire un marché commun." },
+            { q: "Dans la démocratie athénienne du Ve siècle av. J.-C., quelle assemblée réunit les citoyens pour voter les lois ?", ans: "l'Ecclésia", wrongs: ["le Sénat romain", "les États généraux", "le Conseil de sécurité"], exp: "À Athènes, les citoyens exercent une démocratie directe en débattant et votant à l'Ecclésia." },
+            { q: "Quelle zone européenne supprime les contrôles systématiques aux frontières intérieures entre États membres ?", ans: "l'espace Schengen", wrongs: ["le Commonwealth", "l'OTAN", "l'ALENA"], exp: "Entré en vigueur en 1995, l'espace Schengen organise la libre circulation tout en contrôlant les frontières extérieures." },
+            { q: "Quelle loi fondamentale adoptée en 1881 garantit en France la liberté de la presse sans censure préalable ?", ans: "la loi du 29 juillet 1881", wrongs: ["la loi de 1905", "l'édit de Nantes", "le traité de Westphalie"], exp: "La loi de 1881 fonde la liberté d'expression de la presse écrite dans le cadre démocratique." },
+            { q: "Quel traité de 1905 instaure en France la séparation des Églises et de l'État ?", ans: "la loi du 9 décembre 1905", wrongs: ["le Concordat de 1801", "le traité de Maastricht", "la loi Jules Ferry"], exp: "La loi de 1905 assure la liberté de conscience et la neutralité confessionnelle de la République." },
+        ];
+        const itemsTerminale = [
             { q: "En droit maritime international (Montego Bay, 1982), quelle est la largeur maximale des eaux territoriales d'un État côtier ?", ans: "12 milles marins", wrongs: ["200 milles marins", "50 milles marins", "350 milles marins"], exp: "La souveraineté complète s'exerce sur la mer territoriale (12 milles), suivie de la ZEE jusqu'à 200 milles." },
-            { q: "En quelle année l'Organisation des Nations Unies (ONU) a-t-elle été fondée par la Charte de San Francisco ?", ans: "1945", wrongs: ["1919", "1948", "1957"], exp: "L'ONU succède à la SDN en 1945 au lendemain de la Seconde Guerre mondiale." },
-            { q: "Quel politologue américain a théorisé l'opposition entre « hard power » et « soft power » ?", ans: "Joseph Nye", wrongs: ["Samuel Huntington", "Francis Fukuyama", "Zbigniew Brzezinski"], exp: "Joseph Nye définit le soft power comme la capacité d'attraction culturelle et idéologique." },
-            { q: "En quelle année la chute du mur de Berlin marque-t-elle la fin symbolique de la division de l'Europe ?", ans: "1989", wrongs: ["1961", "1979", "1995"], exp: "Érigé en août 1961, le mur de Berlin tombe le 9 novembre 1989." },
             { q: "Quelle conférence internationale de 1955 en Indonésie marque l'émergence politique du Tiers-Monde ?", ans: "la conférence de Bandung", wrongs: ["la conférence de Yalta", "la conférence de Berlin", "les accords de Bretton Woods"], exp: "29 pays d'Asie et d'Afrique y affirment leur anticolonialisme et le non-alignement." },
-            { q: "Quel traité signé en 1957 institue la Communauté Économique Européenne (CEE) ?", ans: "le traité de Rome", wrongs: ["le traité de Lisbonne", "le traité de Versailles", "le traité d'Amsterdam"], exp: "Les six États fondateurs signent le traité de Rome le 25 mars 1957." },
             { q: "Comment appelle-t-on la doctrine géopolitique américaine de 1947 visant à endiguer l'expansion du communisme ?", ans: "le containment (endiguement — doctrine Truman)", wrongs: ["l'isolationnisme de Monroe", "la Détente", "la Perestroïka"], exp: "La doctrine Truman et le plan Marshall mettent en œuvre l'endiguement dès 1947." },
             { q: "Quelle juridiction pénale internationale créée en 1945 a jugé les principaux dirigeants nazis ?", ans: "le tribunal militaire international de Nuremberg", wrongs: ["la Cour de justice de l'UE", "le tribunal de Tokyo", "la Cour permanente d'arbitrage"], exp: "Le procès de Nuremberg (1945-1946) définit juridiquement le crime contre l'humanité." },
             { q: "Quel premier satellite artificiel de l'Histoire a été placé en orbite par l'URSS le 4 octobre 1957 ?", ans: "Spoutnik 1", wrongs: ["Apollo 11", "Vostok 1", "Explorer 1"], exp: "Spoutnik 1 inaugure l'ère spatiale et la course à l'espace de la Guerre froide." },
             { q: "Quel astronaute américain est devenu le premier être humain à marcher sur la Lune le 21 juillet 1969 ?", ans: "Neil Armstrong (Apollo 11)", wrongs: ["Youri Gagarine", "Buzz Aldrin", "John Glenn"], exp: "Youri Gagarine fut le premier homme dans l'espace (1961) et Neil Armstrong le premier sur la Lune (1969)." },
+            { q: "Quel théoricien prussien du XIXe siècle définit la guerre comme « la continuation de la politique par d'autres moyens » ?", ans: "Carl von Clausewitz", wrongs: ["Joseph Nye", "Montesquieu", "Thomas Hobbes"], exp: "Dans De la guerre (1832), Clausewitz analyse le lien étroit entre conflit armé et objectifs politiques." },
+            { q: "Quel accord international signé en 2015 (COP21) vise à contenir le réchauffement climatique nettement sous 2 °C ?", ans: "l'Accord de Paris", wrongs: ["le traité de Rome", "le protocole de Montréal", "les accords d'Évian"], exp: "L'Accord de Paris engage les États signataires via des contributions déterminées au niveau national." },
         ];
+        const items = norm === '1ere' ? items1ere : itemsTerminale;
         const deck = seededShuffle(items, 'hggsp-proc:' + norm + ':v' + variant);
         const pick = deck[(Math.floor(index / 2) + variant * 3) % deck.length];
         const wrongs = uniqueStringWrongs(pick.ans, pick.wrongs);
@@ -4080,7 +4730,10 @@ const QuestionBank = (() => {
             { q: "En analyse de presse et d'images (BTS CGE), quelle est la différence entre la dénotation et la connotation d'une image ?", correct: "la dénotation décrit ce qui est objectivement visible ; la connotation analyse les sens implicites, symboliques ou culturels", wrongs: ["la dénotation invente une histoire imaginaire", "la connotation liste uniquement les dimensions en pixels", "les deux notions sont interdites en analyse de corpus"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "Analyser une publicité ou une photographie de presse suppose de passer du dénoté (objectif) au connoté (interprétatif)." },
             { q: "Dans un texte argumentatif, quel procédé consiste à faire semblant d'approuver une idée pour mieux la ridiculiser par l'antiphrase ?", correct: "l'ironie", wrongs: ["la tautologie", "le pléonasme", "la périphrase neutre"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "L'ironie repose souvent sur l'antiphrase (dire le contraire de ce que l'on pense) pour exercer un regard critique." },
             { q: "En communication écrite professionnelle (BTS), quel registre de langue est attendu dans un compte rendu, un rapport ou un courrier formel ?", correct: "le registre courant soigné ou soutenu, clair, précis et objectif", wrongs: ["le registre familier avec abréviations SMS", "le registre argotique", "des phrases sans ponctuation"], levels: ['bts1', 'bts2'], exp: "La clarté syntaxique, la précision lexicale et la neutralité sont essentielles en communication professionnelle." },
-            { q: "Dans une synthèse de documents (BTS), comment doit-on organiser les paragraphes du développement ?", correct: "par idées thématiques croisant plusieurs documents dans chaque sous-partie, jamais document par document", wrongs: ["un paragraphe par document dans l'ordre du dossier", "en classant uniquement par nombre de pages", "en résumant uniquement le dernier texte"], levels: ['bts1', 'bts2'], exp: "La confrontation permanente des documents (convergences, nuances, oppositions) est le cœur de l'exercice de synthèse." }
+            { q: "Dans une synthèse de documents (BTS), comment doit-on organiser les paragraphes du développement ?", correct: "par idées thématiques croisant plusieurs documents dans chaque sous-partie, jamais document par document", wrongs: ["un paragraphe par document dans l'ordre du dossier", "en classant uniquement par nombre de pages", "en résumant uniquement le dernier texte"], levels: ['bts1', 'bts2'], exp: "La confrontation permanente des documents (convergences, nuances, oppositions) est le cœur de l'exercice de synthèse." },
+            { q: "Dans un conte merveilleux (6ème), comment appelle-t-on le personnage qui aide le héros à réussir sa quête ?", correct: "un adjuvant", wrongs: ["un opposant", "un narrateur externe", "un dramaturge"], levels: ['6eme'], exp: "Dans le schéma actantiel du conte, l'adjuvant aide le héros tandis que l'opposant lui fait obstacle." },
+            { q: "Dans la phrase « Les élèves ont terminé leurs exercices », comment s'accorde le participe passé avec l'auxiliaire avoir ?", correct: "il reste invariable (terminé) car le COD est placé après le verbe", wrongs: ["il prend un -s avec le sujet", "il prend -es avec le COD", "il se met toujours au féminin"], levels: ['5eme', '4eme', '3eme'], exp: "Avec l'auxiliaire avoir, le participe passé ne s'accorde jamais avec le sujet, mais uniquement avec le COD placé avant." },
+            { q: "Dans une pièce de théâtre classique (2nde/1ère), quelle règle impose un seul lieu, une seule journée et une seule intrigue ?", correct: "la règle des trois unités", wrongs: ["la règle de la césure", "la règle de l'enjambement", "la règle du monologue"], levels: ['2nde', '1ere'], exp: "Le théâtre classique du XVIIe siècle suit les trois unités : unité de lieu, de temps (24 h) et d'action." }
         ],
 
         histoire: [
@@ -4096,17 +4749,17 @@ const QuestionBank = (() => {
             { q: "Quel roi de France a remporté la bataille de Bouvines en 1214 ?", correct: "Philippe Auguste", wrongs: ["Louis XIV", "François Ier", "Henri IV"], levels: ['5eme'], exp: "Cette victoire a puissamment consolidé l'autorité royale capétienne." },
             { q: "Quelle héroïne a délivré Orléans en 1429 pendant la guerre de Cent Ans ?", correct: "Jeanne d'Arc", wrongs: ["Aliénor d'Aquitaine", "Catherine de Médicis", "Blanche de Castille"], levels: ['5eme'], exp: "Jeanne d'Arc a conduit le dauphin Charles VII à être sacré à Reims." },
             // 4ème
-            { q: "En quelle année la Bastille a-t-elle été prise par le peuple parisien ?", correct: "1789", wrongs: ["1799", "1804", "1792"], levels: ['4eme', '3eme'], exp: "Le 14 juillet 1789 marque l'entrée du peuple dans la Révolution." },
-            { q: "Quel roi de France a été exécuté sur la guillotine en janvier 1793 ?", correct: "Louis XVI", wrongs: ["Louis XIV", "Louis XV", "Charles X"], levels: ['4eme'], exp: "Condamné par la Convention nationale, Louis XVI est exécuté place de la Révolution." },
-            { q: "Quel philosophe des Lumières a dirigé l'Encyclopédie avec d'Alembert ?", correct: "Denis Diderot", wrongs: ["Voltaire", "Rousseau", "Montesquieu"], levels: ['4eme'], exp: "L'Encyclopédie visait à rassembler et diffuser tous les savoirs de l'époque." },
-            { q: "En quelle année Napoléon Bonaparte se fait-il sacrer empereur des Français ?", correct: "1804", wrongs: ["1799", "1815", "1792"], levels: ['4eme', '2nde'], exp: "Le sacre a eu lieu à Notre-Dame de Paris le 2 décembre 1804." },
-            { q: "En quelle année la France abolit-elle définitivement l'esclavage grâce à Victor Schœlcher ?", correct: "1848", wrongs: ["1789", "1804", "1871"], levels: ['4eme', '2nde'], exp: "Le décret du gouvernement provisoire de la IIe République date d'avril 1848." },
+            { q: "En quelle année la Bastille a-t-elle été prise par le peuple parisien ?", correct: "1789", wrongs: ["1799", "1804", "1792"], levels: ['4eme', '2nde'], exp: "Le 14 juillet 1789 marque l'entrée du peuple dans la Révolution française." },
+            { q: "Quel roi de France a été exécuté sur la guillotine en janvier 1793 ?", correct: "Louis XVI", wrongs: ["Louis XIV", "Louis XV", "Charles X"], levels: ['4eme', '2nde'], exp: "Condamné par la Convention nationale, Louis XVI est exécuté place de la Révolution." },
+            { q: "Quel philosophe des Lumières a dirigé l'Encyclopédie avec d'Alembert ?", correct: "Denis Diderot", wrongs: ["Voltaire", "Rousseau", "Montesquieu"], levels: ['4eme', '2nde'], exp: "L'Encyclopédie visait à rassembler et diffuser tous les savoirs de l'époque." },
+            { q: "En quelle année Napoléon Bonaparte se fait-il sacrer empereur des Français ?", correct: "1804", wrongs: ["1799", "1815", "1792"], levels: ['4eme', '1ere'], exp: "Le sacre a eu lieu à Notre-Dame de Paris le 2 décembre 1804." },
+            { q: "En quelle année la France abolit-elle définitivement l'esclavage grâce à Victor Schœlcher ?", correct: "1848", wrongs: ["1789", "1804", "1871"], levels: ['4eme', '1ere'], exp: "Le décret du gouvernement provisoire de la IIe République date d'avril 1848." },
             // 3ème (Brevet)
-            { q: "En quelle année la Première Guerre mondiale a-t-elle débuté ?", correct: "1914", wrongs: ["1916", "1918", "1912"], levels: ['3eme'], exp: "L'attentat de Sarajevo en juin 1914 déclenche l'engrenage des alliances." },
-            { q: "Quelle célèbre bataille de 1916 dans la Meuse a symbolisé la résistance française dans l'enfer des tranchées ?", correct: "la bataille de Verdun", wrongs: ["la bataille de la Marne (1914)", "la bataille de Valmy", "la bataille d'Austerlitz"], levels: ['3eme'], exp: "Verdun (février-décembre 1916) a fait plus de 300 000 morts et disparus en 10 mois." },
-            { q: "Quel général a lancé l'appel à la résistance depuis Londres le 18 juin 1940 ?", correct: "Charles de Gaulle", wrongs: ["Philippe Pétain", "Jean Moulin", "Gaston Doumergue"], levels: ['3eme'], exp: "Cet appel radio fonde la France libre contre l'armistice de Pétain." },
+            { q: "En quelle année la Première Guerre mondiale a-t-elle débuté ?", correct: "1914", wrongs: ["1916", "1918", "1912"], levels: ['3eme', '1ere'], exp: "L'attentat de Sarajevo en juin 1914 déclenche l'engrenage des alliances." },
+            { q: "Quelle célèbre bataille de 1916 dans la Meuse a symbolisé la résistance française dans l'enfer des tranchées ?", correct: "la bataille de Verdun", wrongs: ["la bataille de la Marne (1914)", "la bataille de Valmy", "la bataille d'Austerlitz"], levels: ['3eme', '1ere'], exp: "Verdun (février-décembre 1916) a fait plus de 300 000 morts et disparus en 10 mois." },
+            { q: "Quel général a lancé l'appel à la résistance depuis Londres le 18 juin 1940 ?", correct: "Charles de Gaulle", wrongs: ["Philippe Pétain", "Jean Moulin", "Gaston Doumergue"], levels: ['3eme', 'terminale'], exp: "Cet appel radio fonde la France libre contre l'armistice de Pétain." },
             { q: "En quelle année le mur de Berlin est-il tombé, annonçant la fin de la guerre froide ?", correct: "1989", wrongs: ["1991", "1975", "1985"], levels: ['3eme', 'terminale'], exp: "Le mur s'ouvre dans la nuit du 9 novembre 1989." },
-            { q: "En quelle année la Ve République française a-t-elle été instaurée par le général de Gaulle ?", correct: "1958", wrongs: ["1944", "1968", "1946"], levels: ['3eme', '1ere'], exp: "La Constitution de 1958 renforce considérablement le pouvoir exécutif." },
+            { q: "En quelle année la Ve République française a-t-elle été instaurée par le général de Gaulle ?", correct: "1958", wrongs: ["1944", "1968", "1946"], levels: ['3eme', 'terminale'], exp: "La Constitution de 1958 renforce considérablement le pouvoir exécutif." },
             // 2nde
             { q: "Quel navigateur a atteint les îles des Caraïbes en octobre 1492 ?", correct: "Christophe Colomb", wrongs: ["Vasco de Gama", "Fernand de Magellan", "Jacques Cartier"], levels: ['2nde'], exp: "Financé par les rois catholiques d'Espagne, il cherchait la route des Indes." },
             { q: "Quel réformateur allemand a placardé ses 95 thèses à Wittenberg en 1517 ?", correct: "Martin Luther", wrongs: ["Jean Calvin", "Érasme", "Thomas More"], levels: ['2nde'], exp: "Cet événement marque la naissance de la Réforme protestante." },
@@ -4121,10 +4774,10 @@ const QuestionBank = (() => {
             { q: "En quelle année l'URSS a-t-elle été officiellement dissoute ?", correct: "1991", wrongs: ["1989", "1985", "1995"], levels: ['terminale'], exp: "Gorbatchev démissionne le 25 décembre 1991, scellant la fin de l'Union soviétique." },
             // Enrichissements Histoire
             { q: "Dans l'Antiquité, quel grand chef gaulois a mené la coalition contre Jules César à Alésia (-52) ?", correct: "Vercingétorix", wrongs: ["Ambiorix", "Clovis", "Hannibal"], levels: ['6eme'], exp: "Vercingétorix s'est rendu à César après le siège d'Alésia en 52 av. J.-C." },
-            { q: "Quel roi de France a fait construire le château de Versailles au XVIIe siècle ?", correct: "Louis XIV", wrongs: ["Louis XVI", "François Ier", "Henri IV"], levels: ['5eme', '4eme', '2nde'], exp: "Le Roi-Soleil a fait de Versailles le centre de la monarchie absolue." },
+            { q: "Quel roi de France a fait construire le château de Versailles au XVIIe siècle ?", correct: "Louis XIV", wrongs: ["Louis XVI", "François Ier", "Henri IV"], levels: ['5eme', '2nde'], exp: "Le Roi-Soleil a fait de Versailles le centre de la monarchie absolue." },
             { q: "Quelle pandémie meurtrière du XIVe siècle a décimé environ un tiers de la population européenne ?", correct: "la Peste noire", wrongs: ["le choléra", "la grippe espagnole", "la variole"], levels: ['5eme'], exp: "Arrivée en Europe en 1347, la Peste noire a profondément bouleversé le Moyen Âge." },
-            { q: "Quel texte fondateur adopté le 26 août 1789 proclame que « les hommes naissent et demeurent libres et égaux en droits » ?", correct: "la Déclaration des droits de l'homme et du citoyen (DDHC)", wrongs: ["le Code civil", "l'Édit de Nantes", "la Constitution de 1958"], levels: ['4eme', '1ere'], exp: "La DDHC est le socle juridique des libertés fondamentales en France." },
-            { q: "En quelle année les femmes obtiennent-elles le droit de vote en France ?", correct: "1944", wrongs: ["1918", "1958", "1936"], levels: ['3eme', '1ere', 'terminale'], exp: "L'ordonnance du 21 avril 1944 (CFLN d'Alger) accorde le droit de vote aux femmes." },
+            { q: "Quel texte fondateur adopté le 26 août 1789 proclame que « les hommes naissent et demeurent libres et égaux en droits » ?", correct: "la Déclaration des droits de l'homme et du citoyen (DDHC)", wrongs: ["le Code civil", "l'Édit de Nantes", "la Constitution de 1958"], levels: ['4eme', '2nde'], exp: "La DDHC est le socle juridique des libertés fondamentales en France." },
+            { q: "En quelle année les femmes obtiennent-elles le droit de vote en France ?", correct: "1944", wrongs: ["1918", "1958", "1936"], levels: ['3eme', 'terminale'], exp: "L'ordonnance du 21 avril 1944 (CFLN d'Alger) accorde le droit de vote aux femmes." },
             { q: "Quelle loi de 1881-1882 rend l'école primaire gratuite, laïque et obligatoire en France ?", correct: "les lois Jules Ferry", wrongs: ["les accords de Matignon", "la loi Veil", "le décret Crémieux"], levels: ['4eme', '1ere'], exp: "Jules Ferry instaure l'école républicaine gratuite, laïque et obligatoire." },
             { q: "En quelle année le traité de Maastricht, fondateur de l'Union européenne, a-t-il été signé ?", correct: "1992", wrongs: ["1957", "1979", "2002"], levels: ['3eme', 'terminale'], exp: "Signé en février 1992 (entré en vigueur en novembre 1993), le traité de Maastricht fonde l'UE et prépare l'euro." },
             { q: "Quel événement d'octobre 1929 à New York a déclenché la Grande Dépression mondiale ?", correct: "le krach boursier de Wall Street", wrongs: ["la révolution russe", "la crise de Suez", "le choc pétrolier"], levels: ['3eme', 'terminale'], exp: "Le « Jeudi noir » (24 octobre 1929) précipite une crise économique mondiale." },
@@ -4180,19 +4833,26 @@ const QuestionBank = (() => {
             { q: "Quelle façade maritime mondiale relie les ports de Rotterdam, Anvers et Hambourg ?", correct: "la Northern Range", wrongs: ["la Sun Belt", "la Mégalopolis japonaise", "le détroit de Malacca"], levels: ['4eme', 'terminale'], exp: "La Northern Range est la première façade portuaire d'Europe." },
             { q: "Comment appelle-t-on une grande boîte métallique standardisée utilisée pour le transport intermodal maritime et ferroviaire ?", correct: "un conteneur", wrongs: ["un pétrolier", "une barge", "un silo"], levels: ['4eme', 'terminale'], exp: "La conteneurisation a fortement réduit les coûts du commerce mondial." },
             { q: "Combien de régions compte la France métropolitaine depuis la réforme de 2016 ?", correct: "13 régions", wrongs: ["22 régions", "18 régions", "10 régions"], levels: ['3eme', '1ere'], exp: "La France compte 13 régions métropolitaines et 5 régions d'outre-mer (18 au total)." },
-            { q: "Quel phénomène désigne l'extension spatiale des banlieues et communes rurales autour d'une métropole ?", correct: "la périurbanisation", wrongs: ["la désertification", "l'insularité", "la délocalisation"], levels: ['3eme', '1ere', '2nde'], exp: "Elle s'accompagne de migrations pendulaires domicile-travail." }
+            { q: "Quel phénomène désigne l'extension spatiale des banlieues et communes rurales autour d'une métropole ?", correct: "la périurbanisation", wrongs: ["la désertification", "l'insularité", "la délocalisation"], levels: ['3eme', '1ere', '2nde'], exp: "Elle s'accompagne de migrations pendulaires domicile-travail." },
+            { q: "En géographie (6ème), comment appelle-t-on un espace où vivent peu d'habitants par km² (désert, haute montagne, forêt dense) ?", correct: "un espace de faible densité", wrongs: ["une mégalopole", "un quartier d'affaires", "un port à conteneurs"], levels: ['6eme'], exp: "Les déserts chauds, régions polaires et hautes montagnes sont des espaces à fortes contraintes de faible densité." },
+            { q: "En 6ème, comment appelle-t-on un quartier d'habitations précaires construit sans autorisation en périphérie de certaines métropoles du Sud ?", correct: "un bidonville (ex : favela, slum)", wrongs: ["un centre historique", "un technopôle", "une zone franche"], levels: ['6eme', '4eme'], exp: "Dans les métropoles à très forte croissance démographique, les bidonvilles manquent souvent d'eau courante et d'équipements." },
+            { q: "En 3ème, quels territoires ruraux de faible densité s'étendent du nord-est au sud-ouest de la France métropolitaine ?", correct: "les espaces de faible densité (diagonale des faibles densités)", wrongs: ["la mégalopole européenne", "la Northern Range", "le bassin parisien central"], levels: ['3eme'], exp: "Ces territoires ruraux connaissent des dynamiques contrastées entre déprise agricole et tourisme vert." },
+            { q: "En 2nde, quel pays d'Afrique australe est la puissance économique majeure de la région (Johannesburg, Le Cap) ?", correct: "l'Afrique du Sud", wrongs: ["le Maroc", "l'Égypte", "le Sénégal"], levels: ['2nde'], exp: "L'Afrique du Sud est le pôle industriel, minier et financier majeur de l'Afrique australe." },
+            { q: "En 1ère, sur quelle partie du territoire chinois se concentrent la majorité de la population et des métropoles (Shanghai, Pékin, Shenzhen) ?", correct: "la Chine littorale (façade est)", wrongs: ["le plateau tibétain (ouest)", "le désert du Taklamakan", "la Mongolie intérieure"], levels: ['1ere'], exp: "La façade littorale orientale concentre les Zones Économiques Spéciales, les grands ports et la richesse du pays." }
         ],
 
         svt: [
             // 6ème
-            { q: "Quel organite cellulaire vert permet la photosynthèse chez les végétaux ?", correct: "le chloroplaste", wrongs: ["le ribosome", "la vacuole", "le noyau"], levels: ['6eme', '5eme'], exp: "Le chloroplaste contient la chlorophylle qui capte l'énergie lumineuse." },
-            { q: "Quel gaz les feuilles absorbent-elles principalement pour synthétiser leur matière organique ?", correct: "le dioxyde de carbone (CO₂)", wrongs: ["le dioxygène (O₂)", "l'azote", "l'argon"], levels: ['6eme'], exp: "Le CO₂ est combiné à l'eau grâce à la lumière pour fabriquer du glucose." },
+            { q: "Quel organite cellulaire vert permet la photosynthèse chez les végétaux ?", correct: "le chloroplaste", wrongs: ["le ribosome", "la vacuole", "le noyau"], levels: ['5eme', '2nde'], exp: "Le chloroplaste contient la chlorophylle qui capte l'énergie lumineuse." },
+            { q: "Quel gaz les feuilles absorbent-elles principalement pour synthétiser leur matière organique ?", correct: "le dioxyde de carbone (CO₂)", wrongs: ["le dioxygène (O₂)", "l'azote", "l'argon"], levels: ['6eme', '5eme'], exp: "Le CO₂ est combiné à l'eau grâce à la lumière pour fabriquer la matière organique végétale." },
             { q: "Quelle partie de la fleur contient les grains de pollen ?", correct: "l'étamine", wrongs: ["le pistil", "le pétale", "le sépale"], levels: ['6eme'], exp: "L'étamine est l'organe reproducteur mâle de la fleur." },
-            { q: "Quel est le premier maillon d'une chaîne alimentaire terrestre ?", correct: "un producteur primaire végétal", wrongs: ["un carnivore", "un décomposeur", "un herbivore"], levels: ['6eme'], exp: "Les végétaux chlorophylliens fabriquent leur matière sans consommer d'autres êtres vivants." },
+            { q: "Quel est le premier maillon d'une chaîne alimentaire terrestre ?", correct: "un producteur primaire végétal", wrongs: ["un carnivore", "un décomposeur", "un herbivore"], levels: ['6eme', '5eme'], exp: "Les végétaux chlorophylliens fabriquent leur matière sans consommer d'autres êtres vivants." },
+            { q: "Quelle enveloppe fine délimite toute cellule vivante et contrôle les échanges avec l'extérieur ?", correct: "la membrane plasmique", wrongs: ["le squelette osseux", "la cuticule minérale", "le tronc"], levels: ['6eme', '2nde'], exp: "Toute cellule (animale ou végétale) est entourée d'une membrane plasmique renfermant le cytoplasme." },
+            { q: "Comment appelle-t-on le passage de la graine à une jeune plantule lorsque l'eau et la température sont favorables ?", correct: "la germination", wrongs: ["la pollinisation", "la fossilisation", "la respiration"], levels: ['6eme'], exp: "Lors de la germination, la graine développe d'abord une radicule puis une tige et des feuilles." },
             // 5ème
             { q: "Quel organe permet aux poissons d'extraire le dioxygène dissous dans l'eau ?", correct: "les branchies", wrongs: ["les poumons", "les trachées", "les opercules"], levels: ['5eme'], exp: "Les lamelles branchiales très vascularisées permettent les échanges gazeux dans l'eau." },
             { q: "Où s'effectue principalement l'absorption des nutriments vers le sang chez l'humain ?", correct: "dans l'intestin grêle", wrongs: ["dans l'estomac", "dans le côlon", "dans le foie"], levels: ['5eme'], exp: "Les villosités de l'intestin grêle offrent une surface d'échange gigantesque." },
-            { q: "Quel type de volcanisme émet des coulées de lave fluide sans explosion dévastatrice ?", correct: "le volcanisme effusif", wrongs: ["le volcanisme explosif", "le volcanisme phréatique", "le volcanisme péléen"], levels: ['5eme'], exp: "Les volcans rouges (comme à Hawaï ou à La Réunion) sont effusifs." },
+            { q: "Quel type de volcanisme émet des coulées de lave fluide sans explosion dévastatrice ?", correct: "le volcanisme effusif", wrongs: ["le volcanisme explosif", "le volcanisme phréatique", "le volcanisme péléen"], levels: ['4eme'], exp: "Les volcans rouges (comme à Hawaï ou au Piton de la Fournaise) sont effusifs." },
             // 4ème
             { q: "Quelle cellule spécialisée conduit l'influx nerveux dans l'organisme ?", correct: "le neurone", wrongs: ["l'hématie", "l'adipocyte", "le lymphocyte"], levels: ['4eme'], exp: "Le neurone transmet des signaux électriques le long de son axone." },
             { q: "Comment nomme-t-on la zone de jonction chimique entre deux neurones ?", correct: "la synapse", wrongs: ["l'axone", "la dendrite", "la gaine de myéline"], levels: ['4eme', 'terminale'], exp: "Les neurotransmetteurs franchissent la fente synaptique." },
@@ -4244,9 +4904,9 @@ const QuestionBank = (() => {
             { q: "Si une ampoule est dévissée dans un circuit en série, que se passe-t-il ?", correct: "le circuit est ouvert, tout s'éteint", wrongs: ["les autres brillent deux fois plus", "rien ne change", "les fils chauffent"], levels: ['5eme'], exp: "En série, le courant ne dispose que d'une seule boucle." },
             // 4ème
             { q: "Quelle est la vitesse approximative de la lumière dans le vide ?", correct: "300 000 km/s", wrongs: ["150 000 km/s", "3 000 000 km/s", "30 000 km/s"], levels: ['4eme', '3eme'], exp: "Exactement 299 792 458 m/s, soit environ 300 000 km/s." },
-            { q: "Quelle formule donne la masse volumique ρ ?", correct: "ρ = m / V", wrongs: ["ρ = m × V", "ρ = V / m", "ρ = m + V"], levels: ['4eme'], exp: "La masse volumique est la masse par unité de volume (ex: kg/m³ ou g/cm³)." },
+            { q: "Quelle formule donne la masse volumique ρ ?", correct: "ρ = m / V", wrongs: ["ρ = m × V", "ρ = V / m", "ρ = m + V"], levels: ['5eme', '4eme'], exp: "La masse volumique est la masse par unité de volume (ex: kg/m³ ou g/cm³)." },
             // 3ème (Brevet)
-            { q: "Quelle loi électrique relie la tension U, la résistance R et l'intensité I ?", correct: "la loi d'Ohm (U = R × I)", wrongs: ["la loi de Newton", "la loi de Joule", "la loi de Coulomb"], levels: ['3eme'], exp: "Découverte par Georg Ohm en 1827." },
+            { q: "Quelle loi électrique relie la tension U, la résistance R et l'intensité I ?", correct: "la loi d'Ohm (U = R × I)", wrongs: ["la loi de Newton", "la loi de Joule", "la loi de Coulomb"], levels: ['4eme', '3eme'], exp: "Découverte par Georg Ohm en 1827, elle relie U (V), R (Ω) et I (A)." },
             { q: "Quelle unité du Système International mesure la puissance électrique ?", correct: "le watt (W)", wrongs: ["le joule (J)", "le volt (V)", "l'ampère (A)"], levels: ['3eme'], exp: "Le watt honore l'ingénieur écossais James Watt." },
             { q: "Quelle formule donne l'énergie cinétique d'un solide de masse m se déplaçant à vitesse v ?", correct: "Ec = 1/2 m v²", wrongs: ["Ec = m × g × h", "Ec = m × v", "Ec = 1/2 m² v"], levels: ['3eme', '1ere'], exp: "L'énergie cinétique dépend du carré de la vitesse." },
             { q: "Quel instrument mesure l'intensité d'une force en newtons ?", correct: "un dynamomètre", wrongs: ["une balance", "un voltmètre", "un baromètre"], levels: ['3eme'], exp: "Le dynamomètre utilise l'allongement d'un ressort calibré." },
@@ -4260,13 +4920,15 @@ const QuestionBank = (() => {
             { q: "Quelle formule résume la 2e loi de Newton pour un point matériel de masse constante ?", correct: "ΣF = m × a", wrongs: ["ΣF = m × v", "ΣF = 1/2 m v²", "ΣF = m × g"], levels: ['terminale'], exp: "La résultante des forces extérieures est égale au produit de la masse par l'accélération." },
             { q: "Quel phénomène modifie la fréquence perçue d'une onde lorsque l'émetteur est en mouvement ?", correct: "l'effet Doppler", wrongs: ["l'effet Joule", "l'effet photoélectrique", "l'effet Hall"], levels: ['terminale'], exp: "Le son devient plus aigu à l'approche et plus grave lors de l'éloignement." },
             // Enrichissements Physique
-            { q: "Quel appareil de mesure se branche en DÉRIVATION pour mesurer une tension électrique ?", correct: "le voltmètre", wrongs: ["l'ampèremètre", "l'ohmmètre", "le wattmètre"], levels: ['5eme', '4eme', '3eme'], exp: "Le voltmètre se branche en dérivation (parallèle) ; l'ampèremètre en série." },
+            { q: "Quel appareil de mesure se branche en DÉRIVATION pour mesurer une tension électrique ?", correct: "le voltmètre", wrongs: ["l'ampèremètre", "l'ohmmètre", "le wattmètre"], levels: ['4eme', '3eme'], exp: "Le voltmètre se branche en dérivation (parallèle) ; l'ampèremètre en série." },
             { q: "Quel appareil se branche en SÉRIE dans un circuit pour mesurer l'intensité du courant ?", correct: "l'ampèremètre", wrongs: ["le voltmètre", "le thermomètre", "le luxmètre"], levels: ['4eme', '3eme'], exp: "L'intensité (en ampères, A) traverse l'ampèremètre monté en série." },
             { q: "Quelle est la vitesse approximative du son dans l'air à 20 °C ?", correct: "340 m/s", wrongs: ["300 000 km/s", "34 m/s", "1 500 m/s"], levels: ['4eme', '3eme', '2nde'], exp: "Le son se propage à environ 340 m/s dans l'air (et ~1 500 m/s dans l'eau)." },
-            { q: "Dans quel milieu le son ne peut-il PAS se propager ?", correct: "le vide spatial", wrongs: ["l'eau liquide", "l'acier solide", "l'air sec"], levels: ['6eme', '5eme', '2nde'], exp: "Le son est une onde mécanique qui nécessite un milieu matériel pour se propager." },
+            { q: "Dans quel milieu le son ne peut-il PAS se propager ?", correct: "le vide spatial", wrongs: ["l'eau liquide", "l'acier solide", "l'air sec"], levels: ['4eme', '3eme', '2nde'], exp: "Le son est une onde mécanique qui nécessite un milieu matériel pour se propager." },
             { q: "Quelle unité mesure la fréquence d'un signal périodique (nombre de cycles par seconde) ?", correct: "le hertz (Hz)", wrongs: ["le joule (J)", "le pascal (Pa)", "le tesla (T)"], levels: ['2nde', '1ere', 'terminale', 'bts1', 'bts2'], exp: "f = 1 / T, exprimée en hertz (Hz = s⁻¹)." },
             { q: "Quelle grandeur physique exprimée en joules (J) mesure le transfert thermique ou le travail d'une force ?", correct: "l'énergie", wrongs: ["la puissance", "la pression", "l'intensité"], levels: ['3eme', '1ere', 'terminale', 'bts1', 'bts2'], exp: "Le joule (J) est l'unité SI d'énergie ; le watt (W = J/s) est l'unité de puissance." },
-            { q: "Quel phénomène physique décompose la lumière blanche en spectre arc-en-ciel à travers un prisme ?", correct: "la dispersion de la lumière", wrongs: ["la fusion nucléaire", "la conduction thermique", "la diffraction sonore"], levels: ['4eme', '2nde', '1ere', 'bts1'], exp: "L'indice de réfraction du verre dépend de la longueur d'onde, ce qui sépare les couleurs." },
+            { q: "Quel phénomène physique décompose la lumière blanche en spectre arc-en-ciel à travers un prisme ?", correct: "la dispersion de la lumière", wrongs: ["la fusion nucléaire", "la conduction thermique", "la diffraction sonore"], levels: ['2nde', '1ere', 'bts1'], exp: "L'indice de réfraction du verre dépend de la longueur d'onde, ce qui sépare les couleurs." },
+            { q: "En 6ème, quel appareil gradue le volume d'un liquide en millilitres (mL) ?", correct: "l'éprouvette graduée", wrongs: ["la balance électronique", "le chronomètre", "le thermomètre"], levels: ['6eme', '5eme'], exp: "L'éprouvette graduée permet de lire le volume d'un liquide au bas du ménisque." },
+            { q: "Dans un circuit en dérivation (5ème), comment sont reliés les dipôles ?", correct: "sur plusieurs boucles indépendantes", wrongs: ["à la suite sur une seule boucle", "sans générateur", "uniquement avec des isolants"], levels: ['5eme'], exp: "Dans un circuit en dérivation, chaque branche possède sa propre boucle reliée au générateur." },
             { q: "Quelle est la relation reliant le poids P d'un corps, sa masse m et l'intensité de la pesanteur g ?", correct: "P = m × g", wrongs: ["P = m / g", "P = m + g", "P = g / m"], levels: ['3eme', '2nde', '1ere'], exp: "Le poids P est en newtons (N), la masse m en kilogrammes (kg) et g en N/kg." },
             { q: "Dans un circuit RC série soumis à un échelon de tension, comment s'exprime la constante de temps τ ?", correct: "τ = R × C", wrongs: ["τ = R / C", "τ = R + C", "τ = 1 / (R × C)"], levels: ['terminale', 'bts1', 'bts2'], exp: "La constante de temps τ = R × C (en secondes) caractérise la durée de charge du condensateur." },
             { q: "Selon la relation de Planck-Einstein, comment s'exprime l'énergie E d'un photon de fréquence ν ?", correct: "E = h × ν", wrongs: ["E = m × v", "E = R × I²", "E = h / ν"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "Avec h ≈ 6,63 × 10⁻³⁴ J·s la constante de Planck." },
@@ -4276,15 +4938,17 @@ const QuestionBank = (() => {
         ],
 
         chimie: [
-            // 6ème
-            { q: "Quelle est la formule chimique de la molécule d'eau ?", correct: "H₂O", wrongs: ["CO₂", "O₂", "NaCl"], levels: ['6eme', '5eme'], exp: "Deux atomes d'hydrogène et un atome d'oxygène." },
-            { q: "Quel composé blanc bleuit en présence d'eau ?", correct: "le sulfate de cuivre anhydre", wrongs: ["l'eau de chaux", "le papier pH", "le sel fin"], levels: ['6eme'], exp: "C'est le test chimique caractéristique de présence d'eau." },
+            // 6ème & 5ème (mélanges, séparation, changements d'état, tests simples — pas de formules chimiques en 6e)
+            { q: "Quelle est la formule chimique de la molécule d'eau ?", correct: "H₂O", wrongs: ["CO₂", "O₂", "NaCl"], levels: ['4eme', '3eme'], exp: "La molécule d'eau est constituée de deux atomes d'hydrogène et d'un atome d'oxygène." },
+            { q: "Quel composé blanc bleuit en présence d'eau ?", correct: "le sulfate de cuivre anhydre", wrongs: ["l'eau de chaux", "le papier pH", "le sel fin"], levels: ['5eme'], exp: "Le sulfate de cuivre anhydre est le test chimique caractéristique de présence d'eau." },
             { q: "Lorsqu'on mélange du sel dans de l'eau et qu'il disparaît complètement, comment appelle-t-on ce phénomène ?", correct: "une dissolution (le sel est soluble)", wrongs: ["une fusion", "une combustion", "une solidification"], levels: ['6eme', '5eme'], exp: "Le sel (soluté) se dissout dans l'eau (solvant) pour former un mélange homogène : une solution." },
             { q: "Comment appelle-t-on le passage de la glace (solide) à l'eau liquide à 0 °C ?", correct: "la fusion", wrongs: ["la solidification", "la vaporisation", "la liquéfaction"], levels: ['6eme', '5eme'], exp: "La fusion est le changement d'état de l'état solide vers l'état liquide." },
             { q: "Quelle technique simple consiste à laisser reposer un mélange eau + boue pour que les particules lourdes tombent au fond ?", correct: "la décantation", wrongs: ["l'évaporation", "la distillation", "la sublimation"], levels: ['6eme', '5eme'], exp: "La décantation sépare par gravité les constituants d'un mélange hétérogène." },
+            { q: "Lorsque deux liquides comme l'eau et l'huile ne peuvent pas se mélanger et forment deux couches séparées, on dit qu'ils sont :", correct: "non miscibles", wrongs: ["miscibles", "solubles", "identiques"], levels: ['6eme', '5eme'], exp: "L'eau et l'huile forment un mélange hétérogène de deux liquides non miscibles." },
+            { q: "Dans un mélange d'eau sucrée, comment appelle-t-on le sucre qui se dissout dans l'eau ?", correct: "le soluté", wrongs: ["le solvant", "le filtrat", "le résidu"], levels: ['6eme', '5eme'], exp: "Le soluté est l'espèce dissoute (le sucre) et le solvant est le liquide majoritaire (l'eau)." },
             // 5ème
-            { q: "Quel gaz trouble l'eau de chaux incolore ?", correct: "le dioxyde de carbone (CO₂)", wrongs: ["le dioxygène", "le diazote", "le méthane"], levels: ['5eme'], exp: "Le CO₂ réagit avec l'hydroxyde de calcium pour former un précipité blanc de calcaire." },
-            { q: "Quel pourcentage volumique de diazote (N₂) l'air contient-il environ ?", correct: "environ 78 %", wrongs: ["environ 21 %", "environ 50 %", "environ 1 %"], levels: ['5eme'], exp: "L'air est composé d'environ 78 % de N₂, 21 % d'O₂ et 1 % d'autres gaz." },
+            { q: "Quel gaz trouble l'eau de chaux incolore ?", correct: "le dioxyde de carbone (CO₂)", wrongs: ["le dioxygène", "le diazote", "le méthane"], levels: ['5eme', '4eme'], exp: "Le CO₂ réagit avec l'eau de chaux pour former un précipité blanc trouble." },
+            { q: "Quel pourcentage volumique de diazote (N₂) l'air contient-il environ ?", correct: "environ 78 %", wrongs: ["environ 21 %", "environ 50 %", "environ 1 %"], levels: ['4eme'], exp: "L'air est composé d'environ 78 % de diazote (N₂), 21 % de dioxygène (O₂) et 1 % d'autres gaz." },
             // 4ème
             { q: "Combien d'atomes d'hydrogène y a-t-il dans une molécule de méthane (CH₄) ?", correct: "4", wrongs: ["1", "2", "5"], levels: ['4eme'], exp: "1 atome de carbone central lié à 4 atomes d'hydrogène." },
             { q: "Lors de la combustion complète du carbone dans le dioxygène, quel gaz est formé ?", correct: "le dioxyde de carbone (CO₂)", wrongs: ["le monoxyde de carbone (CO)", "le dihydrogène (H₂)", "l'ozone (O₃)"], levels: ['4eme'], exp: "C + O₂ → CO₂." },
@@ -4309,8 +4973,8 @@ const QuestionBank = (() => {
             { q: "Quel est le nom de la liaison chimique formée par la mise en commun d'une paire d'électrons entre deux atomes ?", correct: "une liaison covalente", wrongs: ["une liaison gravitationnelle", "une liaison nucléaire", "une liaison thermique"], levels: ['2nde', '1ere', 'terminale'], exp: "Les atomes partagent des électrons de valence pour atteindre une configuration stable." },
             { q: "Quelle famille organique possède le groupe caractéristique hydroxyle (-OH) ?", correct: "les alcools", wrongs: ["les alcanes", "les aldéhydes", "les cétones"], levels: ['1ere', 'terminale'], exp: "Exemples : méthanol (CH₃OH), éthanol (CH₃CH₂OH)." },
             { q: "Comment appelle-t-on le passage de l'eau de l'état liquide à l'état gazeux (vapeur) ?", correct: "la vaporisation (ébullition / évaporation)", wrongs: ["la fusion", "la solidification", "la liquéfaction"], levels: ['6eme', '5eme'], exp: "La vaporisation se fait par évaporation ou par ébullition (à 100 °C pour l'eau pure)." },
-            { q: "Quel réactif chimique donne un précipité blanc qui noircit à la lumière en présence d'ions chlorure Cl⁻ ?", correct: "le nitrate d'argent", wrongs: ["la soude", "l'eau de chaux", "le sulfate de cuivre"], levels: ['4eme', '3eme'], exp: "Ag⁺ + Cl⁻ → AgCl(s) (précipité blanc de chlorure d'argent)." },
-            { q: "Quel réactif permet d'identifier les ions cuivre II (Cu²⁺) en formant un précipité bleu ?", correct: "la soude (hydroxyde de sodium)", wrongs: ["l'acide chlorhydrique", "l'eau distillée", "le diazote"], levels: ['3eme', '4eme'], exp: "Les ions Cu²⁺ forment avec HO⁻ un précipité bleu d'hydroxyde de cuivre II." },
+            { q: "Quel réactif chimique donne un précipité blanc qui noircit à la lumière en présence d'ions chlorure Cl⁻ ?", correct: "le nitrate d'argent", wrongs: ["la soude", "l'eau de chaux", "le sulfate de cuivre"], levels: ['3eme'], exp: "Ag⁺ + Cl⁻ → AgCl(s) (précipité blanc de chlorure d'argent qui noircit à la lumière)." },
+            { q: "Quel réactif permet d'identifier les ions cuivre II (Cu²⁺) en formant un précipité bleu ?", correct: "la soude (hydroxyde de sodium)", wrongs: ["l'acide chlorhydrique", "l'eau distillée", "le diazote"], levels: ['3eme'], exp: "Les ions Cu²⁺ forment avec HO⁻ un précipité bleu d'hydroxyde de cuivre II." },
             { q: "Comment appelle-t-on des atomes ayant le même numéro atomique Z (même nombre de protons) mais un nombre de neutrons différent ?", correct: "des isotopes", wrongs: ["des isomères", "des polymères", "des allotropes"], levels: ['3eme', '2nde', '1ere'], exp: "Exemples : le carbone 12 et le carbone 14 sont deux isotopes de l'élément carbone (Z = 6)." },
             { q: "Quelle est la relation reliant la quantité de matière n (en mol), la masse m (en g) et la masse molaire M (en g/mol) ?", correct: "n = m / M", wrongs: ["n = m × M", "n = m − M", "n = m + M"], levels: ['2nde', '1ere', 'terminale'], exp: "n (mol) = m (g) / M (g·mol⁻¹)." },
             { q: "En chimie des solutions, quelle relation définit le pH à partir de la concentration en ions oxonium [H₃O⁺] ?", correct: "pH = −log([H₃O⁺])", wrongs: ["pH = [H₃O⁺]²", "pH = 14 + [H₃O⁺]", "pH = 1 / [H₃O⁺]"], levels: ['terminale', 'bts1', 'bts2'], exp: "Inversement, [H₃O⁺] = 10^(−pH) mol/L." },
@@ -4318,34 +4982,45 @@ const QuestionBank = (() => {
             { q: "Lors d'une réaction d'estérification, quels réactifs réagissent ensemble pour former un ester et de l'eau ?", correct: "un acide carboxylique et un alcool", wrongs: ["un alcane et du dioxygène", "deux métaux alcalins", "un sel et un gaz rare"], levels: ['terminale', 'bts1', 'bts2'], exp: "Acide carboxylique + Alcool ⇌ Ester + Eau (réaction équilibrée, catalysée par H⁺)." },
             { q: "Dans une pile électrochimique en fonctionnement, à quelle électrode se produit l'oxydation (perte d'électrons) ?", correct: "à l'anode (pôle négatif de la pile)", wrongs: ["à la cathode (pôle positif)", "dans le pont salin", "dans le voltmètre"], levels: ['1ere', 'terminale', 'bts1', 'bts2'], exp: "Anode = Oxydation (voyelles A-O) ; Cathode = Réduction (consonnes C-R)." },
             { q: "En synthèse chimique au laboratoire, quel montage permet de chauffer un mélange réactionnel sans perte de matière par évaporation ?", correct: "le chauffage à reflux", wrongs: ["la filtration simple", "la décantation ouverte", "le bain de glace"], levels: ['2nde', '1ere', 'terminale', 'bts1'], exp: "Le réfrigérant à boules condense les vapeurs qui retombent dans le ballon." },
-            { q: "Quelle verrerie de précision, munie d'un trait de jauge unique, utilise-t-on pour préparer une solution par dissolution ou dilution ?", correct: "une fiole jaugée", wrongs: ["un bécher", "un erlenmeyer", "un verre à pied"], levels: ['4eme', '3eme', '2nde', '1ere', 'bts1'], exp: "La fiole jaugée garantit un volume final très précis (ex : 100,0 mL)." },
+            { q: "Quelle verrerie de précision, munie d'un trait de jauge unique, utilise-t-on pour préparer une solution par dissolution ou dilution ?", correct: "une fiole jaugée", wrongs: ["un bécher", "un erlenmeyer", "un verre à pied"], levels: ['2nde', '1ere', 'bts1'], exp: "La fiole jaugée garantit un volume final très précis (ex : 100,0 mL)." },
             { q: "Lorsqu'on dilue une solution acide avec de l'eau pure, comment évolue son pH ?", correct: "son pH augmente et se rapproche de 7", wrongs: ["son pH diminue vers 0", "son pH dépasse 14", "son pH reste toujours nul"], levels: ['3eme', '2nde'], exp: "La dilution diminue la concentration en ions H⁺, donc le pH remonte vers la neutralité (7)." }
         ],
 
         techno: [
-            // 6ème (Collège uniquement)
-            { q: "À quelle famille de matériaux appartiennent le chêne et le pin ?", correct: "les matières organiques (bois)", wrongs: ["les métaux", "les céramiques", "les plastiques"], levels: ['6eme'], exp: "Le bois est issu du règne végétal vivant." },
-            { q: "Sur un vélo, quel sous-ensemble transmet l'effort musculaire à la roue motrice ?", correct: "le pédalier, la chaîne et les pignons", wrongs: ["les étriers de frein", "le guidon", "la potence"], levels: ['6eme'], exp: "C'est la chaîne cinématique de transmission par chaîne." },
-            { q: "Quelle fonction décrit le besoin principal auquel répond un objet technique ?", correct: "la fonction d'usage", wrongs: ["la fonction d'estime", "la fonction de recyclage", "le cahier des notes"], levels: ['6eme', '5eme'], exp: "La fonction d'usage répond à la question : à quoi sert l'objet ?" },
-            { q: "Quel matériau issu de la bauxite est très apprécié pour sa légèreté et sa résistance à la corrosion ?", correct: "l'aluminium", wrongs: ["la fonte", "le granit", "le verre"], levels: ['6eme', '5eme'], exp: "L'aluminium est léger et très utilisé dans les transports." },
-            // 5ème
-            { q: "Quel type d'ouvrage suspend sa chaussée à de hauts pylônes au moyen de câbles tendus ?", correct: "un pont à haubans", wrongs: ["un pont en arc", "un pont à poutres", "un pont levant"], levels: ['5eme'], exp: "Le viaduc de Millau ou le pont de Normandie sont des ponts à haubans." },
-            { q: "Quelle source d'énergie renouvelable est captée par une éolienne ?", correct: "l'énergie cinétique du vent", wrongs: ["l'énergie thermique", "l'énergie solaire directe", "l'énergie marémotrice"], levels: ['5eme'], exp: "Les pales convertissent la force du vent en rotation." },
-            { q: "Quel document décrit l'ensemble des contraintes et exigences à respecter pour concevoir un produit ?", correct: "le cahier des charges fonctionnel", wrongs: ["la notice de montage", "la facture d'achat", "le brevet commercial"], levels: ['5eme', '4eme'], exp: "Le cahier des charges définit les fonctions de service et critères attendus." },
-            // 4ème
-            { q: "Dans un système automatisé, quel organe prélève une grandeur physique de l'environnement ?", correct: "un capteur", wrongs: ["un actionneur", "un moteur", "un vérin"], levels: ['4eme'], exp: "Le capteur transforme une grandeur physique (température, lumière) en signal." },
-            { q: "Quel polymère thermoplastique biodégradable est le plus répandu en impression 3D FDM ?", correct: "le PLA", wrongs: ["le PVC", "le téflon", "le plomb"], levels: ['4eme'], exp: "Le PLA est produit à partir d'amidon de maïs ou de canne à sucre." },
-            { q: "Dans une chaîne d'énergie, quel bloc transforme l'énergie électrique en mouvement mécanique ?", correct: "le convertisseur (ex: moteur)", wrongs: ["le capteur", "l'interface homme-machine", "la batterie seule"], levels: ['4eme', '3eme'], exp: "Un moteur convertit l'énergie électrique en énergie mécanique." },
-            // 3ème (Brevet)
-            { q: "Quelle suite finie et ordonnée d'instructions résout un problème pas à pas ?", correct: "un algorithme", wrongs: ["un processeur", "une base de données", "un compilateur"], levels: ['3eme'], exp: "L'algorithme est transcrit dans un langage de programmation." },
-            { q: "Quelle technologie sans fil à courte portée connecte clavier, souris ou écouteurs ?", correct: "le Bluetooth", wrongs: ["la 5G", "la fibre optique", "le câble coaxial"], levels: ['3eme'], exp: "Le Bluetooth opère par ondes radio UHF sur la bande 2,4 GHz." },
-            { q: "Dans un réseau local, quel équipement achemine les trames de données entre machines connectées ?", correct: "le switch (commutateur)", wrongs: ["la carte son", "l'onduleur", "l'écran"], levels: ['3eme'], exp: "Le switch (couche 2) filtre et distribue les trames vers le bon port Ethernet." },
-            { q: "Dans un logiciel de programmation par blocs (Scratch), quelle structure permet de répéter une série d'instructions ?", correct: "une boucle", wrongs: ["une variable globale", "un capteur ultrason", "une constante"], levels: ['6eme', '5eme', '4eme', '3eme'], exp: "Les boucles évitent de dupliquer des instructions répétitives." },
-            { q: "Combien de bits contient exactement un octet ?", correct: "8 bits", wrongs: ["4 bits", "16 bits", "10 bits"], levels: ['4eme', '3eme'], exp: "Un octet est composé de 8 bits prenant chacun la valeur 0 ou 1." },
-            { q: "Quelle étape de conception consiste à fabriquer un premier exemplaire fonctionnel pour tester un objet ?", correct: "le prototypage", wrongs: ["le recyclage", "la commercialisation", "l'archivage"], levels: ['3eme', '4eme'], exp: "Le prototype permet de valider les choix techniques avant la production en série." },
-            { q: "Quel logiciel de CAO (Conception Assistée par Ordinateur) permet de modéliser un objet technique en 3 dimensions avant impression 3D ?", correct: "un modeleur 3D (ex : SolidWorks, Tinkercad, FreeCAD)", wrongs: ["un tableur comptable", "un lecteur audio MP3", "un antivirus"], levels: ['6eme', '5eme', '4eme', '3eme'], exp: "Le modèle 3D est ensuite exporté en fichier STL pour l'imprimante 3D." },
-            { q: "Dans un objet technique automatisé (ex : portail automatique), quel organe exécute l'ordre pour agir sur le monde réel ?", correct: "un actionneur (moteur, vérin, voyant)", wrongs: ["un capteur de lumière", "un bouton poussoir", "un câble réseau"], levels: ['5eme', '4eme', '3eme'], exp: "Le capteur acquiert l'info, la carte programmable traite, et l'actionneur agit." },
-            { q: "Pourquoi utilise-t-on le cuivre à l'intérieur des câbles électriques et le plastique (PVC) autour ?", correct: "le cuivre est conducteur électrique et le plastique est isolant", wrongs: ["le plastique conduit mieux le courant que le cuivre", "le cuivre est un isolant thermique", "c'est uniquement décoratif"], levels: ['6eme', '5eme'], exp: "Les métaux conduisent le courant électrique ; les plastiques isolent et protègent l'utilisateur." }
+            // 6ème (Cycle 3 — objets techniques, matériaux, énergie, mouvements, recyclage)
+            { q: "À quelle famille de matériaux appartiennent le chêne, le pin et le carton ?", correct: "les matériaux organiques (d'origine végétale)", wrongs: ["les métaux", "les céramiques", "les plastiques"], levels: ['6eme'], exp: "Le bois et le papier proviennent d'organismes vivants : ce sont des matériaux organiques." },
+            { q: "Sur un vélo, quel sous-ensemble transmet l'effort musculaire des pédales à la roue arrière ?", correct: "le pédalier, la chaîne et les pignons", wrongs: ["les étriers de frein", "le guidon", "la potence"], levels: ['6eme'], exp: "Le pédalier, la chaîne et le pignon forment la chaîne de transmission mécanique du vélo." },
+            { q: "Quelle fonction décrit le besoin principal auquel répond un objet technique (« À quoi sert-il ? ») ?", correct: "la fonction d'usage", wrongs: ["la fonction d'estime", "la fonction de recyclage", "la fiche de stock"], levels: ['6eme', '5eme'], exp: "La fonction d'usage répond à la question « À quoi sert l'objet ? », tandis que la fonction d'estime concerne son apparence et le goût de l'utilisateur." },
+            { q: "Quel métal léger est très utilisé pour fabriquer des cadres de vélo ou des carrosseries grâce à sa résistance à la rouille ?", correct: "l'aluminium", wrongs: ["la fonte", "le granit", "le verre"], levels: ['6eme', '5eme'], exp: "L'aluminium est un métal léger qui ne rouille pas et se recycle très bien." },
+            { q: "Pourquoi utilise-t-on le cuivre à l'intérieur des câbles électriques et du plastique autour ?", correct: "le cuivre est conducteur électrique et le plastique est isolant", wrongs: ["le plastique conduit mieux le courant que le cuivre", "le cuivre est un isolant thermique", "c'est uniquement décoratif"], levels: ['6eme', '5eme'], exp: "Les métaux conduisent le courant électrique ; les plastiques isolent et protègent l'utilisateur." },
+            { q: "Quel élément permet de ralentir puis d'arrêter un vélo en créant des frottements sur la jante ou le disque ?", correct: "le système de freinage", wrongs: ["le dérailleur", "la selle", "le porte-bagages"], levels: ['6eme'], exp: "Les patins ou plaquettes de frein transforment l'énergie de mouvement en chaleur par frottement." },
+            { q: "Quelle est la différence entre un objet naturel (un galet) et un objet technique (une montre) ?", correct: "l'objet technique a été conçu et fabriqué par l'humain pour répondre à un besoin", wrongs: ["l'objet technique pousse dans la nature", "l'objet naturel fonctionne toujours à l'électricité", "il n'y a aucune différence"], levels: ['6eme'], exp: "Un objet technique est imaginé et fabriqué par les humains pour satisfaire un besoin précis." },
+            { q: "Quelle famille de matériaux regroupe le verre, la terre cuite et la porcelaine ?", correct: "les céramiques", wrongs: ["les métaux", "les polymères (plastiques)", "les matériaux organiques"], levels: ['6eme'], exp: "Les céramiques et les verres sont issus de matières minérales (argile, sable) façonnées et cuites." },
+            // 5ème (Cycle 4 — structures, ouvrages, contraintes mécaniques, énergie, premiers algorithmes)
+            { q: "Quel type de pont suspend sa chaussée à de hauts pylônes au moyen de câbles tendus obliques ?", correct: "un pont à haubans", wrongs: ["un pont en arc", "un pont à poutres", "un pont levant"], levels: ['5eme'], exp: "Le viaduc de Millau et le pont de Normandie sont de célèbres ponts à haubans." },
+            { q: "Quelle source d'énergie renouvelable fait tourner les pales d'une éolienne ?", correct: "l'énergie du vent (énergie éolienne)", wrongs: ["l'énergie thermique du charbon", "l'énergie solaire directe", "l'énergie nucléaire"], levels: ['5eme'], exp: "Les pales captent le mouvement du vent et entraînent un alternateur qui produit de l'électricité." },
+            { q: "Quelle contrainte mécanique subit un pilier en béton qui supporte le poids d'un immeuble ?", correct: "la compression", wrongs: ["la traction", "la torsion", "l'isolation"], levels: ['5eme'], exp: "La compression correspond à un effort qui tend à écraser ou raccourcir un élément de structure." },
+            { q: "Pourquoi ajoute-t-on des triangles métalliques (triangulation) dans la charpente d'une grue ou de la tour Eiffel ?", correct: "car le triangle est une forme géométrique indéformable qui rigidifie la structure", wrongs: ["uniquement pour la décoration", "pour rendre la structure plus lourde", "pour conduire la chaleur"], levels: ['5eme'], exp: "Contrairement au carré qui peut se déformer en parallélogramme, un triangle est naturellement rigide." },
+            { q: "Dans une maison bioclimatique (5ème), pourquoi installe-t-on de grandes baies vitrées orientées au sud ?", correct: "pour profiter de la chaleur et de la lumière naturelles du soleil en hiver", wrongs: ["pour bloquer totalement la lumière du jour", "pour augmenter la consommation de chauffage", "pour refroidir la maison en hiver"], levels: ['5eme'], exp: "L'orientation plein sud optimise les apports solaires gratuits et réduit les besoins en chauffage." },
+            { q: "Dans un logiciel de programmation par blocs (Scratch), quelle structure permet de répéter une série d'instructions ?", correct: "une boucle", wrongs: ["un commentaire", "un capteur ultrason", "une image de fond"], levels: ['6eme', '5eme', '4eme', '3eme'], exp: "Les boucles (Répéter N fois, Répéter indéfiniment) évitent de recopier les mêmes instructions." },
+            { q: "Dans un objet technique automatisé (ex : portail automatique), quel organe exécute l'ordre pour agir sur le monde réel ?", correct: "un actionneur (moteur, vérin, voyant)", wrongs: ["un capteur de lumière", "un bouton poussoir", "une batterie déchargée"], levels: ['5eme', '4eme', '3eme'], exp: "Le capteur acquiert l'information, la carte programmable la traite, et l'actionneur réalise l'action." },
+            // 4ème (Cycle 4 — chaîne d'information, capteurs, CAO, programmation conditionnelle)
+            { q: "Dans un système automatisé, quel organe prélève une grandeur physique de l'environnement (température, distance, lumière) ?", correct: "un capteur", wrongs: ["un actionneur", "un moteur", "un vérin"], levels: ['5eme', '4eme', '3eme'], exp: "Le capteur transforme une grandeur physique (température, lumière, présence) en signal électrique." },
+            { q: "Quel bioplastique issu d'amidon végétal est le plus utilisé au collège en impression 3D ?", correct: "le PLA", wrongs: ["le PVC rigide", "le plomb", "le granit"], levels: ['4eme', '3eme'], exp: "Le PLA (acide polylactique) fond facilement à basse température et est adapté aux imprimantes 3D scolaires." },
+            { q: "Dans une chaîne d'énergie, quel bloc transforme l'énergie électrique en mouvement mécanique ?", correct: "la fonction « Convertir » (ex : moteur électrique)", wrongs: ["la fonction « Acquérir »", "l'interface utilisateur", "le capteur de présence"], levels: ['4eme', '3eme'], exp: "La chaîne d'énergie comprend : Alimenter → Distribuer → Convertir (moteur) → Transmettre." },
+            { q: "Quel logiciel de CAO (Conception Assistée par Ordinateur) permet de modéliser une pièce en 3 dimensions avant impression 3D ?", correct: "un modeleur 3D (ex : Tinkercad, FreeCAD, SolidWorks)", wrongs: ["un tableur comptable", "un lecteur audio", "un traitement de texte"], levels: ['4eme', '3eme'], exp: "Le modèle 3D conçu en CAO est ensuite exporté (ex : format STL) pour être imprimé en 3D." },
+            { q: "Dans un algorithme d'éclairage automatique, à quoi sert une instruction conditionnelle « SI ... ALORS ... SINON » ?", correct: "à choisir une action différente selon qu'une condition est vraie ou fausse", wrongs: ["à arrêter définitivement l'ordinateur", "à effacer le programme", "à dessiner une pièce en 3D"], levels: ['4eme', '3eme'], exp: "La structure conditionnelle permet au système de prendre une décision logique selon les mesures des capteurs." },
+            { q: "Dans la chaîne d'information d'un robot, quel est le rôle de la carte programmable (microcontrôleur) ?", correct: "traiter les signaux des capteurs grâce au programme et envoyer des ordres", wrongs: ["alimenter le secteur 230 V", "remplacer mécaniquement les roues", "mesurer directement la masse"], levels: ['4eme', '3eme'], exp: "La carte programmable assure la fonction « Traiter » au cœur de la chaîne d'information." },
+            { q: "À quoi sert un organigramme (ou algorigramme) en technologie de collège ?", correct: "à représenter graphiquement les étapes, tests et boucles d'un fonctionnement automatisé", wrongs: ["à calculer la facture d'électricité", "à peser les matériaux", "à trier les déchets"], levels: ['4eme', '3eme'], exp: "L'algorigramme utilise des losanges pour les conditions (tests) et des rectangles pour les actions." },
+            // 3ème (Brevet — cahier des charges, ACV, prototypage, systèmes pilotés, algorithmique Brevet)
+            { q: "Quel document décrit l'ensemble des fonctions, contraintes et critères à respecter pour concevoir un produit ?", correct: "le cahier des charges fonctionnel", wrongs: ["la notice de montage", "la facture d'achat", "le ticket de caisse"], levels: ['4eme', '3eme'], exp: "Le cahier des charges formalise les besoins de l'utilisateur ainsi que les critères et niveaux mesurables." },
+            { q: "Quelle suite finie et ordonnée d'instructions permet de résoudre un problème pas à pas ?", correct: "un algorithme", wrongs: ["un actionneur", "une maquette en carton", "un panneau solaire"], levels: ['4eme', '3eme'], exp: "L'algorithme décrit la logique du traitement avant d'être codé dans un programme (ex : Scratch)." },
+            { q: "Quelle étape de conception consiste à fabriquer un premier exemplaire fonctionnel pour tester et valider un objet ?", correct: "le prototypage", wrongs: ["le recyclage final", "la commercialisation", "l'archivage"], levels: ['3eme', '4eme'], exp: "Le prototype permet de vérifier que l'objet respecte bien le cahier des charges avant la production." },
+            { q: "En 3ème, que signifie le sigle ACV utilisé pour évaluer l'impact écologique d'un objet technique ?", correct: "Analyse du Cycle de Vie", wrongs: ["Atelier de Conception Visuelle", "Alimentation en Courant Variable", "Association des Constructeurs de Véhicules"], levels: ['3eme'], exp: "L'ACV mesure les impacts environnementaux de l'extraction des matériaux jusqu'à la fin de vie et au recyclage." },
+            { q: "En programmation (Brevet 3ème), à quoi sert une « variable » dans un programme Scratch ?", correct: "à stocker une valeur (nombre ou texte) qui peut évoluer pendant l'exécution", wrongs: ["à alimenter le moteur en électricité", "à découper le plastique en 3D", "à fixer définitivement la couleur de l'écran"], levels: ['3eme'], exp: "Une variable (ex : score, compteur, température) mémorise une donnée modifiable à chaque étape du programme." },
+            { q: "Qu'est-ce que l'écoconception d'un objet technique ?", correct: "intégrer la réduction des impacts environnementaux dès la conception de l'objet", wrongs: ["vendre un objet le plus cher possible", "utiliser uniquement des matériaux non recyclables", "empêcher toute réparation du produit"], levels: ['3eme'], exp: "L'écoconception privilégie la réparabilité, la sobriété énergétique et le recyclage des matériaux." },
+            { q: "Dans une chaîne d'énergie, quel organe assure la fonction « Distribuer » en laissant ou non passer l'énergie vers le moteur ?", correct: "un pré-actionneur (relais, interrupteur commandé ou transistor)", wrongs: ["un capteur de température", "un pignon d'engrenage", "un écran LCD"], levels: ['3eme'], exp: "Le pré-actionneur reçoit l'ordre de la chaîne d'information et distribue l'énergie vers le convertisseur." },
+            { q: "Quelle solution technique de transmission de mouvement permet de réduire la vitesse et d'augmenter la force (le couple) entre deux axes ?", correct: "un réducteur à engrenages (pignon petit entraînant une grande roue dentée)", wrongs: ["un fil électrique isolé", "un capteur infrarouge", "une résistance chauffante"], levels: ['3eme'], exp: "Quand un petit pignon entraîne une grande roue dentée, la vitesse de rotation diminue et l'effort transmis augmente." }
         ],
 
         anglais: [
@@ -5334,10 +6009,11 @@ const QuestionBank = (() => {
             return q.level === band || sameCycleSet.has(q.level);
         };
 
-        // 1. Questions correspondant exactement à la classe
+        // 1. Questions correspondant exactement à la classe (étanchéité stricte dès >= 4 questions ;
+        //    QuestionExpander assure la diversité combinatoire sur 300+ niveaux par classe)
         const exact = fullBank.filter(q => hasLevel(q, norm));
         let res;
-        if (exact.length >= 10) {
+        if (exact.length >= 4) {
             res = exact;
         } else {
             // 2. Compléter uniquement par les classes immédiatement voisines dans le même cycle

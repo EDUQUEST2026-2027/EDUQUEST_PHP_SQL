@@ -245,4 +245,42 @@ test.describe('Priorité 2 — Qualité, diversité multi-formats & difficulté 
             }
         }
     });
+
+    test('Étanchéité stricte aux programmes officiels (0 hors-programme en Techno Collège, Maths, Sciences, Histoire, Langues et Spécialités)', () => {
+        const appSrc = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+        const rawSubs = eval(appSrc.match(/const RAW_DASH_SUBJECTS = (\[[\s\S]*?\n\]);/)[1]);
+        const guards = [
+            ['techno', ['6eme', '5eme', '4eme', '3eme'], /\b(adresse ip|routeur|switch|commutateur|trame|ethernet|wi-?fi|bluetooth|binaire sur 4 bits|octet)\b/i],
+            ['physique', ['6eme'], /(loi d'ohm|U = R|P = U|P = m|newton|voltmètre|ampèremètre|340 m\/s|300 000)/i],
+            ['physique', ['5eme'], /(loi d'ohm|U = R|P = U|P = m|voltmètre|ampèremètre)/i],
+            ['chimie', ['6eme'], /(numéro atomique|proton|\bion\b|\banion\b|\bcation\b|\bpH\b|H₂O|CO₂|CH₄|sulfate de cuivre)/i],
+            ['chimie', ['4eme'], /(numéro atomique|\bpH\b|nitrate d'argent|fiole jaugée)/i],
+            ['histoire', ['6eme'], /(1789|1804|1848|1914|1916|1918|1940|1944|1958|1962|1989|1991|Shoah|Verdun|Charlemagne|Louis XIV)/i],
+            ['histoire', ['5eme'], /(1789|1804|1848|1914|1918|1940|1958|1989|1991|Shoah|Verdun)/i],
+            ['histoire', ['4eme'], /(1914|1916|1918|1940|1944|1958|1962|1989|1991|Shoah|Verdun|Charlemagne)/i],
+            ['svt', ['6eme'], /(\bADN\b|chromosome|phagocytose|tectonique|volcanisme|insuline|pancréas|moelle osseuse|plaquettes|rétine|chloroplaste)/i],
+            ['maths', ['6eme'], /(pythagore|thalès|cosinus|racine carrée|√|discriminant|dérivée|intégrale|fonction affine|angles d'un triangle)/i],
+            ['maths', ['4eme'], /(fonction affine|discriminant|dérivée|intégrale|logarithme|binomiale)/i],
+            ['maths', ['2nde'], /(discriminant|nombre dérivé|dérivée|intégrale|∫|logarithme|ln\(|binomiale|produit scalaire|suite arithmétique|suite géométrique)/i],
+            ['maths', ['1ere'], /(intégrale|∫|logarithme|ln\()/i],
+            ['anglais', ['6eme'], /(past participle|present perfect|preterite|simple past)/i],
+            ['anglais', ['5eme'], /(past participle|present perfect)/i],
+            ['allemand', ['6eme'], /(perfekt|accusatif|datif|génitif|konjunktiv)/i],
+            ['francais', ['6eme'], /(subjonctif|conditionnel|oxymore|litote|focalisation|naturalisme)/i],
+            ['ses', ['2nde'], /(schumpeter|ricardo|olson|bourdieu|externalité|asymétrie d'information|création monétaire)/i],
+            ['hggsp', ['1ere'], /(new space|clausewitz|antarctique|cour pénale internationale|anthropocène|nuremberg)/i],
+            ['nsi', ['1ere'], /(interblocage|deadlock|ospf|dijkstra|programmation dynamique|arbre binaire|clé étrangère)/i],
+        ];
+        for (const [sid, grades, forbiddenRe] of guards) {
+            const rawSub = rawSubs.find(s => s.id === sid) || { id: sid, lessons: [] };
+            for (const g of grades) {
+                const ext = QuestionBank.extend(rawSub, 120, g);
+                for (const l of ext.lessons) {
+                    const correctText = (l.opts && typeof l.correct === 'number') ? l.opts[l.correct] : '';
+                    const haystack = [l.title, l.chapter, l.q, l.textWithBlanks, correctText, ...(l.items || []), ...(l.targets || [])].filter(Boolean).join(' | ');
+                    assert.equal(forbiddenRe.test(haystack), false, `Fuite hors-programme détectée sur ${sid} (${g}) : ${l.q}`);
+                }
+            }
+        }
+    });
 });
