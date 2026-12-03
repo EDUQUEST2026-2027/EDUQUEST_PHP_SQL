@@ -2880,7 +2880,7 @@ function initMap() {
             }
             carteSubject = matchedRaw._custom
                 ? matchedRaw
-                : (typeof QuestionBank !== 'undefined' ? QuestionBank.extend(matchedRaw, 100, niveauActuel) : matchedRaw);
+                : (typeof QuestionBank !== 'undefined' ? QuestionBank.extend(matchedRaw, 100, niveauActuel) : padSubjectSlots(matchedRaw, 100, niveauActuel));
         } else if (DASH_SUBJECTS && DASH_SUBJECTS[0]) {
             // Anti-triche : une matière inconnue dans ?matiere=... ne doit jamais ouvrir la modale libre .star-choice
             carteSubject = DASH_SUBJECTS[0];
@@ -3620,12 +3620,13 @@ function initMap() {
         const duration = (typeof QuizTimer !== 'undefined') ? QuizTimer.getConfiguredDuration() : 45;
         attempt.chronoDuration = duration;
         try {
+            const rawSlot = (attempt.salt === 0 && carteSubject && carteSubject.lessons[idx]) ? carteSubject.lessons[idx] : null;
             const fetched = await AiProvider.fetchQuestion(effectiveSubjectId, idx, niveauActuel, {
                 variant: attempt.variant,
                 salt: attempt.salt,
                 subject: carteSubject,
                 subjectName: carteSubject ? carteSubject.name : subject,
-                localLesson: (attempt.salt === 0 && carteSubject && carteSubject.lessons[idx]) ? carteSubject.lessons[idx] : null,
+                localLesson: (rawSlot && !rawSlot._lazyPlaceholder && rawSlot.q) ? rawSlot : null,
                 excludeSignatures: attempt.failedSignatures || [],
                 excludeProviderId,
                 excludePersonaId,
@@ -3646,16 +3647,23 @@ function initMap() {
         } catch (err) {
             console.warn('[map] Récupération de question échouée, repli local.', err);
             if (currentAttempt !== attempt || currentModalLevel !== levelNumber || modal.hidden) return;
+            if (typeof QuestionBank === 'undefined' && typeof window.ensureFallbackQuestionBank === 'function') {
+                await window.ensureFallbackQuestionBank();
+            }
+            const cleanLessons = (carteSubject && Array.isArray(carteSubject.lessons))
+                ? carteSubject.lessons.filter(l => l && !l._lazyPlaceholder && l.q)
+                : [];
+            const fallbackSubject = carteSubject ? { ...carteSubject, lessons: cleanLessons } : carteSubject;
             const fallback = (typeof AdaptiveEngine !== 'undefined' && AdaptiveEngine.pickLocalQuestion)
                 ? AdaptiveEngine.pickLocalQuestion({
-                    subject: carteSubject,
+                    subject: fallbackSubject,
                     subjectId: effectiveSubjectId,
                     levelIndex: idx,
                     niveau: niveauActuel,
                     salt: attempt.salt,
                     excludeSignatures: attempt.failedSignatures || [],
                 })
-                : { lesson: carteSubject.lessons[idx], signature: '', source: 'local', providerName: 'Banque locale', difficultyTier: 'standard' };
+                : { lesson: cleanLessons[idx] || cleanLessons[0] || null, signature: '', source: 'local', providerName: 'Banque locale', difficultyTier: 'standard' };
             attempt.lesson = fallback.lesson;
             attempt.questionId = null;
             attempt.source = 'local';
@@ -4377,11 +4385,72 @@ const _effectiveSubjectsCache = new Map();
  * et map.php (ou chargées à la demande via `api/quiz.php { action: 'list' }`).
  * Prioritaires sur les questions JS intégrées (mode secours).
  */
+function _normalizeNiveauSafe(v) {
+    if (typeof QuestionBank !== 'undefined' && typeof QuestionBank.normalizeNiveau === 'function') {
+        return QuestionBank.normalizeNiveau(v);
+    }
+    if (typeof Curriculum !== 'undefined' && typeof Curriculum.normalizeNiveau === 'function') {
+        return Curriculum.normalizeNiveau(v);
+    }
+    return String(v || '6eme').toLowerCase().trim() || '6eme';
+}
+
+function _bandForNiveauSafe(v) {
+    if (typeof QuestionBank !== 'undefined' && typeof QuestionBank.bandForNiveau === 'function') {
+        return QuestionBank.bandForNiveau(v);
+    }
+    if (typeof Curriculum !== 'undefined' && typeof Curriculum.bandForNiveau === 'function') {
+        return Curriculum.bandForNiveau(v);
+    }
+    const n = _normalizeNiveauSafe(v);
+    return ['2nde', 'seconde', '1ere', 'premiere', 'terminale', 'bts1', 'bts2'].includes(n) ? 'lycee' : 'college';
+}
+
+/**
+ * Complète une matière jusqu'à `total` emplacements légers (100 niveaux) avec les titres
+ * de séquences officiels issus de `Curriculum` sans charger `question-bank.js` (~1,17 Mo).
+ * Les vraies questions SQL ou de base restent en tête ; les emplacements différés sont
+ * marqués `_lazyPlaceholder: true` et résolus à la demande par `AiProvider.fetchQuestion()`.
+ */
+function padSubjectSlots(subjectObj, total = 100, niveau = '6eme') {
+    if (!subjectObj) return subjectObj;
+    const existing = Array.isArray(subjectObj.lessons) ? subjectObj.lessons.slice(0, total) : [];
+    const normNiv = _normalizeNiveauSafe(niveau);
+    const chapters = (typeof Curriculum !== 'undefined' && typeof Curriculum.getProgramChapters === 'function')
+        ? Curriculum.getProgramChapters(subjectObj.id, normNiv)
+        : [];
+    const seqTitles = Array.isArray(chapters) && chapters.length > 0 ? chapters : (Array.isArray(subjectObj.sequences) ? subjectObj.sequences : []);
+    const seqCount = seqTitles.length;
+    const perSeq = seqCount > 0 ? Math.max(1, Math.ceil(total / seqCount)) : 1;
+    const lessons = new Array(total);
+    for (let i = 0; i < total; i++) {
+        const seqIdx = seqCount > 0 ? Math.min(seqCount, Math.floor(i / perSeq) + 1) : 0;
+        const seqTitle = seqCount > 0 ? seqTitles[seqIdx - 1] : '';
+        if (i < existing.length && existing[i]) {
+            const item = { ...existing[i] };
+            if (!item.sequenceTitle && seqTitle) {
+                item.sequenceIndex = seqIdx;
+                item.sequenceTitle = seqTitle;
+            }
+            lessons[i] = item;
+        } else {
+            lessons[i] = {
+                q: '',
+                title: seqTitle || `Niveau ${i + 1}`,
+                sequenceIndex: seqIdx || undefined,
+                sequenceTitle: seqTitle || undefined,
+                _lazyPlaceholder: true,
+            };
+        }
+    }
+    return { ...subjectObj, lessons, sequences: seqTitles };
+}
+
 function getServerBankLessons(subject, niveau, filiere) {
     const srv = (typeof window !== 'undefined') ? window.EDUQUEST_SERVER : null;
     if (!srv || !Array.isArray(srv.questions) || srv.questions.length === 0 || !subject) return [];
     const normText = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-    const normNiv = (v) => (typeof QuestionBank !== 'undefined' && QuestionBank.normalizeNiveau) ? QuestionBank.normalizeNiveau(v) : String(v || '');
+    const normNiv = _normalizeNiveauSafe;
     const normFil = (v, n) => (typeof AdminStore !== 'undefined' && typeof AdminStore.normalizeFiliereId === 'function')
         ? AdminStore.normalizeFiliereId(v, n)
         : String(v || '').toLowerCase().trim();
@@ -4487,7 +4556,7 @@ function getEffectiveSubjects(niveau, filiere) {
         if (Array.isArray(s.allowedNiveaux) && s.allowedNiveaux.length > 0) {
             return s.allowedNiveaux.includes(currentNiv);
         }
-        const band = typeof QuestionBank !== 'undefined' ? QuestionBank.bandForNiveau(currentNiv) : 'college';
+        const band = _bandForNiveauSafe(currentNiv);
         const subBand = s.band || (s.id === 'techno' ? 'college' : (s.id === 'nsi' || s.id === 'ses' || s.id === 'philo' ? 'lycee' : 'all'));
         if (subBand === 'college' && band !== 'college') return false;
         if (subBand === 'lycee' && band !== 'lycee') return false;
@@ -4528,7 +4597,9 @@ function getEffectiveSubjects(niveau, filiere) {
             mergedLessons = baseLessons;
         }
         const s = (bank.length > 0 || sqlOnly) ? { ...s0, lessons: mergedLessons } : s0;
-        const out = (sqlOnly || s._custom || !canExtend) ? { ...s } : QuestionBank.extend(s, 100, currentNiv);
+        const out = (sqlOnly || s._custom)
+            ? { ...s }
+            : (canExtend ? QuestionBank.extend(s, 100, currentNiv) : padSubjectSlots(s, 100, currentNiv));
         out._isSpecialty = isFiliereUsed
             && typeof AdminStore !== 'undefined'
             && typeof AdminStore.isSubjectSpecialtyForFiliere === 'function'
@@ -6379,16 +6450,26 @@ function initDashboard() {
     async function loadDashQuestion(quizObj, { excludeProviderId = null, excludePersonaId = null } = {}) {
         const { subjectId, lessonIndex } = quizObj;
         const currentNiv = currentNiveau();
-        const dashSubj = DASH_SUBJECTS.find(s => s.id === subjectId);
+        let dashSubj = DASH_SUBJECTS.find(s => s.id === subjectId);
+        // Si l'élève a changé de classe depuis le chargement initial, récupère les questions SQL de cette classe à la demande
+        const initialSlot = (dashSubj && dashSubj.lessons[lessonIndex]) ? dashSubj.lessons[lessonIndex] : null;
+        if ((!initialSlot || !initialSlot.bankId) && typeof refreshServerBankQuestions === 'function') {
+            const added = await refreshServerBankQuestions(subjectId, currentNiv, currentFiliere(currentNiv));
+            if (added > 0) {
+                DASH_SUBJECTS = getEffectiveSubjects(currentNiv, currentFiliere(currentNiv));
+                dashSubj = DASH_SUBJECTS.find(s => s.id === subjectId);
+            }
+        }
         const duration = (typeof QuizTimer !== 'undefined') ? QuizTimer.getConfiguredDuration() : 45;
         quizObj.chronoDuration = duration;
         try {
+            const rawSlot = (quizObj.salt === 0 && dashSubj && dashSubj.lessons[lessonIndex]) ? dashSubj.lessons[lessonIndex] : null;
             const fetched = await AiProvider.fetchQuestion(subjectId, lessonIndex, currentNiv, {
                 variant: quizObj.variant,
                 salt: quizObj.salt,
                 subject: dashSubj,
                 subjectName: dashSubj ? dashSubj.name : subjectId,
-                localLesson: (quizObj.salt === 0 && dashSubj && dashSubj.lessons[lessonIndex]) ? dashSubj.lessons[lessonIndex] : null,
+                localLesson: (rawSlot && !rawSlot._lazyPlaceholder && rawSlot.q) ? rawSlot : null,
                 excludeSignatures: quizObj.failedSignatures || [],
                 excludeProviderId,
                 excludePersonaId,
@@ -6410,16 +6491,23 @@ function initDashboard() {
         } catch (err) {
             console.warn('[dashboard] Erreur récupération question, repli local.', err);
             if (state.quiz !== quizObj) return;
+            if (typeof QuestionBank === 'undefined' && typeof window.ensureFallbackQuestionBank === 'function') {
+                await window.ensureFallbackQuestionBank();
+            }
+            const cleanLessons = (dashSubj && Array.isArray(dashSubj.lessons))
+                ? dashSubj.lessons.filter(l => l && !l._lazyPlaceholder && l.q)
+                : [];
+            const fallbackSubject = dashSubj ? { ...dashSubj, lessons: cleanLessons } : dashSubj;
             const fallback = (typeof AdaptiveEngine !== 'undefined' && AdaptiveEngine.pickLocalQuestion)
                 ? AdaptiveEngine.pickLocalQuestion({
-                    subject: dashSubj,
+                    subject: fallbackSubject,
                     subjectId,
                     levelIndex: lessonIndex,
                     niveau: currentNiv,
                     salt: quizObj.salt,
                     excludeSignatures: quizObj.failedSignatures || [],
                 })
-                : { lesson: dashSubj && dashSubj.lessons[lessonIndex], signature: '', source: 'local', providerName: 'Banque locale', difficultyTier: 'standard' };
+                : { lesson: cleanLessons[lessonIndex] || cleanLessons[0] || null, signature: '', source: 'local', providerName: 'Banque locale', difficultyTier: 'standard' };
             quizObj.lesson = fallback.lesson;
             quizObj.questionId = null;
             quizObj.source = 'local';

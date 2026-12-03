@@ -53,6 +53,8 @@
     let scope = user ? scopeOf(user.email) : null;
     let dbMode = CFG.dbMode === 'sql' ? 'sql' : 'fallback';
     let catalog = (CFG.catalog && typeof CFG.catalog === 'object') ? CFG.catalog : null;
+    const isPartialBridge = Boolean(CFG.partialState);
+    let fallbackBankPromise = null;
     let flushTimer = null;
     let flushing = false;
     let inFlightFlush = null;
@@ -142,12 +144,14 @@
      *
      * @param {Record<string, string>|null} state - Clés/valeurs provenant de MySQL.
      * @param {number} [generatedAt] - Horodatage serveur (ms).
+     * @param {boolean} [partial] - Si true (pages légères), ne purge pas les clés utilisateur absentes.
      * @returns {boolean} False si l'instantané est plus ancien que le dernier stamp connu.
      */
-    function applyState(state, generatedAt) {
+    function applyState(state, generatedAt, partial) {
         const incoming = state || {};
         const pending = readPending();
         const isAdminUser = Boolean(user && user.role === 'admin');
+        const keepMissingUserKeys = Boolean(partial);
 
         // Un utilisateur non-admin ne peut jamais bloquer les clés globales serveur
         if (!isAdminUser) {
@@ -184,10 +188,10 @@
         for (let i = 0; i < LS.length; i++) {
             const k = LS.key(i);
             if (!k || pending[k] !== undefined || Object.prototype.hasOwnProperty.call(incoming, k)) continue;
-            if (GLOBAL_KEYS.indexOf(k) !== -1 || isUserKey(k)) stale.push(k);
+            if (GLOBAL_KEYS.indexOf(k) !== -1 || (!keepMissingUserKeys && isUserKey(k))) stale.push(k);
         }
         stale.forEach(del);
-        if (generatedAt) set(STAMP_KEY, String(generatedAt));
+        if (generatedAt && !keepMissingUserKeys) set(STAMP_KEY, String(generatedAt));
         if (typeof window !== 'undefined' && window.AdminStore && typeof window.AdminStore.invalidateCache === 'function') {
             try { window.AdminStore.invalidateCache(); } catch (_) { }
         }
@@ -317,7 +321,65 @@
         return data || { ok: true };
     }
 
-    /* ================= 5. INTERCEPTION DU PROTOTYPE STORAGE ================= */
+    /* ================= 5. CHARGEMENT PARESSEUX DU SECOURS JS (~1,17 Mo) ================= */
+
+    /**
+     * Injecte un script local dans le document une seule fois.
+     *
+     * @param {string} src - Chemin relatif du script JS.
+     * @returns {Promise<void>}
+     */
+    function loadScriptOnce(src) {
+        return new Promise((resolve, reject) => {
+            const existing = document.querySelector(`script[data-eq-lazy="${src}"]`);
+            if (existing && existing.dataset.eqLoaded === '1') {
+                resolve();
+                return;
+            }
+            const s = document.createElement('script');
+            const v = CFG.version ? ('?v=' + encodeURIComponent(String(CFG.version))) : '';
+            s.src = src + v;
+            s.async = false;
+            s.dataset.eqLazy = src;
+            s.onload = () => { s.dataset.eqLoaded = '1'; resolve(); };
+            s.onerror = () => reject(new Error('Impossible de charger ' + src));
+            (document.body || document.head).appendChild(s);
+        });
+    }
+
+    /**
+     * Charge à la demande les banques JS de secours (`question-expander.js` puis
+     * `question-bank.js`) uniquement lorsqu'elles sont nécessaires (mode secours SQL,
+     * complément local de quiz ou import admin).
+     *
+     * @returns {Promise<Object|null>} Instance globale `window.QuestionBank` ou null.
+     */
+    function loadFallbackQuestionBank() {
+        if (typeof window !== 'undefined' && window.QuestionBank) {
+            return Promise.resolve(window.QuestionBank);
+        }
+        if (fallbackBankPromise) return fallbackBankPromise;
+        fallbackBankPromise = (async () => {
+            try {
+                if (typeof window.QuestionExpander === 'undefined') {
+                    await loadScriptOnce('js/core/question-expander.js');
+                }
+                if (typeof window.QuestionBank === 'undefined') {
+                    await loadScriptOnce('js/question-bank.js');
+                }
+                return window.QuestionBank || null;
+            } catch (err) {
+                fallbackBankPromise = null;
+                console.warn('[EduSync] Chargement différé de la banque JS de secours impossible :', err);
+                return null;
+            }
+        })();
+        return fallbackBankPromise;
+    }
+
+    window.ensureFallbackQuestionBank = loadFallbackQuestionBank;
+
+    /* ================= 6. INTERCEPTION DU PROTOTYPE STORAGE ================= */
 
     proto.setItem = function (k, v) {
         rawSet.call(this, k, v);
@@ -330,7 +392,7 @@
 
     /* ================= 6. DÉMARRAGE, CYCLE DE VIE & API PUBLIQUE ================= */
 
-    if (applyState(CFG.state, CFG.generatedAt)) {
+    if (applyState(CFG.state, CFG.generatedAt, isPartialBridge)) {
         writeSession(user);
     }
     if (Object.keys(readPending()).length) scheduleFlush(300);
@@ -378,6 +440,7 @@
         get apiBase() { return CFG.apiBase; },
         flush,
         postApi,
+        loadFallbackQuestionBank,
         /**
          * Bascule l'utilisateur connecté et applique l'état renvoyé par le serveur.
          *

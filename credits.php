@@ -17,7 +17,7 @@ require __DIR__ . '/includes/bootstrap.php';
 
 <head>
     <meta charset="UTF-8">
-    <?php eq_head_bridge(); ?>
+    <?php eq_head_bridge(false, null, null, 'minimal'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EDUQUEST — Les Créateurs &amp; Crédits</title>
     <meta name="description" content="Découvrez les 7 créateurs passionnés ayant conçu et développé la plateforme éducative EDUQUEST.">

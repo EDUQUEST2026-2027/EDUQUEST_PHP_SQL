@@ -9,6 +9,10 @@ require __DIR__ . '/includes/bootstrap.php';
 $eqMapSubject = (isset($_GET['matiere']) && is_string($_GET['matiere']) && preg_match('/^[a-zA-Z0-9_-]{1,100}$/', trim($_GET['matiere'])))
     ? trim($_GET['matiere'])
     : null;
+$eqMapUser = eq_current_user();
+$eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUser['niveau']))
+    ? trim($eqMapUser['niveau'])
+    : null;
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -19,7 +23,7 @@ $eqMapSubject = (isset($_GET['matiere']) && is_string($_GET['matiere']) && preg_
 
 <head>
     <meta charset="UTF-8">
-    <?php eq_head_bridge(true, $eqMapSubject); ?>
+    <?php eq_head_bridge(true, $eqMapSubject, $eqMapLevel, 'full'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Explore les îles du savoir — EDUQUEST</title>
     <meta name="description"
@@ -288,8 +292,6 @@ $eqMapSubject = (isset($_GET['matiere']) && is_string($_GET['matiere']) && preg_
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/quiz-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/core/question-expander.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/question-bank.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/quiz-timer.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/adaptive-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>

@@ -306,28 +306,41 @@ function eq_append_server_audit(string $actor, string $action, string $detail = 
    --------------------------------------------------------------------------- */
 
 /**
+ * Construit le dictionnaire d'état synchronisé (clé localStorage → chaîne) envoyé au client.
+ *
+ * Scopes supportés pour limiter les requêtes SQL et le poids HTML :
+ * - `'minimal'` (credits.php, legal.php) : `admin_data` + `parametres` (thème/audio).
+ * - `'menu'`    (index.php)              : + `admin_security`, classe & filière du joueur.
+ * - `'full'`    (dashboard, map, admin)  : état complet (progression, quêtes, inventaire, données).
+ *
+ * @param array|null $user  Ligne joueur courante ou null
+ * @param string     $scope Portée d'hydratation ('minimal'|'menu'|'full')
  * @return array<string,string> clé localStorage => valeur (chaîne)
  */
-function eq_build_state(?array $user): array
+function eq_build_state(?array $user, string $scope = 'full'): array
 {
     $state = [];
     $isAdmin = $user && eq_is_admin($user);
+    $isMinimal = ($scope === 'minimal');
+    $isMenu = ($scope === 'menu');
 
     // --- Données globales (configuration administrateur filtrée sans secrets) ---
     $adminData = eq_get_global_raw('admin_data');
     if ($adminData !== null) {
         $state['eduquest_admin_data'] = eq_sanitize_admin_data_for_client($adminData, $isAdmin);
     }
-    $sec = eq_get_global_json('admin_security');
-    if (is_array($sec)) {
-        $pinOn = !empty($sec['pinEnabled']) && !empty($sec['pinHash']);
-        $state['eduquest_admin_security'] = json_encode([
-            'pinEnabled'        => $pinOn,
-            'pinHash'           => $pinOn ? 'server' : '', // le vrai hash reste côté serveur
-            'inactivityMinutes' => (int)($sec['inactivityMinutes'] ?? 15),
-        ]);
+    if (!$isMinimal) {
+        $sec = eq_get_global_json('admin_security');
+        if (is_array($sec)) {
+            $pinOn = !empty($sec['pinEnabled']) && !empty($sec['pinHash']);
+            $state['eduquest_admin_security'] = json_encode([
+                'pinEnabled'        => $pinOn,
+                'pinHash'           => $pinOn ? 'server' : '', // le vrai hash reste côté serveur
+                'inactivityMinutes' => (int)($sec['inactivityMinutes'] ?? 15),
+            ]);
+        }
     }
-    if ($isAdmin) {
+    if ($isAdmin && !$isMinimal && !$isMenu) {
         $audit = eq_get_global_raw('admin_audit');
         if ($audit !== null) {
             $state['eduquest_admin_audit'] = $audit;
@@ -341,7 +354,7 @@ function eq_build_state(?array $user): array
     $uid = (int)$user['id'];
     $s = eq_scope($user['email']);
 
-    // --- Options ---
+    // --- Options (thème, audio, préférences visuelles) ---
     $rows = eq_query('SELECT cle, valeur, type_valeur FROM parametres WHERE joueur_id = ?', [$uid])->fetchAll();
     if ($rows) {
         $opts = new stdClass();
@@ -351,12 +364,20 @@ function eq_build_state(?array $user): array
         $state['eduquest_opts_' . $s] = json_encode($opts, JSON_UNESCAPED_UNICODE);
     }
 
+    if ($isMinimal) {
+        return $state;
+    }
+
     // --- Classe & filière ---
     if (!empty($user['niveau'])) {
         $state['eduquest_niveau_' . $s] = (string)$user['niveau'];
     }
     if (!empty($user['filiere'])) {
         $state['eduquest_filiere_' . $s] = (string)$user['filiere'];
+    }
+
+    if ($isMenu) {
+        return $state;
     }
 
     // --- Progression ---

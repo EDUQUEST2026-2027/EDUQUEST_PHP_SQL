@@ -832,6 +832,10 @@
             const matiere = (document.getElementById('admGenMatiere') || {}).value || '';
             const level = (document.getElementById('admGenLevel') || {}).value || '6eme';
             const filiere = (document.getElementById('admGenFiliere') || {}).value || '';
+            if (typeof QuestionBank === 'undefined' && typeof window.ensureFallbackQuestionBank === 'function') {
+                api.toast('Chargement de la banque JS de secours…', 'info');
+                await window.ensureFallbackQuestionBank();
+            }
             const lessons = extractFallbackLessons(matiere, level);
             if (!lessons.length) {
                 api.toast('Aucune question secours JS trouvée pour cette matière et ce niveau.', 'err');

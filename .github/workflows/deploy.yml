@@ -6,6 +6,12 @@ name: Synchro Github vers AlwaysData
 
 on:
   workflow_dispatch:
+    inputs:
+      clean_dev_files:
+        description: 'Supprimer tests/, docs/ et fichiers dev sur AlwaysData après mise à jour'
+        required: false
+        default: true
+        type: boolean
   push:
     branches:
       - main
@@ -44,17 +50,25 @@ jobs:
           DB_NAME: ${{ secrets.DB_NAME }}
           DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          CLEAN_DEV_FILES: ${{ github.event_name != 'workflow_dispatch' || inputs.clean_dev_files }}
         with:
           host: ${{ secrets.ALWAYSDATA_HOST }}
           username: ${{ secrets.ALWAYSDATA_USER }}
           key: ${{ secrets.ALWAYSDATA_SSH_KEY }}
-          envs: DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD
+          envs: DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASSWORD,CLEAN_DEV_FILES
           script: |
             set -e
             cd ${{ secrets.DEPLOY_PATH }}
-            git fetch origin main
+            git fetch --depth=1 origin main
             git reset --hard origin/main
             echo "Code mis à jour : $(git log -1 --format='%h %s')"
+
+            # Nettoyage prod AlwaysData : retire tests/, docs/ et outils dev inutiles en production
+            # (sans jamais toucher includes/config.local.json ni storage/)
+            if [ "${CLEAN_DEV_FILES:-true}" = "true" ]; then
+              rm -rf tests .github docs outils/dev-router.php outils/optimize-media.ps1 package.json
+              echo "Artefacts dev/tests retirés de l'espace de production AlwaysData"
+            fi
 
             # includes/config.local.json est ignoré par git : le reset ne l'efface pas
             umask 077

@@ -156,10 +156,19 @@ function eq_rotate_csrf(): string
     return $_SESSION['csrf'];
 }
 
-/** Échappement HTML. */
-function eq_e($value): string
+/**
+ * Échappe une valeur pour une sortie HTML UTF-8 sûre.
+ *
+ * @param mixed $value Valeur à échapper (scalaire, Stringable ou null)
+ * @return string Chaîne échappée prête pour l'injection HTML
+ */
+function eq_e(mixed $value): string
 {
-    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    if ($value === null) {
+        return '';
+    }
+    $str = (is_scalar($value) || $value instanceof Stringable) ? (string)$value : '';
+    return htmlspecialchars($str, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
 /** Retourne l'URL d'un asset statique local suffixée par `?v=EQ_VERSION` (invalidation instantanée du cache). */
@@ -406,41 +415,49 @@ function eq_ms(): int
  * @param bool        $withQuestions Inclure les questions publiques SQL dans le pont
  * @param string|null $onlySubject   Restreindre les questions à une matière (optionnel)
  * @param string|null $onlyLevel     Restreindre les questions à une classe (optionnel)
+ * @param string      $scope         Portée d'hydratation ('minimal'|'menu'|'full') pour éviter requêtes et JSON inutiles
  * @return void
  */
-function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null, ?string $onlyLevel = null): void
+function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null, ?string $onlyLevel = null, string $scope = 'full'): void
 {
+    if (!in_array($scope, ['minimal', 'menu', 'full'], true)) {
+        $scope = 'full';
+    }
     if (!eq_db_ready()) {
         $fallbackJson = json_encode([
-            'dbMode'      => 'fallback',
-            'apiBase'     => 'api/',
-            'csrf'        => '',
-            'user'        => null,
-            'state'       => new stdClass(),
-            'catalog'     => null,
-            'generatedAt' => eq_ms(),
-            'version'     => EQ_VERSION,
-            'hasServerAi' => false,
-            'questions'   => [],
+            'dbMode'       => 'fallback',
+            'apiBase'      => 'api/',
+            'csrf'         => '',
+            'user'         => null,
+            'state'        => new stdClass(),
+            'catalog'      => null,
+            'partialState' => ($scope !== 'full'),
+            'generatedAt'  => eq_ms(),
+            'version'      => EQ_VERSION,
+            'hasServerAi'  => false,
+            'questions'    => [],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         echo '<script>window.EDUQUEST_SERVER = ' . $fallbackJson . "; console.warn('[EDUQUEST] Base SQL indisponible : mode secours JS actif (sql/schema.sql).');</script>\n";
         return;
     }
     $user = eq_current_user();
     $isAdmin = $user && eq_is_admin($user);
+    $isFull = ($scope === 'full');
+    $includeQuestions = $isFull && $withQuestions;
     $payload = [
-        'dbMode'      => 'sql',
-        'apiBase'     => 'api/',
-        'csrf'        => $_SESSION['csrf'],
-        'user'        => eq_public_user($user),
-        'state'       => eq_build_state($user),
-        'catalog'     => eq_catalog_public_payload($isAdmin),
-        'generatedAt' => eq_ms(),
-        'version'     => EQ_VERSION,
-        'hasServerAi' => eq_has_server_ai(),
-        'gate'        => eq_gate_public_config($isAdmin),
+        'dbMode'       => 'sql',
+        'apiBase'      => 'api/',
+        'csrf'         => $_SESSION['csrf'],
+        'user'         => eq_public_user($user),
+        'state'        => eq_build_state($user, $scope),
+        'catalog'      => eq_catalog_public_payload($isAdmin, $scope),
+        'partialState' => !$isFull,
+        'generatedAt'  => eq_ms(),
+        'version'      => EQ_VERSION,
+        'hasServerAi'  => $isFull ? eq_has_server_ai() : false,
+        'gate'         => $isFull ? eq_gate_public_config($isAdmin) : null,
         // Questions publiques de questions_bank (SANS correct / accepted / exp)
-        'questions'   => $withQuestions ? eq_bank_questions_public($onlySubject, $onlyLevel) : [],
+        'questions'    => $includeQuestions ? eq_bank_questions_public($onlySubject, $onlyLevel) : [],
     ];
     $json = json_encode(
         $payload,

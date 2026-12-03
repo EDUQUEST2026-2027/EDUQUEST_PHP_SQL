@@ -53,6 +53,60 @@
         return null;
     }
 
+    function normalizeNiveauSafe(val) {
+        const qb = getQuestionBank();
+        if (qb && typeof qb.normalizeNiveau === 'function') return qb.normalizeNiveau(val);
+        if (typeof Curriculum !== 'undefined' && typeof Curriculum.normalizeNiveau === 'function') {
+            return Curriculum.normalizeNiveau(val);
+        }
+        return String(val || '6eme').toLowerCase().trim() || '6eme';
+    }
+
+    function bandForNiveauSafe(val) {
+        const qb = getQuestionBank();
+        if (qb && typeof qb.bandForNiveau === 'function') return qb.bandForNiveau(val);
+        if (typeof Curriculum !== 'undefined' && typeof Curriculum.bandForNiveau === 'function') {
+            return Curriculum.bandForNiveau(val);
+        }
+        const n = normalizeNiveauSafe(val);
+        return ['2nde', 'seconde', '1ere', 'premiere', 'terminale', 'bts1', 'bts2'].includes(n) ? 'lycee' : 'college';
+    }
+
+    /**
+     * Charge paresseusement la banque JS de secours (`question-expander.js` + `question-bank.js`)
+     * uniquement lorsque le repli local est requis (évite ~1,17 Mo au démarrage en mode SQL).
+     *
+     * @returns {Promise<Object|null>}
+     */
+    async function ensureFallbackBank() {
+        const existing = getQuestionBank();
+        if (existing) return existing;
+        if (typeof window !== 'undefined' && typeof window.ensureFallbackQuestionBank === 'function') {
+            return window.ensureFallbackQuestionBank();
+        }
+        if (typeof document === 'undefined') return null;
+        if (ensureFallbackBank._promise) return ensureFallbackBank._promise;
+        const load = (src) => new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = src;
+            s.async = false;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error('Load failed: ' + src));
+            (document.body || document.head).appendChild(s);
+        });
+        ensureFallbackBank._promise = (async () => {
+            try {
+                if (typeof window.QuestionExpander === 'undefined') await load('js/core/question-expander.js');
+                if (typeof window.QuestionBank === 'undefined') await load('js/question-bank.js');
+                return getQuestionBank();
+            } catch (_) {
+                ensureFallbackBank._promise = null;
+                return null;
+            }
+        })();
+        return ensureFallbackBank._promise;
+    }
+
     function getAdaptiveEngine() {
         if (typeof AdaptiveEngine !== 'undefined') return AdaptiveEngine;
         if (root && root.AdaptiveEngine) return root.AdaptiveEngine;
@@ -508,11 +562,14 @@
         const ae = getAdaptiveEngine();
         const conf = getConfig();
 
-        const norm = (qb && qb.normalizeNiveau) ? qb.normalizeNiveau(niveauOrBand) : (niveauOrBand || '6eme');
-        const niveauBand = (qb && qb.bandForNiveau) ? qb.bandForNiveau(norm) : 'college';
+        const norm = normalizeNiveauSafe(niveauOrBand);
+        const niveauBand = bandForNiveauSafe(norm);
         const salt = Math.max(0, Number(opts.salt != null ? opts.salt : opts.variant) || 0);
         const excludeSignatures = Array.isArray(opts.excludeSignatures) ? opts.excludeSignatures.filter(Boolean) : [];
         const excludedSet = new Set(excludeSignatures);
+        const realLocalLesson = (opts.localLesson && !opts.localLesson._lazyPlaceholder && opts.localLesson.q)
+            ? opts.localLesson
+            : null;
 
         const tierInfo = (ae && typeof ae.getTierInfo === 'function')
             ? ae.getTierInfo(subjectId, norm)
@@ -622,21 +679,20 @@
             : 0;
 
         if (ae && typeof ae.pickLocalQuestion === 'function') {
-            const subjectForAdaptive = opts.subject || (opts.localLesson ? { id: subjectId, lessons: { [index]: opts.localLesson } } : null);
-            if (opts.localLesson && salt === 0 && !isAfterFailure) {
-                const localSig = ae.signatureOf(opts.localLesson);
+            if (realLocalLesson && salt === 0 && !isAfterFailure) {
+                const localSig = ae.signatureOf(realLocalLesson);
                 if (localSig && !excludedSet.has(localSig) && !ae.getSeenSignatures(subjectId, norm).includes(localSig)) {
-                    ae.markSeen(subjectId, norm, opts.localLesson);
-                    const enrichedLocal = enrichLessonWithAi(opts.localLesson, chosenPersona, false);
+                    ae.markSeen(subjectId, norm, realLocalLesson);
+                    const enrichedLocal = enrichLessonWithAi(realLocalLesson, chosenPersona, false);
                     return {
                         lesson: enrichedLocal,
                         questionId: null,
-                        bankId: opts.localLesson.bankId || null,
-                        source: opts.localLesson.bankId ? 'sql' : 'local',
-                        providerId: chosenPersona ? chosenPersona.id : (opts.localLesson.bankId ? 'sql-bank' : 'local-adaptive'),
+                        bankId: realLocalLesson.bankId || null,
+                        source: realLocalLesson.bankId ? 'sql' : 'local',
+                        providerId: chosenPersona ? chosenPersona.id : (realLocalLesson.bankId ? 'sql-bank' : 'local-adaptive'),
                         providerName: chosenPersona
                             ? `${chosenPersona.name} · ${tierInfo.shortLabel}`
-                            : (opts.localLesson.bankId ? 'Banque SQL' : (conf.adaptiveMode ? `Moteur adaptatif (${tierInfo.shortLabel})` : 'Banque locale')),
+                            : (realLocalLesson.bankId ? 'Banque SQL' : (conf.adaptiveMode ? `Moteur adaptatif (${tierInfo.shortLabel})` : 'Banque locale')),
                         difficultyTier: conf.adaptiveMode ? tierInfo.id : 'standard',
                         tierInfo,
                         signature: localSig,
@@ -644,6 +700,17 @@
                     };
                 }
             }
+            // Charge la banque JS de secours à la demande si on a besoin de générer/étendre localement
+            const sqlOnly = Boolean(srv && srv.dbMode === 'sql' && conf.sqlOnlyQuestions === true);
+            if (!sqlOnly && !getQuestionBank()) {
+                await ensureFallbackBank();
+            }
+            const cleanLessons = (opts.subject && Array.isArray(opts.subject.lessons))
+                ? opts.subject.lessons.filter(l => l && !l._lazyPlaceholder && l.q)
+                : null;
+            const subjectForAdaptive = opts.subject
+                ? Object.assign({}, opts.subject, cleanLessons ? { lessons: cleanLessons } : {})
+                : (realLocalLesson ? { id: subjectId, lessons: { [index]: realLocalLesson } } : null);
             const picked = ae.pickLocalQuestion({
                 subject: subjectForAdaptive,
                 subjectId,

@@ -804,14 +804,37 @@ function eq_catalog_sync_from_admin_data(array $adminData): void
  * Construit la charge utile compacte SQL-first injectée dans `window.EDUQUEST_SERVER.catalog`.
  * Aucun secret n8n / clé API n'est jamais exposé aux non-administrateurs.
  *
- * @param bool $isAdmin true si la session courante est administrateur authentifié
+ * Scopes supportés (optimisation AlwaysData / HTML) :
+ * - `'minimal'` (credits.php, legal.php) : `siteConfig` uniquement (évite 4 requêtes SQL).
+ * - `'menu'`    (index.php)              : `levels`, `filieres`, `siteConfig` (évite 43 matières + IA).
+ * - `'full'`    (dashboard, map, admin)  : catalogue complet SQL-first.
+ *
+ * @param bool   $isAdmin true si la session courante est administrateur authentifié
+ * @param string $scope   Portée du catalogue ('minimal'|'menu'|'full')
  * @return array<string, mixed>
  */
-function eq_catalog_public_payload(bool $isAdmin = false): array
+function eq_catalog_public_payload(bool $isAdmin = false, string $scope = 'full'): array
 {
+    if ($scope === 'minimal') {
+        return [
+            'source'     => 'sql',
+            'scope'      => 'minimal',
+            'siteConfig' => eq_catalog_get_site_config(),
+        ];
+    }
+    if ($scope === 'menu') {
+        return [
+            'source'     => 'sql',
+            'scope'      => 'menu',
+            'levels'     => eq_catalog_get_levels(false),
+            'filieres'   => eq_catalog_get_filieres(false),
+            'siteConfig' => eq_catalog_get_site_config(),
+        ];
+    }
     $ai = eq_catalog_get_ai_config(false, $isAdmin);
     return [
         'source'                 => 'sql',
+        'scope'                  => 'full',
         'levels'                 => eq_catalog_get_levels(false),
         'filieres'               => eq_catalog_get_filieres(false),
         'subjects'               => eq_catalog_get_subjects(false),

@@ -1,149 +1,61 @@
 /* =============================================================================
-   SERVICE-WORKER.JS — EDUQUEST v3.0.0
-   Service Worker PWA sécurisé (cache hors-ligne sans fuite de données privées).
+   SERVICE-WORKER.JS — EDUQUEST v3.0.1
+   Service Worker PWA sécurisé et allégé (cache hors-ligne sans fuite privée).
 
    RÔLE ARCHITECTURAL :
-   - Précacher les ressources statiques (CSS, JS, polices, avatars, îles) et
-     les coquilles HTML publiques pour un chargement rapide et un mode hors-ligne.
+   - Précacher au `install` UNIQUEMENT le strict cœur applicatif critique
+     (coquilles principales, CSS jeu, scripts cœur, polices et logo — 19 URLs).
+   - Mettre en cache à la volée (runtime Cache-First) les 70+ illustrations SVG
+     (îles, avatars), médias statiques et scripts différés (banque JS de secours
+     ~1,17 Mo, modules admin) uniquement lorsqu'ils sont réellement demandés.
    - Appliquer une politique de sécurité stricte : AUCUNE page PHP authentifiée,
      AUCUNE réponse `Cache-Control: no-store / private`, AUCUN jeton CSRF et
      AUCUNE route `/api/*` ou `media.php` ne sont écrits dans Cache Storage.
    - Stratégie hybride :
      * Network-First pour les documents et le code applicatif (PHP/HTML/JS/CSS).
-     * Cache-First pour les médias statiques immuables (SVG, JPG, polices).
+     * Cache-First à la volée pour les médias statiques immuables (SVG, JPG, polices).
 
    ENVIRONNEMENT : ServiceWorkerGlobalScope (`self`) — enregistré par js/app.js.
 
    SOMMAIRE :
-   1. Manifeste de précachage (cœur applicatif & médias statiques)
+   1. Manifeste de précachage minimal (cœur critique uniquement)
    2. Prédicats de sécurité et de routage des requêtes
    3. Cycle de vie : install & activate (purge des anciens caches)
-   4. Interception réseau : fetch (Network-First vs Cache-First)
+   4. Interception réseau : fetch (Network-First code vs Cache-First médias runtime)
    ============================================================================= */
 
-/* ================= 1. MANIFESTE DE PRÉCACHAGE ================= */
+/* ================= 1. MANIFESTE DE PRÉCACHAGE MINIMAL ================= */
 
-const CACHE_NAME = 'eduquest-cache-v3.0.0';
+const CACHE_NAME = 'eduquest-cache-v3.0.1';
+const MEDIA_CACHE_NAME = 'eduquest-media-v3.0.1';
 const PRECACHE_CONCURRENCY = 6;
 
-/** Ressources cœur précachées avec `credentials: 'omit'` (coquilles anonymes uniquement). */
+/**
+ * Strict cœur critique précaché au `install` avec `credentials: 'omit'`.
+ * Les 70+ SVG (îles/avatars), les scripts d'administration et la banque JS de secours
+ * (~1,17 Mo) ne sont plus téléchargés au `install` mais mis en cache à la volée.
+ */
 const CORE_PRECACHE_URLS = [
   './',
   'index.php',
-  'admin.php',
   'dashboard.php',
   'map.php',
-  'credits.php',
-  'legal.php',
   'css/global.css',
   'css/style.css',
   'css/quests.css',
-  'css/admin.css',
-  'js/core/icons.js',
-  'js/core/curriculum.js',
-  'js/core/question-expander.js',
-  'js/app.js',
   'js/server-sync.js',
+  'js/core/icons.js',
   'js/db.js',
-  'js/admin.js',
-  'js/admin/system-panel.js',
-  'js/admin/questions-panel.js',
-  'js/admin/logs-panel.js',
+  'js/core/curriculum.js',
   'js/admin-store.js',
-  'js/ai-provider.js',
-  'js/cookies.js',
-  'js/question-bank.js',
-  'js/quiz-engine.js',
   'js/core/audio-manager.js',
-  'js/core/quiz-timer.js',
-  'js/core/adaptive-engine.js',
-  'js/core/game-rules.js',
-  'js/core/quiz-session.js',
-  'js/core/skills-summary.js',
-  'js/features/daily-quests.js',
+  'js/app.js',
+  'js/cookies.js',
   'manifest.webmanifest',
   'fonts/Silkscreen-Regular.woff2',
   'fonts/Silkscreen-Bold.woff2',
   'Image/logo.svg'
 ];
-
-/** Illustrations vectorielles (avatars, îles de matières) et visuels statiques. */
-const MEDIA_PRECACHE_URLS = [
-  'Image/personnages/robot.svg',
-  'Image/personnages/david-martinez.svg',
-  'Image/personnages/fall-guys.svg',
-  'Image/personnages/hope-fortnite.svg',
-  'Image/personnages/kasane-teto.svg',
-  'Image/personnages/helldiver.svg',
-  'Image/personnages/space-marine.svg',
-  'Image/personnages/doom-guy.svg',
-  'Image/personnages/einstein.svg',
-  'Image/personnages/marie-curie.svg',
-  'Image/personnages/christophe-colomb.svg',
-  'Image/personnages/lovelace.svg',
-  'Image/personnages/pythagore.svg',
-  'Image/personnages/davinci.svg',
-  'Image/personnages/hugo.svg',
-  'Image/personnages/astronaute.svg',
-  'Image/personnages/mage.svg',
-  'Image/personnages/nikola-tesla.svg',
-  'Image/personnages/pasteur.svg',
-  'Image/personnages/rosalind-franklin.svg',
-  'Image/personnages/galilee.svg',
-  'Image/personnages/alan-turing.svg',
-  'Image/personnages/hypatie.svg',
-  'Image/personnages/cleopatre.svg',
-  'Image/personnages/samourai-cyber.svg',
-  'Image/personnages/alchimiste-etoile.svg',
-  'Image/personnages/chevalier-astral.svg',
-  'Image/ile/maths.svg',
-  'Image/ile/francais.svg',
-  'Image/ile/histoire.svg',
-  'Image/ile/geo.svg',
-  'Image/ile/svt.svg',
-  'Image/ile/anglais.svg',
-  'Image/ile/allemand.svg',
-  'Image/ile/physique.svg',
-  'Image/ile/chimie.svg',
-  'Image/ile/technologie.svg',
-  'Image/ile/philo.svg',
-  'Image/ile/emc.svg',
-  'Image/ile/nsi.svg',
-  'Image/ile/ses.svg',
-  'Image/ile/espagnol.svg',
-  'Image/ile/arts.svg',
-  'Image/ile/hggsp.svg',
-  'Image/ile/si.svg',
-  'Image/ile/msgn.svg',
-  'Image/ile/droit_eco.svg',
-  'Image/ile/mercatique.svg',
-  'Image/ile/i2d.svg',
-  'Image/ile/sin.svg',
-  'Image/ile/cybersecurite.svg',
-  'Image/ile/reseaux.svg',
-  'Image/ile/electronique.svg',
-  'Image/ile/stss.svg',
-  'Image/ile/biotech.svg',
-  'Image/ile/design.svg',
-  'Image/ile/hotellerie.svg',
-  'Image/ile/agronomie.svg',
-  'Image/ile/spectacle.svg',
-  'Image/ile/hlp.svg',
-  'Image/ile/dev_bdd.svg',
-  'Image/ile/commerce.svg',
-  'Image/ile/comptabilite.svg',
-  'Image/ile/electrotech.svg',
-  'Image/ile/biopathologie.svg',
-  'Image/ile/spcl.svg',
-  'Image/ile/rh_comm.svg',
-  'Image/ile/architecture_habitat.svg',
-  'Image/ile/llce.svg',
-  'Image/ile/pse.svg',
-  'Image/team/clement-amisse.jpg'
-];
-
-/** Liste complète des URLs gérées lors de l'installation du Service Worker. */
-const PRECACHE_URLS = CORE_PRECACHE_URLS.concat(MEDIA_PRECACHE_URLS);
 
 /* ================= 2. PRÉDICATS DE SÉCURITÉ & ROUTAGE ================= */
 
@@ -179,7 +91,7 @@ function isCacheableResponse(response, pathname) {
 
 /**
  * Exécute des tâches asynchrones avec concurrence bornée (évite de saturer le réseau
- * mobile et le serveur avec 100+ requêtes simultanées lors de l'installation PWA).
+ * mobile et le serveur lors de l'installation PWA).
  *
  * @param {string[]} items - Liste d'URLs à traiter.
  * @param {number} limit - Nombre maximal de requêtes simultanées.
@@ -204,22 +116,20 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(async cache => {
-        // 1. Précachage cœur sans cookies (credentials: 'omit', cache: 'no-cache') par lots de 6
+        // Précachage minimal du cœur sans cookies (credentials: 'omit', cache: 'no-cache')
         await runWithConcurrency(CORE_PRECACHE_URLS, PRECACHE_CONCURRENCY, async url => {
           const resp = await fetch(new Request(url, { credentials: 'omit', cache: 'no-cache' }));
           if (resp && resp.status === 200 && resp.type === 'basic') {
             await cache.put(url, resp);
           }
         });
-        // 2. Précachage progressif des médias statiques (SVG/images) sans bloquer le réseau mobile
-        await runWithConcurrency(MEDIA_PRECACHE_URLS, PRECACHE_CONCURRENCY, url => cache.add(url));
       })
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', event => {
-  const currentCaches = [CACHE_NAME];
+  const currentCaches = [CACHE_NAME, MEDIA_CACHE_NAME];
   // Purge des anciennes versions du cache puis prise de contrôle immédiate des onglets ouverts
   event.waitUntil(
     caches.keys()
@@ -250,6 +160,8 @@ self.addEventListener('fetch', event => {
   if (reqUrl.origin !== self.location.origin) return;
   // Routes d'API PHP et médias dynamiques : jamais interceptées par le cache
   if (reqUrl.pathname.includes('/api/') || reqUrl.pathname.endsWith('/media.php')) return;
+  // Requêtes audio Range (streaming partiel MP3) : laisser passer en direct
+  if (event.request.headers.has('range')) return;
 
   // Stratégie Network-First pour HTML / PHP / JS / CSS :
   // force la revalidation HTTP (`cache: 'no-cache'`) pour éviter le cache disque périmé,
@@ -272,22 +184,26 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Stratégie Cache-First pour les médias statiques (images, polices, musiques)
+  // Stratégie Cache-First à la volée (runtime) pour les 70+ SVG, images et polices statiques
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(response => {
-        if (!response || response.status !== 200 || response.type !== 'basic') {
-          return response;
-        }
-        // Double contrôle Cache-Control même pour les ressources non-PHP
-        const cc = (response.headers.get('Cache-Control') || '').toLowerCase();
-        if (!cc.includes('no-store') && !cc.includes('private')) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-        }
-        return response;
-      });
-    })
+    caches.open(MEDIA_CACHE_NAME).then(mediaCache =>
+      mediaCache.match(event.request).then(cached => {
+        if (cached) return cached;
+        return caches.match(event.request).then(coreCached => {
+          if (coreCached) return coreCached;
+          return fetch(event.request).then(response => {
+            if (!response || response.status !== 200 || response.type !== 'basic') {
+              return response;
+            }
+            const cc = (response.headers.get('Cache-Control') || '').toLowerCase();
+            if (!cc.includes('no-store') && !cc.includes('private')) {
+              const copy = response.clone();
+              mediaCache.put(event.request, copy);
+            }
+            return response;
+          });
+        });
+      })
+    )
   );
 });

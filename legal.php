@@ -14,7 +14,7 @@ require __DIR__ . '/includes/bootstrap.php';
 -->
 <head>
     <meta charset="UTF-8">
-    <?php eq_head_bridge(); ?>
+    <?php eq_head_bridge(false, null, null, 'minimal'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EDUQUEST — Mentions légales &amp; confidentialité</title>
     <meta name="description" content="EDUQUEST — Mentions légales, politique de confidentialité et gestion des cookies.">

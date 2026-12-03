@@ -7,6 +7,10 @@
    eq_head_bridge(true) injecte aussi les questions publiques de questions_bank.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+$eqDashUser = eq_current_user();
+$eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDashUser['niveau']))
+    ? trim($eqDashUser['niveau'])
+    : null;
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -16,7 +20,7 @@ require __DIR__ . '/includes/bootstrap.php';
 -->
 <head>
     <meta charset="UTF-8">
-    <?php eq_head_bridge(true); ?>
+    <?php eq_head_bridge(true, null, $eqDashLevel, 'full'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mon tableau de bord — EDUQUEST</title>
     <meta name="description" content="EDUQUEST — Explore les matières, réponds aux quiz et personnalise ton avatar.">
@@ -63,8 +67,6 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/quiz-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/core/question-expander.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/question-bank.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/quiz-timer.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/adaptive-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
