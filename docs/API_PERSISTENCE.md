@@ -1,9 +1,9 @@
-# Guide de Persistance & Schéma des Données — EDUQUEST v2.1.2
+# Guide de Persistance & Schéma des Données — EDUQUEST v3.0.0
 
-EDUQUEST repose sur une couche d'accès aux données unifiée (`js/db.js` + `js/server-sync.js` + `includes/state.php`) fonctionnant de manière transparente dans deux modes :
+EDUQUEST applique désormais le principe **SQL-First (Priorité #1)** avec **Mode Secours JS** uniquement en cas d'indisponibilité de la base :
 
-1. **Mode Serveur PHP 8 / MySQL (principal pour les comptes connectés) :** les données de référence sont stockées dans 12 tables MySQL, injectées au chargement via `window.EDUQUEST_SERVER`, puis synchronisées en temps réel par `js/server-sync.js` → `api/sync.php` avec contrôle anti-triche serveur.
-2. **Mode Local hors-ligne (invités ou repli sans base) :** persistance 100 % navigateur dans `localStorage` avec isolation stricte par compte et cache PWA (`service-worker.js`).
+1. **Mode SQL Prioritaire (`dbMode === 'sql'`) :** les 18 tables MySQL constituent la source de vérité unique (comptes, catalogue scolaire `niveaux_config` / `filieres_config` / `matieres_config`, banque `questions_bank`, réglages `configuration_site` / `configuration_ia`, journaux `logs_connexion` / `logs_audit`). Au chargement, `js/server-sync.js` impose le catalogue et les réglages SQL en écrasant tout `localStorage` global périmé. Les modifications admin portent `modifie_par_admin = 1` ou `supprime = 1` pour résister aux futurs `git push`.
+2. **Mode Secours JS (`dbMode === 'fallback'`) :** si MySQL est inaccessible, l'application bascule automatiquement sur les fichiers JS statiques (`js/core/curriculum.js`, `js/question-bank.js`, `js/admin-store.js`) et le `localStorage` cloisonné par compte.
 
 ---
 
@@ -104,6 +104,10 @@ Toutes les clés applicatives sont préfixées par `eduquest_`. Le suffixe `<sco
   "aiConfig": {
     "generateWebhookUrl": "",
     "validateWebhookUrl": "",
+    "n8nAuthHeader": "X-N8N-Token",
+    "n8nAuthToken": "",
+    "autoSaveGeneratedToSql": true,
+    "sqlOnlyQuestions": false,
     "providers": [],
     "adaptiveMode": true,
     "selectionStrategy": "random",
@@ -114,7 +118,7 @@ Toutes les clés applicatives sont préfixées par `eduquest_`. Le suffixe `<sco
 }
 ```
 
-> En mode serveur PHP, `eq_sanitize_admin_data_for_client()` masque systématiquement `aiConfig.providers[].apiKey` en `__SERVER_SECRET__` pour l'administrateur (restauré à la sauvegarde) et supprime toutes les clés API et URLs de webhooks pour les élèves/visiteurs.
+> En mode serveur PHP, `eq_sanitize_admin_data_for_client()` masque systématiquement `aiConfig.n8nAuthToken`, `aiConfig.providers[].authToken` et `aiConfig.providers[].apiKey` en `__SERVER_SECRET__` pour l'administrateur (restaurés à la sauvegarde) et supprime toutes les clés API et URLs de webhooks pour les élèves/visiteurs. Les anciennes entrées `make_webhook` sont silencieusement normalisées en `n8n_webhook`.
 
 ---
 

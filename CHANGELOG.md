@@ -4,6 +4,24 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [3.0.0] — 2026-12-03
+
+### Architecture SQL-First, Mode Secours JS & Persistance Push-Safe
+- **Schéma SQL canonique (`sql/schema.sql` + miroir `creation_tables.txt`) :** 18 tables et 4 vues, incluant les tables structurées `niveaux_config`, `filieres_config`, `matieres_config`, `configuration_site`, `configuration_ia`, `logs_connexion`, `logs_audit` et l'enrichissement de `questions_bank` (`filiere`, `source`, `hash_contenu`, `ordre`, `cree_par`).
+- **Protection anti-écrasement (`modifie_par_admin = 1`, `supprime = 1`) & migrations additives (`outils/migrate.php`) :** toute modification ou suppression réalisée sur `admin.php` survit aux futurs `git push` et déploiements AlwaysData (`.github/workflows/deploy.yml` exécute `outils/migrate.php` automatiquement).
+- **Priorité stricte SQL #1 (`includes/catalog.php`, `includes/state.php`, `js/server-sync.js`, `js/admin-store.js`, `js/app.js`) :** quand MySQL répond (`dbMode === 'sql'`), catalogue, réglages et questions SQL priment sur le navigateur et les fichiers JS, qui basculent en **mode secours uniquement** si SQL est indisponible. Option **Mode 100 % SQL** (`sqlOnlyQuestions`) ajoutée pour les questions.
+
+### Migration complète Make.com → n8n & Auto-persistance des questions
+- **Client serveur `includes/n8n-client.php` & proxy `api/ai.php` :** remplacement complet de Make par **n8n** (`n8n_webhook`, en-tête secret configurable `n8nAuthHeader` / `n8nAuthToken`, défaut `X-N8N-Token`, génération unitaire et par lots 1–20, anti-SSRF strict, alias silencieux de rétrocompatibilité pour d'anciennes entrées `make_webhook`).
+- **Lien questions SQL ↔ n8n (`includes/questions.php`, `api/questions.php`, `api/quiz.php`) :** auto-enregistrement dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`), génération en lot n8n → SQL, import depuis la banque JS de secours → SQL et route `api/quiz.php { action: 'list' }`.
+
+### Sécurité, Journaux Anti-Brute-Force & Panneau Admin Modulaire
+- **Journaux complets (`includes/security-log.php`, `api/logs.php`, `api/auth.php`, `api/gate.php`) :** journalisation de toutes les tentatives (succès et échecs : élève, admin, PIN, inscription, portail privé, HTTP 429) dans `logs_connexion` (repli `storage/logs/auth-fallback.log`), audit admin dans `logs_audit`, détection d'IPs/e-mails suspects, déblocage 1 clic, purge et export CSV neutralisé contre l'injection de formules.
+- **3 nouveaux onglets admin modulaires chargés à la demande (`js/admin/system-panel.js`, `js/admin/questions-panel.js`, `js/admin/logs-panel.js`, `admin.php`, `js/admin.js`) :** helper factorisé `EduAdminApi`, **Banque SQL & n8n** (CRUD 6 types + générateur + import), **Logs & Sécurité** (alertes brute-force + filtres + déblocage + CSV + purge), **Système & SQL** (badge `🟢 SQL Prioritaire` / `🟠 Mode Secours JS`, santé 18 tables, migrations 1 clic, test n8n).
+- **Optimisation AlwaysData & PWA (`.htaccess`, `sql/.htaccess`, `storage/.htaccess`, `outils/dev-router.php`, `outils/diagnostic.php`, `service-worker.js`, `package.json`, `llms.txt`) :** cache PWA `eduquest-cache-v3.0.0`, blocage strict des dossiers `sql/` et `storage/`, refonte complète de `llms.txt` et mise à jour de l'ensemble de la documentation.
+
+---
+
 ## [2.1.2] — 2026-11-26
 
 ### Corrections crédits, optimisation serveur & mobile, tri des fichiers

@@ -1,18 +1,18 @@
 <?php
 /* =============================================================================
-   ADMIN.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne)
+   ADMIN.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL prioritaire / mode secours JS)
    Console d'administration sécurisée : authentification admin + PIN optionnel +
-   verrouillage d'inactivité + journal d'audit ; gestion des membres, 9 niveaux,
-   18 filières, 43 matières, leçons, boutique (98), 79 succès, quêtes, Multi-IA
-   (proxy serveur api/ai.php), médias (api/upload.php) et équipe des créateurs.
+   verrouillage d'inactivité + journaux connexions/brute-force & audit ; gestion
+   des membres, 9 niveaux, 18 filières, 43 matières, banque SQL & générateur n8n,
+   boutique (98), 79 succès, quêtes, Multi-IA/n8n, médias et diagnostic SQL.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  ADMIN.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
-  Panneau d'administration : membres, 9 niveaux (6e → BTS), 18 filières cohérentes par niveau, 43 matières (dont Allemand), leçons, boutique (98 articles), 79 succès, quêtes, multi-IA et crédits.
+  ADMIN.PHP — EDUQUEST v3.0.0 (PHP + MySQL prioritaire)
+  Panneau d'administration : membres, niveaux, filières, matières, banque de questions SQL & n8n, logs anti-brute-force, diagnostic SQL, boutique, succès, quêtes et crédits.
 -->
 <head>
     <meta charset="UTF-8">
@@ -58,6 +58,9 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/ai-provider.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/features/daily-quests.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/app.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/admin/system-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/admin/questions-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="js/admin/logs-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
 </body>

@@ -1,8 +1,8 @@
-# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v2.1.2 — PHP 8 & MySQL)
+# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v3.0.0 — PHP 8 & MySQL Prioritaire + n8n)
 
 Application web française open source d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa **classe** (`6e → Terminale`, `BTS 1 & 2`) et, dès le lycée, sa **filière** parmi **18 voies officielles filtrées par niveau** (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), explore **43 îles du savoir** conformes aux programmes officiels (dont **Allemand** de la 6e au BTS 2), répond à **6 formats de quiz interactifs**, suit sa **synthèse de niveau & compétences (radar à 5 piliers)**, accomplit des missions quotidiennes, gagne de l'XP, des pièces et **79 succès**, et personnalise son avatar dans une boutique de **98 articles** (100 % icônes & illustrations **SVG** sur thème unifié *Astral & Or*).
 
-**Version 2.1.2 : architecture hybride PHP 8 / MySQL + PWA hors-ligne sécurisée.** Les comptes, la progression, les options, les quêtes, l'inventaire, les médias et la configuration administrateur sont stockés dans **MySQL** (12 tables + 3 vues) avec correction côté serveur (`api/quiz.php`), proxy Multi-IA anti-SSRF (`api/ai.php`), garde-fous anti-triche (`includes/state.php`) et repli transparent hors-ligne (`service-worker.js` + `localStorage` cloisonné).
+**Version 3.0.0 : architecture SQL-First (MySQL prioritaire, JS en mode secours uniquement), IA 100 % n8n, persistance push-safe et pilotage intégral depuis le panneau admin.** Les comptes, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), progression, quêtes, inventaire et médias sont stockés dans **MySQL** (18 tables + 4 vues, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
 
 ---
 
@@ -11,13 +11,13 @@ Application web française open source d'apprentissage et de révision sous form
 | Document | Contenu |
 |---|---|
 | [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) | **Guide de reprise externe & mise en production** : prérequis serveur, déploiement AlwaysData/manuel, checklist pré-prod, optimisation disque/musiques et carte de maintenance |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture front-end & back-end, arborescence complète, modules UMD, flux de quiz et synthèse des compétences |
-| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP 8, schéma SQL (12 tables + 3 vues + 6 tables n8n), 6 routes API, AlwaysData, XAMPP & VS Code |
-| [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, correction serveur, anti-triche SQL, proxy IA anti-SSRF, CSP/HSTS, upload GD, PIN & audit |
-| [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Clés `localStorage` / `sessionStorage`, schéma JSON `AdminStore`, file de synchronisation et isolation multi-élèves |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.0.0, modules UMD, admin modulaire et flux de quiz |
+| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP 8, schéma SQL (18 tables + 4 vues dans `sql/schema.sql`), 10 routes API, contrat n8n, AlwaysData & XAMPP |
+| [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, journaux `logs_connexion` / anti-brute-force, proxy n8n anti-SSRF, CSRF, CSP/HSTS, upload GD & PIN |
+| [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Priorité SQL sur `localStorage`, protection push-safe (`modifie_par_admin`/`supprime`), schéma `AdminStore` & sync |
 | [docs/ANALYSE_TECHNIQUE.md](docs/ANALYSE_TECHNIQUE.md) | Analyse technique complète du dépôt : métriques, algorithmes (SkillsSummary, AdaptiveEngine, QuestionBank), responsive & QA |
-| [docs/GUIDE_CONTRIBUTION.md](docs/GUIDE_CONTRIBUTION.md) | Installation locale (VS Code + XAMPP), 17 suites de tests (160 tests), ajout de questions/matières, standards PHPDoc/JSDoc |
-| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v2.1.2` |
+| [docs/GUIDE_CONTRIBUTION.md](docs/GUIDE_CONTRIBUTION.md) | Installation locale (VS Code + XAMPP), tests, ajout de questions/matières, standards PHPDoc/JSDoc |
+| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.0.0` |
 
 ---
 
@@ -25,17 +25,18 @@ Application web française open source d'apprentissage et de révision sous form
 
 ### A. En local (VS Code + XAMPP / WAMP / MAMP)
 L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, `tasks.json`, `launch.json`, `extensions.json`) :
-1. Démarrer MySQL (tâche VS Code **`MySQL : Démarrer XAMPP MySQL`** ou panneau XAMPP), créer une base `eduquest` dans phpMyAdmin puis exécuter [`creation_tables.txt`](creation_tables.txt).
+1. Démarrer MySQL (tâche VS Code **`MySQL : Démarrer XAMPP MySQL`** ou panneau XAMPP), créer une base `eduquest` dans phpMyAdmin puis exécuter [`sql/schema.sql`](sql/schema.sql) (ou son miroir [`creation_tables.txt`](creation_tables.txt)), ou lancer `php outils/migrate.php`.
 2. Copier `includes/config.local.example.php` en `includes/config.local.php` et renseigner vos identifiants MySQL (ou garder les valeurs par défaut XAMPP `127.0.0.1` / `root` / mot de passe vide).
 3. Lancer le serveur PHP local sécurisé avec **`Ctrl+Shift+B`** (`PHP : Démarrer le serveur local` → `php -S 127.0.0.1:8000 outils/dev-router.php`) ou via **F5** (*EDUQUEST : Ouvrir le site PHP*).
 4. Vérifier la liaison base de données en ligne de commande : `php outils/diagnostic.php`.
 
-> Sans base de données active, le site reste 100 % jouable en mode hors-ligne local (`localStorage` + PWA).
+> Sans base de données active, le site bascule automatiquement en **mode secours JS** (`localStorage` + PWA). Dès que MySQL répond (`🟢 SQL Prioritaire`), toutes les données proviennent de SQL.
 
 ### B. En production (GitHub → AlwaysData)
 1. **Secrets GitHub** (*Settings → Secrets and variables → Actions*) : `ALWAYSDATA_HOST`, `ALWAYSDATA_USER`, `ALWAYSDATA_SSH_KEY`, `DEPLOY_PATH`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (`DB_PORT` facultatif).
-2. **Push sur `main`** : [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) met à jour le clone en SSH, écrit `includes/config.local.json` (`umask 077`, ignoré par git) et lance `php outils/diagnostic.php`.
-3. **Créer les tables** : dans phpMyAdmin → onglet **SQL** → exécuter [`creation_tables.txt`](creation_tables.txt) (idempotent, n'altère pas les tables n8n).
+2. **Push sur `main`** : [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) déploie le code en SSH, génère `includes/config.local.json` (`umask 077`, ignoré par git), exécute la migration additive push-safe **`php outils/migrate.php`** (qui n'écrase jamais vos modifications admin) puis **`php outils/diagnostic.php`**.
+3. **Import initial (si base vide)** : exécuter [`sql/schema.sql`](sql/schema.sql) (ou [`creation_tables.txt`](creation_tables.txt)) dans phpMyAdmin, ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`.
+4. **Configurer n8n** : dans `admin.php → Réglages → Pool Multi-IA`, renseigner l'URL du webhook **n8n** (génération / validation), l'en-tête secret (défaut `X-N8N-Token`) et le jeton partagé. Tester en 1 clic puis générer des lots de questions directement vers SQL depuis `admin.php → Banque SQL & n8n`.
 4. **Créer le premier administrateur** (une seule fois dans phpMyAdmin — aucun écran public de création d'admin) :
    ```sql
    INSERT INTO joueurs (email, username, password_hash, role)
@@ -45,7 +46,16 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 
 ---
 
-## ✨ Fonctionnalités clés (`v2.1.2`)
+## ✨ Fonctionnalités clés (`v3.0.0`)
+
+- **🗄️ Architecture SQL-First, Mode Secours JS & Persistance Push-Safe :**
+  - Quand MySQL répond (`🟢 SQL Prioritaire`), niveaux, filières, matières, questions, paramètres site et configuration n8n proviennent directement de SQL. Les fichiers JS ne servent qu'en **mode secours** si la BDD est hors-ligne.
+  - Les modifications faites sur `admin.php` sont marquées `modifie_par_admin = 1` ou `supprime = 1` : les futurs `git push` et migrations `outils/migrate.php` préservent intégralement les réglages admin.
+- **🤖 Connecteur IA 100 % n8n & Auto-persistance SQL (`includes/n8n-client.php`, `api/ai.php`, `api/questions.php`) :**
+  - Webhook POST JSON vers **n8n** sécurisé par en-tête secret configurable (`X-N8N-Token` par défaut) et protection anti-SSRF côté serveur (OpenAI-compatible & Gemini également supportés).
+  - Auto-enregistrement des questions générées (en quiz live ou par lots de 1 à 20 en admin) dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`) + mode optionnel **100 % SQL** (`sqlOnlyQuestions`).
+- **🛡️ Console Admin Modulaire (12 onglets) & Anti-Brute-Force (`admin.php`, `js/admin/*.js`) :**
+  - Nouveaux onglets chargés à la demande : **Banque SQL & n8n** (CRUD 6 types de quiz, générateur n8n → SQL, import secours JS), **Logs & Sécurité** (alertes brute-force actives, `logs_connexion` bons/mauvais/429, `logs_audit`, déblocage 1 clic, export CSV sécurisé, purge), **Système & SQL** (santé 18 tables, latence, migrations push-safe 1 clic, test n8n).
 
 - **📊 Synthèse de niveau & Bilan des compétences (`js/core/skills-summary.js`) :**
   - Onglet dédié dans le tableau de bord calculant en temps réel le **rang global** (6 paliers d'*Apprenti Explorateur* à *Maître du Savoir*), la **maîtrise globale (`/100 %`)**, les **KPIs clés** et un **diagramme radar SVG à 5 piliers** (*Progression*, *Précision*, *Régularité*, *Polyvalence*, *Maîtrise*).
@@ -60,7 +70,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 - **🛍️ Boutique (98 articles), 27 Avatars SVG, 16 Thèmes débloqués dans Options & 5 Boosters actifs :**
   - 24 Auras, 27 Personnages SVG, 26 Titres, 16 Thèmes visuels CSS (`default` offert + 15 déblocables via Boutique) et 5 Potions (`boost-xp`, `boost-shield`, `boost-coins`, `boost-time` +15 s, `boost-combo`).
 - **🏆 79 Succès filtrés par filière & Missions quotidiennes déterministes :** PRNG Mulberry32 + Fisher-Yates, renouvellement à minuit, séparation claire **Série de victoires** vs **Énergie Combo (`x1.0 → x2.5`)**.
-- **🤖 Moteur adaptatif local & Proxy Multi-IA serveur :** mémoire anti-répétition de 240 signatures FIFO, paliers *Consolidation / Standard / Approfondissement*, proxy serveur anti-SSRF (`api/ai.php`) pour Make/n8n, API OpenAI-compatibles et Google Gemini avec repli 100 % hors-ligne.
+- **🤖 Moteur adaptatif local & Proxy Multi-IA serveur :** mémoire anti-répétition de 240 signatures FIFO, paliers *Consolidation / Standard / Approfondissement*, proxy serveur anti-SSRF (`api/ai.php`, `includes/n8n-client.php`) pour **n8n**, API OpenAI-compatibles et Google Gemini avec persistance SQL et repli 100 % hors-ligne.
 - **🔒 Sécurité durcie & RGPD :**
   - Correction 100 % serveur des questions SQL (`api/quiz.php`) et IA (`api/ai.php`, coffre-fort en session).
   - Garde-fous anti-triche côté serveur sur XP, pièces, boutique, boosters, séries et progression (`includes/state.php`).
@@ -76,12 +86,15 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 ├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt, creation_tables.txt
 ├── .htaccess, package.json, README.md, CHANGELOG.md
 ├── .vscode/   → settings.json, tasks.json, launch.json, extensions.json
-├── includes/  → config.php, db.php, accounts.php, bootstrap.php, state.php, questions.php
-├── api/       → auth.php, members.php, sync.php, quiz.php, ai.php, upload.php
-├── outils/    → dev-router.php, diagnostic.php
+├── sql/       → schema.sql (18 tables, 4 vues), .htaccess
+├── storage/   → logs/ (repli auth-fallback.log), .htaccess
+├── includes/  → config.php, db.php, accounts.php, bootstrap.php, state.php, questions.php, catalog.php, n8n-client.php, security-log.php
+├── api/       → auth.php, members.php, sync.php, quiz.php, ai.php, upload.php, gate.php, questions.php, catalog.php, logs.php
+├── outils/    → dev-router.php, diagnostic.php, migrate.php
 ├── css/       → global.css, style.css, quests.css, admin.css
 ├── js/        → server-sync.js, app.js, db.js, quiz-engine.js, question-bank.js, admin.js, admin-store.js, ai-provider.js, cookies.js
-│   ├── core/     → icons.js, audio-manager.js, quiz-timer.js, adaptive-engine.js, game-rules.js, quiz-session.js, skills-summary.js
+│   ├── admin/    → system-panel.js (EduAdminApi), questions-panel.js, logs-panel.js
+│   ├── core/     → icons.js, curriculum.js, question-expander.js, audio-manager.js, quiz-timer.js, adaptive-engine.js, game-rules.js, quiz-session.js, skills-summary.js
 │   └── features/ → daily-quests.js
 ├── Image/     → logo.svg, ile/ (43 SVG), personnages/ (27 SVG), team/ (photos créateurs)
 ├── fonts/     → Silkscreen (.woff2, 17 Ko — doublons .ttf et polices inutilisées supprimés)
@@ -98,14 +111,15 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 # Exécuter les 17 suites de tests unitaires & non-régression (160 tests, 0 dépendance npm)
 npm test
 
-# Contrôle statique de syntaxe des 18 modules JS + Service Worker
+# Contrôle statique de syntaxe des 23 modules JS + Service Worker
 npm run check
 
-# Enchaîner syntaxe JS + suite complète de tests
-npm run check:all
+# Migration SQL idempotente push-safe (CLI) & diagnostic serveur
+php outils/migrate.php
+php outils/diagnostic.php
 
-# Vérifier la syntaxe des 22 fichiers PHP (XAMPP / CLI)
-php -l index.php   # ou tâche VS Code « PHP : Vérifier la syntaxe (php -l) »
+# Vérifier la syntaxe des 31 fichiers PHP (XAMPP / CLI)
+php -l index.php   # ou boucle PowerShell / tâche VS Code « PHP : Vérifier la syntaxe (php -l) »
 ```
 
 ---

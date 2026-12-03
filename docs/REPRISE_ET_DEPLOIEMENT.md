@@ -1,4 +1,4 @@
-# Guide de Reprise & Mise en Production Serveur — EDUQUEST v2.1.2
+# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.0.0
 
 Ce guide est destiné à **toute personne externe** (développeur, enseignant, administrateur système ou repreneur) qui récupère le dépôt EDUQUEST pour l'installer, le déployer sur un serveur, le maintenir ou le faire évoluer en toute autonomie.
 
@@ -7,9 +7,9 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 ## 1. Vue rapide en 2 minutes
 
 - **Stack technique :** PHP **8.0+** (testé en 8.2), MySQL **8** / MariaDB **10.4+**, HTML5 / CSS3 / Vanilla JS ES6+ (**0 framework, 0 build step, 0 dépendance npm/Composer**).
-- **Mode de fonctionnement :**
-  - **En ligne (serveur PHP + MySQL) :** authentification bcrypt, sessions sécurisées, synchronisation `localStorage ⇄ MySQL`, correction serveur des quiz `questions_bank` (`api/quiz.php`), proxy IA anti-SSRF (`api/ai.php`), upload d'images compressées en base (`api/upload.php` → `media.php`).
-  - **Hors-ligne / Invité :** repli automatique transparent via PWA (`service-worker.js`) et `localStorage` cloisonné par compte.
+- **Mode de fonctionnement (v3.0.0) :**
+  - **SQL Prioritaire (`🟢 SQL Prioritaire`) :** toutes les données (comptes, catalogue scolaire, `questions_bank`, réglages site & n8n, logs `logs_connexion` / `logs_audit`, médias) vivent en MySQL et sont modifiables depuis `admin.php` sans toucher au code ; chaque modification admin est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push`.
+  - **Mode Secours JS (`🟠 Mode Secours JS`) :** repli automatique transparent via PWA (`service-worker.js`) et fichiers JS statiques uniquement si MySQL est indisponible.
 - **Licence :** GNU GPL v3 ou ultérieure ([LICENSE](../LICENSE)).
 
 ---
@@ -35,12 +35,12 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 2. Dans GitHub → *Settings → Secrets and variables → Actions*, définir les 8 secrets :
    - SSH : `ALWAYSDATA_HOST`, `ALWAYSDATA_USER`, `ALWAYSDATA_SSH_KEY`, `DEPLOY_PATH`
    - MySQL : `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (+ `DB_PORT` si ≠ 3306)
-3. Pousser sur `main` (ou lancer le workflow manuellement) : [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) synchronise le code, génère `includes/config.local.json` (`umask 077`) et exécute `php outils/diagnostic.php`.
+3. Pousser sur `main` (ou lancer le workflow manuellement) : [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) synchronise le code, génère `includes/config.local.json` (`umask 077`), exécute la migration additive push-safe **`php outils/migrate.php`** puis **`php outils/diagnostic.php`**.
 
 ### Option B — Déploiement manuel (FTP / SSH / Serveur dédié)
-1. Copier les fichiers du projet sur le serveur **en excluant** les fichiers dev non nécessaires en prod : `.git/`, `.github/`, `.vscode/`, `tests/`, `docs/`, `test.html`, `package.json` *(note : même s'ils restent présents, `.htaccess` interdit tout accès HTTP)*.
+1. Copier les fichiers du projet sur le serveur **en excluant** les fichiers dev non nécessaires en prod : `.git/`, `.github/`, `.vscode/`, `tests/`, `docs/`, `package.json` *(note : même s'ils restent présents, `.htaccess`, `sql/.htaccess` et `storage/.htaccess` interdisent tout accès HTTP)*.
 2. Créer `includes/config.local.php` à partir de [`includes/config.local.example.php`](../includes/config.local.example.php) avec vos identifiants MySQL et `debug => false` (permissions `chmod 600` recommandées).
-3. Importer [`creation_tables.txt`](../creation_tables.txt) dans phpMyAdmin (onglet **SQL**) — crée les **12 tables** et **3 vues** sans altérer les tables n8n existantes.
+3. Importer [`sql/schema.sql`](../sql/schema.sql) (ou [`creation_tables.txt`](../creation_tables.txt)) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **18 tables** et **4 vues** sans écraser les données existantes.
 4. Créer le **premier compte administrateur** (une seule fois en SQL) :
    ```sql
    INSERT INTO joueurs (email, username, password_hash, role)
@@ -61,8 +61,8 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 - [ ] **`debug => false`** dans `includes/config.local.php` / `config.local.json` (`display_errors` désactivé).
 - [ ] **Premier admin connecté** (mot de passe migré en bcrypt) + **Code PIN administrateur activé** dans `admin.php` → onglet *Sécurité*.
 - [ ] **Mentions légales complétées** : dans `admin.php` → onglet *Crédits*, renseigner éditeur, contact DPO et site ; compléter la ligne « Hébergement » dans `legal.php`.
-- [ ] **Test d'accès bloqués** : vérifier que `https://votre-domaine.fr/includes/config.php`, `/outils/diagnostic.php`, `/creation_tables.txt` et `/.git/HEAD` retournent **HTTP 403**.
-- [ ] **Test fonctionnel complet** : création d'un compte élève, connexion, un quiz sur `dashboard.php` et `map.php`, consultation de l'onglet *Bilan & Compétences*, upload d'une photo dans `admin.php` → *Crédits* puis vérification immédiate sur `credits.php`.
+- [ ] **Test d'accès bloqués** : vérifier que `https://votre-domaine.fr/includes/config.php`, `/sql/schema.sql`, `/storage/logs/auth-fallback.log`, `/outils/diagnostic.php`, `/creation_tables.txt` et `/.git/HEAD` retournent **HTTP 403**.
+- [ ] **Vérification SQL & n8n** : ouvrir `admin.php → Système & SQL` (vérifier `🟢 SQL Prioritaire` et 18/18 tables), configurer le webhook **n8n** dans *Réglages → Pool Multi-IA*, tester la génération vers SQL dans *Banque SQL & n8n*, et contrôler les journaux dans *Logs & Sécurité*.
 
 ---
 
@@ -88,14 +88,17 @@ done
 
 | Besoin | Fichiers à ouvrir |
 |---|---|
-| Ajouter / modifier une matière ou une filière | `js/admin-store.js` (`SUBJECT_DEFAULT_RULES`, `DEFAULT_FILIERES`), `creation_tables.txt`, `service-worker.js` (`MEDIA_PRECACHE_URLS`) |
-| Ajouter des questions locales ou procédurales | `js/question-bank.js`, `js/app.js` (`RAW_DASH_SUBJECTS`), ou depuis `admin.php` / table SQL `questions_bank` |
+| Ajouter / modifier une matière, un niveau ou une filière | **Sans toucher au code :** `admin.php` (persisté en SQL avec `modifie_par_admin = 1`) ; mode secours JS : `js/core/curriculum.js`, `js/admin-store.js`, `sql/schema.sql` |
+| Ajouter, corriger ou générer des questions via n8n | **Sans toucher au code :** `admin.php → Banque SQL & n8n` (`api/questions.php`, `questions_bank`) ; secours JS : `js/question-bank.js` |
+| Surveiller les connexions / brute-force / débloquer une IP | `admin.php → Logs & Sécurité` (`api/logs.php`, `includes/security-log.php`) |
+| Diagnostiquer la BDD ou lancer une migration SQL | `admin.php → Système & SQL` (`api/catalog.php`, `outils/migrate.php`, `outils/diagnostic.php`) |
+| Configurer le connecteur IA / n8n | `admin.php → Réglages → Pool Multi-IA` (`includes/n8n-client.php`, `api/ai.php`, `js/ai-provider.js`) |
 | Modifier les règles d'XP, étoiles, boosters ou combos | `js/core/game-rules.js`, `js/core/quiz-session.js` |
 | Ajuster le calcul du Bilan & Compétences / Radar | `js/core/skills-summary.js` (poids des 5 piliers, seuils des 6 rangs) |
 | Modifier les crédits ou la gestion des photos d'équipe | `js/admin.js` (`compressTeamAvatar`, `handleTeamImageUpload`, `creditsSave`), `api/upload.php`, `media.php`, `credits.php` |
 | Ajuster les bornes anti-triche ou la synchro SQL | `includes/state.php` (constantes `EQ_MAX_*`, `EQ_ALLOWED_OPTION_KEYS`), `js/server-sync.js` |
 | Modifier la CSP, session ou en-têtes HTTP | `includes/bootstrap.php`, `.htaccess`, `outils/dev-router.php` |
-| Configurer le proxy Multi-IA | `admin.php` → onglet *IA*, `api/ai.php` (anti-SSRF), `js/ai-provider.js` |
+| Configurer le proxy Multi-IA (n8n / LLM) | `admin.php` → onglet *Réglages (Pool Multi-IA)*, `includes/n8n-client.php`, `api/ai.php` (anti-SSRF), `js/ai-provider.js` |
 | Ajuster le thème visuel ou le responsive mobile | `css/global.css`, `css/style.css`, `css/quests.css`, `css/admin.css` |
 
 ---
@@ -109,13 +112,14 @@ mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --ro
 
 ### Commandes de contrôle avant chaque mise à jour
 ```bash
-# 1. Contrôle syntaxique des 18 modules JS + Service Worker et exécution des tests
-npm run check:all
+# 1. Contrôle syntaxique des 23 modules JS + Service Worker
+npm run check
 
-# 2. Contrôle syntaxique de tous les fichiers PHP
+# 2. Contrôle syntaxique de tous les 31 fichiers PHP
 find . -name "*.php" -exec php -l {} \;
 
-# 3. Vérification de la connexion et des tables sur le serveur
+# 3. Migration push-safe + vérification de la connexion et des 18 tables sur AlwaysData
+php outils/migrate.php
 php outils/diagnostic.php
 ```
 

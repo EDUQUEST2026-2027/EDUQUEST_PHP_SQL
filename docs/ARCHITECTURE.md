@@ -1,11 +1,13 @@
-# Architecture Technique — EDUQUEST v2.1.2
+# Architecture Technique — EDUQUEST v3.0.0
 
 ## 1. Vue d'ensemble
 
-EDUQUEST est une application web éducative **hybride PHP 8 / MySQL + PWA Vanilla ES6+** sans framework ni dépendance runtime externe.
+EDUQUEST est une application web éducative **SQL-First (PHP 8 / MySQL prioritaire + mode secours JS PWA)** sans framework ni dépendance runtime externe.
 
-- **Côté serveur (`includes/`, `api/`, `media.php`, `outils/`) :** gère l'authentification bcrypt, la session `EDUQUESTSID` + CSRF, la persistance transactionnelle dans 12 tables MySQL, la validation anti-triche (`includes/state.php`), la correction serveur des questions `questions_bank` (`api/quiz.php`), le proxy Multi-IA anti-SSRF (`api/ai.php`) et le stockage sécurisé des images (`api/upload.php`).
-- **Côté client (`js/`, `css/`, `service-worker.js`) :** injecté par `eq_head_bridge()`, `js/server-sync.js` hydrate le `localStorage` cloisonné par compte et renvoie chaque mutation vers `api/sync.php`. Sans base joignable (ou pour un invité), l'application fonctionne à 100 % en local hors-ligne.
+- **Priorité #1 — Base MySQL (`includes/`, `api/`, `sql/schema.sql`, `outils/migrate.php`) :** dès que MySQL répond (`dbMode === 'sql'`), toutes les données dynamiques (comptes, niveaux, filières, matières, banque de questions `questions_bank`, paramètres site & n8n, journaux `logs_connexion` / `logs_audit`, progression, boutique, médias) sont servies depuis SQL et pilotables depuis `admin.php`.
+- **Mode secours JS (`js/`, `service-worker.js`) :** les fichiers JS statiques (`js/core/curriculum.js`, `js/question-bank.js`, `js/admin-store.js`) et `localStorage` ne servent qu'en **repli transparent** si la base SQL est inaccessible. En mode SQL, le serveur écrase toute donnée globale locale obsolète.
+- **Persistance Push-Safe :** les tables de catalogue et de configuration portent `modifie_par_admin` et `supprime` (soft-delete). Les déploiements Git / AlwaysData exécutent `outils/migrate.php` (additif uniquement : `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE`, `INSERT IGNORE`) sans jamais écraser un réglage modifié sur le panneau admin.
+- **IA 100 % n8n :** `includes/n8n-client.php` + `api/ai.php` + `api/questions.php` dialoguent avec un workflow **n8n** (en-tête secret configurable `X-N8N-Token`, anti-SSRF strict) et persistent automatiquement les questions générées dans `questions_bank` (déduplication SHA-1).
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -15,10 +17,10 @@ EDUQUEST est une application web éducative **hybride PHP 8 / MySQL + PWA Vanill
                 │                                         │
         ┌───────▼────────┐                       ┌────────▼────────┐
         │ Backend PHP 8  │                       │  Front-end ES6  │
-        │ includes/*     │◀──── POST + CSRF ────▶│  server-sync.js │
-        │ api/* (6)      │     (JSON / Media)    │  app.js / admin │
-        │ MySQL (12+6)   │                       └────────┬────────┘
-        └────────────────┘                                │
+        │ includes/* (9) │◀──── POST + CSRF ────▶│  server-sync.js │
+        │ api/* (10)     │     (JSON / Media)    │  app.js / admin │
+        │ MySQL (18+4v)  │                       │  js/admin/* (3) │
+        └────────────────┘                       └────────┬────────┘
              ┌──────────────────────────────┬─────────────┴─────────────┐
              ▼                              ▼                           ▼
      ┌───────────────┐            ┌──────────────────┐         ┌─────────────────┐
@@ -43,54 +45,74 @@ eduquest/
 ├── dashboard.php                # Tableau de bord : classe/filière, Bilan & Compétences, missions, 43 matières, boutique (98), succès (79)
 ├── map.php                      # Carte d'aventure (niveaux 1 → 100), personnage, Options sur place, expulsion hors programme & quiz
 ├── credits.php                  # Page des 7 créateurs (synchronisée avec AdminStore + media.php)
-├── admin.php                    # Console d'administration sécurisée (auth, PIN serveur, inactivité, audit, contenus & médias)
+├── admin.php                    # Console d'administration sécurisée (12 onglets, lazy-loading SQL/n8n/Logs/Système)
 ├── legal.php                    # Mentions légales (LCEN), confidentialité RGPD (PHP/MySQL & local) et cookies CNIL
 ├── media.php                    # Service sécurisé d'images SQL (liste blanche MIME, CSP sandbox, cache immutable)
-├── service-worker.js            # PWA hors-ligne sécurisé (eduquest-cache-v2.1.4, précachage bridé à 6 req., 0 fuite privée/CSRF)
+├── service-worker.js            # PWA hors-ligne sécurisé (eduquest-cache-v3.0.0, précachage bridé à 6 req., 0 fuite privée/CSRF)
 ├── manifest.webmanifest         # Manifeste PWA (43 matières officielles, logo SVG)
 ├── robots.txt                   # Directives robots (exclut /admin.php, /api/, /includes/, /outils/, /media.php…)
 ├── sitemap.xml                  # Plan du site public (5 pages indexables)
-├── llms.txt                     # Documentation normalisée pour assistants IA (v2.1.2)
-├── package.json                 # Scripts npm test, check et check:all (v2.1.2)
-├── creation_tables.txt          # Script SQL idempotent (12 tables applicatives, 3 vues analytiques, amorçage 43 matières)
-├── .htaccess                    # Sécurité Apache, en-têtes HTTP, blocage fichiers sensibles, 301 .html → .php
+├── llms.txt                     # Documentation normalisée llmstxt.org refaite de zéro (v3.0.0)
+├── package.json                 # Scripts npm test, check et check:all (v3.0.0)
+├── creation_tables.txt          # Miroir exact de sql/schema.sql (compatibilité import phpMyAdmin)
+├── .htaccess                    # Sécurité Apache, compression Brotli/Gzip, cache statique, blocage fichiers sensibles
+├── sql/                         # Schéma SQL canonique (interdit depuis le web via sql/.htaccess)
+│   ├── schema.sql               # 18 tables + 4 vues + colonnes push-safe & index anti-brute-force
+│   └── .htaccess                # Deny from all / Require all denied
+├── storage/                     # Stockage serveur interne (interdit depuis le web via storage/.htaccess)
+│   ├── logs/                    # Repli auth-fallback.log si MySQL est indisponible
+│   └── .htaccess                # Deny from all / Require all denied
 ├── .vscode/                     # Configuration prête à l'emploi (PHP 8.2 XAMPP, tasks, launch Chrome/Edge/Xdebug, extensions)
-├── .github/workflows/deploy.yml # CI/CD SSH vers AlwaysData + génération config.local.json + diagnostic CLI
-├── includes/                    # Bibliothèque serveur PHP (interdite depuis le web)
-│   ├── config.php               # Résolution config (défauts → env → config.local.json → config.local.php)
+├── .github/workflows/deploy.yml # CI/CD SSH vers AlwaysData + config.local.json + outils/migrate.php + diagnostic CLI
+├── includes/                    # 9 bibliothèques serveur PHP (interdites depuis le web)
+│   ├── config.php               # Résolution config (défauts → env AlwaysData → config.local.json → config.local.php)
 │   ├── config.local.example.php # Modèle de configuration locale
-│   ├── db.php                   # Connexion PDO MySQL, eq_query(), eq_upsert(), eq_sql_ident(), kv_counters
+│   ├── db.php                   # Connexion PDO MySQL, eq_query(), eq_db_health(), eq_upsert(), eq_sql_ident(), kv_counters
 │   ├── accounts.php             # Création de compte, bcrypt, anti-énumération temporelle
-│   ├── bootstrap.php            # Session EDUQUESTSID, CSRF 256 bits, CSP/HSTS, PIN/inactivité, eq_head_bridge()
-│   ├── state.php                # Correspondance clés localStorage ⇄ tables SQL + garde-fous anti-triche
-│   └── questions.php            # Lecture publique questions_bank + correction serveur Levenshtein UTF-8
-├── api/                         # 6 routes JSON / multipart (POST + CSRF obligatoire)
-│   ├── auth.php                 # login, register, logout, lock_admin, me, profile, verify_pin
+│   ├── bootstrap.php            # Session EDUQUESTSID, EQ_VERSION='3.0.0', CSRF 256 bits, CSP/HSTS, PIN, eq_head_bridge()
+│   ├── catalog.php              # CRUD SQL-first & push-safe (niveaux, filières, matières, site, config IA/n8n)
+│   ├── n8n-client.php           # Client HTTP cURL anti-SSRF pour webhooks n8n (unitaire/lot/validation) + OpenAI/Gemini
+│   ├── security-log.php         # Journaux logs_connexion / logs_audit, détection brute-force, déblocage & purge
+│   ├── state.php                # Correspondance clés localStorage ⇄ tables SQL + catalogue SQL + anti-triche
+│   └── questions.php            # CRUD questions_bank, déduplication SHA-1, normalisation 6 types & correction serveur
+├── api/                         # 10 routes JSON / multipart (POST + Origin + CSRF obligatoire via eq_api_init)
+│   ├── auth.php                 # login, register, logout, lock_admin, me, profile, verify_pin + logs complets bons/mauvais/429
+│   ├── gate.php                 # Portail d'accès privé (unlock, config, revoke) + logs auth
 │   ├── members.php              # list, create, update, update_data (resetProgress), delete (admin)
 │   ├── sync.php                 # Enregistrement transactionnel des changements localStorage → MySQL
-│   ├── quiz.php                 # Correction 100 % serveur des questions de questions_bank
-│   ├── ai.php                   # Proxy serveur Multi-IA anti-SSRF + coffre-fort de réponses en session
+│   ├── quiz.php                 # Liste questions SQL actives (action: 'list') + correction serveur (action: 'check')
+│   ├── ai.php                   # Proxy serveur 100 % n8n / Multi-IA (fetch, validate, test) + auto-persistance SQL
+│   ├── questions.php            # API admin CRUD questions_bank, génération en lot n8n (1–20) & import secours JS
+│   ├── catalog.php              # API admin catalogue SQL, réglages site/IA, santé (status) & migrations (run_migrations)
+│   ├── logs.php                 # API admin logs_connexion / logs_audit, alertes brute-force, déblocage, purge & export CSV
 │   └── upload.php               # Upload sécurisé d'images admin (double MIME + ré-encodage GD → table medias)
 ├── outils/                      # Scripts dev / CLI (interdits depuis le web)
 │   ├── dev-router.php           # Routeur de sécurité pour `php -S 127.0.0.1:8000` (miroir de .htaccess)
-│   └── diagnostic.php           # Diagnostic CLI complet (PHP, config, PDO, 12+6 tables, comptes admin)
+│   ├── migrate.php              # Migration SQL idempotente push-safe (CLI & admin)
+│   └── diagnostic.php           # Diagnostic CLI complet (PHP, config, PDO, 18 tables, push-safe, comptes admin)
 ├── css/
 │   ├── global.css               # Design system Astral & Or, 16 thèmes CSS, icônes .eq-icon, accessibilité, notifications
 │   ├── style.css                # Dashboard, Bilan & Compétences, carte, 27 avatars SVG, quiz (grille VF), responsive 320px+
 │   ├── quests.css               # Missions quotidiennes compactes & repliables, anneau SVG, confettis Canvas
 │   └── admin.css                # Panneau admin, legal.php, credits.php & bouton flottant .audio-toggle-fab
 ├── js/
-│   ├── server-sync.js           # Pont localStorage ⇄ MySQL (hydratation sûre + file persistée anti-perte)
-│   ├── app.js                   # Contrôleur principal (Accueil, Dashboard, Bilan compétences, Carte, Quiz, Options, Boutique, Succès)
-│   ├── db.js                    # Persistance cloisonnée par compte, pont API PHP & sécurité admin locale (PBKDF2/PIN/audit)
+│   ├── server-sync.js           # Pont SQL-First (dbMode, catalog, postApi(), priorité SQL sur localStorage)
+│   ├── app.js                   # Contrôleur principal (questions SQL en priorité #1 + mode sqlOnlyQuestions)
+│   ├── db.js                    # Persistance cloisonnée par compte, pont API PHP & sécurité admin locale
 │   ├── quiz-engine.js           # Rendu & notation des 6 types de quiz (Levenshtein, grille VF, drag & drop réversible)
-│   ├── question-bank.js         # Banque des 43 matières + générateurs procéduraux déterministes (100 niveaux, lazy variants)
-│   ├── admin-store.js           # Catalogue central (9 niveaux, 18 filières, 43 matières, 98 articles, 79 badges, 9 quêtes, 7 créateurs)
-│   ├── admin.js                 # Interface du panneau d'administration (12 onglets, upload média, PIN & audit)
-│   ├── ai-provider.js           # Orchestrateur Multi-IA (priorité proxy serveur api/ai.php, repli local hors-ligne)
+│   ├── question-bank.js         # Banque de secours JS (43 matières + générateurs procéduraux si SQL absent/complément)
+│   ├── admin-store.js           # Catalogue unifié SQL-First (mode secours JS si SQL absent, masquage secrets n8n)
+│   ├── admin.js                 # Console d'administration principale (12 onglets, badge SQL/Secours, config n8n)
+│   ├── ai-provider.js           # Orchestrateur n8n / Multi-IA (proxy serveur api/ai.php, repli local hors-ligne)
 │   ├── cookies.js               # Bandeau de consentement RGPD/CNIL réouvrable sur place (12 mois)
+│   ├── admin/
+│   │   ├── system-panel.js      # Helper factorisé EduAdminApi + onglet Système & SQL (santé, push-safe, migrations, test n8n)
+│   │   ├── questions-panel.js   # Onglet Banque SQL & n8n (CRUD 6 types, génération en lot n8n → SQL, import JS)
+│   │   └── logs-panel.js        # Onglet Logs & Sécurité (alertes brute-force, filtres, déblocage, CSV, purge)
 │   ├── core/
 │   │   ├── icons.js             # Bibliothèque vectorielle EduIcons (70+ icônes SVG duotones Astral & Or)
+│   │   ├── curriculum.js        # Référentiel pédagogique de secours (niveaux, filières, règles matières)
+│   │   ├── question-expander.js # Extension procédurale déterministe des questions de secours
 │   │   ├── audio-manager.js     # Audio global continu inter-pages, coupure manuelle synchronisée & SFX Web Audio
 │   │   ├── quiz-timer.js        # Chronomètre temps réel (Date.now) avec cache DOM sur tous les exercices
 │   │   ├── adaptive-engine.js   # Moteur adaptatif anti-répétition (240 signatures FIFO, paliers)

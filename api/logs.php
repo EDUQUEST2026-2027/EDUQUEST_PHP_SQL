@@ -126,7 +126,7 @@ switch ($action) {
                     eq_csv_escape_cell($r['cree_le'] ?? ''),
                     eq_csv_escape_cell($r['evenement'] ?? ''),
                     eq_csv_escape_cell(!empty($r['succes']) ? 'OK' : 'ECHEC'),
-                    eq_csv_escape_cell($r['email_cible'] ?? ''),
+                    eq_csv_escape_cell($r['email_tente'] ?? $r['email_cible'] ?? ''),
                     eq_csv_escape_cell($r['role_cible'] ?? ''),
                     eq_csv_escape_cell($r['ip'] ?? ''),
                     eq_csv_escape_cell($r['raison'] ?? ''),

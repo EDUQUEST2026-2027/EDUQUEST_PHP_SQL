@@ -1,6 +1,6 @@
-# Backend PHP 8 & MySQL — EDUQUEST v2.1.2
+# Backend PHP 8 & MySQL — EDUQUEST v3.0.0
 
-Ce document décrit en détail l'architecture serveur d'EDUQUEST : comment le moteur de jeu JavaScript est relié à la base MySQL, quelles tables et vues existent, l'ensemble des 6 routes d'API JSON/multipart, les contrôles de sécurité/anti-triche, l'environnement local VS Code + XAMPP et le déploiement continu sur AlwaysData.
+Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL canonique (`sql/schema.sql` — 18 tables + 4 vues), migrations push-safe (`outils/migrate.php`), 10 routes d'API JSON/multipart, intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
 
 > Tout le code est open source (GPL-3.0-or-later) et versionné. Les **seules** données absentes du dépôt sont les identifiants MySQL (`includes/config.local.json` ou `includes/config.local.php`, ignorés par `.gitignore`).
 
@@ -40,9 +40,9 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
    └─────── includes/state.php ◀──── includes/questions.php ◀───────────┘
 ```
 
-- **Joueur connecté :** hydratation depuis MySQL à chaque page, sauvegarde incrémentale transactionnelle vers `api/sync.php`, correction serveur des questions SQL (`api/quiz.php`) et IA (`api/ai.php`).
-- **Invité (non connecté) :** expérience 100 % fonctionnelle dans le navigateur (aucune écriture en base).
-- **Base indisponible :** bascule automatique en mode hors-ligne local (PWA + `localStorage`) avec avertissement discret en console.
+- **Base joignable (`dbMode === 'sql'`, Priorité #1) :** toutes les données globales (niveaux, filières, matières, réglages site & n8n, `questions_bank`) et les comptes/progressions sont servis depuis MySQL et écrasent tout cache navigateur périmé.
+- **Invité (non connecté) :** joue avec le catalogue et les questions SQL sans écriture de progression joueur.
+- **Base indisponible (`dbMode === 'fallback'`) :** bascule transparente en **mode secours JS** (PWA + `localStorage` + `storage/logs/auth-fallback.log`).
 
 ---
 
@@ -52,30 +52,42 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
 ├── index.php, dashboard.php, map.php,      # 6 pages PHP : require includes/bootstrap.php
 │   admin.php, credits.php, legal.php       #               + eq_head_bridge() dans <head>
 ├── media.php                               # Service sécurisé des images de la table `medias`
-├── creation_tables.txt                     # Script SQL idempotent (12 tables, 3 vues, amorçage)
-├── .htaccess                               # Règles Apache (fichiers interdits, headers, 301 .html→.php)
-├── .github/workflows/deploy.yml            # CI/CD SSH AlwaysData + génération config.local.json
+├── sql/                                    # Schéma SQL canonique (bloqué du web par sql/.htaccess)
+│   └── schema.sql                          # 18 tables + 4 vues + colonnes push-safe (modifie_par_admin, supprime)
+├── storage/logs/                           # Repli auth-fallback.log si MySQL est indisponible (storage/.htaccess)
+├── creation_tables.txt                     # Miroir exact de sql/schema.sql (import phpMyAdmin)
+├── .htaccess                               # Règles Apache (fichiers interdits, Brotli/Gzip, cache, headers, 301)
+├── .github/workflows/deploy.yml            # CI/CD SSH AlwaysData + config.local.json + outils/migrate.php + diagnostic
 ├── outils/                                 # Scripts CLI / dev (bloqué du web par outils/.htaccess)
 │   ├── dev-router.php                      # Routeur de sécurité pour `php -S 127.0.0.1:8000`
-│   └── diagnostic.php                      # Diagnostic CLI PHP / config / PDO / tables / admins
-├── includes/                               # Bibliothèque serveur (bloquée du web par includes/.htaccess)
+│   ├── migrate.php                         # Migration SQL additive & push-safe (CLI & admin)
+│   └── diagnostic.php                      # Diagnostic CLI PHP / config / PDO / 18 tables / push-safe / admins
+├── includes/                               # 9 bibliothèques serveur (bloqué du web par includes/.htaccess)
 │   ├── config.php                          # Résolution de configuration (défauts → env → .json → .php)
 │   ├── config.local.example.php            # Modèle de configuration locale
-│   ├── db.php                              # Singleton PDO, eq_query(), eq_upsert(), kv_counters
+│   ├── db.php                              # Singleton PDO, eq_query(), eq_db_health(), eq_upsert(), kv_counters
 │   ├── accounts.php                        # Création de compte, bcrypt, anti-énumération
-│   ├── bootstrap.php                       # Session durcie, CSRF, CSP/headers, PIN/inactivité, eq_head_bridge()
-│   ├── state.php                           # Mapping localStorage ⇄ SQL + garde-fous anti-triche
-│   └── questions.php                       # Lecture publique questions_bank + correction serveur Levenshtein
-├── api/                                    # 6 routes JSON / multipart (POST + CSRF obligatoire)
-│   ├── auth.php                            # login, register, logout, lock_admin, me, profile, verify_pin
+│   ├── bootstrap.php                       # Session durcie, EQ_VERSION='3.0.0', CSRF, CSP/headers, eq_head_bridge()
+│   ├── catalog.php                         # CRUD SQL-First & push-safe (niveaux, filières, matières, site, IA/n8n)
+│   ├── n8n-client.php                      # Client cURL anti-SSRF pour webhooks n8n (unitaire/lot/validation) + LLM
+│   ├── security-log.php                    # Journaux logs_connexion / logs_audit, alertes brute-force, déblocage & purge
+│   ├── state.php                           # Mapping localStorage ⇄ SQL + catalogue SQL + garde-fous anti-triche
+│   └── questions.php                       # CRUD questions_bank, SHA-1 dedup, 6 types & correction serveur Levenshtein
+├── api/                                    # 10 routes JSON / multipart (POST + Origin + CSRF via eq_api_init)
+│   ├── auth.php                            # login, register, logout, lock_admin, me, profile, verify_pin + logs auth
+│   ├── gate.php                            # Portail d'accès privé (unlock, config, revoke) + logs auth
 │   ├── members.php                         # CRUD membres + resetProgress (admin uniquement)
 │   ├── sync.php                            # Synchronisation transactionnelle localStorage → MySQL
-│   ├── quiz.php                            # Correction serveur des questions de `questions_bank`
-│   ├── ai.php                              # Proxy serveur Multi-IA anti-SSRF + coffre-fort de réponses
+│   ├── quiz.php                            # Liste questions SQL (action: 'list') + correction serveur (action: 'check')
+│   ├── ai.php                              # Proxy 100 % n8n / Multi-IA (fetch, validate, test) + auto-persistance SQL
+│   ├── questions.php                       # Admin : CRUD questions_bank, génération n8n (1–20), import secours JS
+│   ├── catalog.php                         # Admin : catalogue SQL, site/IA, statut santé (status) & run_migrations
+│   ├── logs.php                            # Admin : logs_connexion / logs_audit, brute-force, déblocage, purge, CSV
 │   └── upload.php                          # Upload sécurisé d'images admin → table `medias`
 └── js/
-    ├── server-sync.js                      # Pont hydratation + file d'envoi persistée (`eduquest_sync_pending`)
-    ├── ai-provider.js                      # Délègue au proxy `api/ai.php` dès que le serveur est actif
+    ├── server-sync.js                      # Pont SQL-First (dbMode, catalog, postApi(), file persistée)
+    ├── ai-provider.js                      # Délègue au proxy `api/ai.php` (n8n / pool IA) avec repli local
+    ├── admin/                              # 3 panneaux modulaires lazy-loaded (system, questions, logs + EduAdminApi)
     └── db.js                               # Bascule auth / membres / PIN / suppression vers les routes PHP
 ```
 
@@ -97,7 +109,9 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
        user: { id, email, username, role } | null,
        state: { 'eduquest_opts_u_…': '…', 'eduquest_prog_u_…_maths_6eme': '…', … },
        generatedAt: 1764080000000,
-       version: '2.1.2',
+       version: '3.0.0',
+       dbMode: 'sql' | 'fallback',
+       catalog: { levels, filieres, subjects, siteConfig, aiConfig },
        hasServerAi: true | false,
        questions: [ { m: 'maths', l: '6eme', q: { type: 'qcm', title, q, opts, bankId, serverValidated: true } } ]
      };
@@ -112,7 +126,7 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
 
 ## 4. Schéma de base de données MySQL
 
-Le script [`creation_tables.txt`](../creation_tables.txt) crée de façon idempotente **12 tables** et **3 vues** (collation `utf8mb4_unicode_ci`, clés techniques en `utf8mb4_bin` sensibles à la casse) :
+Le script canonique [`sql/schema.sql`](../sql/schema.sql) (synchronisé à l'identique dans [`creation_tables.txt`](../creation_tables.txt)) crée de façon idempotente **18 tables** et **4 vues** (collation `utf8mb4_unicode_ci`, colonnes push-safe `modifie_par_admin` et `supprime`) :
 
 | Table / Vue | Rôle principal |
 |---|---|
@@ -122,11 +136,16 @@ Le script [`creation_tables.txt`](../creation_tables.txt) crée de façon idempo
 | `quetes_journalieres` | État JSON complet des 3 missions quotidiennes par `(joueur_id, date_quete)` et flag `bonus_reclame` |
 | `inventaire` | Potions consommables (`categorie = 'booster'`, `quantite`) et articles boutique (`categorie = 'article'`, `equipe`) |
 | `donnees_joueur` | Blocs JSON : `streak`, `boosters_history`, `attempts` (anti-triche), `adaptive` (anti-répétition 240 signatures) |
-| `configuration_globale` | Blocs admin JSON : `admin_data`, `admin_security` (PIN hash + délai d'inactivité), `admin_audit` (100 derniers événements) |
-| `configuration_site`, `configuration_ia` | Miroirs lisibles dans phpMyAdmin de `siteConfig` et `aiConfig` (clés API masquées en `***`) |
-| `matieres_config`, `lecons_manuelles` | Référentiel des 43 matières officielles (amorcé par `INSERT IGNORE`) et leçons manuelles |
+| `configuration_globale` | Blocs admin JSON : `admin_data`, `admin_security` (PIN hash + délai d'inactivité), `admin_audit`, `sql_seed_state` |
+| `configuration_site`, `configuration_ia` | Paramètres site et configuration IA/n8n avec `modifie_par_admin` (push-safe, secrets protégés serveur) |
+| `niveaux_config`, `filieres_config`, `matieres_config` | Catalogue scolaire SQL prioritaire (9 niveaux, 18 filières, 43 matières) avec `modifie_par_admin` et `supprime` |
+| `lecons_manuelles` | Leçons créées manuellement depuis l'onglet Matières |
+| `questions_bank` | Banque de questions SQL prioritaire (6 types : `qcm`, `vrai_faux`, `reponse_courte`, `association`, `ordre`, `texte_trous`), `filiere`, `source` (`manual`/`n8n`/`ai`/`import_js`), `hash_contenu` (déduplication SHA-1), `actif` |
+| `logs_connexion` | Journal complet de toutes les tentatives d'auth (succès + échecs + 429) indexé par `(ip, cree_le)` et `(email_tente, cree_le)` |
+| `logs_audit` | Journal d'audit des actions administrateur (acteur, action, cible, détail, IP, date) |
+| `kv_counters` | Compteurs rate-limiting anti-brute-force à fenêtre glissante (partageable avec n8n) |
 | `medias` | Images téléversées en admin (`nom`, `type_mime`, `taille`, `donnees` `MEDIUMBLOB`, `joueur_id`), servies par `media.php?id=N` |
-| `v_progression_joueur`, `v_resume_joueur`, `v_classement_general` | Vues analytiques SQL prêtes pour le suivi pédagogique et phpMyAdmin |
+| `v_progression_joueur`, `v_resume_joueur`, `v_classement_general`, `v_bruteforce_recent` | 4 vues analytiques SQL (suivi pédagogique, classement et détection brute-force 24h) |
 
 ---
 
@@ -180,18 +199,28 @@ Toutes les routes exigent `POST` + jeton CSRF valide (`X-CSRF-Token` ou champ `c
 - **Corps :** `{ csrf, changes: { "<clé eduquest_*>": "<valeur>" | null } }` (max 50 clés élève / 200 admin, rate-limit 60 req/min).
 - **Réponse :** `{ ok: true, applied: string[], ignored: string[], serverTime: int }`. Chaque clé s'exécute dans sa propre transaction PDO via `eq_apply_change()`.
 
-### D. `api/quiz.php` *(correction serveur `questions_bank`)*
-- **Corps :** `{ action: 'check', bankId: int, answer: mixed }` (rate-limit 60 req/min).
-- **Réponse :** `{ ok: true, isCorrect: bool, explanation: string, answerKey: object }`. Journalise optionnellement dans `questions_historique` (n8n) si la table est présente.
+### D. `api/quiz.php` *(questions SQL & correction serveur)*
+- `action: 'list'` : renvoie `{ ok: true, dbMode, questions, count }` filtré par `matiere`, `level`, `filiere`, `limit` (sans jamais exposer les bonnes réponses).
+- `action: 'check'` : `{ bankId: int, answer: mixed }` (rate-limit 60 req/min) → `{ ok: true, isCorrect: bool, explanation: string, answerKey: object }`.
 
-### E. `api/ai.php` *(proxy Multi-IA anti-SSRF & coffre-fort de réponses)*
+### E. `api/ai.php` *(proxy 100 % n8n / Multi-IA anti-SSRF & auto-persistance SQL)*
 | `action` | Accès | Effet |
 |---|---|---|
-| `fetch` | Joueur / Visiteur (30 req/min) | Sélectionne un fournisseur actif (`make_webhook`, `openai_compatible`, `gemini`), génère une question, stocke sa correction en `$_SESSION['ai_pending'][$qid]` et renvoie uniquement l'énoncé public |
-| `validate` | Joueur / Visiteur | Consomme `$_SESSION['ai_pending'][$qid]` (usage unique), corrige côté serveur (ou via `validateEndpoint` Make) et renvoie `{ isCorrect, explanation, answerKey }` |
-| `test` | Administrateur | Mesure la latence et valide le format de réponse d'un fournisseur précis (`providerId`) |
+| `fetch` | Joueur / Visiteur (30 req/min) | Sélectionne un connecteur actif (`n8n_webhook`, `openai_compatible`, `gemini`), génère une question avec en-tête secret n8n (`n8nAuthHeader`/`n8nAuthToken`), la persiste automatiquement dans `questions_bank` si `autoSaveGeneratedToSql` est actif, stocke la clé en `$_SESSION['ai_pending'][$qid]` et renvoie l'énoncé public (`bankId`, `savedToSql`) |
+| `validate` | Joueur / Visiteur | Consomme `$_SESSION['ai_pending'][$qid]` (usage unique), corrige côté serveur (ou via `validateEndpoint` n8n avec en-tête secret) et renvoie `{ isCorrect, explanation, answerKey }` |
+| `test` | Administrateur | Mesure la latence et valide le format de réponse du workflow n8n ou d'un fournisseur précis (`providerId`) |
 
-### F. `api/upload.php` *(administrateur)* & `media.php`
+### F. `api/questions.php` *(administrateur — gestion `questions_bank` & lots n8n)*
+- `list` (filtres + stats), `create`, `update`, `delete` (`id` ou `ids[]`), `toggle` (`actif`), `generate_n8n` (génère 1 à 20 questions via n8n et les insère dédupliquées en SQL), `import_batch` (importe jusqu'à 250 questions de la banque secours JS vers SQL).
+
+### G. `api/catalog.php` *(administrateur — catalogue SQL push-safe & migrations)*
+- `status` (`dbMode`, `db: eq_db_health()`, `pushSafe`, `seedState`, `aiConfigured`), `get_all`, `save_level`/`delete_level`, `save_filiere`/`delete_filiere`, `save_subject`/`delete_subject`, `save_site_config`, `save_ai_config` (préserve `__SERVER_SECRET__`), `run_migrations` (exécute `outils/migrate.php`).
+
+### H. `api/logs.php` *(administrateur — journaux connexions, brute-force & audit)*
+- `list_auth` (avec résumé `bruteforce` 15 min / 24h), `list_audit`, `unblock` (`ip` et/ou `email`), `purge` (`days`, min 7), `export_csv` (UTF-8 BOM, séparateur `;`, neutralisation anti-injection CSV).
+
+### I. `api/gate.php` & `api/upload.php` + `media.php`
+- `api/gate.php` : déverrouillage testeur (`unlock`, rate-limit + journalisé dans `logs_connexion`) et configuration admin (`config`, `revoke`).
 - `POST api/upload.php` (`multipart/form-data`, champ `image`, max 2 Mo, PNG/JPEG/GIF/WebP, double contrôle MIME + ré-encodage GD) → `{ ok: true, url: "media.php?id=12" }`.
 - `GET media.php?id=12` sert le blob avec cache immuable 1 an et `CSP: default-src 'none'; sandbox`.
 
@@ -225,7 +254,8 @@ Le workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) (d
 1. Vérifie les 8 secrets obligatoires (`ALWAYSDATA_HOST`, `ALWAYSDATA_USER`, `ALWAYSDATA_SSH_KEY`, `DEPLOY_PATH`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, plus `DB_PORT` optionnel).
 2. Exécute `git fetch origin main && git reset --hard origin/main` en SSH dans `DEPLOY_PATH`.
 3. Écrit `includes/config.local.json` en `umask 077` depuis les secrets.
-4. Exécute `php outils/diagnostic.php` pour valider la liaison MySQL immédiatement après déploiement.
+4. Exécute **`php outils/migrate.php`** (migrations additives push-safe préservant toutes les modifications admin).
+5. Exécute **`php outils/diagnostic.php`** pour valider la liaison MySQL et les 18 tables immédiatement après déploiement.
 
 ---
 
@@ -248,15 +278,37 @@ L'espace de travail est préconfiguré dans `.vscode/` pour lancer PHP immédiat
 
 ---
 
-## 11. Intégration n8n
+## 11. Intégration n8n (Contrat Webhook & Base SQL)
 
-| Table n8n (optionnelle) | Usage côté EDUQUEST |
+### Contrat HTTP du nœud Webhook n8n (`includes/n8n-client.php`)
+- **Méthode :** `POST` `Content-Type: application/json`
+- **Authentification :** en-tête configurable dans `admin.php → Réglages → Pool Multi-IA` (`n8nAuthHeader`, par défaut `X-N8N-Token`, avec la valeur `n8nAuthToken`).
+- **Payload envoyé (génération unitaire ou lot `count: 1..20`) :**
+  ```json
+  {
+    "action": "generate",
+    "matiere": "maths",
+    "subjectName": "Mathématiques",
+    "level": "3eme",
+    "niveauBand": "college",
+    "filiere": "",
+    "chapitre": "Théorème de Pythagore",
+    "difficultyTier": "standard",
+    "type": "auto",
+    "count": 5,
+    "avoid": ["..."]
+  }
+  ```
+- **Réponse attendue :** un objet JSON unique (ou `{ "questions": [ ... ] }` / tableau JSON pour un lot) contenant `{ type, q, options, correct, answer, accepted, pairs, items, blanks, hint, explain, title }`. Chaque question valide est normalisée, dédupliquée (`hash_contenu` SHA-1) et insérée dans `questions_bank` (`source = 'n8n'`).
+
+### Tables SQL partagées avec n8n
+
+| Table | Usage côté EDUQUEST |
 |---|---|
-| `questions_bank` | Lue sur `dashboard.php` et `map.php` (`eq_bank_questions_public()`, max 3 000 questions `actif = 1`). Les bonnes réponses restent côté serveur et sont évaluées via `api/quiz.php`. Types supportés : `qcm`, `vrai_faux`, `ouvert` / `reponse_courte`. |
+| `questions_bank` | Source **prioritaire #1** des questions (6 types, `actif = 1`, `source`, `hash_contenu`). Auto-alimentée par `api/ai.php` et `api/questions.php` (`generate_n8n`). |
 | `profils` | Synchronisée par `eq_sync_profil()` (`user_id = joueurs.id`, `niveau_global`, `preferences`). |
-| `questions_historique` | Enrichie à chaque correction `api/quiz.php` (si compatible) et purgée à la suppression de compte (RGPD). |
-| `kv_counters` | Partagée pour le rate-limiting serveur (clés préfixées `eq_`, repli session PHP si absente). |
-| `session_logs`, `kv_cache` | Réservées aux workflows n8n (non modifiées par EDUQUEST). |
+| `questions_historique` | Enrichie à chaque correction `api/quiz.php` (si présente) et purgée à la suppression de compte (RGPD). |
+| `kv_counters` | Partagée pour le rate-limiting anti-brute-force (`eq_*`, déblocable depuis `admin.php → Logs & Sécurité`). |
 
 ---
 

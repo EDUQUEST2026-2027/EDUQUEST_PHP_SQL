@@ -1,5 +1,5 @@
 /* =============================================================================
-   SERVICE-WORKER.JS — EDUQUEST v2.1.2
+   SERVICE-WORKER.JS — EDUQUEST v3.0.0
    Service Worker PWA sécurisé (cache hors-ligne sans fuite de données privées).
 
    RÔLE ARCHITECTURAL :
@@ -23,7 +23,7 @@
 
 /* ================= 1. MANIFESTE DE PRÉCACHAGE ================= */
 
-const CACHE_NAME = 'eduquest-cache-v2.3.5';
+const CACHE_NAME = 'eduquest-cache-v3.0.0';
 const PRECACHE_CONCURRENCY = 6;
 
 /** Ressources cœur précachées avec `credentials: 'omit'` (coquilles anonymes uniquement). */
@@ -46,6 +46,9 @@ const CORE_PRECACHE_URLS = [
   'js/server-sync.js',
   'js/db.js',
   'js/admin.js',
+  'js/admin/system-panel.js',
+  'js/admin/questions-panel.js',
+  'js/admin/logs-panel.js',
   'js/admin-store.js',
   'js/ai-provider.js',
   'js/cookies.js',

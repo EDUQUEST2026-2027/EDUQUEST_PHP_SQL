@@ -1,76 +1,63 @@
-# EDUQUEST — llms.txt
-# Documentation structurée destinée aux agents IA et assistants conversationnels.
-# Standard : https://llmstxt.org/
-# Dernière mise à jour : 2026-11-26
+# EDUQUEST
 
-> EDUQUEST est une application web éducative française de révision gamifiée
-> (Collège, Lycée & BTS : 6e → Terminale, BTS 1 & 2, 18 filières officielles
-> cohérentes par niveau, 43 matières dont Allemand).
-> Architecture hybride PHP 8 / MySQL + PWA hors-ligne, 100 % SVG (Astral & Or),
-> bilan synthétique de niveau et compétences (radar 5 piliers), sécurité durcie
-> (correction serveur, proxy IA anti-SSRF, anti-triche SQL), 100 % gratuit,
-> open source (GPL-3.0-or-later), sans publicité et sans traceur tiers.
+> Application web éducative française gamifiée (Collège, Lycée & BTS — 9 niveaux, 18 filières, 43 matières officielles) en PHP 8 + MySQL (prioritaire) + Vanilla ES6+ PWA, pilotée sans toucher au code depuis le panneau d'administration et connectée à l'IA via **n8n** (AlwaysData).
 
-## Identité
+Version courante : **3.0.0** (`EQ_VERSION` dans `includes/bootstrap.php`).
 
-- **Nom** : EDUQUEST
-- **Version** : 2.1.2
-- **Type** : Application web éducative full-stack (PHP 8 / MySQL + Vanilla JS ES6+ + PWA)
-- **Licence** : GNU GPL v3 ou ultérieure (`GPL-3.0-or-later`)
-- **Langue** : français (fr-FR)
-- **Public** : élèves & étudiants (6e → Terminale, BTS 1 & 2), enseignants, établissements scolaires, familles
-- **Accès** : 100 % gratuit, sans abonnement, sans publicité, utilisable en ligne (synchronisation MySQL) ou hors-ligne (PWA Service Worker + localStorage)
+## Principes d'architecture (v3.0.0)
 
-## Pitch
+- **SQL Prioritaire #1, JS en Mode Secours uniquement** : quand MySQL répond (`dbMode === 'sql'`), toutes les données dynamiques (comptes, progression, niveaux, filières, matières, banque de questions, réglages site & IA/n8n, journaux) sont servies depuis SQL. Les fichiers JS statiques (`js/core/curriculum.js`, `js/question-bank.js`, `js/admin-store.js`) ne servent qu'en mode secours si SQL est inaccessible.
+- **Persistance Push-Safe** : les tables de configuration (`niveaux_config`, `filieres_config`, `matieres_config`, `configuration_site`, `configuration_ia`) portent les colonnes `modifie_par_admin` et `supprime` (soft-delete). Les migrations (`outils/migrate.php`, exécutées en déploiement ou depuis l'admin) sont strictement additives (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE`, `INSERT IGNORE`) et n'écrasent jamais une modification faite depuis `admin.php`.
+- **IA & Automatisation 100 % n8n** : le proxy serveur `includes/n8n-client.php` + `api/ai.php` appelle un workflow **n8n** (Webhook POST JSON) avec en-tête secret configurable (`n8nAuthHeader`, défaut `X-N8N-Token` + `n8nAuthToken` chiffré/protégé serveur), plus connecteurs OpenAI-compatibles et Gemini en option. Les questions générées (quiz en direct ou lots admin 1–20) sont persistées automatiquement dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`).
+- **Sécurité & Journaux Anti-Brute-Force** : toute tentative d'authentification (succès et échec : élève, admin, PIN, inscription, portail privé, HTTP 429) est journalisée dans `logs_connexion` (repli `storage/logs/auth-fallback.log`), et toute action admin dans `logs_audit`. Les routes `api/*.php` exigent `POST` + `Origin/Referer` + `X-CSRF-Token` + `eq_is_admin()` (et PIN si actif) sur les routes d'administration.
+- **Optimisation AlwaysData** : compression Gzip/Brotli, cache immuable sur les assets statiques, `no-store` sur les pages PHP/API, protection `.htaccess` sur `sql/`, `storage/`, `includes/`, `outils/`, lazy-loading des onglets admin modulaires (`js/admin/*.js`).
 
-**Court** : Le jeu de révision gamifié PHP/MySQL & hors-ligne pour le collège, le lycée et le BTS (43 matières officielles, 18 filières cohérentes par niveau, synthèse de niveau & compétences).
+## Arborescence clé
 
-**Complet** : EDUQUEST transforme les révisions en aventure spatiale : l'élève choisit sa classe (6e → Terminale, BTS 1ère et 2ème année) et sa filière parmi 18 voies officielles filtrées par niveau (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), puis gravit 43 îles flottantes alignées sur les programmes officiels (100 niveaux chacune, dont Allemand LV1/LV2/BTS).
-Il dispose de 6 formats de quiz interactifs (QCM mélangé, vrai/faux en grille, réponse courte avec tolérance Levenshtein, texte à trous, texte à choix déroulant, association réversible), d'un indice pédagogique, d'un moteur adaptatif anti-répétition (240 signatures FIFO), d'un proxy serveur Multi-IA optionnel, et d'un **Bilan de niveau & Compétences** (`SkillsSummary`) avec rang global, KPIs, radar SVG à 5 piliers, points forts, axes de progrès et synthèse par matière.
-Côté gamification : séparation nette entre Série de victoires et Énergie Combo (x1.0 à x2.5), missions quotidiennes déterministes, 5 boosters consommables, 79 succès filtrés par filière, boutique de 98 articles (27 avatars SVG, 24 auras, 26 titres, 16 thèmes CSS dont 15 débloqués dans Options).
+- [index.php](index.php) : Accueil, sélection niveau/filière/matière, quiz adaptatif (6 types de questions) et connexion/inscription.
+- [admin.php](admin.php) : Console d'administration sécurisée (12 onglets dont Banque SQL & n8n, Logs & Sécurité, Système & SQL).
+- [dashboard.php](dashboard.php) : Bilan de compétences, statistiques par matière et suivi de progression.
+- [map.php](map.php) : Carte du monde gamifiée (îles de matières, quêtes quotidiennes, boutique).
+- [credits.php](credits.php), [legal.php](legal.php) : Crédits & mentions légales / RGPD / cookies.
+- [sql/schema.sql](sql/schema.sql) : Schéma MySQL canonique (18 tables, 4 vues) — synchronisé à l'identique dans [creation_tables.txt](creation_tables.txt).
+- [outils/migrate.php](outils/migrate.php) : Migration SQL idempotente push-safe (CLI & admin).
+- [outils/diagnostic.php](outils/diagnostic.php) : Diagnostic serveur AlwaysData (protégé par jeton / admin).
 
-## Matières & Filières (43 matières officielles, 18 filières, 100 niveaux chacune)
+## Backend PHP (`includes/` & `api/`)
 
-- **Collège (6e → 3e, sans filière)** : Mathématiques, Français, Histoire, Géographie, EMC, Anglais, Allemand (dès la 6e), Espagnol LV2 (dès la 5e), SVT, Physique, Chimie, Technologie, Arts & Musique.
-- **2nde (6 voies)** : Voie Générale, STHR, S2TMD, CIEL, Bac Pro MELEC, Bac Pro ASSP.
-- **1ère & Terminale (15 voies)** : Voie Générale, Spécialité NSI, HLP / LLCE, Spécialités Maths & Sciences, STMG, STI2D, ST2S, STL, STD2A, STHR, STAV, S2TMD, CIEL, Bac Pro MELEC, Bac Pro ASSP.
-- **BTS 1 & BTS 2 (4 voies Post-Bac)** : CIEL, BTS SIO (SLAM / SISR), BTS MCO, BTS CG.
+- [includes/bootstrap.php](includes/bootstrap.php) : Session sécurisée, `EQ_VERSION`, en-têtes CSP/HSTS, CSRF, pont `window.EDUQUEST_SERVER`.
+- [includes/db.php](includes/db.php) : Connexion PDO MySQL (env AlwaysData / `config.php`), `eq_query()`, `eq_db_health()`, compteurs `kv_counters`.
+- [includes/catalog.php](includes/catalog.php) : CRUD SQL-first & push-safe des niveaux, filières, matières, réglages site et config IA/n8n.
+- [includes/questions.php](includes/questions.php) : CRUD `questions_bank`, déduplication SHA-1, normalisation des 6 types de quiz, correction serveur.
+- [includes/n8n-client.php](includes/n8n-client.php) : Client HTTP cURL anti-SSRF pour webhooks n8n (génération unitaire/lot, validation) et LLM externes.
+- [includes/security-log.php](includes/security-log.php) : Journalisation `logs_connexion` / `logs_audit`, détection brute-force, déblocage et purge.
+- [includes/state.php](includes/state.php) : Hydratation et synchronisation joueur + catalogue global SQL.
+- [api/auth.php](api/auth.php) : Connexion élève/admin, inscription, PIN admin, déconnexion, rate-limit & logs complets.
+- [api/quiz.php](api/quiz.php) : Liste des questions SQL actives (`action: 'list'`) et correction sécurisée (`action: 'check'`).
+- [api/ai.php](api/ai.php) : Proxy IA/n8n (`fetch`, `validate`, `test`) avec auto-persistance dans `questions_bank`.
+- [api/questions.php](api/questions.php) : API admin CRUD `questions_bank`, génération en lot n8n (`generate_n8n`) et import secours JS (`import_batch`).
+- [api/catalog.php](api/catalog.php) : API admin catalogue SQL, réglages site/IA, statut santé (`status`) et migrations (`run_migrations`).
+- [api/logs.php](api/logs.php) : API admin consultation `logs_connexion` / `logs_audit`, alertes brute-force, déblocage, purge et export CSV sécurisé.
+- [api/gate.php](api/gate.php), [api/members.php](api/members.php), [api/sync.php](api/sync.php), [api/upload.php](api/upload.php) : Portail privé, gestion membres, sync joueur et médias.
 
-## Pages publiques
+## Front-end & Admin Modulaire (`js/`)
 
-| Route | Description |
-|-------|-------------|
-| `index.php` | Accueil — menu principal, modale Options unifiée (classe, 18 filières, audio, thèmes Boutique, apparence), connexion/inscription et confirmation Quitter |
-| `dashboard.php` | Tableau de bord élève : sélecteurs classe & filière, **Bilan de niveau & Compétences** (radar SVG), Options sur place, HUD Série/Combo, missions quotidiennes, 43 matières, boutique (98 articles), 79 succès |
-| `map.php` | Carte interactive d'une matière : parcours 1 → 100, Options sur place, sélecteur d'avatar, expulsion hors programme, quiz adaptatif & correction serveur |
-| `credits.php` | Page des 7 créateurs d'EDUQUEST synchronisée avec `AdminStore` et `media.php` |
-| `legal.php` | Mentions légales (LCEN), politique de confidentialité RGPD (mode PHP/MySQL & hors-ligne) et gestion des cookies CNIL |
+- [js/server-sync.js](js/server-sync.js) : Pont `EduSync` (`dbMode`, `catalog`, `postApi()`, priorité SQL sur `localStorage`).
+- [js/ai-provider.js](js/ai-provider.js) : Routage front-end vers `api/ai.php` (n8n / pool IA) avec repli adaptatif local.
+- [js/admin-store.js](js/admin-store.js) : Store unifié SQL-first (mode secours JS uniquement si SQL absent) + masquage secrets.
+- [js/app.js](js/app.js) : Moteur d'application & chargement prioritaire des questions SQL (`sqlOnlyQuestions` supporté).
+- [js/admin.js](js/admin.js) : Console admin principale (12 onglets, badge SQL/Secours, config n8n).
+- [js/admin/system-panel.js](js/admin/system-panel.js) : Helper factorisé `EduAdminApi` + onglet « Système & SQL ».
+- [js/admin/questions-panel.js](js/admin/questions-panel.js) : Onglet « Banque SQL & n8n » (CRUD 6 types, génération n8n → SQL, import JS).
+- [js/admin/logs-panel.js](js/admin/logs-panel.js) : Onglet « Logs & Sécurité » (alertes brute-force, filtres, déblocage, CSV, purge).
+- [service-worker.js](service-worker.js) : Cache PWA `eduquest-cache-v3.0.0` (Network-First code, Cache-First médias, zéro fuite PHP/API).
 
-## Pages et APIs internes
+## Documentation
 
-| Route | Rôle |
-|-------|------|
-| `admin.php` | Panneau d'administration sécurisé (auth bcrypt/PBKDF2, PIN serveur, verrouillage d'inactivité & d'onglet, journal d'audit ; gestion membres, 9 niveaux, 18 filières, 43 matières, boutique, 79 succès, quêtes, Multi-IA, médias et créateurs) |
-| `api/auth.php` | Authentification, inscription, déconnexion, profil, verrouillage et vérification PIN admin (POST JSON + CSRF + rate-limit) |
-| `api/members.php` | Administration des comptes et réinitialisation de progression (admin uniquement, suppression RGPD en cascade) |
-| `api/sync.php` | Synchronisation transactionnelle `localStorage` → MySQL avec garde-fous anti-triche serveur |
-| `api/quiz.php` | Correction 100 % serveur des questions de `questions_bank` (sans jamais exposer les réponses dans le HTML/JS) |
-| `api/ai.php` | Proxy serveur Multi-IA (OpenAI-compatible, Gemini, Make/n8n) anti-SSRF avec coffre-fort de réponses en session |
-| `api/upload.php` & `media.php` | Upload d'images admin (compression client + double contrôle MIME + ré-encodage GD) et service sécurisé en `CSP sandbox` |
-
-## Architecture technique
-
-- **Backend PHP 8 (`includes/`, `api/`, `outils/`)** : PDO natif UTF-8 (`db.php`), bcrypt anti-énumération (`accounts.php`), session `EDUQUESTSID` + CSRF + CSP/HSTS + GZIP (`bootstrap.php`), mapping anti-triche + cache config par requête (`state.php`), correction serveur Levenshtein (`questions.php`), routeur local (`outils/dev-router.php`) et diagnostic CLI (`outils/diagnostic.php`).
-- **Base MySQL (`creation_tables.txt`)** : 12 tables applicatives (`joueurs`, `parametres`, `progression`, `quetes_journalieres`, `inventaire`, `donnees_joueur`, `configuration_globale`, `configuration_site`, `configuration_ia`, `matieres_config`, `lecons_manuelles`, `medias`), 3 vues analytiques + intégration optionnelle de 6 tables n8n (`questions_bank`, `profils`, `questions_historique`, `kv_counters`…).
-- **Front-end Vanilla ES6+ (`js/`)** :
-  - `js/core/` : `icons.js`, `audio-manager.js`, `quiz-timer.js`, `adaptive-engine.js`, `game-rules.js`, `quiz-session.js`, `skills-summary.js`.
-  - `js/features/` : `daily-quests.js`.
-  - Racine `js/` : `server-sync.js`, `app.js`, `db.js`, `quiz-engine.js`, `question-bank.js`, `admin-store.js`, `admin.js`, `ai-provider.js`, `cookies.js`.
-- **Styles & PWA** : `css/global.css`, `css/style.css`, `css/quests.css`, `css/admin.css` (responsive `320px → 1440px+`, `content-visibility: auto`, pause GPU en onglet masqué) ; `service-worker.js` (`eduquest-cache-v2.1.4`, précachage bridé à 6 requêtes simultanées, ne met jamais en cache `/api/`, `/media.php` ni les pages authentifiées `no-store`).
-- **Qualité & Documentation** : 17 suites Node.js (**160 tests automatisés**, 0 dépendance npm), `README.md`, `CHANGELOG.md`, `docs/REPRISE_ET_DEPLOIEMENT.md`, `docs/ARCHITECTURE.md`, `docs/BACKEND_PHP_MYSQL.md`, `docs/SECURITE.md`, `docs/API_PERSISTENCE.md`, `docs/ANALYSE_TECHNIQUE.md`, `docs/GUIDE_CONTRIBUTION.md`.
-
-## Données personnelles & Sécurité
-
-- En mode serveur PHP/MySQL : comptes protégés par bcrypt, sessions `HttpOnly`/`SameSite=Lax`, jetons CSRF 256 bits, limitation de débit anti-force brute, secrets API isolés côté serveur, suppression RGPD en cascade.
-- En mode invité / hors-ligne : données conservées localement dans `localStorage` (PBKDF2-SHA256 pour les comptes locaux).
-- Zéro publicité, zéro traceur tiers, bandeau cookies conforme CNIL (12 mois, `legal.php`).
+- [README.md](README.md) : Présentation, installation AlwaysData / local, configuration n8n et commandes utiles.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : Architecture SQL-first, mode secours JS, persistance push-safe et arborescence.
+- [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) : Schéma des 18 tables, migrations, routes `api/*.php` et contrat webhook n8n.
+- [docs/SECURITE.md](docs/SECURITE.md) : Modèle de menaces, anti-brute-force, CSRF, anti-SSRF n8n et journaux SQL.
+- [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) : Contrat de synchronisation client/serveur et protection push-safe.
+- [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) : Déploiement GitHub Actions SSH sur AlwaysData et procédures d'exploitation.
+- [CHANGELOG.md](CHANGELOG.md) : Historique des versions (dont v3.0.0).

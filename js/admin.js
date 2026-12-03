@@ -360,12 +360,15 @@
         { id: 'levels', icon: 'gradCap', label: 'Niveaux' },
         { id: 'filieres', icon: 'compass', label: 'Filières' },
         { id: 'subjects', icon: 'book', label: 'Matières & leçons' },
+        { id: 'questions_sql', icon: 'clipboard', label: 'Banque SQL & n8n' },
         { id: 'badges', icon: 'trophy', label: 'Succès' },
         { id: 'shop', icon: 'shop', label: 'Boutique' },
         { id: 'rewards', icon: 'gift', label: 'Récompenses & Quêtes' },
         { id: 'members', icon: 'users', label: 'Membres' },
+        { id: 'logs_security', icon: 'shield', label: 'Logs & Sécurité' },
         { id: 'credits', icon: 'sparkle', label: 'Crédits' },
         { id: 'settings', icon: 'settings', label: 'Réglages' },
+        { id: 'system_sql', icon: 'bolt', label: 'Système & SQL' },
     ];
 
     /* ============================== PORTAIL D'ACCÈS PRIVÉ (MODE TESTS) ============================== */
@@ -582,18 +585,32 @@
                 <a href="legal.php" target="_blank" rel="noopener noreferrer">Mentions légales, confidentialité &amp; cookies</a>
             </p>`;
         refreshStats();
+        mountActiveExternalTab();
+    }
+
+    function mountActiveExternalTab() {
+        if (S.tab === 'questions_sql' && window.EduAdminQuestionsPanel && typeof window.EduAdminQuestionsPanel.mount === 'function') {
+            window.EduAdminQuestionsPanel.mount();
+        } else if (S.tab === 'logs_security' && window.EduAdminLogsPanel && typeof window.EduAdminLogsPanel.mount === 'function') {
+            window.EduAdminLogsPanel.mount();
+        } else if (S.tab === 'system_sql' && window.EduAdminSystemPanel && typeof window.EduAdminSystemPanel.mount === 'function') {
+            window.EduAdminSystemPanel.mount();
+        }
     }
 
     function renderTab() {
         if (S.tab === 'levels') return renderLevels();
         if (S.tab === 'filieres') return renderFilieres();
         if (S.tab === 'subjects') return renderSubjects();
+        if (S.tab === 'questions_sql') return window.EduAdminQuestionsPanel ? window.EduAdminQuestionsPanel.renderShell() : '<div class="adm-note warn">Module Banque SQL indisponible.</div>';
         if (S.tab === 'badges') return renderBadges();
         if (S.tab === 'shop') return renderShop();
         if (S.tab === 'rewards') return renderRewards();
         if (S.tab === 'members') return renderMembers();
+        if (S.tab === 'logs_security') return window.EduAdminLogsPanel ? window.EduAdminLogsPanel.renderShell() : '<div class="adm-note warn">Module Logs & Sécurité indisponible.</div>';
         if (S.tab === 'credits') return renderCredits();
         if (S.tab === 'settings') return renderSettings();
+        if (S.tab === 'system_sql') return window.EduAdminSystemPanel ? window.EduAdminSystemPanel.renderShell() : '<div class="adm-note warn">Module Système & SQL indisponible.</div>';
         return '';
     }
 
@@ -2388,7 +2405,7 @@
                     <h2 style="margin:0;">🤖 Pool Multi-IA, Mode Adaptatif &amp; Personas Locales</h2>
                     <span class="adm-badge adm-badge-type">${(aiCfg.providers || []).filter(p => p.enabled !== false).length} API + ${localPersonas.filter(p => p.enabled !== false).length} personas</span>
                 </div>
-                <p class="adm-hint">Configurez un <b>lot de plusieurs IA externes</b> (Make.com, OpenAI/Mistral/Groq/Ollama, Google Gemini) et/ou pilotez le <b>lot de personas IA pédagogiques locales</b> (Athéna, Socrate, Chronos, Da Vinci, Turing) utilisées en mode hors-ligne ou en repli adaptatif sans répétition.</p>
+                <p class="adm-hint">Configurez un <b>lot de plusieurs IA externes</b> (Workflow <b>n8n</b>, OpenAI/Mistral/Groq/Ollama, Google Gemini) et/ou pilotez le <b>lot de personas IA pédagogiques locales</b> (Athéna, Socrate, Chronos, Da Vinci, Turing) utilisées en mode secours hors-ligne ou en repli adaptatif sans répétition.</p>
 
                 <div class="adm-form" style="margin-top:14px;">
                     <div class="adm-grid-2">
@@ -2498,7 +2515,7 @@
                             <div class="adm-field">
                                 <label>Type de connecteur</label>
                                 <select class="adm-select" id="admNewAiType">
-                                    <option value="make_webhook">Webhook Make.com (POST JSON)</option>
+                                    <option value="n8n_webhook">Workflow n8n (Webhook POST JSON)</option>
                                     <option value="openai_compatible">OpenAI / Groq / Mistral / Ollama</option>
                                     <option value="gemini">Google Gemini API</option>
                                 </select>
@@ -2510,22 +2527,22 @@
                         </div>
                         <div class="adm-grid-2" style="margin-top:8px;">
                             <div class="adm-field">
-                                <label>URL de l'endpoint</label>
-                                <input class="adm-input" id="admNewAiEndpoint" placeholder="https://api.openai.com/v1/chat/completions ou Make hook">
+                                <label>URL de l'endpoint (Webhook n8n ou API IA)</label>
+                                <input class="adm-input" id="admNewAiEndpoint" placeholder="https://n8n.votre-domaine.fr/webhook/eduquest-generate">
                             </div>
                             <div class="adm-field">
-                                <label>Modèle (optionnel pour Make)</label>
+                                <label>Modèle (optionnel pour n8n)</label>
                                 <input class="adm-input" id="admNewAiModel" placeholder="Ex: gpt-4o-mini, gemini-2.0-flash, mistral-small">
                             </div>
                         </div>
                         <div class="adm-grid-2" style="margin-top:8px;">
                             <div class="adm-field">
-                                <label>Clé API (optionnel, protégée côté serveur en mode PHP/MySQL)</label>
-                                <input class="adm-input" type="password" id="admNewAiKey" placeholder="sk-... ou AIza...">
+                                <label>Clé API / Jeton secret n8n (protégé côté serveur)</label>
+                                <input class="adm-input" type="password" id="admNewAiKey" placeholder="sk-... / AIza... / jeton n8n">
                             </div>
                             <div class="adm-field">
-                                <label>Webhook validation (Make uniquement, optionnel)</label>
-                                <input class="adm-input" id="admNewAiValidateUrl" placeholder="https://hook.eu1.make.com/...">
+                                <label>Webhook validation n8n (optionnel)</label>
+                                <input class="adm-input" id="admNewAiValidateUrl" placeholder="https://n8n.votre-domaine.fr/webhook/eduquest-validate">
                             </div>
                         </div>
                         <div style="margin-top:10px;">
@@ -2533,13 +2550,29 @@
                         </div>
                     </div>
 
-                    <div class="adm-field">
-                        <label>Webhook principal Make — génération (rétrocompatible)</label>
-                        <input class="adm-input" id="admAiGenUrl" value="${esc(aiCfg.generateWebhookUrl || '')}" placeholder="https://hook.eu1.make.com/...">
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
+                            <label>Webhook principal n8n — génération de questions (POST JSON)</label>
+                            <input class="adm-input" id="admAiGenUrl" value="${esc(aiCfg.generateWebhookUrl || '')}" placeholder="https://n8n.votre-domaine.fr/webhook/eduquest-generate">
+                        </div>
+                        <div class="adm-field">
+                            <label>Webhook principal n8n — validation (optionnel)</label>
+                            <input class="adm-input" id="admAiValUrl" value="${esc(aiCfg.validateWebhookUrl || '')}" placeholder="https://n8n.votre-domaine.fr/webhook/eduquest-validate">
+                        </div>
                     </div>
-                    <div class="adm-field">
-                        <label>Webhook principal Make — validation (rétrocompatible)</label>
-                        <input class="adm-input" id="admAiValUrl" value="${esc(aiCfg.validateWebhookUrl || '')}" placeholder="https://hook.eu1.make.com/...">
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
+                            <label>En-tête HTTP secret n8n (ex: X-N8N-Token)</label>
+                            <input class="adm-input" id="admAiN8nHeader" value="${esc(aiCfg.n8nAuthHeader || 'X-N8N-Token')}" placeholder="X-N8N-Token">
+                        </div>
+                        <div class="adm-field">
+                            <label>Jeton secret n8n (protégé côté serveur)</label>
+                            <input class="adm-input" type="password" id="admAiN8nToken" value="${esc(aiCfg.n8nAuthToken || '')}" placeholder="Jeton partagé avec votre nœud Webhook n8n">
+                        </div>
+                    </div>
+                    <div class="adm-feature-grid" style="margin:8px 0;">
+                        <label class="adm-feature-toggle"><input type="checkbox" id="admAiAutoSaveSql" ${aiCfg.autoSaveGeneratedToSql !== false ? 'checked' : ''}> 🗄️ Enregistrer automatiquement les questions générées (n8n/IA) dans la base SQL</label>
+                        <label class="adm-feature-toggle"><input type="checkbox" id="admAiSqlOnly" ${aiCfg.sqlOnlyQuestions ? 'checked' : ''}> 🎯 Mode 100 % SQL pour les questions (ne pas compléter par le secours JS quand SQL répond)</label>
                     </div>
                     <div class="adm-grid-2">
                         <div class="adm-field">
@@ -2758,11 +2791,14 @@
 
     function updateModeBadge() {
         const modeEl = document.getElementById('admMode');
-        if (modeEl && typeof DB !== 'undefined') {
-            const sqlMode = DB.useApi || DB.serverMode;
-            modeEl.textContent = DB.serverMode ? 'Base MySQL (PHP)' : (DB.useApi ? 'Mode API SQL' : 'Mode local');
-            modeEl.className = 'adm-mode' + (sqlMode ? ' api' : '');
-        }
+        if (!modeEl) return;
+        const sqlMode = Boolean(
+            (typeof window !== 'undefined' && window.EduSync && window.EduSync.dbMode === 'sql')
+            || (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.dbMode === 'sql')
+            || (typeof DB !== 'undefined' && DB.serverMode && (!window.EduSync || window.EduSync.dbMode !== 'fallback'))
+        );
+        modeEl.textContent = sqlMode ? '🟢 SQL Prioritaire' : '🟠 Mode Secours JS';
+        modeEl.className = 'adm-mode' + (sqlMode ? ' api' : '');
     }
 
     const ADM = {
@@ -3983,6 +4019,10 @@
         async saveAiSettings() {
             const generateWebhookUrl = (document.getElementById('admAiGenUrl') || {}).value;
             const validateWebhookUrl = (document.getElementById('admAiValUrl') || {}).value;
+            const n8nAuthHeader = ((document.getElementById('admAiN8nHeader') || {}).value || 'X-N8N-Token').trim();
+            const n8nAuthToken = (document.getElementById('admAiN8nToken') || {}).value;
+            const autoSaveGeneratedToSql = Boolean((document.getElementById('admAiAutoSaveSql') || {}).checked);
+            const sqlOnlyQuestions = Boolean((document.getElementById('admAiSqlOnly') || {}).checked);
             const fetchTimeoutMs = parseInt((document.getElementById('admAiTimeout') || {}).value, 10);
             const fallbackToOffline = Boolean((document.getElementById('admAiFallback') || {}).checked);
             const adaptiveMode = Boolean((document.getElementById('admAiAdaptive') || {}).checked);
@@ -3991,13 +4031,15 @@
             const showAiBadgeInQuiz = Boolean((document.getElementById('admAiShowBadge') || {}).checked);
 
             const r = AdminStore.saveAiConfig({
-                generateWebhookUrl, validateWebhookUrl, fetchTimeoutMs, fallbackToOffline,
+                generateWebhookUrl, validateWebhookUrl, n8nAuthHeader, n8nAuthToken,
+                autoSaveGeneratedToSql, sqlOnlyQuestions,
+                fetchTimeoutMs, fallbackToOffline,
                 adaptiveMode, selectionStrategy, enableLocalPersonas, showAiBadgeInQuiz,
             });
             if (!r.ok) { toast(r.error || 'Erreur lors de la sauvegarde de l\'IA.', 'err'); return; }
             renderTabContent();
             if (await flushAdminToServer()) {
-                toast('Configuration Multi-IA, Adaptatif & Personas enregistrée ✔', 'ok');
+                toast('Configuration Multi-IA / n8n enregistrée en SQL ✔', 'ok');
             }
         },
         async addLocalPersona() {
@@ -4051,7 +4093,7 @@
         },
         async addAiProvider() {
             const name = ((document.getElementById('admNewAiName') || {}).value || '').trim();
-            const type = (document.getElementById('admNewAiType') || {}).value || 'make_webhook';
+            const type = (document.getElementById('admNewAiType') || {}).value || 'n8n_webhook';
             const endpoint = ((document.getElementById('admNewAiEndpoint') || {}).value || '').trim();
             const validateEndpoint = ((document.getElementById('admNewAiValidateUrl') || {}).value || '').trim();
             const model = ((document.getElementById('admNewAiModel') || {}).value || '').trim();
@@ -4064,10 +4106,15 @@
 
             const cur = AdminStore.getAiConfig();
             const providers = (cur.providers || []).slice();
-            providers.push({
+            const providerEntry = {
                 id: AdminStore.slug(name) + '-' + (Date.now() % 10000),
                 name, type, endpoint, validateEndpoint, model, apiKey, weight, enabled: true,
-            });
+            };
+            if (type === 'n8n_webhook' && apiKey) {
+                providerEntry.authHeader = cur.n8nAuthHeader || 'X-N8N-Token';
+                providerEntry.authToken = apiKey;
+            }
+            providers.push(providerEntry);
             const r = AdminStore.saveAiConfig({ providers });
             if (!r.ok) { toast(r.error || 'Ajout impossible.', 'err'); return; }
             renderTabContent();
@@ -4970,6 +5017,7 @@
         const modalWrap = document.getElementById('admModalWrap');
         if (modalWrap) modalWrap.innerHTML = S.testModalQuestion ? renderTestModal() : '';
         refreshStats();
+        mountActiveExternalTab();
     }
 
     /* ============================== DÉMARRAGE & SURVEILLANCE SESSION ============================== */
