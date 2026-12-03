@@ -1,10 +1,10 @@
 <?php
 /* =============================================================================
-   BOOTSTRAP.PHP — EDUQUEST v2.1.2 — Point d'entrée serveur commun (pages & API)
+   BOOTSTRAP.PHP — EDUQUEST v3.0.0 — Point d'entrée serveur commun (pages & API)
    -----------------------------------------------------------------------------
    Chargé en tête de chaque page PHP et de chaque route api/*.php :
-     1. Charge la couche SQL (db.php), comptes (accounts.php), état (state.php)
-        et banque serveur (questions.php).
+     1. Charge la couche SQL-first : db.php, security-log.php, accounts.php,
+        catalog.php, n8n-client.php, state.php, questions.php et gate.php.
      2. Configure la session PHP durcie (EDUQUESTSID, HttpOnly, SameSite=Lax,
         Secure sous HTTPS, use_strict_mode) et génère/fait tourner le jeton CSRF.
      3. Envoie les en-têtes HTTP de sécurité (CSP, HSTS, X-Frame-Options: DENY,
@@ -16,12 +16,15 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/security-log.php';
 require_once __DIR__ . '/accounts.php';
+require_once __DIR__ . '/catalog.php';
+require_once __DIR__ . '/n8n-client.php';
 require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
 
-const EQ_VERSION = '2.2.1';
+const EQ_VERSION = '3.0.0';
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 
@@ -389,35 +392,55 @@ function eq_ms(): int
 
 /**
  * À appeler dans le <head> de chaque page PHP ($withQuestions = true sur les pages de quiz).
- * Expose window.EDUQUEST_SERVER (utilisateur, état de jeu filtré sans secrets, jeton CSRF)
- * puis charge js/server-sync.js qui hydrate le localStorage et renvoie
- * chaque modification vers api/sync.php.
+ * Expose `window.EDUQUEST_SERVER` (mode SQL prioritaire ou secours JS, catalogue SQL,
+ * utilisateur, état de jeu filtré sans secrets, jeton CSRF et questions publiques filtrées)
+ * puis charge `js/server-sync.js`.
  *
- * SÉCURITÉ :
- * - Les questions de questions_bank sont envoyées SANS bonne réponse ni explication :
- *   la correction s'effectue côté serveur via api/quiz.php.
- * - Les clés API / webhooks privés de l'IA ne sont jamais envoyés au navigateur :
- *   les appels IA passent par le proxy serveur api/ai.php.
+ * SÉCURITÉ & PERFORMANCE :
+ * - Les questions de `questions_bank` sont envoyées SANS bonne réponse ni explication :
+ *   la correction s'effectue exclusivement côté serveur via `api/quiz.php`.
+ * - Les paramètres `$onlySubject` et `$onlyLevel` permettent de ne charger que la matière
+ *   ou la classe utile (ex. `map.php?matiere=maths`), réduisant fortement le poids HTML.
+ * - Les clés API / webhooks / jetons n8n ne sont jamais exposés aux élèves ni aux visiteurs.
+ *
+ * @param bool        $withQuestions Inclure les questions publiques SQL dans le pont
+ * @param string|null $onlySubject   Restreindre les questions à une matière (optionnel)
+ * @param string|null $onlyLevel     Restreindre les questions à une classe (optionnel)
+ * @return void
  */
-function eq_head_bridge(bool $withQuestions = false): void
+function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null, ?string $onlyLevel = null): void
 {
     if (!eq_db_ready()) {
-        echo "<script>console.warn('[EDUQUEST] Base de données indisponible : le jeu fonctionne en mode local (tables à créer avec creation_tables.txt).');</script>\n";
+        $fallbackJson = json_encode([
+            'dbMode'      => 'fallback',
+            'apiBase'     => 'api/',
+            'csrf'        => '',
+            'user'        => null,
+            'state'       => new stdClass(),
+            'catalog'     => null,
+            'generatedAt' => eq_ms(),
+            'version'     => EQ_VERSION,
+            'hasServerAi' => false,
+            'questions'   => [],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        echo '<script>window.EDUQUEST_SERVER = ' . $fallbackJson . "; console.warn('[EDUQUEST] Base SQL indisponible : mode secours JS actif (sql/schema.sql).');</script>\n";
         return;
     }
     $user = eq_current_user();
     $isAdmin = $user && eq_is_admin($user);
     $payload = [
+        'dbMode'      => 'sql',
         'apiBase'     => 'api/',
         'csrf'        => $_SESSION['csrf'],
         'user'        => eq_public_user($user),
         'state'       => eq_build_state($user),
+        'catalog'     => eq_catalog_public_payload($isAdmin),
         'generatedAt' => eq_ms(),
         'version'     => EQ_VERSION,
         'hasServerAi' => eq_has_server_ai(),
         'gate'        => eq_gate_public_config($isAdmin),
         // Questions publiques de questions_bank (SANS correct / accepted / exp)
-        'questions'   => $withQuestions ? eq_bank_questions_public() : [],
+        'questions'   => $withQuestions ? eq_bank_questions_public($onlySubject, $onlyLevel) : [],
     ];
     $json = json_encode(
         $payload,

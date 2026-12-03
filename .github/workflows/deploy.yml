@@ -61,5 +61,8 @@ jobs:
             php -r 'file_put_contents("includes/config.local.json", json_encode(["host" => getenv("DB_HOST"), "port" => (int)(getenv("DB_PORT") ?: 3306), "database" => getenv("DB_NAME"), "username" => getenv("DB_USER"), "password" => getenv("DB_PASSWORD"), "debug" => false])) or exit(1);'
             echo "Configuration MySQL écrite dans includes/config.local.json"
 
+            # Migrations SQL additives et push-safe (ne touche jamais aux réglages modifiés en admin)
+            php outils/migrate.php || echo "::warning::Migration SQL incomplète : vérifiez le journal ci-dessus."
+
             # Vérification de la liaison à la base (le mot de passe n'est jamais affiché)
             php outils/diagnostic.php || echo "::warning::La liaison à la base a échoué : voir le diagnostic ci-dessus."

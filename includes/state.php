@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   STATE.PHP — EDUQUEST v2.1.2 — Correspondance clés localStorage ⇄ tables SQL
+   STATE.PHP — EDUQUEST v3.0.0 — Correspondance clés localStorage ⇄ tables SQL
    -----------------------------------------------------------------------------
    SÉCURITÉ & ANTI-TRICHE :
    - Les clés API et webhooks IA privés ne sont JAMAIS renvoyés aux élèves / visiteurs
@@ -128,9 +128,22 @@ function eq_set_global(string $cle, ?string $valeur): void
     $GLOBALS['eq_global_cache'][$cle] = $valeur;
 }
 
-/** Lit un réglage de siteConfig (configuration du panneau admin). */
+/**
+ * Lit un réglage global du site en priorité depuis la table SQL `configuration_site`
+ * (fusionnée avec `admin_data.siteConfig`), avec repli sur `$default`.
+ *
+ * @param string $key     Nom de la clé (ex. 'allowRegistration', 'title')
+ * @param mixed  $default Valeur par défaut si absente
+ * @return mixed
+ */
 function eq_site_config(string $key, $default = null)
 {
+    if (function_exists('eq_catalog_get_site_config')) {
+        $cfg = eq_catalog_get_site_config();
+        if (array_key_exists($key, $cfg)) {
+            return $cfg[$key];
+        }
+    }
     $data = eq_get_global_json('admin_data');
     if (
         is_array($data) && isset($data['siteConfig']) && is_array($data['siteConfig'])
@@ -141,32 +154,23 @@ function eq_site_config(string $key, $default = null)
     return $default;
 }
 
-/** Indique si au moins un fournisseur IA distant ou webhook Make est actif côté serveur. */
+/**
+ * Indique si au moins un fournisseur IA distant ou webhook n8n est actif côté serveur.
+ *
+ * @return bool
+ */
 function eq_has_server_ai(): bool
 {
+    if (function_exists('eq_n8n_get_active_providers')) {
+        $cfg = eq_n8n_get_active_providers();
+        return !empty($cfg['providers']);
+    }
     $data = eq_get_global_json('admin_data');
     if (!is_array($data) || !isset($data['aiConfig']) || !is_array($data['aiConfig'])) {
         return false;
     }
     $ai = $data['aiConfig'];
-    if (!empty($ai['generateWebhookUrl']) && is_string($ai['generateWebhookUrl'])) {
-        return true;
-    }
-    if (isset($ai['providers']) && is_array($ai['providers'])) {
-        foreach ($ai['providers'] as $p) {
-            if (!is_array($p) || (isset($p['enabled']) && $p['enabled'] === false)) {
-                continue;
-            }
-            $type = (string)($p['type'] ?? '');
-            if ($type === 'gemini' && (!empty($p['apiKey']) || !empty($p['endpoint']))) {
-                return true;
-            }
-            if (!empty($p['endpoint'])) {
-                return true;
-            }
-        }
-    }
-    return false;
+    return !empty($ai['generateWebhookUrl']) && is_string($ai['generateWebhookUrl']);
 }
 
 /**
@@ -228,20 +232,31 @@ function eq_sanitize_admin_data_for_client(string $rawJson, bool $isAdmin): stri
     $data = eq_normalize_admin_data_objects($data);
     if (isset($data->aiConfig) && $data->aiConfig instanceof stdClass) {
         if (!$isAdmin) {
-            // Les élèves / visiteurs ne voient jamais les URLs de webhooks privés ni les clés API
+            // Les élèves / visiteurs ne voient jamais les URLs de webhooks n8n ni les clés/jetons
             $data->aiConfig->generateWebhookUrl = '';
             $data->aiConfig->validateWebhookUrl = '';
+            $data->aiConfig->n8nAuthToken = '';
+        } elseif (!empty($data->aiConfig->n8nAuthToken) && is_string($data->aiConfig->n8nAuthToken)) {
+            $data->aiConfig->n8nAuthToken = EQ_SECRET_MASK;
         }
         if (isset($data->aiConfig->providers) && is_array($data->aiConfig->providers)) {
             foreach ($data->aiConfig->providers as $p) {
                 if (!($p instanceof stdClass)) {
                     continue;
                 }
+                if (isset($p->type) && $p->type === 'make_webhook') {
+                    $p->type = 'n8n_webhook';
+                }
                 $hasKey = !empty($p->apiKey) && is_string($p->apiKey);
+                $hasToken = !empty($p->authToken) && is_string($p->authToken);
                 if ($isAdmin) {
                     $p->apiKey = $hasKey ? EQ_SECRET_MASK : '';
+                    if (property_exists($p, 'authToken')) {
+                        $p->authToken = $hasToken ? EQ_SECRET_MASK : '';
+                    }
                 } else {
                     $p->apiKey = '';
+                    $p->authToken = '';
                     $p->endpoint = '';
                     $p->validateEndpoint = '';
                 }
@@ -251,9 +266,21 @@ function eq_sanitize_admin_data_for_client(string $rawJson, bool $isAdmin): stri
     return (string)json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 }
 
-/** Ajoute une entrée horodatée au journal d'audit côté serveur (résistant à la falsification client). */
-function eq_append_server_audit(string $actor, string $action, string $detail = ''): void
+/**
+ * Ajoute une entrée horodatée au journal d'audit côté serveur (`logs_audit` SQL +
+ * miroir rétrocompatible `configuration_globale.admin_audit` borné à 100 entrées).
+ *
+ * @param string $actor    Acteur (e-mail ou identifiant)
+ * @param string $action   Code d'action
+ * @param string $detail   Détail descriptif
+ * @param bool   $writeSql true pour insérer également dans la table SQL `logs_audit`
+ * @return void
+ */
+function eq_append_server_audit(string $actor, string $action, string $detail = '', bool $writeSql = true): void
 {
+    if ($writeSql && function_exists('eq_log_audit_sql_only')) {
+        eq_log_audit_sql_only($actor, $action, $detail);
+    }
     try {
         $log = eq_get_global_json('admin_audit');
         if (!is_array($log)) {
@@ -929,28 +956,48 @@ function eq_save_admin_key(string $key, ?string $value): bool
         }
         $dataObj = eq_normalize_admin_data_objects($dataObj);
 
-        // Préserve les clés API existantes si l'interface admin renvoie le marqueur __SERVER_SECRET__
+        // Préserve les clés API et jetons n8n existants si l'interface admin renvoie __SERVER_SECRET__
         $oldData = eq_get_global_json('admin_data');
         $oldKeysById = [];
+        $oldTokensById = [];
+        $oldGlobalN8nToken = (is_array($oldData) && !empty($oldData['aiConfig']['n8nAuthToken']) && is_string($oldData['aiConfig']['n8nAuthToken']))
+            ? $oldData['aiConfig']['n8nAuthToken']
+            : '';
         if (is_array($oldData) && isset($oldData['aiConfig']['providers']) && is_array($oldData['aiConfig']['providers'])) {
             foreach ($oldData['aiConfig']['providers'] as $op) {
-                if (is_array($op) && !empty($op['id']) && !empty($op['apiKey']) && is_string($op['apiKey'])) {
-                    $oldKeysById[(string)$op['id']] = $op['apiKey'];
+                if (!is_array($op) || empty($op['id'])) {
+                    continue;
+                }
+                $oid = (string)$op['id'];
+                if (!empty($op['apiKey']) && is_string($op['apiKey'])) {
+                    $oldKeysById[$oid] = $op['apiKey'];
+                }
+                if (!empty($op['authToken']) && is_string($op['authToken'])) {
+                    $oldTokensById[$oid] = $op['authToken'];
                 }
             }
         }
-        if (
-            isset($dataObj->aiConfig) && $dataObj->aiConfig instanceof stdClass
-            && isset($dataObj->aiConfig->providers) && is_array($dataObj->aiConfig->providers)
-        ) {
-            foreach ($dataObj->aiConfig->providers as $np) {
-                if (!($np instanceof stdClass)) {
-                    continue;
-                }
-                $pid = isset($np->id) ? (string)$np->id : '';
-                $sentKey = isset($np->apiKey) ? (string)$np->apiKey : '';
-                if ($sentKey === EQ_SECRET_MASK && isset($oldKeysById[$pid])) {
-                    $np->apiKey = $oldKeysById[$pid];
+        if (isset($dataObj->aiConfig) && $dataObj->aiConfig instanceof stdClass) {
+            if (isset($dataObj->aiConfig->n8nAuthToken) && (string)$dataObj->aiConfig->n8nAuthToken === EQ_SECRET_MASK) {
+                $dataObj->aiConfig->n8nAuthToken = $oldGlobalN8nToken;
+            }
+            if (isset($dataObj->aiConfig->providers) && is_array($dataObj->aiConfig->providers)) {
+                foreach ($dataObj->aiConfig->providers as $np) {
+                    if (!($np instanceof stdClass)) {
+                        continue;
+                    }
+                    if (isset($np->type) && $np->type === 'make_webhook') {
+                        $np->type = 'n8n_webhook';
+                    }
+                    $pid = isset($np->id) ? (string)$np->id : '';
+                    $sentKey = isset($np->apiKey) ? (string)$np->apiKey : '';
+                    if ($sentKey === EQ_SECRET_MASK && isset($oldKeysById[$pid])) {
+                        $np->apiKey = $oldKeysById[$pid];
+                    }
+                    $sentToken = isset($np->authToken) ? (string)$np->authToken : '';
+                    if ($sentToken === EQ_SECRET_MASK && isset($oldTokensById[$pid])) {
+                        $np->authToken = $oldTokensById[$pid];
+                    }
                 }
             }
         }
@@ -958,33 +1005,9 @@ function eq_save_admin_key(string $key, ?string $value): bool
 
         eq_set_global('admin_data', $value);
         $data = json_decode($value, true);
-        // Copies lisibles dans configuration_site / configuration_ia (clés API masquées dans configuration_ia)
-        if (is_array($data)) {
-            foreach (['siteConfig' => 'configuration_site', 'aiConfig' => 'configuration_ia'] as $field => $table) {
-                if (!isset($data[$field]) || !is_array($data[$field])) {
-                    continue;
-                }
-                foreach ($data[$field] as $cle => $v) {
-                    if (strlen((string)$cle) > 100) {
-                        continue;
-                    }
-                    if ($field === 'aiConfig' && $cle === 'providers' && is_array($v)) {
-                        $v = array_map(static function ($p) {
-                            if (!is_array($p)) {
-                                return $p;
-                            }
-                            $p['apiKey'] = !empty($p['apiKey']) ? '***' : '';
-                            return $p;
-                        }, $v);
-                    }
-                    $str = is_bool($v) ? ($v ? 'true' : 'false') : (is_scalar($v) ? (string)$v : json_encode($v, JSON_UNESCAPED_UNICODE));
-                    try {
-                        eq_upsert($table, ['cle' => (string)$cle, 'valeur' => (string)$str, 'modifie_le' => eq_now()], ['cle'], ['valeur', 'modifie_le']);
-                    } catch (Throwable $e) {
-                        // Table miroir optionnelle
-                    }
-                }
-            }
+        // Synchronisation push-safe vers les tables SQL dédiées (modifie_par_admin = 1)
+        if (is_array($data) && function_exists('eq_catalog_sync_from_admin_data')) {
+            eq_catalog_sync_from_admin_data($data);
         }
         return true;
     }

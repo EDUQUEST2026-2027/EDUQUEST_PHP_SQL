@@ -1,34 +1,49 @@
 <?php
 /* =============================================================================
-   QUESTIONS.PHP — EDUQUEST v2.1.2 — Lecture & correction SERVEUR (questions_bank)
+   QUESTIONS.PHP — EDUQUEST v3.0.0 — Banque SQL prioritaire & correction SERVEUR
    -----------------------------------------------------------------------------
    SÉCURITÉ DES RÉPONSES :
    - Les questions envoyées au navigateur (eq_bank_questions_public) ne contiennent
      JAMAIS bonne_reponse, correct, accepted ni explication.
    - La correction (eq_bank_grade_answer / eq_grade_lesson_server) s'exécute
      exclusivement côté serveur via api/quiz.php ou api/ai.php, avec tolérance
-     orthographique (normalisation diacritiques + Levenshtein UTF-8) alignée
-     sur js/quiz-engine.js.
+     orthographique (normalisation diacritiques + Levenshtein UTF-8).
+
+   GESTION SQL-FIRST & n8n (v3.0.0) :
+   - Lecture filtrable (matière / classe / filière) sur colonnes explicites (sans SELECT *).
+   - CRUD administrateur complet + déduplication par empreinte SHA-1 (`question_hash`).
+   - Persistance directe des questions générées par n8n ou importées du secours JS.
    ============================================================================= */
+
+declare(strict_types=1);
 
 const EQ_BANK_MAX_QUESTIONS = 3000;
 
-/** Décode un champ JSON array (ou une liste « a | b | c ») en tableau de chaînes. */
+/**
+ * Décode un champ JSON array (ou une liste séparée par « | ») en tableau de chaînes propres.
+ *
+ * @param mixed $raw Valeur brute issue de SQL ou JSON
+ * @return string[]
+ */
 function eq_bank_list($raw): array
 {
     if ($raw === null || $raw === '') {
         return [];
     }
-    $decoded = json_decode((string)$raw, true);
-    if (!is_array($decoded)) {
-        $decoded = preg_split('/\s*\|\s*/', (string)$raw);
+    if (is_array($raw)) {
+        $decoded = $raw;
+    } else {
+        $decoded = json_decode((string)$raw, true);
+        if (!is_array($decoded)) {
+            $decoded = preg_split('/\s*\|\s*/', (string)$raw);
+        }
     }
     if (!is_array($decoded)) {
         return [];
     }
     $out = [];
     foreach ($decoded as $item) {
-        if (is_array($item)) { // ex. [{"texte": "…"}] : on garde la première valeur textuelle
+        if (is_array($item)) {
             $item = current(array_filter($item, 'is_scalar'));
         }
         if (is_scalar($item) && trim((string)$item) !== '') {
@@ -38,15 +53,24 @@ function eq_bank_list($raw): array
     return $out;
 }
 
-/** Normalise une chaîne en minuscules UTF-8 sans espaces superflus en début/fin. */
+/**
+ * Normalise une chaîne en minuscules UTF-8 sans espaces superflus.
+ *
+ * @param string $s Chaîne brute
+ * @return string
+ */
 function eq_bank_norm(string $s): string
 {
     $s = trim($s);
-    $s = function_exists('mb_strtolower') ? mb_strtolower($s, 'UTF-8') : strtolower($s);
-    return $s;
+    return function_exists('mb_strtolower') ? mb_strtolower($s, 'UTF-8') : strtolower($s);
 }
 
-/** Normalise une réponse texte (minuscules, sans accents, espaces compacts) comme QuizEngine.normalize. */
+/**
+ * Normalise une réponse texte (minuscules, sans accents, espaces compacts) comme QuizEngine.normalize.
+ *
+ * @param string $s Réponse brute
+ * @return string
+ */
 function eq_bank_normalize_answer(string $s): string
 {
     $s = eq_bank_norm($s);
@@ -57,35 +81,12 @@ function eq_bank_normalize_answer(string $s): string
         }
     } else {
         $map = [
-            'à' => 'a',
-            'â' => 'a',
-            'ä' => 'a',
-            'á' => 'a',
-            'ã' => 'a',
-            'å' => 'a',
-            'é' => 'e',
-            'è' => 'e',
-            'ê' => 'e',
-            'ë' => 'e',
-            'î' => 'i',
-            'ï' => 'i',
-            'ì' => 'i',
-            'í' => 'i',
-            'ô' => 'o',
-            'ö' => 'o',
-            'ò' => 'o',
-            'ó' => 'o',
-            'õ' => 'o',
-            'ù' => 'u',
-            'û' => 'u',
-            'ü' => 'u',
-            'ú' => 'u',
-            'ç' => 'c',
-            'ñ' => 'n',
-            'ÿ' => 'y',
-            'ý' => 'y',
-            'œ' => 'oe',
-            'æ' => 'ae',
+            'à' => 'a', 'â' => 'a', 'ä' => 'a', 'á' => 'a', 'ã' => 'a', 'å' => 'a',
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'î' => 'i', 'ï' => 'i', 'ì' => 'i', 'í' => 'i',
+            'ô' => 'o', 'ö' => 'o', 'ò' => 'o', 'ó' => 'o', 'õ' => 'o',
+            'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ú' => 'u',
+            'ç' => 'c', 'ñ' => 'n', 'ÿ' => 'y', 'ý' => 'y', 'œ' => 'oe', 'æ' => 'ae',
         ];
         $s = strtr($s, $map);
     }
@@ -93,7 +94,13 @@ function eq_bank_normalize_answer(string $s): string
     return trim($s);
 }
 
-/** Distance de Levenshtein UTF-8 (bornée à 255 caractères pour éviter toute lenteur). */
+/**
+ * Calcule la distance de Levenshtein UTF-8 (bornée à 255 caractères).
+ *
+ * @param string $a Chaîne 1
+ * @param string $b Chaîne 2
+ * @return int Distance d'édition
+ */
 function eq_bank_levenshtein(string $a, string $b): int
 {
     if ($a === $b) {
@@ -127,7 +134,13 @@ function eq_bank_levenshtein(string $a, string $b): int
     return $v0[$lenB];
 }
 
-/** Comparaison tolérante identique à QuizEngine.isFuzzyMatch. */
+/**
+ * Comparaison orthographique tolérante identique à QuizEngine.isFuzzyMatch.
+ *
+ * @param string $expected Réponse attendue
+ * @param string $given    Réponse saisie par l'élève
+ * @return bool
+ */
 function eq_bank_fuzzy_match(string $expected, string $given): bool
 {
     $e = eq_bank_normalize_answer($expected);
@@ -143,12 +156,16 @@ function eq_bank_fuzzy_match(string $expected, string $given): bool
     return eq_bank_levenshtein($e, $g) <= $maxDist;
 }
 
-/** Normalise une difficulté (1 = Fondamentaux, 2 = Application, 3 = Approfondissement). */
+/**
+ * Normalise une difficulté sur l'échelle 1..3 (Fondamentaux / Application / Approfondissement).
+ *
+ * @param mixed $raw Entier ou libellé texte
+ * @return int 1, 2 ou 3
+ */
 function eq_bank_normalize_difficulty($raw): int
 {
     if (is_numeric($raw)) {
-        $n = (int)$raw;
-        return max(1, min(3, $n));
+        return max(1, min(3, (int)$raw));
     }
     $s = eq_bank_norm((string)$raw);
     if (in_array($s, ['facile', 'easy', 'debutant', 'remediation', 'consolidation', '1'], true)) {
@@ -160,9 +177,17 @@ function eq_bank_normalize_difficulty($raw): int
     return 2;
 }
 
-/** Décode un JSON arbitraire (objet ou tableau) ou renvoie null. */
-function eq_bank_json($raw)
+/**
+ * Décode un JSON arbitraire (objet ou tableau) ou renvoie null.
+ *
+ * @param mixed $raw Chaîne JSON ou tableau
+ * @return array|null
+ */
+function eq_bank_json($raw): ?array
 {
+    if (is_array($raw)) {
+        return $raw;
+    }
     if ($raw === null || $raw === '') {
         return null;
     }
@@ -170,7 +195,26 @@ function eq_bank_json($raw)
     return is_array($decoded) ? $decoded : null;
 }
 
-/** Convertit une ligne de questions_bank en leçon COMPLÈTE (usage serveur uniquement). */
+/**
+ * Calcule l'empreinte SHA-1 anti-doublon d'une question (`matiere|level|enonce_normalise`).
+ *
+ * @param string $matiere Identifiant de matière
+ * @param string $level   Identifiant de classe
+ * @param string $enonce  Énoncé de la question
+ * @return string Empreinte SHA-1 de 40 caractères hexadécimaux
+ */
+function eq_question_hash(string $matiere, string $level, string $enonce): string
+{
+    $normQ = eq_bank_norm((string)preg_replace('/\s+/u', ' ', trim($enonce)));
+    return sha1(eq_bank_norm($matiere) . '|' . eq_bank_norm($level) . '|' . $normQ);
+}
+
+/**
+ * Convertit une ligne SQL de `questions_bank` en leçon COMPLÈTE (usage serveur uniquement).
+ *
+ * @param array<string, mixed> $r Ligne SQL
+ * @return array<string, mixed>|null Leçon prête pour correction ou projection publique
+ */
 function eq_bank_to_lesson(array $r): ?array
 {
     $q = trim((string)($r['enonce'] ?? ''));
@@ -186,7 +230,7 @@ function eq_bank_to_lesson(array $r): ?array
         'hint'       => trim((string)($r['indice'] ?? '')),
         'exp'        => trim((string)($r['explication'] ?? '')),
         'bankId'     => (int)($r['id'] ?? 0),
-        'source'     => 'questions_bank',
+        'source'     => !empty($r['source']) ? (string)$r['source'] : 'questions_bank',
     ];
     if (!empty($r['filiere'])) {
         $base['filiere'] = eq_bank_norm((string)$r['filiere']);
@@ -208,8 +252,7 @@ function eq_bank_to_lesson(array $r): ?array
     if (in_array($type, ['texte_a_trous', 'texte-a-trous', 'trous', 'fill_blank'], true)) {
         $blanksRaw = eq_bank_json($answer);
         if (!is_array($blanksRaw)) {
-            $parts = eq_bank_list($answer);
-            $blanksRaw = array_map(static fn($v) => [$v], $parts);
+            $blanksRaw = array_map(static fn($v) => [$v], eq_bank_list($answer));
         }
         $blanks = [];
         foreach ($blanksRaw as $b) {
@@ -221,12 +264,11 @@ function eq_bank_to_lesson(array $r): ?array
         if (!$blanks) {
             return null;
         }
-        $distractors = eq_bank_list($r['options'] ?? null);
         return $base + [
             'type'           => 'texte_a_trous',
             'textWithBlanks' => $q,
             'blanks'         => $blanks,
-            'distractors'    => $distractors,
+            'distractors'    => eq_bank_list($r['options'] ?? null),
         ];
     }
 
@@ -282,12 +324,10 @@ function eq_bank_to_lesson(array $r): ?array
         if (count($cleanPairs) < 2) {
             return null;
         }
-        $items = array_keys($cleanPairs);
-        $targets = array_values($cleanPairs);
         return $base + [
             'type'    => 'drag_and_drop',
-            'items'   => $items,
-            'targets' => $targets,
+            'items'   => array_keys($cleanPairs),
+            'targets' => array_values($cleanPairs),
             'pairs'   => $cleanPairs,
         ];
     }
@@ -314,11 +354,11 @@ function eq_bank_to_lesson(array $r): ?array
             break;
         }
     }
-    if ($correct === null && preg_match('/^[A-Za-z]$/', $answer)) {   // « B » → 2e option
+    if ($correct === null && preg_match('/^[A-Za-z]$/', $answer)) {
         $idx = ord(strtoupper($answer)) - ord('A');
         $correct = $idx < count($opts) ? $idx : null;
     }
-    if ($correct === null && ctype_digit($answer) && (int)$answer < count($opts)) { // index 0-based
+    if ($correct === null && ctype_digit($answer) && (int)$answer < count($opts)) {
         $correct = (int)$answer;
     }
     if ($correct === null) {
@@ -329,7 +369,10 @@ function eq_bank_to_lesson(array $r): ?array
 
 /**
  * Retire les champs de réponse d'une leçon avant envoi au navigateur.
- * La correction se fait ensuite via POST api/quiz.php { action: 'check', bankId, answer }.
+ * La correction se fait côté serveur via POST api/quiz.php { action: 'check', bankId, answer }.
+ *
+ * @param array<string, mixed> $lesson Leçon complète serveur
+ * @return array<string, mixed> Leçon publique expurgée
  */
 function eq_lesson_to_public(array $lesson): array
 {
@@ -362,7 +405,6 @@ function eq_lesson_to_public(array $lesson): array
     } elseif ($type === 'drag_and_drop') {
         $public['items'] = is_array($lesson['items'] ?? null) ? array_values($lesson['items']) : [];
         $targets = is_array($lesson['targets'] ?? null) ? array_values($lesson['targets']) : [];
-        // Mélange déterministe des cibles pour ne pas révéler les paires par position
         if (count($targets) > 1) {
             usort($targets, static fn($a, $b) => strcmp(md5($a . ':' . ($lesson['bankId'] ?? 0)), md5($b . ':' . ($lesson['bankId'] ?? 0))));
         }
@@ -372,19 +414,47 @@ function eq_lesson_to_public(array $lesson): array
 }
 
 /**
- * Questions actives de questions_bank prêtes pour le navigateur :
- * AUCUNE bonne réponse ni explication n'est exposée dans le HTML / JS.
- * @return array<int, array{m: string, l: string, q: array}>
+ * Retourne les questions actives de `questions_bank` prêtes pour le navigateur
+ * (SANS aucune bonne réponse ni explication), avec filtrage optionnel pour limiter la bande passante.
+ *
+ * @param string|null $matiere Filtre matière optionnel (ex. 'maths')
+ * @param string|null $level   Filtre classe optionnel (ex. '6eme')
+ * @param string|null $filiere Filtre filière optionnel (retourne 'all', NULL ou la filière demandée)
+ * @param int         $limit   Plafond de lignes retournées
+ * @return array<int, array{m: string, l: string, q: array<string, mixed>}>
  */
-function eq_bank_questions_public(): array
+function eq_bank_questions_public(?string $matiere = null, ?string $level = null, ?string $filiere = null, int $limit = EQ_BANK_MAX_QUESTIONS): array
 {
-    try {
-        $rows = eq_query(
-            'SELECT * FROM questions_bank WHERE actif = 1 ORDER BY matiere, level, difficulte, id LIMIT ' . EQ_BANK_MAX_QUESTIONS
-        )->fetchAll();
-    } catch (Throwable $e) {
-        return []; // table absente : le jeu garde ses questions intégrées
+    $limit = max(1, min(EQ_BANK_MAX_QUESTIONS, $limit));
+    $where = ['actif = 1'];
+    $params = [];
+
+    if ($matiere !== null && trim($matiere) !== '' && preg_match('/^[a-zA-Z0-9_-]{1,100}$/', trim($matiere))) {
+        $where[] = 'matiere = ?';
+        $params[] = trim($matiere);
     }
+    if ($level !== null && trim($level) !== '' && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', trim($level))) {
+        $where[] = 'level = ?';
+        $params[] = trim($level);
+    }
+    if ($filiere !== null && trim($filiere) !== '' && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', trim($filiere))) {
+        $where[] = "(filiere IS NULL OR filiere = '' OR filiere = 'all' OR filiere = ?)";
+        $params[] = eq_bank_norm($filiere);
+    }
+
+    $hasV3Cols = eq_column_exists('questions_bank', 'ordre') && eq_column_exists('questions_bank', 'source');
+    $cols = $hasV3Cols
+        ? 'id, matiere, level, filiere, chapitre, difficulte, type, enonce, options, bonne_reponse, reponses_acceptees, explication, indice, source, ordre'
+        : 'id, matiere, level, filiere, chapitre, difficulte, type, enonce, options, bonne_reponse, reponses_acceptees, explication, indice';
+    $orderSql = $hasV3Cols ? 'ORDER BY matiere, level, ordre ASC, difficulte ASC, id ASC' : 'ORDER BY matiere, level, difficulte ASC, id ASC';
+
+    try {
+        $sql = 'SELECT ' . $cols . ' FROM questions_bank WHERE ' . implode(' AND ', $where) . ' ' . $orderSql . ' LIMIT ' . $limit;
+        $rows = eq_query($sql, $params)->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
+
     $out = [];
     foreach ($rows as $r) {
         $lesson = eq_bank_to_lesson($r);
@@ -405,9 +475,415 @@ function eq_bank_questions(): array
     return eq_bank_questions_public();
 }
 
+/* ---------------------------------------------------------------------------
+   CRUD & PERSISTANCE SQL (PANNEAU ADMIN, GÉNÉRATION n8n & IMPORT JS)
+   --------------------------------------------------------------------------- */
+
+/**
+ * Convertit une leçon normalisée (issue de n8n, du panel admin ou du JS) en ligne prête
+ * pour `INSERT/UPDATE` dans `questions_bank` (prend en charge les 6 formats de quiz).
+ *
+ * @param array<string, mixed> $lesson Leçon structurée
+ * @param array<string, mixed> $meta   Métadonnées : matiere, level, filiere, chapitre, difficulte, source, cree_par, ordre, actif
+ * @return array<string, mixed>|null Colonnes SQL normalisées ou null si invalide
+ */
+function eq_bank_lesson_to_row(array $lesson, array $meta = []): ?array
+{
+    $matiere = eq_str_sub(trim((string)($meta['matiere'] ?? $lesson['matiere'] ?? $lesson['subjectId'] ?? '')), 0, 100);
+    $level = eq_str_sub(trim((string)($meta['level'] ?? $lesson['level'] ?? $lesson['niveau'] ?? '')), 0, 50);
+    if ($matiere === '' || $level === '' || !preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $matiere) || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $level)) {
+        return null;
+    }
+
+    $sanitized = function_exists('eq_n8n_sanitize_lesson')
+        ? eq_n8n_sanitize_lesson($lesson, 0, false)
+        : $lesson;
+    if (!is_array($sanitized) || empty($sanitized['q'])) {
+        return null;
+    }
+
+    $type = (string)$sanitized['type'];
+    $enonce = eq_str_sub(trim((string)$sanitized['q']), 0, 4000);
+    $optionsSql = null;
+    $bonneReponseSql = null;
+    $acceptedSql = null;
+
+    if ($type === 'qcm') {
+        $opts = is_array($sanitized['opts'] ?? null) ? array_values($sanitized['opts']) : [];
+        $correctIdx = isset($sanitized['correct']) ? (int)$sanitized['correct'] : -1;
+        if (count($opts) < 2 || $correctIdx < 0 || $correctIdx >= count($opts)) {
+            return null;
+        }
+        $optionsSql = json_encode($opts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $bonneReponseSql = (string)$opts[$correctIdx];
+    } elseif ($type === 'vrai_faux') {
+        if (!array_key_exists('correct', $sanitized) || !is_bool($sanitized['correct'])) {
+            return null;
+        }
+        $bonneReponseSql = $sanitized['correct'] ? 'vrai' : 'faux';
+    } elseif ($type === 'reponse_courte') {
+        $acc = is_array($sanitized['accepted'] ?? null) ? array_values($sanitized['accepted']) : [];
+        if (!$acc) {
+            return null;
+        }
+        $bonneReponseSql = (string)$acc[0];
+        $acceptedSql = json_encode($acc, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } elseif ($type === 'texte_a_trous') {
+        $blanks = is_array($sanitized['blanks'] ?? null) ? array_values($sanitized['blanks']) : [];
+        if (!$blanks) {
+            return null;
+        }
+        $enonce = eq_str_sub(trim((string)($sanitized['textWithBlanks'] ?? $enonce)), 0, 4000);
+        $bonneReponseSql = json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $distractors = is_array($sanitized['distractors'] ?? null) ? array_values($sanitized['distractors']) : [];
+        $optionsSql = $distractors ? json_encode($distractors, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+    } elseif ($type === 'texte_a_choix') {
+        $choices = is_array($sanitized['choices'] ?? null) ? array_values($sanitized['choices']) : [];
+        $blanks = is_array($sanitized['blanks'] ?? null) ? array_values($sanitized['blanks']) : [];
+        if (!$choices || count($choices) !== count($blanks)) {
+            return null;
+        }
+        $enonce = eq_str_sub(trim((string)($sanitized['textWithBlanks'] ?? $enonce)), 0, 4000);
+        $optionsSql = json_encode($choices, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $bonneReponseSql = json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } elseif ($type === 'drag_and_drop') {
+        $pairs = is_array($sanitized['pairs'] ?? null) ? $sanitized['pairs'] : [];
+        if (count($pairs) < 2) {
+            return null;
+        }
+        $bonneReponseSql = json_encode($pairs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } else {
+        return null;
+    }
+
+    $filiereRaw = trim((string)($meta['filiere'] ?? $lesson['filiere'] ?? ''));
+    $filiere = ($filiereRaw !== '' && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $filiereRaw)) ? eq_bank_norm($filiereRaw) : null;
+    $chapitre = eq_str_sub(trim((string)($meta['chapitre'] ?? $sanitized['chapter'] ?? $sanitized['title'] ?? '')), 0, 150);
+    $sourceRaw = trim((string)($meta['source'] ?? 'manual'));
+    $source = in_array($sourceRaw, ['manual', 'n8n', 'ai', 'import_js'], true) ? $sourceRaw : 'manual';
+
+    return [
+        'matiere'            => $matiere,
+        'level'              => $level,
+        'filiere'            => $filiere,
+        'chapitre'           => $chapitre !== '' ? $chapitre : null,
+        'difficulte'         => eq_bank_normalize_difficulty($meta['difficulte'] ?? $sanitized['difficulty'] ?? 1),
+        'type'               => $type,
+        'enonce'             => $enonce,
+        'options'            => $optionsSql,
+        'bonne_reponse'      => $bonneReponseSql,
+        'reponses_acceptees' => $acceptedSql,
+        'explication'        => eq_str_sub(trim((string)($meta['explication'] ?? $sanitized['exp'] ?? '')), 0, 2000) ?: null,
+        'indice'             => eq_str_sub(trim((string)($meta['indice'] ?? $sanitized['hint'] ?? '')), 0, 255) ?: null,
+        'source'             => $source,
+        'question_hash'      => eq_question_hash($matiere, $level, $enonce),
+        'ordre'              => max(0, min(99999, (int)($meta['ordre'] ?? 0))),
+        'cree_par'           => isset($meta['cree_par']) && $meta['cree_par'] !== '' ? eq_str_sub(trim((string)$meta['cree_par']), 0, 191) : null,
+        'actif'              => array_key_exists('actif', $meta) ? (!empty($meta['actif']) ? 1 : 0) : 1,
+    ];
+}
+
+/**
+ * Insère une question dans `questions_bank` avec déduplication automatique via `question_hash`.
+ *
+ * @param array<string, mixed> $row         Ligne issue de eq_bank_lesson_to_row()
+ * @param bool                 $deduplicate Si true, retourne l'ID existant en cas de doublon
+ * @return array{ok: bool, id: int, duplicate: bool, error: ?string}
+ */
+function eq_bank_insert_question(array $row, bool $deduplicate = true): array
+{
+    if (!eq_table_exists('questions_bank')) {
+        return ['ok' => false, 'id' => 0, 'duplicate' => false, 'error' => 'Table questions_bank absente.'];
+    }
+    $hasV3Cols = eq_column_exists('questions_bank', 'question_hash') && eq_column_exists('questions_bank', 'source');
+    $hash = (string)($row['question_hash'] ?? eq_question_hash((string)$row['matiere'], (string)$row['level'], (string)$row['enonce']));
+
+    if ($deduplicate && $hasV3Cols) {
+        try {
+            $existingId = eq_query('SELECT id FROM questions_bank WHERE question_hash = ? LIMIT 1', [$hash])->fetchColumn();
+            if ($existingId !== false) {
+                return ['ok' => true, 'id' => (int)$existingId, 'duplicate' => true, 'error' => null];
+            }
+        } catch (Throwable $e) {
+            // Poursuit l'insertion
+        }
+    }
+
+    $now = eq_now();
+    try {
+        if ($hasV3Cols) {
+            eq_query(
+                'INSERT INTO questions_bank '
+                . '(matiere, level, filiere, chapitre, difficulte, type, enonce, options, bonne_reponse, reponses_acceptees, explication, indice, source, question_hash, ordre, cree_par, actif, cree_le, modifie_le) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $row['matiere'],
+                    $row['level'],
+                    $row['filiere'] ?? null,
+                    $row['chapitre'] ?? null,
+                    (int)($row['difficulte'] ?? 1),
+                    $row['type'] ?? 'qcm',
+                    $row['enonce'],
+                    $row['options'] ?? null,
+                    $row['bonne_reponse'] ?? null,
+                    $row['reponses_acceptees'] ?? null,
+                    $row['explication'] ?? null,
+                    $row['indice'] ?? null,
+                    $row['source'] ?? 'manual',
+                    $deduplicate ? $hash : null,
+                    (int)($row['ordre'] ?? 0),
+                    $row['cree_par'] ?? null,
+                    isset($row['actif']) ? (int)$row['actif'] : 1,
+                    $now,
+                    $now,
+                ]
+            );
+        } else {
+            eq_query(
+                'INSERT INTO questions_bank '
+                . '(matiere, level, filiere, chapitre, difficulte, type, enonce, options, bonne_reponse, reponses_acceptees, explication, indice, actif, cree_le, modifie_le) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $row['matiere'],
+                    $row['level'],
+                    $row['filiere'] ?? null,
+                    $row['chapitre'] ?? null,
+                    (int)($row['difficulte'] ?? 1),
+                    $row['type'] ?? 'qcm',
+                    $row['enonce'],
+                    $row['options'] ?? null,
+                    $row['bonne_reponse'] ?? null,
+                    $row['reponses_acceptees'] ?? null,
+                    $row['explication'] ?? null,
+                    $row['indice'] ?? null,
+                    isset($row['actif']) ? (int)$row['actif'] : 1,
+                    $now,
+                    $now,
+                ]
+            );
+        }
+        return ['ok' => true, 'id' => (int)eq_pdo()->lastInsertId(), 'duplicate' => false, 'error' => null];
+    } catch (Throwable $e) {
+        if ($deduplicate && $hasV3Cols && str_contains($e->getMessage(), '1062')) {
+            $existingId = (int)(eq_query('SELECT id FROM questions_bank WHERE question_hash = ? LIMIT 1', [$hash])->fetchColumn() ?: 0);
+            return ['ok' => $existingId > 0, 'id' => $existingId, 'duplicate' => true, 'error' => null];
+        }
+        return ['ok' => false, 'id' => 0, 'duplicate' => false, 'error' => 'Erreur SQL lors de l\'insertion.'];
+    }
+}
+
+/**
+ * Met à jour une question existante dans `questions_bank`.
+ *
+ * @param int                  $id  Identifiant de la question
+ * @param array<string, mixed> $row Ligne normalisée issue de eq_bank_lesson_to_row()
+ * @return array{ok: bool, id: int, error: ?string}
+ */
+function eq_bank_update_question(int $id, array $row): array
+{
+    if ($id <= 0 || !eq_table_exists('questions_bank')) {
+        return ['ok' => false, 'id' => 0, 'error' => 'Question introuvable.'];
+    }
+    $hasV3Cols = eq_column_exists('questions_bank', 'question_hash') && eq_column_exists('questions_bank', 'ordre');
+    $now = eq_now();
+    try {
+        if ($hasV3Cols) {
+            $hash = (string)($row['question_hash'] ?? eq_question_hash((string)$row['matiere'], (string)$row['level'], (string)$row['enonce']));
+            // Vérifie qu'une autre ligne ne possède pas déjà le même hash
+            $clash = eq_query('SELECT id FROM questions_bank WHERE question_hash = ? AND id <> ? LIMIT 1', [$hash, $id])->fetchColumn();
+            if ($clash !== false) {
+                return ['ok' => false, 'id' => $id, 'error' => 'Une question identique existe déjà dans la base SQL (#'.$clash.').'];
+            }
+            eq_query(
+                'UPDATE questions_bank SET '
+                . 'matiere = ?, level = ?, filiere = ?, chapitre = ?, difficulte = ?, type = ?, enonce = ?, '
+                . 'options = ?, bonne_reponse = ?, reponses_acceptees = ?, explication = ?, indice = ?, '
+                . 'question_hash = ?, ordre = ?, actif = ?, modifie_le = ? WHERE id = ?',
+                [
+                    $row['matiere'],
+                    $row['level'],
+                    $row['filiere'] ?? null,
+                    $row['chapitre'] ?? null,
+                    (int)($row['difficulte'] ?? 1),
+                    $row['type'] ?? 'qcm',
+                    $row['enonce'],
+                    $row['options'] ?? null,
+                    $row['bonne_reponse'] ?? null,
+                    $row['reponses_acceptees'] ?? null,
+                    $row['explication'] ?? null,
+                    $row['indice'] ?? null,
+                    $hash,
+                    (int)($row['ordre'] ?? 0),
+                    isset($row['actif']) ? (int)$row['actif'] : 1,
+                    $now,
+                    $id,
+                ]
+            );
+        } else {
+            eq_query(
+                'UPDATE questions_bank SET '
+                . 'matiere = ?, level = ?, filiere = ?, chapitre = ?, difficulte = ?, type = ?, enonce = ?, '
+                . 'options = ?, bonne_reponse = ?, reponses_acceptees = ?, explication = ?, indice = ?, '
+                . 'actif = ?, modifie_le = ? WHERE id = ?',
+                [
+                    $row['matiere'],
+                    $row['level'],
+                    $row['filiere'] ?? null,
+                    $row['chapitre'] ?? null,
+                    (int)($row['difficulte'] ?? 1),
+                    $row['type'] ?? 'qcm',
+                    $row['enonce'],
+                    $row['options'] ?? null,
+                    $row['bonne_reponse'] ?? null,
+                    $row['reponses_acceptees'] ?? null,
+                    $row['explication'] ?? null,
+                    $row['indice'] ?? null,
+                    isset($row['actif']) ? (int)$row['actif'] : 1,
+                    $now,
+                    $id,
+                ]
+            );
+        }
+        return ['ok' => true, 'id' => $id, 'error' => null];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'id' => $id, 'error' => 'Erreur SQL lors de la mise à jour.'];
+    }
+}
+
+/**
+ * Supprime définitivement une question de `questions_bank`.
+ *
+ * @param int $id Identifiant SQL
+ * @return bool
+ */
+function eq_bank_delete_question(int $id): bool
+{
+    if ($id <= 0 || !eq_table_exists('questions_bank')) {
+        return false;
+    }
+    return eq_query('DELETE FROM questions_bank WHERE id = ?', [$id])->rowCount() > 0;
+}
+
+/**
+ * Active ou désactive une question dans `questions_bank` sans la supprimer.
+ *
+ * @param int  $id     Identifiant SQL
+ * @param bool $active Nouvel état actif
+ * @return bool
+ */
+function eq_bank_toggle_question(int $id, bool $active): bool
+{
+    if ($id <= 0 || !eq_table_exists('questions_bank')) {
+        return false;
+    }
+    return eq_query(
+        'UPDATE questions_bank SET actif = ?, modifie_le = ? WHERE id = ?',
+        [$active ? 1 : 0, eq_now(), $id]
+    )->rowCount() > 0;
+}
+
+/**
+ * Liste paginée et filtrable de `questions_bank` pour le panneau d'administration
+ * (inclut les réponses et explications, réservée aux admins).
+ *
+ * @param array<string, mixed> $filters Filtres : matiere, level, filiere, type, source, actif, q
+ * @param int                  $limit   Nombre de lignes par page (1..200)
+ * @param int                  $offset  Décalage de pagination
+ * @return array{items: array<int, array<string, mixed>>, total: int, stats: array<string, int>}
+ */
+function eq_bank_list_admin(array $filters = [], int $limit = 50, int $offset = 0): array
+{
+    if (!eq_table_exists('questions_bank')) {
+        return ['items' => [], 'total' => 0, 'stats' => ['total' => 0, 'active' => 0, 'n8n' => 0, 'manual' => 0]];
+    }
+    $limit = max(1, min(200, $limit));
+    $offset = max(0, $offset);
+    $hasV3Cols = eq_column_exists('questions_bank', 'source');
+
+    $where = [];
+    $params = [];
+    if (!empty($filters['matiere']) && is_string($filters['matiere'])) {
+        $where[] = 'matiere = ?';
+        $params[] = trim($filters['matiere']);
+    }
+    if (!empty($filters['level']) && is_string($filters['level'])) {
+        $where[] = 'level = ?';
+        $params[] = trim($filters['level']);
+    }
+    if (!empty($filters['filiere']) && is_string($filters['filiere'])) {
+        $where[] = 'filiere = ?';
+        $params[] = eq_bank_norm($filters['filiere']);
+    }
+    if (!empty($filters['type']) && is_string($filters['type'])) {
+        $where[] = 'type = ?';
+        $params[] = eq_bank_norm($filters['type']);
+    }
+    if ($hasV3Cols && !empty($filters['source']) && is_string($filters['source'])) {
+        $where[] = 'source = ?';
+        $params[] = eq_bank_norm($filters['source']);
+    }
+    if (isset($filters['actif']) && ($filters['actif'] === '0' || $filters['actif'] === '1')) {
+        $where[] = 'actif = ?';
+        $params[] = (int)$filters['actif'];
+    }
+    if (!empty($filters['q']) && is_string($filters['q'])) {
+        $like = '%' . trim($filters['q']) . '%';
+        $where[] = '(enonce LIKE ? OR chapitre LIKE ? OR bonne_reponse LIKE ? OR explication LIKE ?)';
+        array_push($params, $like, $like, $like, $like);
+    }
+
+    $whereSql = $where ? (' WHERE ' . implode(' AND ', $where)) : '';
+    $cols = $hasV3Cols
+        ? 'id, matiere, level, filiere, chapitre, difficulte, type, enonce, options, bonne_reponse, reponses_acceptees, explication, indice, source, ordre, cree_par, actif, cree_le, modifie_le'
+        : 'id, matiere, level, filiere, chapitre, difficulte, type, enonce, options, bonne_reponse, reponses_acceptees, explication, indice, actif, cree_le, modifie_le';
+
+    try {
+        $total = (int)eq_query('SELECT COUNT(*) FROM questions_bank' . $whereSql, $params)->fetchColumn();
+        $rows = eq_query(
+            'SELECT ' . $cols . ' FROM questions_bank' . $whereSql . ' ORDER BY id DESC LIMIT ' . $limit . ' OFFSET ' . $offset,
+            $params
+        )->fetchAll();
+
+        foreach ($rows as &$r) {
+            $r['id'] = (int)$r['id'];
+            $r['difficulte'] = (int)$r['difficulte'];
+            $r['actif'] = (bool)$r['actif'];
+            $r['ordre'] = isset($r['ordre']) ? (int)$r['ordre'] : 0;
+            $r['source'] = $r['source'] ?? 'manual';
+            $r['lesson'] = eq_bank_to_lesson($r);
+        }
+        unset($r);
+
+        $statSql = $hasV3Cols
+            ? "SELECT COUNT(*) AS total, SUM(CASE WHEN actif = 1 THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN source IN ('n8n','ai') THEN 1 ELSE 0 END) AS n8n, SUM(CASE WHEN source = 'manual' THEN 1 ELSE 0 END) AS manual FROM questions_bank"
+            : 'SELECT COUNT(*) AS total, SUM(CASE WHEN actif = 1 THEN 1 ELSE 0 END) AS active, 0 AS n8n, COUNT(*) AS manual FROM questions_bank';
+        $stRow = eq_query($statSql)->fetch() ?: [];
+
+        return [
+            'items' => $rows,
+            'total' => $total,
+            'stats' => [
+                'total'  => (int)($stRow['total'] ?? 0),
+                'active' => (int)($stRow['active'] ?? 0),
+                'n8n'    => (int)($stRow['n8n'] ?? 0),
+                'manual' => (int)($stRow['manual'] ?? 0),
+            ],
+        ];
+    } catch (Throwable $e) {
+        return ['items' => [], 'total' => 0, 'stats' => ['total' => 0, 'active' => 0, 'n8n' => 0, 'manual' => 0]];
+    }
+}
+
+/* ---------------------------------------------------------------------------
+   CORRECTION SERVEUR SÉCURISÉE
+   --------------------------------------------------------------------------- */
+
 /**
  * Corrige une réponse soumise contre une leçon complète (côté serveur uniquement).
- * @return array{isCorrect: bool, explanation: string, answerKey: array}
+ *
+ * @param array<string, mixed> $lesson    Leçon complète (incluant correct/accepted/blanks/pairs)
+ * @param mixed                $submitted Réponse transmise par le navigateur
+ * @return array{isCorrect: bool, explanation: string, answerKey: array<string, mixed>}
  */
 function eq_grade_lesson_server(array $lesson, $submitted): array
 {
@@ -499,8 +975,11 @@ function eq_grade_lesson_server(array $lesson, $submitted): array
 }
 
 /**
- * Charge une question par son identifiant dans questions_bank et corrige la réponse côté serveur.
- * @return array{isCorrect: bool, explanation: string, answerKey: array}|null
+ * Charge une question active par son ID dans `questions_bank` et corrige la réponse côté serveur.
+ *
+ * @param int   $bankId    Identifiant SQL dans `questions_bank`
+ * @param mixed $submitted Réponse transmise par le navigateur
+ * @return array{isCorrect: bool, explanation: string, answerKey: array<string, mixed>}|null
  */
 function eq_bank_grade_answer(int $bankId, $submitted): ?array
 {
@@ -509,7 +988,8 @@ function eq_bank_grade_answer(int $bankId, $submitted): ?array
     }
     try {
         $row = eq_query(
-            'SELECT * FROM questions_bank WHERE id = ? AND actif = 1',
+            'SELECT id, matiere, level, filiere, chapitre, difficulte, type, enonce, options, bonne_reponse, reponses_acceptees, explication, indice '
+            . 'FROM questions_bank WHERE id = ? AND actif = 1',
             [$bankId]
         )->fetch();
     } catch (Throwable $e) {

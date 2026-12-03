@@ -1,11 +1,14 @@
 <?php
 /* =============================================================================
-   MAP.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   MAP.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Carte interactive d'une matière : parcours 1 → 100 niveaux, sélecteur
    d'avatar, Options sur place, expulsion hors programme et quiz adaptatif.
-   eq_head_bridge(true) charge l'état du joueur + les questions publiques SQL.
+   eq_head_bridge(true, $eqMapSubject) charge uniquement la matière active.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+$eqMapSubject = (isset($_GET['matiere']) && is_string($_GET['matiere']) && preg_match('/^[a-zA-Z0-9_-]{1,100}$/', trim($_GET['matiere'])))
+    ? trim($_GET['matiere'])
+    : null;
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -16,7 +19,7 @@ require __DIR__ . '/includes/bootstrap.php';
 
 <head>
     <meta charset="UTF-8">
-    <?php eq_head_bridge(true); ?>
+    <?php eq_head_bridge(true, $eqMapSubject); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Explore les îles du savoir — EDUQUEST</title>
     <meta name="description"
@@ -274,7 +277,7 @@ require __DIR__ . '/includes/bootstrap.php';
     </div>
 
     <footer>
-        <div class="footer">Version 2.1.2</div>
+        <div class="footer">Version <?= eq_e(EQ_VERSION) ?></div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
                 onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a>
         </div>

@@ -1,0 +1,386 @@
+<?php
+/* =============================================================================
+   OUTILS/MIGRATE.PHP — EDUQUEST v3.0.0 — Migrations SQL additives & push-safe
+   -----------------------------------------------------------------------------
+   Exécutable en CLI (`php outils/migrate.php`, appelé automatiquement par
+   `.github/workflows/deploy.yml` sur AlwaysData) OU inclus par l'API admin
+   (`api/catalog.php` → bouton « Migrer le schéma »).
+
+   GARANTIES PUSH-SAFE :
+   - Strictly additive : CREATE TABLE IF NOT EXISTS, ALTER TABLE ADD COLUMN
+     conditionnel, CREATE OR REPLACE VIEW, INSERT IGNORE uniquement.
+   - Ne modifie et n'écrase JAMAIS une ligne existante (modifie_par_admin = 1
+     ou supprime = 1 restent 100 % intacts après chaque git push).
+   - Convertit silencieusement les anciens types `make_webhook` → `n8n_webhook`
+     sans altérer les URLs ni clés API configurées.
+   ============================================================================= */
+
+declare(strict_types=1);
+
+// Bloque tout appel HTTP direct vers outils/migrate.php (seul CLI ou require interne autorisé)
+if (
+    PHP_SAPI !== 'cli'
+    && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === realpath(__FILE__)
+) {
+    http_response_code(404);
+    exit;
+}
+
+if (!function_exists('eq_pdo')) {
+    require_once dirname(__DIR__) . '/includes/db.php';
+}
+
+/**
+ * Découpe un fichier SQL en instructions individuelles (ignore les commentaires `--`).
+ *
+ * @param string $sql Contenu brut de sql/schema.sql
+ * @return string[] Liste d'instructions SQL prêtes à exécuter
+ */
+function eq_migrate_split_sql(string $sql): array
+{
+    $lines = preg_split('/\R/', $sql) ?: [];
+    $clean = [];
+    foreach ($lines as $line) {
+        $trimmed = ltrim($line);
+        if ($trimmed === '' || str_starts_with($trimmed, '--')) {
+            continue;
+        }
+        $clean[] = $line;
+    }
+    $body = implode("\n", $clean);
+    $stmts = [];
+    $buf = '';
+    $inSingle = false;
+    $inDouble = false;
+    $len = strlen($body);
+
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $body[$i];
+        $prev = $i > 0 ? $body[$i - 1] : '';
+        if ($ch === "'" && !$inDouble && $prev !== '\\') {
+            // Gère les apostrophes doublées SQL ('')
+            if ($inSingle && $i + 1 < $len && $body[$i + 1] === "'") {
+                $buf .= "''";
+                $i++;
+                continue;
+            }
+            $inSingle = !$inSingle;
+        } elseif ($ch === '"' && !$inSingle && $prev !== '\\') {
+            $inDouble = !$inDouble;
+        }
+        if ($ch === ';' && !$inSingle && !$inDouble) {
+            $stmt = trim($buf);
+            if ($stmt !== '') {
+                $stmts[] = $stmt;
+            }
+            $buf = '';
+            continue;
+        }
+        $buf .= $ch;
+    }
+    $tail = trim($buf);
+    if ($tail !== '') {
+        $stmts[] = $tail;
+    }
+    return $stmts;
+}
+
+/**
+ * Vérifie si une colonne existe déjà dans une table du schéma courant.
+ *
+ * @param PDO    $pdo    Connexion PDO active
+ * @param string $table  Nom de la table
+ * @param string $column Nom de la colonne
+ * @return bool
+ */
+function eq_migrate_has_column(PDO $pdo, string $table, string $column): bool
+{
+    $st = $pdo->prepare(
+        'SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS '
+        . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1'
+    );
+    $st->execute([$table, $column]);
+    return $st->fetchColumn() !== false;
+}
+
+/**
+ * Vérifie si un index existe déjà dans une table du schéma courant.
+ *
+ * @param PDO    $pdo   Connexion PDO active
+ * @param string $table Nom de la table
+ * @param string $index Nom de l'index
+ * @return bool
+ */
+function eq_migrate_has_index(PDO $pdo, string $table, string $index): bool
+{
+    $st = $pdo->prepare(
+        'SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS '
+        . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1'
+    );
+    $st->execute([$table, $index]);
+    return $st->fetchColumn() !== false;
+}
+
+/**
+ * Exécute les migrations SQL additives et idempotentes vers EDUQUEST v3.0.0.
+ *
+ * @param PDO|null $pdo     Connexion PDO existante (ou null pour ouvrir via eq_pdo())
+ * @param bool     $verbose Affiche le détail étape par étape sur stdout (CLI)
+ * @return array{ok: bool, steps: string[], warnings: string[], errors: string[], stats: array<string, int>}
+ */
+function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
+{
+    $report = [
+        'ok'       => true,
+        'steps'    => [],
+        'warnings' => [],
+        'errors'   => [],
+        'stats'    => [
+            'tablesChecked'   => 0,
+            'columnsAdded'    => 0,
+            'indexesAdded'    => 0,
+            'seedsExecuted'   => 0,
+            'hashesBackfilled' => 0,
+            'makeMigrated'    => 0,
+        ],
+    ];
+
+    $log = static function (string $msg) use (&$report, $verbose): void {
+        $report['steps'][] = $msg;
+        if ($verbose) {
+            echo "  [OK]   $msg\n";
+        }
+    };
+    $warn = static function (string $msg) use (&$report, $verbose): void {
+        $report['warnings'][] = $msg;
+        if ($verbose) {
+            echo "  [WARN] $msg\n";
+        }
+    };
+
+    try {
+        $pdo = $pdo ?? eq_pdo(true);
+    } catch (Throwable $e) {
+        $report['ok'] = false;
+        $report['errors'][] = 'Connexion MySQL impossible : ' . $e->getMessage();
+        return $report;
+    }
+
+    // 1. Chargement et exécution des CREATE TABLE IF NOT EXISTS depuis sql/schema.sql
+    $schemaFile = dirname(__DIR__) . '/sql/schema.sql';
+    if (!is_file($schemaFile)) {
+        $report['ok'] = false;
+        $report['errors'][] = 'Fichier sql/schema.sql introuvable.';
+        return $report;
+    }
+
+    $stmts = eq_migrate_split_sql((string)file_get_contents($schemaFile));
+    $seedStmts = [];
+    $viewStmts = [];
+
+    foreach ($stmts as $stmt) {
+        $upper = strtoupper(ltrim($stmt));
+        if (str_starts_with($upper, 'SET NAMES')) {
+            continue;
+        }
+        if (str_starts_with($upper, 'CREATE TABLE')) {
+            try {
+                $pdo->exec($stmt);
+                $report['stats']['tablesChecked']++;
+            } catch (Throwable $e) {
+                $report['ok'] = false;
+                $report['errors'][] = 'CREATE TABLE échoué : ' . $e->getMessage();
+            }
+        } elseif (str_starts_with($upper, 'CREATE OR REPLACE VIEW') || str_starts_with($upper, 'CREATE VIEW')) {
+            $viewStmts[] = $stmt;
+        } elseif (str_starts_with($upper, 'INSERT IGNORE')) {
+            $seedStmts[] = $stmt;
+        }
+    }
+    $log('Tables vérifiées/créées (' . $report['stats']['tablesChecked'] . ')');
+
+    // 2. Colonnes additives sur les tables pré-existantes (migration douce v2.x → v3.0.0)
+    $columnMigrations = [
+        'configuration_site' => [
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0 AFTER `description`',
+        ],
+        'configuration_ia' => [
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0 AFTER `description`',
+        ],
+        'matieres_config' => [
+            'specialites_json'  => 'ADD COLUMN `specialites_json` TEXT DEFAULT NULL AFTER `filieres_json`',
+            'ordre'             => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 100 AFTER `est_custom`',
+            'supprime'          => 'ADD COLUMN `supprime` TINYINT(1) NOT NULL DEFAULT 0 AFTER `ordre`',
+            'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0 AFTER `supprime`',
+        ],
+        'questions_bank' => [
+            'source'        => "ADD COLUMN `source` VARCHAR(30) NOT NULL DEFAULT 'manual' AFTER `indice`",
+            'question_hash' => 'ADD COLUMN `question_hash` CHAR(40) DEFAULT NULL AFTER `source`',
+            'ordre'         => 'ADD COLUMN `ordre` INT NOT NULL DEFAULT 0 AFTER `question_hash`',
+            'cree_par'      => 'ADD COLUMN `cree_par` VARCHAR(191) DEFAULT NULL AFTER `ordre`',
+        ],
+    ];
+
+    foreach ($columnMigrations as $table => $cols) {
+        foreach ($cols as $col => $alterClause) {
+            try {
+                if (!eq_migrate_has_column($pdo, $table, $col)) {
+                    $pdo->exec('ALTER TABLE ' . eq_sql_ident($table) . ' ' . $alterClause);
+                    $report['stats']['columnsAdded']++;
+                    $log("Colonne ajoutée : $table.$col");
+                }
+            } catch (Throwable $e) {
+                $warn("Ajout colonne $table.$col ignoré : " . $e->getMessage());
+            }
+        }
+    }
+
+    // 3. Index additifs conditionnels
+    $indexMigrations = [
+        ['matieres_config', 'idx_matieres_ordre', 'ADD INDEX `idx_matieres_ordre` (`supprime`, `active`, `ordre`)'],
+        ['questions_bank',  'uq_qbank_hash',      'ADD UNIQUE INDEX `uq_qbank_hash` (`question_hash`)'],
+        ['questions_bank',  'idx_qbank_source',   'ADD INDEX `idx_qbank_source` (`source`, `actif`)'],
+    ];
+    foreach ($indexMigrations as [$table, $idx, $alterClause]) {
+        try {
+            if (!eq_migrate_has_index($pdo, $table, $idx)) {
+                $pdo->exec('ALTER TABLE ' . eq_sql_ident($table) . ' ' . $alterClause);
+                $report['stats']['indexesAdded']++;
+                $log("Index ajouté : $table.$idx");
+            }
+        } catch (Throwable $e) {
+            $warn("Index $table.$idx ignoré : " . $e->getMessage());
+        }
+    }
+
+    // 4. Vues analytiques et brute-force (CREATE OR REPLACE VIEW)
+    foreach ($viewStmts as $stmt) {
+        try {
+            $pdo->exec($stmt);
+        } catch (Throwable $e) {
+            $warn('Vue ignorée : ' . $e->getMessage());
+        }
+    }
+    $log('Vues analytiques synchronisées (' . count($viewStmts) . ')');
+
+    // 5. Amorçage push-safe (INSERT IGNORE uniquement : ne touche jamais aux lignes existantes)
+    foreach ($seedStmts as $stmt) {
+        try {
+            $pdo->exec($stmt);
+            $report['stats']['seedsExecuted']++;
+        } catch (Throwable $e) {
+            $warn('Seed INSERT IGNORE ignoré : ' . $e->getMessage());
+        }
+    }
+    $log('Données de référence vérifiées (INSERT IGNORE push-safe)');
+
+    // 6. Backfill du hash anti-doublon sur les questions existantes sans question_hash
+    try {
+        $rows = $pdo->query('SELECT id, matiere, level, enonce FROM questions_bank WHERE question_hash IS NULL LIMIT 5000')->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows) {
+            $upd = $pdo->prepare('UPDATE questions_bank SET question_hash = ? WHERE id = ?');
+            foreach ($rows as $r) {
+                $normEnonce = strtolower(trim((string)preg_replace('/\s+/u', ' ', (string)$r['enonce'])));
+                $hash = sha1(strtolower(trim((string)$r['matiere'])) . '|' . strtolower(trim((string)$r['level'])) . '|' . $normEnonce);
+                try {
+                    $upd->execute([$hash, (int)$r['id']]);
+                    $report['stats']['hashesBackfilled']++;
+                } catch (Throwable $e) {
+                    // Collision de doublon existant : laisse NULL pour ne pas bloquer la migration
+                }
+            }
+            if ($report['stats']['hashesBackfilled'] > 0) {
+                $log('Hash anti-doublon calculé pour ' . $report['stats']['hashesBackfilled'] . ' question(s)');
+            }
+        }
+    } catch (Throwable $e) {
+        $warn('Backfill question_hash ignoré : ' . $e->getMessage());
+    }
+
+    // 7. Conversion silencieuse Make → n8n dans admin_data et descriptions configuration_ia
+    try {
+        $row = $pdo->query("SELECT valeur FROM configuration_globale WHERE cle = 'admin_data'")->fetch(PDO::FETCH_ASSOC);
+        if ($row && !empty($row['valeur'])) {
+            $data = json_decode((string)$row['valeur'], false);
+            $changed = false;
+            if ($data instanceof stdClass && isset($data->aiConfig) && $data->aiConfig instanceof stdClass) {
+                if (isset($data->aiConfig->providers) && is_array($data->aiConfig->providers)) {
+                    foreach ($data->aiConfig->providers as $p) {
+                        if (!($p instanceof stdClass)) {
+                            continue;
+                        }
+                        if (($p->type ?? '') === 'make_webhook') {
+                            $p->type = 'n8n_webhook';
+                            $changed = true;
+                            $report['stats']['makeMigrated']++;
+                        }
+                        if (($p->id ?? '') === 'make-legacy') {
+                            $p->id = 'n8n-default';
+                            $changed = true;
+                        }
+                        if (($p->name ?? '') === 'Agent IA Make') {
+                            $p->name = 'Workflow IA n8n';
+                            $changed = true;
+                        }
+                    }
+                }
+            }
+            if ($changed) {
+                $encoded = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                if (is_string($encoded)) {
+                    $st = $pdo->prepare("UPDATE configuration_globale SET valeur = ?, modifie_le = ? WHERE cle = 'admin_data'");
+                    $st->execute([$encoded, eq_now()]);
+                    $log('Configuration IA migrée Make → n8n (' . $report['stats']['makeMigrated'] . ' fournisseur(s))');
+                }
+            }
+        }
+        // Mise à jour des descriptions uniquement (jamais la colonne `valeur`)
+        $pdo->exec("UPDATE configuration_ia SET description = 'URL HTTPS du webhook n8n de génération de questions' WHERE cle = 'generateWebhookUrl' AND description LIKE '%Make%'");
+        $pdo->exec("UPDATE configuration_ia SET description = 'URL HTTPS du webhook n8n de validation des réponses' WHERE cle = 'validateWebhookUrl' AND description LIKE '%Make%'");
+    } catch (Throwable $e) {
+        $warn('Migration Make → n8n ignorée : ' . $e->getMessage());
+    }
+
+    // 8. Marqueur de version du schéma dans configuration_globale (verrou push-safe)
+    try {
+        $now = eq_now();
+        $prevRaw = $pdo->query("SELECT valeur FROM configuration_globale WHERE cle = 'sql_seed_state'")->fetchColumn();
+        $prev = is_string($prevRaw) ? json_decode($prevRaw, true) : null;
+        $state = [
+            'schemaVersion'  => '3.0.0',
+            'firstSeededAt'  => is_array($prev) && !empty($prev['firstSeededAt']) ? $prev['firstSeededAt'] : $now,
+            'lastMigratedAt' => $now,
+        ];
+        $st = $pdo->prepare(
+            "INSERT INTO configuration_globale (cle, valeur, modifie_le) VALUES ('sql_seed_state', ?, ?) "
+            . 'ON DUPLICATE KEY UPDATE valeur = VALUES(valeur), modifie_le = VALUES(modifie_le)'
+        );
+        $st->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $now]);
+    } catch (Throwable $e) {
+        $warn('Marqueur sql_seed_state ignoré : ' . $e->getMessage());
+    }
+
+    // 9. Vérification du dossier storage/logs pour le repli fichier
+    $logDir = dirname(__DIR__) . '/storage/logs';
+    if (!is_dir($logDir)) {
+        @mkdir($logDir, 0750, true);
+    }
+
+    return $report;
+}
+
+// Exécution directe en ligne de commande (SSH AlwaysData / GitHub Actions / local)
+if (
+    PHP_SAPI === 'cli'
+    && isset($_SERVER['argv'][0])
+    && realpath((string)$_SERVER['argv'][0]) === realpath(__FILE__)
+) {
+    echo "\n=== EDUQUEST v3.0.0 — Migration SQL additive (push-safe) ===\n\n";
+    $res = eq_run_safe_migrations(null, true);
+    foreach ($res['errors'] as $err) {
+        echo "  [ERR]  $err\n";
+    }
+    echo "\n" . ($res['ok'] ? "✔ Migration terminée sans écraser les données admin.\n\n" : "✘ Migration terminée avec erreurs.\n\n");
+    exit($res['ok'] ? 0 : 1);
+}

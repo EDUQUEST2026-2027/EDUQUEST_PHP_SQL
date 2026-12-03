@@ -1,5 +1,5 @@
 # =============================================================================
-# .HTACCESS — EDUQUEST v2.1.2 (Apache 2.4 · AlwaysData / XAMPP · Production)
+# .HTACCESS — EDUQUEST v3.0.0 (Apache 2.4 · AlwaysData / XAMPP · Production)
 # -----------------------------------------------------------------------------
 # 1. Blocage des fichiers et dossiers sensibles (.git, sauvegardes, SQL, docs...)
 # 2. En-têtes de sécurité HTTP (défense en profondeur)
@@ -29,8 +29,8 @@ FileETag MTime Size
     # Bloquer tout fichier ou dossier caché (.git, .github, .vscode, .DS_Store, .env...)
     RewriteRule (^|/)\. - [F,L]
 
-    # Bloquer les dossiers internes / documentation / outils / tests
-    RewriteRule ^(includes|outils|tests|docs|node_modules)(/|$) - [F,L]
+    # Bloquer les dossiers internes / SQL / stockage / documentation / outils / tests
+    RewriteRule ^(includes|outils|sql|storage|tests|docs|node_modules)(/|$) - [F,L]
 
     # Bloquer les fichiers de schéma, archives, tests navigateur et métadonnées dev
     RewriteRule ^(creation_tables\.txt|package\.json|package-lock\.json|composer\.json|composer\.lock|README\.md|CHANGELOG\.md|LICENSE|test\.html|backup-avant-php\.zip)$ - [F,L]

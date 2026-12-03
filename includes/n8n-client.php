@@ -1,0 +1,708 @@
+<?php
+/* =============================================================================
+   N8N-CLIENT.PHP — EDUQUEST v3.0.0 — Client SERVEUR n8n & Multi-IA factorisé
+   -----------------------------------------------------------------------------
+   Remplace intégralement l'ancien connecteur Make par un client n8n moderne,
+   sécurisé anti-SSRF et partagé entre :
+     - `api/ai.php`        (génération temps réel en quiz + validation distante)
+     - `api/questions.php` (génération par lots depuis le panneau admin → SQL)
+
+   FONCTIONNALITÉS :
+   - En-tête HTTP secret configurable en admin (ex. `X-N8N-Token` ou `Authorization`).
+   - Support complet des réponses n8n unitaires (`{ lesson }` / objet direct) et
+     par lots (`{ questions: [...] }` / `{ lessons: [...] }` / tableau JSON).
+   - Validation stricte des 6 formats de quiz EDUQUEST (`qcm`, `vrai_faux`,
+     `reponse_courte`, `texte_a_trous`, `texte_a_choix`, `drag_and_drop`).
+   - Alias silencieux `make_webhook` → `n8n_webhook` pour zéro rupture sur bases v2.
+   ============================================================================= */
+
+declare(strict_types=1);
+
+/**
+ * Protection anti-SSRF stricte : n'autorise que les URL HTTPS publiques.
+ * Rejette HTTP, localhost, domaines internes (.local/.internal) et IP privées/réservées
+ * (y compris après résolution DNS, empêchant l'accès aux métadonnées cloud 169.254.169.254).
+ *
+ * @param string $url URL du webhook n8n ou endpoint IA
+ * @return bool true si l'URL est sûre pour une requête serveur sortante
+ */
+function eq_n8n_is_safe_url(string $url): bool
+{
+    $url = trim($url);
+    if ($url === '' || strlen($url) > 2048) {
+        return false;
+    }
+    $parts = parse_url($url);
+    if (!is_array($parts)) {
+        return false;
+    }
+    if (strtolower((string)($parts['scheme'] ?? '')) !== 'https') {
+        return false;
+    }
+    $host = strtolower((string)($parts['host'] ?? ''));
+    if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        return false;
+    }
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    }
+    $ips = @gethostbynamel($host);
+    if (!is_array($ips) || count($ips) === 0) {
+        return false;
+    }
+    foreach ($ips as $ip) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Construit les en-têtes d'authentification n8n (en-tête secret configurable en admin).
+ * Sanitize strictement le nom d'en-tête et la valeur contre toute injection CRLF.
+ *
+ * @param array<string, mixed> $provider Configuration du fournisseur
+ * @param array<string, mixed> $aiConfig Configuration IA globale
+ * @return string[] En-têtes HTTP prêts pour cURL / stream_context
+ */
+function eq_n8n_auth_headers(array $provider, array $aiConfig = []): array
+{
+    $headerName = trim((string)($provider['authHeader'] ?? $aiConfig['n8nAuthHeader'] ?? 'X-N8N-Token'));
+    $token = trim((string)($provider['authToken'] ?? $provider['apiKey'] ?? $aiConfig['n8nAuthToken'] ?? ''));
+    if ($token === '' || $token === '__SERVER_SECRET__') {
+        return [];
+    }
+    // Empêche toute injection d'en-tête HTTP
+    $token = str_replace(["\r", "\n"], '', $token);
+    if ($headerName === '' || !preg_match('/^[A-Za-z0-9-]{2,64}$/', $headerName)) {
+        $headerName = 'X-N8N-Token';
+    }
+    if (strcasecmp($headerName, 'Authorization') === 0 && stripos($token, 'Bearer ') !== 0 && stripos($token, 'Basic ') !== 0) {
+        return ['Authorization: Bearer ' . $token];
+    }
+    return [$headerName . ': ' . $token];
+}
+
+/**
+ * Exécute un POST JSON HTTPS sécurisé (anti-SSRF, sans suivi de redirection).
+ *
+ * @param string   $url       URL HTTPS cible
+ * @param array    $payload   Corps JSON à sérialiser
+ * @param string[] $headers   En-têtes HTTP additionnels
+ * @param int      $timeoutMs Délai maximal en millisecondes (borné à 2..30 s)
+ * @return array{ok: bool, status: int, data: ?array, error: ?string}
+ */
+function eq_n8n_http_post(string $url, array $payload, array $headers = [], int $timeoutMs = 8000): array
+{
+    if (!eq_n8n_is_safe_url($url)) {
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'URL refusée (HTTPS public requis).'];
+    }
+    $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if (!is_string($body)) {
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'Échec d\'encodage JSON.'];
+    }
+    $timeoutSec = max(2, min(30, (int)ceil($timeoutMs / 1000)));
+    $allHeaders = array_merge([
+        'Content-Type: application/json',
+        'Accept: application/json',
+        'User-Agent: EDUQUEST/3.0.0',
+    ], $headers);
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $body,
+            CURLOPT_HTTPHEADER     => $allHeaders,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => $timeoutSec,
+            CURLOPT_CONNECTTIMEOUT => min(5, $timeoutSec),
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
+        if (!is_string($resp) || $code < 200 || $code >= 300) {
+            return [
+                'ok'     => false,
+                'status' => $code,
+                'data'   => null,
+                'error'  => $curlErr !== '' ? $curlErr : ("HTTP $code reçu du serveur distant."),
+            ];
+        }
+        $decoded = json_decode($resp, true);
+        if (!is_array($decoded)) {
+            $decoded = eq_n8n_extract_json($resp);
+        }
+        return [
+            'ok'     => is_array($decoded),
+            'status' => $code,
+            'data'   => is_array($decoded) ? $decoded : null,
+            'error'  => is_array($decoded) ? null : 'Réponse JSON invalide.',
+        ];
+    }
+
+    $ctx = stream_context_create([
+        'http' => [
+            'method'          => 'POST',
+            'header'          => implode("\r\n", $allHeaders),
+            'content'         => $body,
+            'timeout'         => $timeoutSec,
+            'follow_location' => 0,
+            'ignore_errors'   => true,
+        ],
+        'ssl' => [
+            'verify_peer'      => true,
+            'verify_peer_name' => true,
+        ],
+    ]);
+    $resp = @file_get_contents($url, false, $ctx);
+    if (!is_string($resp) || $resp === '') {
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'Aucune réponse du serveur distant.'];
+    }
+    $decoded = json_decode($resp, true);
+    if (!is_array($decoded)) {
+        $decoded = eq_n8n_extract_json($resp);
+    }
+    return [
+        'ok'     => is_array($decoded),
+        'status' => 200,
+        'data'   => is_array($decoded) ? $decoded : null,
+        'error'  => is_array($decoded) ? null : 'Réponse JSON invalide.',
+    ];
+}
+
+/**
+ * Extrait un objet ou tableau JSON depuis une réponse texte pouvant contenir
+ * des balises Markdown ```json ... ```.
+ *
+ * @param mixed $raw Réponse brute
+ * @return array|null Données décodées ou null
+ */
+function eq_n8n_extract_json($raw): ?array
+{
+    if (is_array($raw)) {
+        return $raw;
+    }
+    if (!is_string($raw) || trim($raw) === '') {
+        return null;
+    }
+    $txt = trim($raw);
+    if (preg_match('/```(?:json)?\s*([\s\S]*?)```/i', $txt, $m)) {
+        $txt = trim($m[1]);
+    }
+    $decoded = json_decode($txt, true);
+    if (is_array($decoded)) {
+        return $decoded;
+    }
+    // Recherche d'un tableau JSON ou objet JSON intégré
+    $firstObj = strpos($txt, '{');
+    $firstArr = strpos($txt, '[');
+    if ($firstArr !== false && ($firstObj === false || $firstArr < $firstObj)) {
+        $lastArr = strrpos($txt, ']');
+        if ($lastArr !== false && $lastArr > $firstArr) {
+            $decoded = json_decode(substr($txt, $firstArr, $lastArr - $firstArr + 1), true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+    }
+    if ($firstObj !== false) {
+        $lastObj = strrpos($txt, '}');
+        if ($lastObj !== false && $lastObj > $firstObj) {
+            $decoded = json_decode(substr($txt, $firstObj, $lastObj - $firstObj + 1), true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * Charge la configuration IA active (SQL-first) et la liste normalisée des fournisseurs
+ * (n8n_webhook, openai_compatible, gemini). Convertit silencieusement `make_webhook` → `n8n_webhook`.
+ *
+ * @return array{
+ *   providers: array<int, array<string, mixed>>,
+ *   timeout: int,
+ *   strategy: string,
+ *   autoSaveGeneratedToSql: bool,
+ *   sqlOnlyQuestions: bool,
+ *   n8nAuthHeader: string,
+ *   n8nAuthToken: string,
+ *   aiConfig: array<string, mixed>
+ * }
+ */
+function eq_n8n_get_active_providers(): array
+{
+    $ai = function_exists('eq_catalog_get_ai_config')
+        ? eq_catalog_get_ai_config(true)
+        : [];
+    if (!$ai && function_exists('eq_get_global_json')) {
+        $admin = eq_get_global_json('admin_data');
+        $ai = (is_array($admin) && isset($admin['aiConfig']) && is_array($admin['aiConfig'])) ? $admin['aiConfig'] : [];
+    }
+
+    $timeout = max(1000, min(30000, (int)($ai['fetchTimeoutMs'] ?? $ai['timeoutMs'] ?? 8000)));
+    $strategy = (($ai['selectionStrategy'] ?? 'random') === 'round_robin') ? 'round_robin' : 'random';
+    $autoSave = !array_key_exists('autoSaveGeneratedToSql', $ai) || !empty($ai['autoSaveGeneratedToSql']);
+    $sqlOnly = !empty($ai['sqlOnlyQuestions']);
+    $authHeader = trim((string)($ai['n8nAuthHeader'] ?? 'X-N8N-Token')) ?: 'X-N8N-Token';
+    $authToken = trim((string)($ai['n8nAuthToken'] ?? ''));
+
+    $active = [];
+    $seen = [];
+
+    if (isset($ai['providers']) && is_array($ai['providers'])) {
+        foreach ($ai['providers'] as $p) {
+            if (!is_array($p) || (isset($p['enabled']) && $p['enabled'] === false)) {
+                continue;
+            }
+            $type = (string)($p['type'] ?? 'n8n_webhook');
+            if ($type === 'make_webhook') {
+                $type = 'n8n_webhook';
+                $p['type'] = 'n8n_webhook';
+            }
+            if ($type === 'gemini') {
+                $model = preg_replace('/[^a-zA-Z0-9._-]/', '', (string)($p['model'] ?? 'gemini-2.0-flash')) ?: 'gemini-2.0-flash';
+                $ep = trim((string)($p['endpoint'] ?? '')) ?: "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
+                if (empty($p['apiKey']) && empty($p['endpoint'])) {
+                    continue;
+                }
+                $p['endpoint'] = $ep;
+                $active[] = $p;
+                $seen[$ep] = true;
+            } elseif (!empty($p['endpoint'])) {
+                $ep = trim((string)$p['endpoint']);
+                $p['endpoint'] = $ep;
+                $active[] = $p;
+                $seen[$ep] = true;
+            }
+        }
+    }
+
+    $genHook = trim((string)($ai['generateWebhookUrl'] ?? ''));
+    if ($genHook !== '' && !isset($seen[$genHook])) {
+        $active[] = [
+            'id'               => 'n8n-default',
+            'name'             => 'Workflow IA n8n',
+            'type'             => 'n8n_webhook',
+            'endpoint'         => $genHook,
+            'validateEndpoint' => trim((string)($ai['validateWebhookUrl'] ?? '')),
+            'authHeader'       => $authHeader,
+            'authToken'        => $authToken,
+            'weight'           => 1,
+            'enabled'          => true,
+        ];
+    }
+
+    return [
+        'providers'              => $active,
+        'timeout'                => $timeout,
+        'strategy'               => $strategy,
+        'autoSaveGeneratedToSql' => $autoSave,
+        'sqlOnlyQuestions'       => $sqlOnly,
+        'n8nAuthHeader'          => $authHeader,
+        'n8nAuthToken'           => $authToken,
+        'aiConfig'               => $ai,
+    ];
+}
+
+/**
+ * Extrait la liste de leçons brutes depuis une réponse n8n/LLM (unitaire ou lot).
+ *
+ * @param array<string, mixed> $data Données JSON décodées
+ * @return array<int, array<string, mixed>> Liste de leçons brutes
+ */
+function eq_n8n_extract_lessons_list(array $data): array
+{
+    foreach (['questions', 'lessons', 'items', 'data'] as $listKey) {
+        if (isset($data[$listKey]) && is_array($data[$listKey])) {
+            $list = array_values(array_filter($data[$listKey], 'is_array'));
+            if ($list) {
+                return $list;
+            }
+        }
+    }
+    if (isset($data['lesson']) && is_array($data['lesson'])) {
+        return [$data['lesson']];
+    }
+    // Tableau séquentiel direct de questions : [ { q: ... }, ... ]
+    if (array_keys($data) === range(0, count($data) - 1)) {
+        $list = [];
+        foreach ($data as $item) {
+            if (is_array($item)) {
+                $list[] = (isset($item['lesson']) && is_array($item['lesson'])) ? $item['lesson'] : $item;
+            }
+        }
+        if ($list) {
+            return $list;
+        }
+    }
+    return [$data];
+}
+
+/**
+ * Interroge un fournisseur IA (n8n_webhook, openai_compatible ou gemini) pour générer
+ * une question (count = 1) ou un lot de questions (count > 1).
+ *
+ * @param array<string, mixed> $provider  Fournisseur actif issu de eq_n8n_get_active_providers()
+ * @param array<string, mixed> $ctx       Contexte pédagogique (subjectId, subjectName, niveau, filiere, chapitre, difficultyTier, avoidQuestions, index, salt)
+ * @param int                  $timeoutMs Timeout en millisecondes
+ * @param array<string, mixed> $aiConfig  Configuration IA globale (pour l'en-tête secret n8n)
+ * @param int                  $count     Nombre de questions souhaitées (1..20)
+ * @return array{
+ *   lesson: ?array<string, mixed>,
+ *   lessons: array<int, array<string, mixed>>,
+ *   n8nQuestionId: ?string,
+ *   validateEndpoint: string,
+ *   authHeaders: string[],
+ *   error: ?string
+ * }|null
+ */
+function eq_n8n_invoke_provider(array $provider, array $ctx, int $timeoutMs, array $aiConfig = [], int $count = 1): ?array
+{
+    $count = max(1, min(20, $count));
+    $type = (string)($provider['type'] ?? 'n8n_webhook');
+    if ($type === 'make_webhook') {
+        $type = 'n8n_webhook';
+    }
+
+    $tierLabels = [
+        'remediation'       => 'Consolidation (notions fondamentales)',
+        'standard'          => 'Standard (niveau attendu du programme officiel)',
+        'approfondissement' => 'Approfondissement (défi stimulant)',
+    ];
+    $tier = (string)($ctx['difficultyTier'] ?? 'standard');
+    $avoid = array_slice(array_values(array_filter((array)($ctx['avoidQuestions'] ?? []), 'is_string')), -10);
+    $avoidBlock = $avoid ? ("\nQuestions déjà posées à NE PAS répéter :\n- " . implode("\n- ", $avoid)) : '';
+    $chapter = trim((string)($ctx['chapitre'] ?? $ctx['chapter'] ?? ''));
+    $chapterBlock = $chapter !== '' ? ("\nChapitre ciblé : " . eq_str_sub($chapter, 0, 120)) : '';
+    $filiere = trim((string)($ctx['filiere'] ?? ''));
+
+    if ($type === 'n8n_webhook') {
+        $authHeaders = eq_n8n_auth_headers($provider, $aiConfig);
+        $resp = eq_n8n_http_post((string)$provider['endpoint'], [
+            'source'         => 'eduquest',
+            'version'        => defined('EQ_VERSION') ? EQ_VERSION : '3.0.0',
+            'mode'           => $count > 1 ? 'batch' : 'single',
+            'count'          => $count,
+            'subjectId'      => (string)($ctx['subjectId'] ?? ''),
+            'subjectName'    => (string)($ctx['subjectName'] ?? ''),
+            'index'          => (int)($ctx['index'] ?? 0),
+            'niveau'         => (string)($ctx['niveau'] ?? '6eme'),
+            'niveauBand'     => (string)($ctx['niveauBand'] ?? 'college'),
+            'filiere'        => $filiere,
+            'chapitre'       => $chapter,
+            'difficultyTier' => $tier,
+            'type'           => (string)($ctx['type'] ?? ''),
+            'avoidQuestions' => $avoid,
+            'salt'           => (int)($ctx['salt'] ?? 0),
+        ], $authHeaders, $timeoutMs);
+
+        if (!$resp['ok'] || !is_array($resp['data'])) {
+            return null;
+        }
+        $data = $resp['data'];
+        $lessons = eq_n8n_extract_lessons_list($data);
+        return [
+            'lesson'           => $lessons[0] ?? null,
+            'lessons'          => $lessons,
+            'n8nQuestionId'    => isset($data['questionId']) ? (string)$data['questionId'] : null,
+            'validateEndpoint' => trim((string)($provider['validateEndpoint'] ?? '')),
+            'authHeaders'      => $authHeaders,
+            'error'            => null,
+        ];
+    }
+
+    $formatInstr = $count > 1
+        ? "Génère un lot de $count questions pédagogiques distinctes au format JSON : "
+          . '{"questions":[{"type":"qcm","title":"...","q":"...","opts":["A","B","C","D"],"correct":0,"exp":"..."}]}.'
+        : 'Génère UNE question pédagogique rigoureuse, exacte et adaptée au programme scolaire français. '
+          . 'Réponds UNIQUEMENT par un objet JSON valide : '
+          . '{"type":"qcm","title":"...","q":"...","opts":["A","B","C","D"],"correct":0,"exp":"Explication claire en 1-2 phrases."}.';
+
+    $system = 'Tu es un enseignant français expert pour le jeu éducatif EDUQUEST. '
+        . $formatInstr
+        . ' Les 4 options d\'un QCM doivent être distinctes et plausibles, "correct" est l\'indice entier (0..3).';
+
+    $userPrompt = 'Matière : ' . eq_str_sub((string)($ctx['subjectName'] ?? $ctx['subjectId'] ?? 'maths'), 0, 80)
+        . "\nClasse : " . eq_str_sub((string)($ctx['niveau'] ?? '6eme'), 0, 30) . ' (' . eq_str_sub((string)($ctx['niveauBand'] ?? 'college'), 0, 20) . ')'
+        . ($filiere !== '' ? ("\nFilière : " . eq_str_sub($filiere, 0, 40)) : '')
+        . $chapterBlock
+        . "\nNiveau de jeu : " . ((int)($ctx['index'] ?? 0) + 1)
+        . "\nDifficulté adaptative : " . ($tierLabels[$tier] ?? $tierLabels['standard'])
+        . $avoidBlock;
+
+    if ($type === 'openai_compatible') {
+        $headers = [];
+        if (!empty($provider['apiKey'])) {
+            $headers[] = 'Authorization: Bearer ' . str_replace(["\r", "\n"], '', trim((string)$provider['apiKey']));
+        }
+        $resp = eq_n8n_http_post((string)$provider['endpoint'], [
+            'model'           => (string)($provider['model'] ?? 'gpt-4o-mini'),
+            'temperature'     => 0.75,
+            'response_format' => ['type' => 'json_object'],
+            'messages'        => [
+                ['role' => 'system', 'content' => $system],
+                ['role' => 'user', 'content' => $userPrompt],
+            ],
+        ], $headers, $timeoutMs);
+        $content = $resp['data']['choices'][0]['message']['content'] ?? null;
+        $parsed = eq_n8n_extract_json($content);
+        if (!$parsed) {
+            return null;
+        }
+        $lessons = eq_n8n_extract_lessons_list($parsed);
+        return [
+            'lesson'           => $lessons[0] ?? null,
+            'lessons'          => $lessons,
+            'n8nQuestionId'    => null,
+            'validateEndpoint' => '',
+            'authHeaders'      => [],
+            'error'            => null,
+        ];
+    }
+
+    if ($type === 'gemini') {
+        $headers = [];
+        if (!empty($provider['apiKey'])) {
+            $headers[] = 'x-goog-api-key: ' . str_replace(["\r", "\n"], '', trim((string)$provider['apiKey']));
+        }
+        $resp = eq_n8n_http_post((string)$provider['endpoint'], [
+            'system_instruction' => ['parts' => [['text' => $system]]],
+            'contents'           => [['role' => 'user', 'parts' => [['text' => $userPrompt]]]],
+            'generationConfig'   => [
+                'temperature'      => 0.75,
+                'responseMimeType' => 'application/json',
+            ],
+        ], $headers, $timeoutMs);
+        $content = $resp['data']['candidates'][0]['content']['parts'][0]['text'] ?? null;
+        $parsed = eq_n8n_extract_json($content);
+        if (!$parsed) {
+            return null;
+        }
+        $lessons = eq_n8n_extract_lessons_list($parsed);
+        return [
+            'lesson'           => $lessons[0] ?? null,
+            'lessons'          => $lessons,
+            'n8nQuestionId'    => null,
+            'validateEndpoint' => '',
+            'authHeaders'      => [],
+            'error'            => null,
+        ];
+    }
+
+    return null;
+}
+
+/**
+ * Valide et normalise une leçon renvoyée par n8n ou un fournisseur LLM avant
+ * mise en coffre-fort session ou persistance dans `questions_bank`.
+ * Prend en charge les 6 formats officiels EDUQUEST.
+ *
+ * @param array<string, mixed> $lesson             Leçon brute
+ * @param int                  $levelIndex         Index de niveau (pour le titre par défaut)
+ * @param bool                 $hasRemoteValidator true si un webhook n8n valide la réponse à distance
+ * @return array<string, mixed>|null Leçon normalisée ou null si invalide
+ */
+function eq_n8n_sanitize_lesson(array $lesson, int $levelIndex = 0, bool $hasRemoteValidator = false): ?array
+{
+    $rawType = strtolower(trim((string)($lesson['type'] ?? 'qcm'))) ?: 'qcm';
+    $typeAliases = [
+        'vrai-faux' => 'vrai_faux', 'vraifaux' => 'vrai_faux', 'vf' => 'vrai_faux', 'true_false' => 'vrai_faux', 'boolean' => 'vrai_faux',
+        'ouvert' => 'reponse_courte', 'open' => 'reponse_courte', 'courte' => 'reponse_courte', 'short' => 'reponse_courte',
+        'texte-a-trous' => 'texte_a_trous', 'trous' => 'texte_a_trous', 'fill_blank' => 'texte_a_trous',
+        'texte-a-choix' => 'texte_a_choix', 'choix_deroulant' => 'texte_a_choix', 'dropdown' => 'texte_a_choix',
+        'drag-and-drop' => 'drag_and_drop', 'association' => 'drag_and_drop', 'matching' => 'drag_and_drop',
+    ];
+    $type = $typeAliases[$rawType] ?? $rawType;
+
+    $q = trim((string)($lesson['q'] ?? $lesson['enonce'] ?? $lesson['textWithBlanks'] ?? ''));
+    if ($q === '' || eq_str_len($q) > 2000) {
+        return null;
+    }
+
+    $clean = [
+        'type'       => $type,
+        'title'      => trim((string)($lesson['title'] ?? $lesson['chapitre'] ?? '')) ?: ('Niveau ' . ($levelIndex + 1)),
+        'chapter'    => trim((string)($lesson['chapter'] ?? $lesson['chapitre'] ?? '')),
+        'difficulty' => function_exists('eq_bank_normalize_difficulty')
+            ? eq_bank_normalize_difficulty($lesson['difficulty'] ?? $lesson['difficulte'] ?? 1)
+            : max(1, min(3, (int)($lesson['difficulty'] ?? 1))),
+        'q'          => $q,
+        'hint'       => trim((string)($lesson['hint'] ?? $lesson['indice'] ?? '')),
+        'exp'        => trim((string)($lesson['exp'] ?? $lesson['explication'] ?? '')),
+    ];
+
+    if ($type === 'qcm') {
+        $rawOpts = $lesson['opts'] ?? $lesson['options'] ?? [];
+        if (is_string($rawOpts)) {
+            $rawOpts = function_exists('eq_bank_list') ? eq_bank_list($rawOpts) : [];
+        }
+        $opts = is_array($rawOpts)
+            ? array_values(array_filter(array_map(static fn($o) => is_scalar($o) ? trim((string)$o) : '', $rawOpts), static fn($o) => $o !== ''))
+            : [];
+        if (count($opts) < 2 || count(array_unique($opts)) !== count($opts)) {
+            return null;
+        }
+        $clean['opts'] = $opts;
+        $rawCorrect = $lesson['correct'] ?? $lesson['bonne_reponse'] ?? null;
+        if (is_int($rawCorrect) || (is_string($rawCorrect) && ctype_digit($rawCorrect))) {
+            $c = (int)$rawCorrect;
+            if ($c < 0 || $c >= count($opts)) {
+                return null;
+            }
+            $clean['correct'] = $c;
+        } elseif (is_string($rawCorrect) && trim($rawCorrect) !== '') {
+            $found = null;
+            foreach ($opts as $i => $opt) {
+                if (strtolower(trim($opt)) === strtolower(trim($rawCorrect))) {
+                    $found = $i;
+                    break;
+                }
+            }
+            if ($found === null && preg_match('/^[A-Za-z]$/', trim($rawCorrect))) {
+                $idx = ord(strtoupper(trim($rawCorrect))) - ord('A');
+                if ($idx >= 0 && $idx < count($opts)) {
+                    $found = $idx;
+                }
+            }
+            if ($found === null) {
+                return null;
+            }
+            $clean['correct'] = $found;
+        } elseif (!$hasRemoteValidator) {
+            return null;
+        }
+        return $clean;
+    }
+
+    if ($type === 'vrai_faux') {
+        $rawCorrect = $lesson['correct'] ?? $lesson['bonne_reponse'] ?? null;
+        if (is_bool($rawCorrect)) {
+            $clean['correct'] = $rawCorrect;
+            return $clean;
+        }
+        if (is_scalar($rawCorrect)) {
+            $s = strtolower(trim((string)$rawCorrect));
+            if (in_array($s, ['true', 'vrai', '1', 'oui', 'v'], true)) {
+                $clean['correct'] = true;
+                return $clean;
+            }
+            if (in_array($s, ['false', 'faux', '0', 'non', 'f'], true)) {
+                $clean['correct'] = false;
+                return $clean;
+            }
+        }
+        return null;
+    }
+
+    if ($type === 'reponse_courte') {
+        $rawAcc = $lesson['accepted'] ?? $lesson['reponses_acceptees'] ?? [];
+        if (is_string($rawAcc)) {
+            $rawAcc = function_exists('eq_bank_list') ? eq_bank_list($rawAcc) : [$rawAcc];
+        }
+        $acc = is_array($rawAcc)
+            ? array_values(array_filter(array_map(static fn($a) => is_scalar($a) ? trim((string)$a) : '', $rawAcc), static fn($a) => $a !== ''))
+            : [];
+        if (!empty($lesson['bonne_reponse']) && is_scalar($lesson['bonne_reponse'])) {
+            array_unshift($acc, trim((string)$lesson['bonne_reponse']));
+        }
+        $acc = array_values(array_unique(array_filter($acc)));
+        if (!$acc && !$hasRemoteValidator) {
+            return null;
+        }
+        $clean['accepted'] = $acc;
+        return $clean;
+    }
+
+    if ($type === 'texte_a_trous') {
+        $blanksRaw = $lesson['blanks'] ?? null;
+        if (!is_array($blanksRaw) || !$blanksRaw) {
+            return null;
+        }
+        $blanks = [];
+        foreach ($blanksRaw as $b) {
+            $alts = is_array($b)
+                ? array_values(array_filter(array_map(static fn($v) => is_scalar($v) ? trim((string)$v) : '', $b)))
+                : (is_scalar($b) && trim((string)$b) !== '' ? [trim((string)$b)] : []);
+            if ($alts) {
+                $blanks[] = $alts;
+            }
+        }
+        if (!$blanks) {
+            return null;
+        }
+        $distractors = is_array($lesson['distractors'] ?? null)
+            ? array_values(array_filter(array_map(static fn($v) => is_scalar($v) ? trim((string)$v) : '', $lesson['distractors'])))
+            : [];
+        $clean['textWithBlanks'] = trim((string)($lesson['textWithBlanks'] ?? $q));
+        $clean['blanks'] = $blanks;
+        $clean['distractors'] = $distractors;
+        return $clean;
+    }
+
+    if ($type === 'texte_a_choix') {
+        $choicesRaw = $lesson['choices'] ?? null;
+        $blanksRaw = $lesson['blanks'] ?? null;
+        if (!is_array($choicesRaw) || !is_array($blanksRaw) || count($choicesRaw) === 0 || count($choicesRaw) !== count($blanksRaw)) {
+            return null;
+        }
+        $choices = [];
+        foreach ($choicesRaw as $c) {
+            if (!is_array($c)) {
+                return null;
+            }
+            $list = array_values(array_filter(array_map(static fn($v) => is_scalar($v) ? trim((string)$v) : '', $c)));
+            if (count($list) < 2) {
+                return null;
+            }
+            $choices[] = $list;
+        }
+        $blanks = [];
+        foreach ($blanksRaw as $b) {
+            $alts = is_array($b)
+                ? array_values(array_filter(array_map(static fn($v) => is_scalar($v) ? trim((string)$v) : '', $b)))
+                : (is_scalar($b) && trim((string)$b) !== '' ? [trim((string)$b)] : []);
+            if (!$alts) {
+                return null;
+            }
+            $blanks[] = $alts;
+        }
+        $clean['textWithBlanks'] = trim((string)($lesson['textWithBlanks'] ?? $q));
+        $clean['choices'] = $choices;
+        $clean['blanks'] = $blanks;
+        return $clean;
+    }
+
+    if ($type === 'drag_and_drop') {
+        $pairsRaw = $lesson['pairs'] ?? null;
+        if (!is_array($pairsRaw) || count($pairsRaw) < 2) {
+            return null;
+        }
+        $pairs = [];
+        foreach ($pairsRaw as $k => $v) {
+            $ks = trim((string)$k);
+            $vs = is_scalar($v) ? trim((string)$v) : '';
+            if ($ks !== '' && $vs !== '') {
+                $pairs[$ks] = $vs;
+            }
+        }
+        if (count($pairs) < 2) {
+            return null;
+        }
+        $clean['items'] = array_keys($pairs);
+        $clean['targets'] = array_values($pairs);
+        $clean['pairs'] = $pairs;
+        return $clean;
+    }
+
+    return null;
+}

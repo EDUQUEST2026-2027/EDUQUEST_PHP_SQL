@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   INDEX.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   INDEX.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Page d'accueil : menu principal, modale Options unifiée (classe, 18 filières,
    audio, thèmes boutique), connexion / inscription et confirmation Quitter.
    Le bootstrap initialise la session sécurisée, la CSP et le pont SQL.
@@ -106,7 +106,7 @@ require __DIR__ . '/includes/bootstrap.php';
     </section>
 
     <footer>
-        <div class="footer">Version 2.1.2</div>
+        <div class="footer">Version <?= eq_e(EQ_VERSION) ?></div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
                 onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
     </footer>

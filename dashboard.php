@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   DASHBOARD.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   DASHBOARD.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Tableau de bord élève : sélecteurs classe & 18 filières, Bilan & Compétences
    (radar SVG via skills-summary.js), missions quotidiennes, 43 matières,
    boutique (98 articles), 79 succès et quiz adaptatif avec correction serveur.
@@ -54,7 +54,7 @@ require __DIR__ . '/includes/bootstrap.php';
     </main>
 
     <footer>
-        <div class="footer">Version 2.1.2</div>
+        <div class="footer">Version <?= eq_e(EQ_VERSION) ?></div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies" onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
     </footer>
 

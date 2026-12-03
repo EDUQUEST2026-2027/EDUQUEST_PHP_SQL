@@ -1,12 +1,12 @@
 <?php
 /* =============================================================================
-   OUTILS/DIAGNOSTIC.PHP — EDUQUEST v2.1.2 — Diagnostic CLI PHP / MySQL
+   OUTILS/DIAGNOSTIC.PHP — EDUQUEST v3.0.0 — Diagnostic CLI PHP / MySQL
    -----------------------------------------------------------------------------
    À lancer en SSH ou terminal local, depuis la racine du projet :
        php outils/diagnostic.php
    Exécution restreinte au mode CLI (`PHP_SAPI === 'cli'`, 404 depuis le web).
    Vérifie : version PHP + extensions, fichiers de configuration, connexion PDO,
-   présence des 12 tables du site + 6 tables n8n et existence d'un compte admin.
+   présence des 18 tables SQL-first du site, dossier storage/logs et compte admin.
    Le mot de passe MySQL n'est jamais affiché en clair.
    ============================================================================= */
 
@@ -107,23 +107,30 @@ if ($pdo) {
         'configuration_globale',
         'configuration_site',
         'configuration_ia',
+        'niveaux_config',
+        'filieres_config',
         'matieres_config',
         'lecons_manuelles',
-        'medias'
+        'medias',
+        'questions_bank',
+        'logs_connexion',
+        'logs_audit',
+        'kv_counters',
     ];
-    $n8n = ['profils', 'questions_bank', 'questions_historique', 'session_logs', 'kv_counters', 'kv_cache'];
+    $n8nOptional = ['profils', 'questions_historique', 'session_logs', 'kv_cache'];
     $missingSite = array_diff($site, $present);
-    $missingN8n = array_diff($n8n, $present);
+    $missingN8n = array_diff($n8nOptional, $present);
     ligne(
         !$missingSite,
-        'Tables du site (' . (count($site) - count($missingSite)) . '/' . count($site) . ')',
-        'Manquantes : ' . implode(', ', $missingSite) . ' → collez creation_tables.txt dans l\'onglet SQL de phpMyAdmin'
+        'Tables SQL-first du site (' . (count($site) - count($missingSite)) . '/' . count($site) . ')',
+        'Manquantes : ' . implode(', ', $missingSite) . ' → lancez `php outils/migrate.php` ou importez sql/schema.sql'
     );
     ligne(
-        !$missingN8n,
-        'Tables n8n (' . (count($n8n) - count($missingN8n)) . '/' . count($n8n) . ')',
-        'Manquantes : ' . implode(', ', $missingN8n)
+        true,
+        'Tables externes n8n optionnelles (' . (count($n8nOptional) - count($missingN8n)) . '/' . count($n8nOptional) . ')'
     );
+    ligne(is_file($root . '/sql/schema.sql'), 'Schéma canonique sql/schema.sql présent', 'Fichier sql/schema.sql manquant');
+    ligne(is_dir($root . '/storage/logs') && is_writable($root . '/storage/logs'), 'Répertoire storage/logs accessible en écriture', 'Créez storage/logs avec droits d\'écriture PHP');
     if ($missingSite) {
         $ok = false;
     }

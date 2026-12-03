@@ -2,7 +2,8 @@
 includes/config.local.json
 includes/config.local.php
 
-# Archives, fichiers système et dépendances locales
+# Archives, journaux de secours, fichiers système et dépendances locales
+storage/logs/*.log
 *.zip
 *.bak
 *.log

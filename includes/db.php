@@ -1,13 +1,18 @@
 <?php
 /* =============================================================================
-   DB.PHP — EDUQUEST v2.1.2 — Connexion PDO MySQL / MariaDB & utilitaires SQL
+   DB.PHP — EDUQUEST v3.0.0 — Connexion PDO MySQL / MariaDB & utilitaires SQL
    -----------------------------------------------------------------------------
-   - Connexion singleton PDO en mode strict (exceptions, UTF-8 utf8mb4,
-     requêtes préparées natives : ATTR_EMULATE_PREPARES = false).
+   - Connexion singleton PDO optimisée AlwaysData : timeout court (3 s) pour
+     bascule rapide en mode secours JS si MySQL est injoignable, connexions non
+     persistantes (évite la saturation des slots partagés), utf8mb4 et requêtes
+     préparées natives (ATTR_EMULATE_PREPARES = false).
    - Validation stricte des identifiants SQL (eq_sql_ident) et helper eq_upsert.
-   - Compteurs de limitation de débit (rate-limiting) sur table kv_counters
-     avec repli transparent en session PHP si la table n8n est absente.
+   - Diagnostics santé SQL (eq_db_health, eq_column_exists).
+   - Compteurs de limitation de débit (rate-limiting) sur table SQL kv_counters
+     avec nettoyage probabiliste des entrées expirées et repli session PHP.
    ============================================================================= */
+
+declare(strict_types=1);
 
 /**
  * Retourne (avec mise en cache statique) la configuration MySQL résolue par config.php.
@@ -24,8 +29,10 @@ function eq_config(): array
 }
 
 /**
- * Ouvre (une seule fois) la connexion PDO.
- * @param bool $withDatabase false = connexion au serveur sans choisir de base
+ * Ouvre (une seule fois par requête HTTP) la connexion PDO vers MySQL/MariaDB.
+ *
+ * @param bool $withDatabase false = connexion au serveur sans sélectionner la base
+ * @return PDO Instance PDO configurée en mode strict
  */
 function eq_pdo(bool $withDatabase = true): PDO
 {
@@ -42,6 +49,8 @@ function eq_pdo(bool $withDatabase = true): PDO
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
+        PDO::ATTR_TIMEOUT            => 3,
+        PDO::ATTR_PERSISTENT         => false,
     ]);
     if ($withDatabase) {
         $pdo = $conn;
@@ -49,13 +58,23 @@ function eq_pdo(bool $withDatabase = true): PDO
     return $conn;
 }
 
-/** Date/heure courante au format DATETIME. */
+/**
+ * Retourne la date/heure courante au format SQL DATETIME (Europe/Paris).
+ *
+ * @return string Date/heure `YYYY-MM-DD HH:MM:SS`
+ */
 function eq_now(): string
 {
     return date('Y-m-d H:i:s');
 }
 
-/** Valide strictement un identifiant SQL (table / colonne) sans jamais le modifier silencieusement. */
+/**
+ * Valide strictement un identifiant SQL (table ou colonne) et l'entoure de backticks.
+ *
+ * @param string $name Nom brut de table ou colonne
+ * @return string Identifiant échappé `` `name` ``
+ * @throws InvalidArgumentException Si l'identifiant contient un caractère interdit
+ */
 function eq_sql_ident(string $name): string
 {
     if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/', $name)) {
@@ -65,12 +84,13 @@ function eq_sql_ident(string $name): string
 }
 
 /**
- * INSERT … ON DUPLICATE KEY UPDATE (insère ou met à jour si la clé existe déjà).
+ * Exécute un INSERT … ON DUPLICATE KEY UPDATE sécurisé par requête préparée.
  *
- * @param string        $table      Nom de la table
- * @param array         $data       Colonnes => valeurs
- * @param string[]      $keyCols    Colonnes de la clé unique / primaire
- * @param string[]|null $updateCols Colonnes à mettre à jour si la ligne existe (défaut : toutes sauf la clé)
+ * @param string        $table      Nom de la table cible
+ * @param array         $data       Tableau associatif colonne => valeur
+ * @param string[]      $keyCols    Colonnes composant la clé primaire / unique
+ * @param string[]|null $updateCols Colonnes mises à jour en cas de conflit (défaut : toutes sauf la clé)
+ * @return void
  */
 function eq_upsert(string $table, array $data, array $keyCols, ?array $updateCols = null): void
 {
@@ -81,11 +101,17 @@ function eq_upsert(string $table, array $data, array $keyCols, ?array $updateCol
     }
     $sql = 'INSERT INTO ' . eq_sql_ident($table) . ' (' . implode(', ', array_map('eq_sql_ident', $cols)) . ') VALUES ('
         . implode(', ', array_fill(0, count($cols), '?')) . ') ON DUPLICATE KEY UPDATE '
-        . implode(', ', array_map(fn($c) => eq_sql_ident((string)$c) . ' = VALUES(' . eq_sql_ident((string)$c) . ')', $updateCols));
+        . implode(', ', array_map(static fn($c) => eq_sql_ident((string)$c) . ' = VALUES(' . eq_sql_ident((string)$c) . ')', $updateCols));
     eq_pdo()->prepare($sql)->execute(array_values($data));
 }
 
-/** Exécute une requête préparée et renvoie le PDOStatement. */
+/**
+ * Prépare et exécute une requête SQL paramétrée.
+ *
+ * @param string $sql    Requête SQL avec marqueurs `?` ou nommés
+ * @param array  $params Valeurs liées
+ * @return PDOStatement Résultat exécuté
+ */
 function eq_query(string $sql, array $params = []): PDOStatement
 {
     $st = eq_pdo()->prepare($sql);
@@ -93,20 +119,137 @@ function eq_query(string $sql, array $params = []): PDOStatement
     return $st;
 }
 
-/** Vrai si la table existe (sert à détecter une base non installée). */
+/**
+ * Vérifie si une table existe dans la base active (résultat mis en cache par requête).
+ *
+ * @param string $table Nom de la table
+ * @return bool true si la table existe et est lisible
+ */
 function eq_table_exists(string $table): bool
 {
+    static $cache = [];
+    if (array_key_exists($table, $cache)) {
+        return $cache[$table];
+    }
     try {
         eq_pdo()->query('SELECT 1 FROM ' . eq_sql_ident($table) . ' LIMIT 1');
-        return true;
+        $cache[$table] = true;
     } catch (Throwable $e) {
-        return false;
+        $cache[$table] = false;
+    }
+    return $cache[$table];
+}
+
+/**
+ * Vérifie si une colonne donnée existe dans une table (avec cache statique par requête).
+ * Permet d'assurer la compatibilité pendant une montée de version avant migration.
+ *
+ * @param string $table  Nom de la table
+ * @param string $column Nom de la colonne
+ * @return bool true si la colonne existe
+ */
+function eq_column_exists(string $table, string $column): bool
+{
+    static $cache = [];
+    $key = $table . '.' . $column;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    try {
+        $st = eq_query(
+            'SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1',
+            [$table, $column]
+        );
+        $cache[$key] = ($st->fetchColumn() !== false);
+    } catch (Throwable $e) {
+        $cache[$key] = false;
+    }
+    return $cache[$key];
+}
+
+/**
+ * Retourne un diagnostic synthétique de santé SQL (utilisé par le panneau Système & SQL).
+ *
+ * @return array{
+ *   ok: bool,
+ *   mode: string,
+ *   latencyMs: int,
+ *   serverVersion: ?string,
+ *   tables: array<string, ?int>,
+ *   missingTables: string[]
+ * }
+ */
+function eq_db_health(): array
+{
+    $expected = [
+        'joueurs',
+        'parametres',
+        'progression',
+        'quetes_journalieres',
+        'inventaire',
+        'donnees_joueur',
+        'configuration_globale',
+        'configuration_site',
+        'configuration_ia',
+        'niveaux_config',
+        'filieres_config',
+        'matieres_config',
+        'lecons_manuelles',
+        'medias',
+        'questions_bank',
+        'logs_connexion',
+        'logs_audit',
+        'kv_counters',
+    ];
+    $t0 = microtime(true);
+    try {
+        $pdo = eq_pdo();
+        $version = (string)$pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
+        $present = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+        $presentSet = array_flip($present);
+        $tables = [];
+        $missing = [];
+        foreach ($expected as $t) {
+            if (!isset($presentSet[$t])) {
+                $tables[$t] = null;
+                $missing[] = $t;
+            } else {
+                try {
+                    $tables[$t] = (int)$pdo->query('SELECT COUNT(*) FROM ' . eq_sql_ident($t))->fetchColumn();
+                } catch (Throwable $e) {
+                    $tables[$t] = 0;
+                }
+            }
+        }
+        return [
+            'ok'            => isset($presentSet['joueurs']),
+            'mode'          => isset($presentSet['joueurs']) ? 'sql' : 'fallback',
+            'latencyMs'     => (int)round((microtime(true) - $t0) * 1000),
+            'serverVersion' => $version,
+            'tables'        => $tables,
+            'missingTables' => $missing,
+        ];
+    } catch (Throwable $e) {
+        return [
+            'ok'            => false,
+            'mode'          => 'fallback',
+            'latencyMs'     => (int)round((microtime(true) - $t0) * 1000),
+            'serverVersion' => null,
+            'tables'        => [],
+            'missingTables' => $expected,
+        ];
     }
 }
 
 /**
- * Compteur à fenêtre fixe (table kv_counters, avec repli sûr en session PHP si la table n8n est absente).
- * Incrémente la clé et renvoie la nouvelle valeur ; la fenêtre redémarre à expiration.
+ * Incrémente un compteur de limitation de débit à fenêtre fixe (table kv_counters,
+ * avec repli transparent en session PHP si la base est indisponible).
+ * Nettoie de façon probabiliste (1/200) les compteurs expirés pour garder la table légère.
+ *
+ * @param string $key           Clé du compteur (ex. eq_login_ip:<sha1>)
+ * @param int    $windowSeconds Durée de la fenêtre en secondes
+ * @return int Nouvelle valeur du compteur dans la fenêtre active
  */
 function eq_counter_hit(string $key, int $windowSeconds): int
 {
@@ -118,9 +261,12 @@ function eq_counter_hit(string $key, int $windowSeconds): int
             'INSERT INTO kv_counters (`key`, `value`, expires_at) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE `value` = `value` + 1',
             [$key, $now + $windowSeconds]
         );
+        // Purge opportuniste légère (~0,5 % des appels) pour éviter l'accumulation sans cron dédié
+        if (mt_rand(1, 200) === 1) {
+            eq_query('DELETE FROM kv_counters WHERE expires_at <= ?', [$now]);
+        }
         return eq_counter_get($key);
     } catch (Throwable $e) {
-        // Repli en session si la table optionnelle kv_counters n'est pas encore installée
         if (!isset($_SESSION['eq_rl']) || !is_array($_SESSION['eq_rl'])) {
             $_SESSION['eq_rl'] = [];
         }
@@ -135,9 +281,9 @@ function eq_counter_hit(string $key, int $windowSeconds): int
 }
 
 /**
- * Lit la valeur courante d'un compteur de limitation de débit non expiré (0 si absent ou expiré).
+ * Lit la valeur courante d'un compteur de limitation de débit non expiré (0 si absent/expiré).
  *
- * @param string $key Clé de compteur (ex. eq_login_ip:<sha1>)
+ * @param string $key Clé de compteur
  * @return int Nombre d'occurrences dans la fenêtre active
  */
 function eq_counter_get(string $key): int
@@ -159,6 +305,7 @@ function eq_counter_get(string $key): int
  * Réinitialise un compteur de limitation de débit en base (kv_counters) et en session PHP.
  *
  * @param string $key Clé de compteur à supprimer
+ * @return void
  */
 function eq_counter_clear(string $key): void
 {

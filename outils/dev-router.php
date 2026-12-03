@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   OUTILS/DEV-ROUTER.PHP — EDUQUEST v2.1.2 — Routeur pour `php -S` (dev local)
+   OUTILS/DEV-ROUTER.PHP — EDUQUEST v3.0.0 — Routeur pour `php -S` (dev local)
    -----------------------------------------------------------------------------
    Reproduit en développement local les règles de sécurité et de redirection
    du fichier `.htaccess` (qui n'est pas interprété par `php -S`) :
@@ -31,7 +31,7 @@ if (str_contains($path, '..') || preg_match('#(^|/)\.#', $path)) {
 }
 
 // 2. Bloque les dossiers internes et fichiers sensibles (identique à .htaccess)
-if (preg_match('#^/(includes|outils|tests|docs|node_modules)(/|$)#i', $path)
+if (preg_match('#^/(includes|outils|sql|storage|tests|docs|node_modules)(/|$)#i', $path)
     || preg_match('#^/(creation_tables\.txt|package\.json|package-lock\.json|composer\.json|composer\.lock|README\.md|CHANGELOG\.md|LICENSE|test\.html|backup-avant-php\.zip)$#i', $path)
     || preg_match('#\.(sql|zip|tar|gz|bak|old|log|md|sh|yml|yaml|ini|env)$#i', $path)
 ) {

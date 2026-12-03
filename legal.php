@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   LEGAL.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   LEGAL.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Mentions légales (LCEN), politique de confidentialité RGPD (mode serveur
    PHP/MySQL et repli local), gestion des cookies CNIL et crédits dynamiques.
    ============================================================================= */
@@ -274,7 +274,7 @@ require __DIR__ . '/includes/bootstrap.php';
         </section>
 
         <p class="adm-hint" style="text-align:center; margin-top:6px;">
-            EDUQUEST v2.1.2 — Application éducative PHP/MySQL &amp; hors-ligne.<br>
+            EDUQUEST v<?= eq_e(EQ_VERSION) ?> — Application éducative PHP/MySQL &amp; hors-ligne.<br>
             Contenus pédagogiques conformes aux programmes scolaires officiels (Collège 6e → 3e, Lycée 2de → Terminale &amp; BTS 1/2 — 18 filières, 43 matières dont Allemand).
         </p>
     </main>
