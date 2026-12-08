@@ -1,7 +1,6 @@
 /* =============================================================================
    TESTS/SECURITY-AUDIT-2026.TEST.JS — EDUQUEST v3.0.0
-   Non-régression des correctifs de l'audit de sécurité de décembre 2026
-   (voir SECURITY_AUDIT/VULNERABILITIES.md).
+   Non-régression des correctifs de l'audit de sécurité (voir docs/SECURITE.md).
 
    Tests statiques (lecture du code source) : aucun serveur PHP / MySQL requis.
    Ils échouent si un correctif est retiré ou contourné par une modification future.

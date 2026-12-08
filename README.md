@@ -11,7 +11,7 @@ Application web française open source d'apprentissage et de révision sous form
 | Document | Contenu |
 |---|---|
 | [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) | **Guide de reprise externe & mise en production** : prérequis serveur, déploiement AlwaysData/manuel, checklist pré-prod, optimisation disque/musiques et carte de maintenance |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.1, modules UMD, 7 modules admin et flux de quiz |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.1, modules UMD, 8 modules admin et flux de quiz |
 | [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP 8, schéma SQL (25 tables + 4 vues dans `sql/schema.sql`), 13 routes API, contrat n8n, AlwaysData & XAMPP |
 | [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, sessions persistantes vs verrou admin, RBAC, `logs_connexion`, proxy n8n anti-SSRF, CSRF, CSP/HSTS & PIN |
 | [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Priorité SQL sur `localStorage`, reprise silencieuse 419, protection push-safe (`modifie_par_admin`/`supprime`) & `AdminStore` |
@@ -54,7 +54,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 - **🤖 Connecteur IA 100 % n8n & Auto-persistance SQL (`includes/n8n-client.php`, `api/ai.php`, `api/questions.php`) :**
   - Webhook POST JSON vers **n8n** sécurisé par en-tête secret configurable (`X-N8N-Token` par défaut) et protection anti-SSRF côté serveur (OpenAI-compatible & Gemini également supportés).
   - Auto-enregistrement des questions générées (en quiz live ou par lots de 1 à 20 en admin) dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`) + mode optionnel **100 % SQL** (`sqlOnlyQuestions`).
-- **🛡️ Console Admin Modulaire (16 rubriques groupées, 7 modules `js/admin/*.js`) & RBAC (`admin` / `enseignant`) :**
+- **🛡️ Console Admin Modulaire (16 rubriques groupées, 8 modules `js/admin/*.js`) & RBAC (`admin` / `enseignant`) :**
   - Navigation latérale par domaines avec recherche instantanée, page d'accueil récapitulative, aperçu Vue Élève, **Suivi & Stats** (`api/analytics.php`), **Classes & Groupes** avec codes d'invitation (`api/classes.php`), **Événements planifiés**, **Banque SQL & n8n** (CRUD, import/export CSV/JSON, file de signalements élèves), **Logs & Sécurité**, **Système & SQL** (santé 25 tables, corbeille/restauration, snapshot JSON), **éditeur complet de progression & suivi des comptes** (hors données personnelles) et pilotage de tous les paramètres de jeu, d'économie, de sessions et de sécurité.
 
 - **📊 Synthèse de niveau & Bilan des compétences (`js/core/skills-summary.js`) :**

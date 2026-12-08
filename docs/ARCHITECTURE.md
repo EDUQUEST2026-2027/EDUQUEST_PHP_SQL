@@ -19,7 +19,7 @@ EDUQUEST est une application web éducative **SQL-First (PHP 8 / MySQL prioritai
         │ Backend PHP 8  │                       │  Front-end ES6  │
         │ includes/* (9) │◀──── POST + CSRF ────▶│  server-sync.js │
         │ api/* (13)     │     (JSON / Media)    │  app.js / admin │
-        │ MySQL (25+4v)  │                       │  js/admin/* (7) │
+        │ MySQL (25+4v)  │                       │  js/admin/* (8) │
         └────────────────┘                       └────────┬────────┘
              ┌──────────────────────────────┬─────────────┴─────────────┐
              ▼                              ▼                           ▼

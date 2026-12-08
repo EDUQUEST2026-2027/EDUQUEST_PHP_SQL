@@ -208,9 +208,11 @@ test('Édition complète de la progression & du suivi des comptes (hors données
     assert.ok(saveBlock.length > 200, 'Bloc save_game_data introuvable');
     assert.doesNotMatch(saveBlock, /UPDATE joueurs SET[^;]*\b(email|username|password_hash)\b/i, 'save_game_data ne doit jamais modifier les données personnelles');
 
-    // UI modale multi-onglets dans admin.js
+    // UI modale multi-onglets extraite dans js/admin/member-data-modal.js et déléguée par admin.js
+    const modalJs = read('js/admin/member-data-modal.js');
     assert.match(adminJs, /function renderMemberGameDataModal\(\)/);
     assert.match(adminJs, /async openMemberGameData\(/);
     assert.match(adminJs, /async saveMemberGameData\(/);
-    assert.match(adminJs, /Données personnelles protégées/);
+    assert.match(modalJs, /Données personnelles protégées/);
+    assert.match(modalJs, /window\.EduAdminMemberDataModal/);
 });
