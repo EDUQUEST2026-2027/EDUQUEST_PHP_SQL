@@ -6074,30 +6074,43 @@ function initDashboard() {
             const scopeIconName = (typeof window !== 'undefined' && window.EduIcons)
                 ? window.EduIcons.iconFromLabel(scopeLbl, isGlobalScope ? 'globe' : 'compass')
                 : 'globe';
-            return `<div class="dash-skin-card dash-badge-card ${unlocked ? 'is-unlocked' : 'locked'} ${!mine ? 'is-other-filiere' : ''}">
-                <span class="dash-badge-scope-pill ${isGlobalScope ? 'is-global' : ''}">${eqIcon(scopeIconName, 12)} <span>${escapeHtml(eqStripEmoji(scopeLbl))}</span></span>
-                <div class="dash-badge-icon">${unlocked ? eqEmoji(badge.icon, 30, 'gold') : eqIcon('lock', 26, 'muted')}</div>
-                <div class="dash-skin-name dash-badge-title" title="${escapeHtml(badge.name)}">${escapeHtml(badge.name)}</div>
-                <div class="dash-badge-desc">${escapeHtml(badge.desc)}</div>
-                <div class="dash-badge-status ${unlocked ? 'is-unlocked' : 'is-locked'}">
-                    ${unlocked ? `${eqIcon('check', 13, 'emerald')} <span>DÉBLOQUÉ</span>` : `${eqIcon('lock', 13, 'muted')} <span>VERROUILLÉ</span>`}
+            return `<article class="dash-badge-card ${unlocked ? 'is-unlocked' : 'locked'} ${!mine ? 'is-other-filiere' : ''}">
+                <div class="dash-badge-top">
+                    <div class="dash-badge-icon">${unlocked ? eqEmoji(badge.icon, 28, 'gold') : eqIcon('lock', 24, 'muted')}</div>
+                    <div class="dash-badge-meta">
+                        <span class="dash-badge-scope-pill ${isGlobalScope ? 'is-global' : ''}">${eqIcon(scopeIconName, 12)} <span>${escapeHtml(eqStripEmoji(scopeLbl))}</span></span>
+                        <h3 class="dash-badge-title" title="${escapeHtml(badge.name)}">${escapeHtml(badge.name)}</h3>
+                    </div>
                 </div>
-            </div>`;
+                <p class="dash-badge-desc">${escapeHtml(badge.desc)}</p>
+                <div class="dash-badge-footer">
+                    <span class="dash-badge-status ${unlocked ? 'is-unlocked' : 'is-locked'}">
+                        ${unlocked ? `${eqIcon('check', 13, 'emerald')} <span>DÉBLOQUÉ</span>` : `${eqIcon('lock', 13, 'muted')} <span>VERROUILLÉ</span>`}
+                    </span>
+                </div>
+            </article>`;
         }).join('');
 
         const hiddenCount = Math.max(0, catalog.length - myTrackCount);
         const trackIconSvg = filObj ? eqEmoji(filObj.icon || 'compass', 14, 'cyan') : eqIcon('school', 14, 'gold');
         const trackTextClean = filObj ? (filObj.shortLabel || filObj.label) : nivLabel;
+        const progressTotal = filFilter === 'all' ? catalog.length : myTrackCount;
+        const progressUnlocked = filFilter === 'all' ? globalUnlockedCount : myUnlockedCount;
+        const progressPct = progressTotal > 0 ? Math.min(100, Math.round((progressUnlocked / progressTotal) * 100)) : 0;
 
-        return `<section class="dash-section">
+        return `<section class="dash-section dash-badges-section">
             <div class="dash-badges-head">
-                <div>
+                <div class="dash-badges-head-main">
                     <div class="dash-eyebrow">Succès · ${trackIconSvg} ${escapeHtml(trackTextClean)}</div>
-                    <h2 class="dash-section-title">Tes accomplissements (${filFilter === 'all' ? `${globalUnlockedCount}/${catalog.length}` : `${myUnlockedCount}/${myTrackCount}`})</h2>
+                    <h2 class="dash-section-title">Tes accomplissements (${progressUnlocked}/${progressTotal})</h2>
                     <div class="dash-badges-subtitle">
                         ${filFilter === 'mine'
                             ? `Affichage adapté à ton parcours (${hiddenCount} succès d'autres filières masqués).`
                             : `Affichage étendu : ${list.length} succès affichés sur ${catalog.length} au total.`}
+                    </div>
+                    <div class="dash-badges-progress" aria-label="Progression des succès : ${progressPct}%">
+                        <div class="dash-badges-progress-track"><div class="dash-badges-progress-fill" style="width:${progressPct}%"></div></div>
+                        <span class="dash-badges-progress-pct">${progressPct}%</span>
                     </div>
                 </div>
                 <button type="button" class="dash-badge-filter-btn show-all-btn ${filFilter === 'all' ? 'active' : ''}" id="dashBadgesToggleAllBtn" onclick="window._dashToggleBadgesShowAll(${filFilter === 'all' ? 'false' : 'true'})">
@@ -6106,7 +6119,7 @@ function initDashboard() {
             </div>
 
             <div class="dash-badges-toolbar">
-                <div class="dash-badges-modes">
+                <div class="dash-badges-modes" role="tablist" aria-label="Filtrer par statut">
                     <button type="button" class="dash-badge-filter-btn ${statusFilter === 'all' ? 'active' : ''}" onclick="window._dashSetBadgeStatusFilter('all')">Tous</button>
                     <button type="button" class="dash-badge-filter-btn ${statusFilter === 'unlocked' ? 'active' : ''}" onclick="window._dashSetBadgeStatusFilter('unlocked')">${eqIcon('check', 14, 'emerald')} Débloqués</button>
                     <button type="button" class="dash-badge-filter-btn ${statusFilter === 'locked' ? 'active' : ''}" onclick="window._dashSetBadgeStatusFilter('locked')">${eqIcon('lock', 14, 'muted')} À débloquer</button>
@@ -6125,7 +6138,7 @@ function initDashboard() {
                 </div>
             </div>
 
-            <div class="dash-skins-grid dash-badges-grid">
+            <div class="dash-badges-grid">
                 ${cards || `<div class="dash-badges-empty">Aucun succès ne correspond à ce filtre. <br><button type="button" class="dash-badge-filter-btn" style="margin-top:10px;" onclick="window._dashToggleBadgesShowAll(true)">${eqIcon('eye', 14, 'gold')} Afficher tous les succès</button></div>`}
             </div>
         </section>`;

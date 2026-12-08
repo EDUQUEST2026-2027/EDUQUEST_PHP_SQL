@@ -868,9 +868,10 @@
 .subject-page {
     position: relative;
     z-index: 2;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
-    min-height: 100vh;
+    height: 100dvh;
+    min-height: 100dvh;
 }
 
 /* --- En-tête (Nom de la matière + Boutons) --- */
@@ -982,11 +983,14 @@
 .level-map {
     position: fixed;
     inset: 0;
-    width: 100vw;
+    width: 100%;
     height: 100vh;
+    height: 100dvh;
     border: 0;
     border-radius: 0;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     /* v2.3 : la piste peut dépasser 100vh (jusqu'à 100 niveaux) */
     overflow-x: hidden;
     background: transparent;
@@ -3820,108 +3824,182 @@
     cursor: not-allowed;
 }
 
-/* --- Badges (onglet Succès) --- */
+/* --- Badges (onglet Succès — architecture autonome, sans héritage .dash-skin-card) --- */
 .dash-badges-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 14px;
     align-items: stretch;
-    margin-top: 16px;
+    margin-top: 4px;
+    width: 100%;
 }
 
 .dash-badge-card {
     position: relative;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
     justify-content: flex-start;
-    gap: 6px;
-    padding: 16px 14px 14px;
-    height: 100%;
+    gap: 10px;
+    padding: 16px;
+    height: auto;
+    align-self: stretch;
     min-width: 0;
-    overflow: hidden;
+    text-align: left;
+    border-radius: 14px;
+    background: rgba(10, 18, 36, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
     transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .dash-badge-card.is-unlocked {
-    border-color: rgba(200, 168, 75, 0.7);
-    background: radial-gradient(circle at top, rgba(200, 168, 75, 0.16), rgba(15, 23, 42, 0.8));
-    box-shadow: 0 4px 18px rgba(200, 168, 75, 0.2);
+    border-color: rgba(200, 168, 75, 0.68);
+    background: linear-gradient(155deg, rgba(200, 168, 75, 0.16), rgba(12, 22, 44, 0.88) 55%);
+    box-shadow: 0 6px 20px rgba(200, 168, 75, 0.18), 0 8px 22px rgba(0, 0, 0, 0.36);
 }
 
 .dash-badge-card.is-unlocked:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 22px rgba(200, 168, 75, 0.35);
+    box-shadow: 0 8px 26px rgba(200, 168, 75, 0.3);
 }
 
 .dash-badge-card.locked {
-    opacity: 0.68;
-    filter: grayscale(0.45);
-    background: rgba(15, 23, 42, 0.58);
+    opacity: 0.78;
+    background: rgba(11, 19, 36, 0.66);
+    border-color: rgba(148, 163, 184, 0.18);
+}
+
+.dash-badge-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
 }
 
 .dash-badge-icon {
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    font-size: 30px;
-    margin: 2px 0 4px;
+    font-size: 26px;
     background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .dash-badge-card.is-unlocked .dash-badge-icon {
-    background: rgba(200, 168, 75, 0.14);
-    border-color: rgba(200, 168, 75, 0.4);
-    box-shadow: 0 0 14px rgba(200, 168, 75, 0.18);
+    background: rgba(200, 168, 75, 0.16);
+    border-color: rgba(200, 168, 75, 0.45);
+    box-shadow: 0 0 14px rgba(200, 168, 75, 0.2);
 }
 
-.dash-badge-card .dash-badge-title,
-.dash-badge-card .dash-skin-name {
-    font-size: 14px;
-    line-height: 1.32;
-    margin-bottom: 2px;
-    hyphens: none;
+.dash-badge-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.dash-badge-title {
+    margin: 0;
+    font-family: 'Cinzel', serif;
+    font-weight: 700;
+    font-size: 14.5px;
+    line-height: 1.3;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    width: 100%;
     overflow-wrap: break-word;
     word-break: normal;
+}
+
+.dash-badge-card.locked .dash-badge-title {
+    color: rgba(226, 232, 240, 0.88);
 }
 
 .dash-badge-desc {
-    font-size: 12.5px;
-    color: rgba(226, 234, 255, 0.78);
-    line-height: 1.42;
-    margin-top: 2px;
+    margin: 0;
+    font-size: 13px;
+    color: rgba(220, 230, 250, 0.8);
+    line-height: 1.45;
     width: 100%;
-    max-width: 100%;
     overflow-wrap: break-word;
     word-break: normal;
+}
+
+.dash-badge-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .dash-badge-status {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    width: 100%;
-    margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
-    font-size: 0.75rem;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
     font-weight: 700;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.45px;
     line-height: 1.2;
 }
 
 .dash-badge-status.is-unlocked {
-    color: #4ade80;
+    color: #86efac;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(74, 222, 128, 0.35);
 }
 
 .dash-badge-status.is-locked {
-    color: #8fa1d0;
+    color: #9fb0d8;
+    background: rgba(148, 163, 184, 0.1);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.dash-badges-head-main {
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.dash-badges-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    max-width: 420px;
+}
+
+.dash-badges-progress-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+}
+
+.dash-badges-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #5fd4e6, #ffd166);
+    transition: width 0.35s ease;
+}
+
+.dash-badges-progress-pct {
+    font-family: var(--font-pixel-ui);
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffd166;
+    white-space: nowrap;
 }
 
 /* =============================================================================
@@ -5561,11 +5639,11 @@ body.no-animations *::after {
 }
 
 /* ==========================================================================
-   14. RESPONSIVE TÉLÉPHONE UNIFIÉ (≤ 768px → ≤ 640px → ≤ 600px → ≤ 400px → ≤ 350px)
-   Strictement limité au mobile : AUCUN impact sur l'affichage PC (> 768px).
-   Inclut le dimensionnement de .audio-toggle-fab.in-header sur map.php.
+   14. RESPONSIVE TÉLÉPHONE UNIFIÉ (≤ 680px → ≤ 640px → ≤ 600px → ≤ 400px → ≤ 350px)
+   Strictement limité aux smartphones : les tablettes (≥ 681px, y compris iPad 768px)
+   disposent de leur propre interface dédiée dans la section 15 ci-dessous.
    ========================================================================== */
-@media (max-width: 768px) {
+@media (max-width: 680px) {
 
     /* --- 1. Viewport dynamique & Accueil --- */
     .container {
@@ -5903,19 +5981,22 @@ body.no-animations *::after {
     }
 
     .dash-badge-card {
-        padding: 14px 10px 12px;
-        gap: 5px;
+        padding: 14px;
+        gap: 8px;
     }
 
     .dash-badge-icon {
-        width: 44px;
-        height: 44px;
-        font-size: 24px;
-        margin-bottom: 2px;
+        width: 42px;
+        height: 42px;
+        font-size: 22px;
+    }
+
+    .dash-badge-title {
+        font-size: 14px;
     }
 
     .dash-badge-desc {
-        font-size: 12px;
+        font-size: 12.8px;
     }
 
     /* Barre de navigation inférieure (z-index 900 < modales 10050) */
@@ -6312,20 +6393,26 @@ body.no-animations *::after {
     }
 }
 
-/* --- Breakpoint ≤ 640px : barre d'outils des Succès empilée sur petit mobile --- */
+/* --- Breakpoint ≤ 640px : Succès en 1 colonne lisible + barre d'outils empilée --- */
 @media (max-width: 640px) {
     .dash-badges-head {
         align-items: stretch;
         gap: 10px;
     }
 
+    .dash-badges-progress {
+        max-width: 100%;
+    }
+
     #dashBadgesToggleAllBtn {
         width: 100%;
         justify-content: center;
-        min-height: 42px;
+        min-height: 44px;
     }
 
     .dash-badges-toolbar {
+        flex-direction: column;
+        align-items: stretch;
         padding: 10px;
         gap: 8px;
     }
@@ -6337,7 +6424,7 @@ body.no-animations *::after {
     .dash-badges-modes .dash-badge-filter-btn {
         flex: 1 1 auto;
         justify-content: center;
-        min-height: 40px;
+        min-height: 42px;
     }
 
     .dash-badges-controls {
@@ -6350,14 +6437,13 @@ body.no-animations *::after {
     .dash-badge-select {
         width: 100%;
         max-width: 100%;
-        min-height: 42px;
+        min-height: 44px;
+        font-size: 16px;
     }
-}
 
-/* --- Breakpoint ≤ 440px : cartes Succès en 1 colonne lisible sur petits téléphones --- */
-@media (max-width: 440px) {
     .dash-badges-grid {
         grid-template-columns: 1fr;
+        gap: 10px;
     }
 }
 
@@ -6426,89 +6512,76 @@ body.no-animations *::after {
     white-space: normal;
 }
 
-/* --- Tablettes & écrans intermédiaires (≤ 1024px) : barre Succès sans débordement --- */
-@media (max-width: 1024px) and (min-width: 641px) {
-    .dash-badges-head {
-        align-items: flex-start;
-        gap: 12px;
+/* ==========================================================================
+   15b. INTERFACE TABLETTE COMPLÈTE (681px → 1280px : iPad Mini/Air/Pro, Galaxy Tab)
+   Couvre tous les formats tablettes en portrait (744–920px) et paysage (921–1280px)
+   sans basculer en mode téléphone ni provoquer de chevauchements bureau.
+   ========================================================================== */
+@media (max-width: 1280px) and (min-width: 681px) {
+    /* --- 1. Accueil (index.php) sur tablette --- */
+    .container {
+        padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(92px + env(safe-area-inset-bottom, 0px));
     }
 
-    .dash-badges-toolbar {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-        padding: 12px;
+    .menu {
+        max-width: 480px;
+        gap: clamp(14px, 2.4vh, 22px);
     }
 
-    .dash-badges-modes {
-        width: 100%;
-        gap: 8px;
+    .menu-button {
+        min-height: 56px;
+        padding: 16px 28px;
+        font-size: 1.02rem;
     }
 
-    .dash-badges-modes .dash-badge-filter-btn {
-        flex: 1 1 auto;
-        min-height: 40px;
-    }
-
-    .dash-badges-controls {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        width: 100%;
-        gap: 10px;
-    }
-
-    .dash-badge-select {
-        width: 100%;
-        max-width: 100%;
-        min-height: 42px;
-        font-size: 0.94rem;
-    }
-}
-
-/* Tablettes & laptops étroits (769px → 1100px) : adaptation complète Dashboard, Succès, Modales & Carte */
-@media (max-width: 1100px) and (min-width: 769px) {
-    /* Dashboard : dégagement des boutons flottants (options + audio en haut à droite) */
+    /* --- 2. Dashboard (dashboard.php) : pleine largeur confortable & dégagement boutons flottants --- */
     #dashboardPage {
-        padding: 20px 18px 28px !important;
+        padding: calc(18px + env(safe-area-inset-top, 0px)) 20px 28px !important;
         min-height: auto;
     }
 
     #dashboard-app {
         max-width: 100% !important;
+        width: 100%;
         gap: 18px;
     }
 
     .dash-header {
         align-items: flex-start;
         gap: 10px 14px;
-        padding-right: 112px;
+        padding-right: 118px;
     }
 
     .dash-header-left {
         flex: 1 1 100%;
-        gap: 10px 12px;
+        gap: 10px 14px;
+        align-items: center;
     }
 
     .dash-header-controls {
-        width: 100%;
+        flex: 1 1 320px;
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
         gap: 8px;
+        min-width: 0;
     }
 
     .dash-grade-select,
     .dash-filiere-select {
         width: 100%;
         max-width: 100%;
-        min-height: 40px;
+        min-height: 44px;
+        font-size: 16px;
+        padding: 8px 12px;
     }
 
     .dash-user-greeting {
         margin-left: 0;
         max-width: 100%;
+        font-size: 0.95rem;
     }
 
-    /* HUD tablette : mise en page aérée sans écrasement */
+    /* --- 3. HUD tablette aéré --- */
     .dash-hud {
         flex-wrap: wrap;
         border-radius: 20px;
@@ -6525,9 +6598,18 @@ body.no-animations *::after {
         gap: 8px;
     }
 
-    /* Onglets dashboard tactiles & équilibrés */
+    .dash-streak-pill,
+    .dash-combo-pill {
+        min-height: 38px;
+        padding: 6px 12px;
+    }
+
+    /* --- 4. Barre d'onglets principale tactile (toujours visible sur tablette) --- */
     .dash-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 8px;
+        width: 100%;
     }
 
     .dash-tab {
@@ -6535,70 +6617,157 @@ body.no-animations *::after {
         align-items: center;
         justify-content: center;
         gap: 6px;
-        padding: 9px 14px;
-        min-height: 42px;
+        width: 100%;
+        min-height: 48px;
+        padding: 10px 8px;
         font-size: 12px;
+        line-height: 1.25;
+        text-align: center;
+        white-space: normal;
     }
 
-    /* Grilles Matières, Boutique & Succès adaptées tablette paysage */
-    .dash-subjects-grid {
-        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    .dash-bottom-nav,
+    .dash-bnav-reopen-btn {
+        display: none !important;
+    }
+
+    /* --- 5. Onglet Succès : en-tête, barre d'outils & grille sans débordement --- */
+    .dash-badges-head {
+        align-items: flex-start;
         gap: 12px;
     }
 
-    .dash-skins-grid:not(.dash-badges-grid) {
-        grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-        gap: 12px;
+    #dashBadgesToggleAllBtn {
+        min-height: 44px;
+        padding: 8px 16px;
+    }
+
+    .dash-badges-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 12px 14px;
+    }
+
+    .dash-badges-modes {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+        gap: 8px;
+    }
+
+    .dash-badges-modes .dash-badge-filter-btn {
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 10px;
+    }
+
+    .dash-badges-controls {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 10px;
+    }
+
+    .dash-badge-select {
+        width: 100%;
+        max-width: 100%;
+        min-height: 44px;
+        font-size: 16px;
+        padding: 8px 12px;
     }
 
     .dash-badges-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    /* --- 6. Grilles Matières & Boutique --- */
+    .dash-subjects-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 12px;
     }
 
-    .dash-badge-card {
-        padding: 15px 12px 13px;
+    .dash-skins-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .dash-skin-btn {
+        min-height: 44px;
+        padding: 10px 12px;
     }
 
     .dash-shop-filters,
     .dash-subject-filters {
-        gap: 7px;
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+        gap: 8px;
+    }
+
+    .dash-shop-filters::-webkit-scrollbar,
+    .dash-subject-filters::-webkit-scrollbar {
+        display: none;
     }
 
     .dash-shop-filter-btn,
     .dash-filter-chip {
-        min-height: 38px;
+        flex-shrink: 0;
+        min-height: 42px;
+        padding: 8px 14px;
     }
 
-    /* Modales (Options, Connexion, Quiz) confortables au tactile sur tablette */
+    /* --- 7. Modales (Quiz, Options, Connexion) tactiles et confortables --- */
     .dash-modal,
     .modal,
     .options-container,
     .login-container {
-        width: min(680px, calc(100vw - 36px));
+        width: min(700px, calc(100vw - 32px));
+        max-width: min(700px, calc(100vw - 32px));
         max-height: 88dvh;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .login-input,
+    .dash-short-input,
+    .dash-blank-input,
+    .dash-blank-select {
+        font-size: 16px;
     }
 
     .dash-option-btn,
     .dash-vf-btn,
     .dash-dd-target,
-    .option-button {
-        min-height: 46px;
+    .option-button,
+    .dash-modal-actions .dash-btn-primary,
+    .dash-modal-actions .dash-btn-ghost {
+        min-height: 48px;
     }
 
-    /* En-tête de carte aéré sur 2 lignes si le titre est long */
+    .dash-word-chip,
+    .dash-dd-chip {
+        min-height: 42px;
+        padding: 8px 14px;
+    }
+
+    /* --- 8. Carte des niveaux (map.php) sur tablette --- */
     .map-header {
         flex-wrap: wrap;
         gap: 10px 14px;
-        padding: 10px 14px;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
         top: 10px;
         left: 12px;
         right: 12px;
         border-radius: 14px;
-        background: rgba(8, 14, 28, 0.82);
+        background: rgba(8, 14, 28, 0.86);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(200, 168, 75, 0.22);
+        border: 1px solid rgba(200, 168, 75, 0.25);
+        box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
     }
 
     .map-header-left {
@@ -6612,18 +6781,36 @@ body.no-animations *::after {
         gap: 8px;
     }
 
+    .map-header .options-wheel,
+    .map-header .map-skin-btn,
+    .map-header .audio-toggle-fab.in-header {
+        width: 44px;
+        height: 44px;
+    }
+
     .map-skin-popover {
-        top: 118px;
+        top: calc(120px + env(safe-area-inset-top, 0px));
+        right: 14px;
         max-height: 68dvh;
     }
 
     .level-track {
-        padding-top: 126px;
+        padding-top: 132px;
+    }
+
+    .map-recenter-btn {
+        bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+        min-height: 46px;
+        padding: 10px 18px;
     }
 }
 
-/* Tablettes portrait (769px → 900px) : HUD en 2 lignes propres & grille Succès en 2 colonnes */
-@media (max-width: 900px) and (min-width: 769px) {
+/* Tablettes en portrait (681px → 920px : iPad Mini 744px, iPad 768px, Galaxy Tab 800px, iPad Air 820px, iPad Pro 11" 834px) */
+@media (max-width: 920px) and (min-width: 681px) {
+    .dash-header-controls {
+        flex: 1 1 100%;
+    }
+
     .dash-hud-right {
         width: 100%;
         justify-content: space-between;
@@ -6637,6 +6824,50 @@ body.no-animations *::after {
 
     .dash-subjects-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .dash-skins-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Tablettes étroites (681px → 760px) : 4 onglets en grille 2×2 bien lisibles */
+@media (max-width: 760px) and (min-width: 681px) {
+    .dash-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Tablettes en paysage avec hauteur utile réduite (ex. iPad 1024×768, 1180×820, Android 1280×800) */
+@media (max-height: 820px) and (min-width: 681px) and (max-width: 1280px) {
+    #mainPage .logo {
+        margin-bottom: clamp(16px, 3vh, 28px);
+    }
+
+    #mainPage .logo-image {
+        width: clamp(150px, 22vw, 220px);
+    }
+
+    #mainPage .menu {
+        gap: 12px;
+    }
+
+    #mainPage .menu-button {
+        min-height: 50px;
+        padding: 13px 26px;
+    }
+}
+
+/* Écrans tactiles (tablettes / mobiles) : évite les états :hover collés après un tap */
+@media (hover: none) and (pointer: coarse) {
+    .dash-subject-card:hover,
+    .dash-skin-card:hover,
+    .dash-badge-card.is-unlocked:hover,
+    .dash-tab:hover:not(.active),
+    .dash-streak-pill:hover,
+    .dash-combo-pill:hover,
+    .menu-button:hover {
+        transform: none;
     }
 }
 
@@ -7217,14 +7448,14 @@ button.dash-skills-mini-item:hover {
     text-align: right;
 }
 
-/* --- Responsive Bilan & Compétences : tablettes (≤ 960px & ≤ 900px) --- */
-@media (max-width: 960px) {
+/* --- Responsive Bilan & Compétences : tablettes (≤ 1024px & ≤ 920px) --- */
+@media (max-width: 1024px) {
     .dash-skills-kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 920px) {
     .dash-skills-hero {
         grid-template-columns: 1fr;
     }
@@ -7237,8 +7468,8 @@ button.dash-skills-mini-item:hover {
     }
 }
 
-/* --- Responsive Bilan & Compétences : mobiles (≤ 768px) --- */
-@media (max-width: 768px) {
+/* --- Responsive Bilan & Compétences : mobiles (≤ 680px) --- */
+@media (max-width: 680px) {
     .dash-skills-card {
         padding: 14px;
         border-radius: 14px;
@@ -7383,7 +7614,7 @@ button.dash-skills-mini-item:hover {
     contain-intrinsic-size: auto 180px;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1280px) {
     .dash-subject-card,
     .dash-shop-card,
     .dash-badge-card,

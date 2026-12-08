@@ -25,7 +25,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
-    <link rel="stylesheet" href="css/admin.css?v=<?= eq_e(EQ_VERSION) ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/admin.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
@@ -56,7 +56,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/core/adaptive-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/ai-provider.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/features/daily-quests.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/app.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/app.js') ?>"></script>
     <script src="js/admin/js-sql-importer.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin/system-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/admin/questions-panel.js?v=<?= eq_e(EQ_VERSION) ?>"></script>

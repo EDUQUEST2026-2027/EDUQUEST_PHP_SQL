@@ -690,23 +690,24 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .legal-links a:hover { color: #e6cf8a; background: rgba(200, 168, 75, 0.25); }
 
 /* --------------------------------------------------------------------------
-   6a. RESPONSIVE TABLETTE PARTAGÉ (769px → 1100px)
-   Évite le chevauchement des boutons flottants et du footer fixe sur tablette.
+   6a. RESPONSIVE TABLETTE PARTAGÉ (681px → 1280px)
+   Évite le chevauchement des boutons flottants et du footer fixe sur toutes
+   les tablettes (iPad Mini 744px, iPad 768px, Air 820/1180px, Pro, Galaxy Tab).
    -------------------------------------------------------------------------- */
-@media (max-width: 1100px) and (min-width: 769px) {
+@media (max-width: 1280px) and (min-width: 681px) {
     .options-wheel.floating {
-        top: 14px;
+        top: calc(14px + env(safe-area-inset-top, 0px));
         right: 14px;
-        width: 42px;
-        height: 42px;
+        width: 44px;
+        height: 44px;
         font-size: 1.25rem;
     }
 
     .audio-toggle-fab:not(.in-header) {
-        top: 14px;
-        right: 64px;
-        width: 42px;
-        height: 42px;
+        top: calc(14px + env(safe-area-inset-top, 0px));
+        right: 66px;
+        width: 44px;
+        height: 44px;
         font-size: 1.1rem;
     }
 
@@ -727,9 +728,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
         padding: 8px 16px 24px;
     }
 
-    /* Accueil tablette étroite : empêche le chevauchement entre version, admin et liens légaux */
+    /* Accueil tablette : empêche le chevauchement entre version, admin et liens légaux */
     body:not(:has(#dashboardPage)):not(:has(.subject-page)) .footer {
-        bottom: 44px;
+        bottom: calc(44px + env(safe-area-inset-bottom, 0px));
         font-size: 0.76rem;
     }
 
@@ -739,13 +740,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 
 /* --------------------------------------------------------------------------
-   6. RESPONSIVE MOBILE PARTAGÉ (≤ 768px & ≤ 600px)
+   6. RESPONSIVE MOBILE PARTAGÉ (≤ 680px & ≤ 600px)
    Regroupe les adaptations communes à toutes les pages : allègement GPU des
    nuages, placement uniforme de .audio-toggle-fab et .options-wheel,
    hiérarchie z-index mobile (< modales 10050), notifications en haut,
    et footer dégagé de la barre basse mobile.
    -------------------------------------------------------------------------- */
-@media (max-width: 768px) {
+@media (max-width: 680px) {
     body {
         min-height: 100dvh;
     }

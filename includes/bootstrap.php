@@ -208,10 +208,16 @@ function eq_e(mixed $value): string
     return htmlspecialchars($str, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-/** Retourne l'URL d'un asset statique local suffixée par `?v=EQ_VERSION` (invalidation instantanée du cache). */
+/** Retourne l'URL d'un asset statique local suffixée par `?v=EQ_VERSION-<mtime>` (invalidation instantanée du cache). */
 function eq_asset(string $path): string
 {
-    return eq_e($path . '?v=' . EQ_VERSION);
+    $ver = EQ_VERSION;
+    $full = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, ltrim($path, '/'));
+    $mtime = @filemtime($full);
+    if (is_int($mtime) && $mtime > 0) {
+        $ver .= '-' . $mtime;
+    }
+    return eq_e($path . '?v=' . $ver);
 }
 
 /** Vrai si la base est joignable ET installée (table joueurs présente). */
