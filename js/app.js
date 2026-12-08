@@ -987,20 +987,27 @@ function initAccueil() {
     const confirmCancel = document.getElementById('confirmQuitCancel');
     const adminLink = document.getElementById('adminPanelLink');
 
-    // Masquer le bouton d'administration aux comptes élèves connectés (sécurisation de l'accès)
+    // Afficher le bouton d'administration UNIQUEMENT si un compte administrateur est connecté
     function syncAdminLinkVisibility() {
-        if (!adminLink || typeof DB === 'undefined' || typeof DB.getCurrentUser !== 'function') return;
-        const user = DB.getCurrentUser();
-        const isStudent = Boolean(user && user.role !== 'admin');
-        adminLink.hidden = isStudent;
+        if (!adminLink) return;
+        const user = (typeof DB !== 'undefined' && typeof DB.getCurrentUser === 'function')
+            ? DB.getCurrentUser()
+            : null;
+        const isAdmin = Boolean(user && user.role === 'admin');
+        adminLink.hidden = !isAdmin;
     }
+    window._syncAdminLinkVisibility = syncAdminLinkVisibility;
     syncAdminLinkVisibility();
     window.addEventListener('storage', syncAdminLinkVisibility);
 
-    // Raccourci clavier discret (Ctrl+Shift+A) sur l'accueil pour ouvrir le panneau admin sécurisé
+    // Raccourci clavier discret (Ctrl+Shift+A) sur l'accueil : actif uniquement pour un administrateur connecté
     if (document.getElementById('mainPage')) {
         document.addEventListener('keydown', (e) => {
             if (e.ctrlKey && e.shiftKey && String(e.key || '').toLowerCase() === 'a') {
+                const user = (typeof DB !== 'undefined' && typeof DB.getCurrentUser === 'function')
+                    ? DB.getCurrentUser()
+                    : null;
+                if (!user || user.role !== 'admin') return;
                 e.preventDefault();
                 window.location.href = 'admin.php';
             }
@@ -1107,12 +1114,15 @@ function initConnexion() {
      * Appelée au chargement et après chaque logout.
      */
     function updateUserDisplay() {
-        const user = DB.getCurrentUser(); // Retourne { username, email } ou null
+        const user = DB.getCurrentUser(); // Retourne { username, email, role } ou null
         if (userInfo) {
             userInfo.style.display = user ? 'block' : 'none';
         }
         if (userNameDisplay && user) {
             userNameDisplay.innerHTML = `${eqIcon('user', 16, 'gold')} <span>${escapeHtml(user.username)}</span>`;
+        }
+        if (typeof window._syncAdminLinkVisibility === 'function') {
+            window._syncAdminLinkVisibility();
         }
     }
 
@@ -1169,6 +1179,7 @@ function initConnexion() {
             try {
                 const result = await DB.login(email, password);
                 if (result && result.ok) {
+                    updateUserDisplay();
                     showNotification('Bienvenue, ' + result.username + ' !');
                     setTimeout(() => {
                         const m = document.getElementById('modalLogin');
@@ -6064,12 +6075,12 @@ function initDashboard() {
                 ? window.EduIcons.iconFromLabel(scopeLbl, isGlobalScope ? 'globe' : 'compass')
                 : 'globe';
             return `<div class="dash-skin-card dash-badge-card ${unlocked ? 'is-unlocked' : 'locked'} ${!mine ? 'is-other-filiere' : ''}">
-                <span class="dash-badge-scope-pill ${isGlobalScope ? 'is-global' : ''}">${eqIcon(scopeIconName, 12)} ${escapeHtml(eqStripEmoji(scopeLbl))}</span>
+                <span class="dash-badge-scope-pill ${isGlobalScope ? 'is-global' : ''}">${eqIcon(scopeIconName, 12)} <span>${escapeHtml(eqStripEmoji(scopeLbl))}</span></span>
                 <div class="dash-badge-icon">${unlocked ? eqEmoji(badge.icon, 30, 'gold') : eqIcon('lock', 26, 'muted')}</div>
-                <div class="dash-skin-name" title="${escapeHtml(badge.name)}">${escapeHtml(badge.name)}</div>
+                <div class="dash-skin-name dash-badge-title" title="${escapeHtml(badge.name)}">${escapeHtml(badge.name)}</div>
                 <div class="dash-badge-desc">${escapeHtml(badge.desc)}</div>
-                <div class="dash-badge-status" style="margin-top:auto; padding-top:8px; font-size:0.75rem; font-weight:700; color:${unlocked ? '#4ade80' : '#8fa1d0'};">
-                    ${unlocked ? `${eqIcon('check', 13, 'emerald')} DÉBLOQUÉ` : `${eqIcon('lock', 13, 'muted')} VERROUILLÉ`}
+                <div class="dash-badge-status ${unlocked ? 'is-unlocked' : 'is-locked'}">
+                    ${unlocked ? `${eqIcon('check', 13, 'emerald')} <span>DÉBLOQUÉ</span>` : `${eqIcon('lock', 13, 'muted')} <span>VERROUILLÉ</span>`}
                 </div>
             </div>`;
         }).join('');
@@ -6114,7 +6125,7 @@ function initDashboard() {
                 </div>
             </div>
 
-            <div class="dash-skins-grid">
+            <div class="dash-skins-grid dash-badges-grid">
                 ${cards || `<div class="dash-badges-empty">Aucun succès ne correspond à ce filtre. <br><button type="button" class="dash-badge-filter-btn" style="margin-top:10px;" onclick="window._dashToggleBadgesShowAll(true)">${eqIcon('eye', 14, 'gold')} Afficher tous les succès</button></div>`}
             </div>
         </section>`;

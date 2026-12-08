@@ -7,6 +7,10 @@
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>
+<?php
+$eqIndexUser = eq_current_user();
+$eqIsAdminLoggedIn = (bool)($eqIndexUser && eq_is_admin($eqIndexUser));
+?>
 <!DOCTYPE html>
 <html lang="fr">
 <!--
@@ -111,8 +115,8 @@ require __DIR__ . '/includes/bootstrap.php';
                 onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
     </footer>
 
-    <!-- Accès sécurisé au panneau d'administration (masqué aux élèves connectés) -->
-    <a class="admin-panel-link" id="adminPanelLink" href="admin.php"
+    <!-- Accès sécurisé au panneau d'administration (uniquement si connecté en administrateur) -->
+    <a class="admin-panel-link" id="adminPanelLink" href="admin.php"<?= $eqIsAdminLoggedIn ? '' : ' hidden' ?>
         title="Panneau d'administration sécurisé : réservé aux administrateurs"><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18" />
             <path d="M9.5 12l1.8 1.8 3.5-3.8" />

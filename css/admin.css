@@ -799,6 +799,43 @@ body > * { position: relative; z-index: 1; }
 }
 
 /* ==========================================================================
+   16a. RESPONSIVE TABLETTE DU PANNEAU (701px → 1024px)
+   ========================================================================== */
+@media (max-width: 1024px) and (min-width: 701px) {
+    .adm-top {
+        padding: 14px 18px;
+        gap: 12px;
+    }
+    .adm-main {
+        padding: 20px 16px 80px;
+    }
+    .adm-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 8px;
+        padding-bottom: 4px;
+    }
+    .adm-tabs::-webkit-scrollbar { display: none; }
+    .adm-tab {
+        flex: 0 0 auto;
+        min-height: 42px;
+        padding: 9px 14px;
+    }
+    .adm-grid-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .adm-table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .adm-btn {
+        min-height: 40px;
+    }
+}
+
+/* ==========================================================================
    16. RESPONSIVE MOBILE DU PANNEAU (téléphones ≤ 700px)
    Placé en fin de feuille pour primer par cascade sur .adm-q-choices,
    .adm-modal-backdrop et .adm-modal-card.

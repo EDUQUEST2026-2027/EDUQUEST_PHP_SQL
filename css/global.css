@@ -663,6 +663,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     color: #1c1607;
     background: rgba(200, 168, 75, 0.85);
 }
+.admin-panel-link[hidden] {
+    display: none !important;
+}
 
 /* --------------------------------------------------------------------------
    v1.20 — Liens légaux (bandeau cookies + footer des pages)
@@ -685,6 +688,55 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     background: rgba(7, 11, 26, 0.35);
 }
 .legal-links a:hover { color: #e6cf8a; background: rgba(200, 168, 75, 0.25); }
+
+/* --------------------------------------------------------------------------
+   6a. RESPONSIVE TABLETTE PARTAGÉ (769px → 1100px)
+   Évite le chevauchement des boutons flottants et du footer fixe sur tablette.
+   -------------------------------------------------------------------------- */
+@media (max-width: 1100px) and (min-width: 769px) {
+    .options-wheel.floating {
+        top: 14px;
+        right: 14px;
+        width: 42px;
+        height: 42px;
+        font-size: 1.25rem;
+    }
+
+    .audio-toggle-fab:not(.in-header) {
+        top: 14px;
+        right: 64px;
+        width: 42px;
+        height: 42px;
+        font-size: 1.1rem;
+    }
+
+    /* Dashboard tablette : footer & liens légaux dans le flux (jamais superposés aux cartes) */
+    body:has(#dashboardPage) .footer,
+    body:has(#dashboardPage) .legal-links {
+        position: static;
+        transform: none;
+        left: auto;
+        right: auto;
+        bottom: auto;
+        display: block;
+        margin: 6px auto 10px;
+        text-align: center;
+    }
+
+    body:has(#dashboardPage) > footer {
+        padding: 8px 16px 24px;
+    }
+
+    /* Accueil tablette étroite : empêche le chevauchement entre version, admin et liens légaux */
+    body:not(:has(#dashboardPage)):not(:has(.subject-page)) .footer {
+        bottom: 44px;
+        font-size: 0.76rem;
+    }
+
+    body:has(.subject-page) > footer {
+        display: none;
+    }
+}
 
 /* --------------------------------------------------------------------------
    6. RESPONSIVE MOBILE PARTAGÉ (≤ 768px & ≤ 600px)
