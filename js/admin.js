@@ -121,7 +121,9 @@
         authed: false,                 // false par défaut : vérifié au démarrage
         hasAnyAdmin: false,            // true dès qu'au moins un compte admin existe (bloque setupFirst)
         gate: 'login',                 // 'login' | 'setup' — formulaire affiché
-        tab: 'levels',                 // levels | subjects | members | settings
+        tab: 'home',                   // home | levels | subjects | members | settings | ...
+        navSearch: '',                 // filtre rapide dans la barre latérale
+        navOpen: false,                // tiroir menu ouvert sur tablette / mobile
         subjectId: null,               // matière ouverte (onglet matières)
         subjectList: [],               // liste éditable en cache
         editingLesson: null,           // null = fermé, -1 = nouvelle leçon, >= 0 = index
@@ -357,24 +359,33 @@
     /* ============================== PANNEAU (coquille) ============================== */
 
     const TABS = [
-        { id: 'levels', icon: 'gradCap', label: 'Niveaux' },
-        { id: 'filieres', icon: 'compass', label: 'Filières' },
-        { id: 'subjects', icon: 'book', label: 'Matières & leçons' },
-        { id: 'questions_sql', icon: 'clipboard', label: 'Banque SQL & n8n' },
-        { id: 'analytics', icon: 'chart', label: 'Suivi & Stats' },
-        { id: 'classes', icon: 'school', label: 'Classes & Groupes' },
-        { id: 'events', icon: 'sparkle', label: 'Événements' },
-        { id: 'badges', icon: 'trophy', label: 'Succès' },
-        { id: 'shop', icon: 'shop', label: 'Boutique' },
-        { id: 'rewards', icon: 'gift', label: 'Récompenses & Quêtes' },
-        { id: 'members', icon: 'users', label: 'Membres' },
-        { id: 'logs_security', icon: 'shield', label: 'Logs & Sécurité' },
-        { id: 'credits', icon: 'sparkle', label: 'Crédits' },
-        { id: 'settings', icon: 'settings', label: 'Réglages' },
-        { id: 'system_sql', icon: 'bolt', label: 'Système & SQL' },
+        { id: 'home', group: 'overview', icon: 'home', label: 'Accueil', desc: 'Vue d\'ensemble, raccourcis rapides et indicateurs clés de la plateforme.', keywords: 'accueil dashboard resume raccourcis vue ensemble' },
+        { id: 'subjects', group: 'pedagogie', icon: 'book', label: 'Matières & leçons', desc: 'Créez, modifiez ou masquez les matières, leurs classes/filières et leurs leçons manuelles.', keywords: 'matieres cours lecons chapitres specialites' },
+        { id: 'questions_sql', group: 'pedagogie', icon: 'clipboard', label: 'Banque SQL & n8n', desc: 'Gérez la banque de questions MySQL, générez des lots via n8n, importez en CSV/JSON et traitez les signalements élèves.', keywords: 'questions quiz sql n8n ia csv json import export signalements moderation' },
+        { id: 'levels', group: 'pedagogie', icon: 'gradCap', label: 'Niveaux', desc: 'Organisez les niveaux scolaires (6e à BTS 2), leur ordre d\'affichage et leur cycle.', keywords: 'niveaux classes scolaires 6e terminale bts' },
+        { id: 'filieres', group: 'pedagogie', icon: 'compass', label: 'Filières', desc: 'Configurez les 18 filières du lycée et du BTS et leurs niveaux compatibles.', keywords: 'filieres voies specialites ciel stmg sti2d sio' },
+        { id: 'analytics', group: 'eleves', icon: 'chart', label: 'Suivi & Stats', desc: 'Suivez la réussite par matière, repérez les élèves à accompagner ou inactifs et exportez les résultats en CSV.', keywords: 'stats statistiques suivi pedagogique resultats csv difficulte' },
+        { id: 'classes', group: 'eleves', icon: 'school', label: 'Classes & Groupes', desc: 'Créez de vraies classes (ex. 2nde B, BTS CIEL 1) avec code d\'invitation et passage d\'année en 1 clic.', keywords: 'classes groupes code invitation promotion annee' },
+        { id: 'members', group: 'eleves', icon: 'users', label: 'Membres', desc: 'Gérez les comptes élèves, enseignants et admins : rôles, suspension, mot de passe temporaire et passage de classe.', keywords: 'membres comptes utilisateurs eleves enseignants admins suspendre mot de passe' },
+        { id: 'badges', group: 'gamification', icon: 'trophy', label: 'Succès', desc: 'Pilotez les accomplissements, leurs conditions de déblocage et leur ciblage par filière.', keywords: 'succes badges trophees accomplissements' },
+        { id: 'shop', group: 'gamification', icon: 'shop', label: 'Boutique', desc: 'Ajustez les auras, personnages SVG, titres, thèmes visuels et potions de la boutique.', keywords: 'boutique skins avatars themes titres boosters pieces' },
+        { id: 'rewards', group: 'gamification', icon: 'gift', label: 'Récompenses & Quêtes', desc: 'Réglez le barème XP/pièces/étoiles et le pool de missions quotidiennes.', keywords: 'recompenses xp pieces quetes missions quotidiennes' },
+        { id: 'events', group: 'gamification', icon: 'sparkle', label: 'Événements', desc: 'Planifiez des périodes spéciales avec multiplicateurs automatiques d\'XP et de pièces.', keywords: 'evenements bonus multiplicateur calendrier semaine' },
+        { id: 'settings', group: 'site', icon: 'settings', label: 'Réglages', desc: 'Personnalisez le titre, les annonces, le portail privé, le mode maintenance et les connecteurs IA/n8n.', keywords: 'reglages site maintenance annonce portail gate ia n8n webhook' },
+        { id: 'logs_security', group: 'site', icon: 'shield', label: 'Logs & Sécurité', desc: 'Surveillez les connexions, alertes brute-force, déblocages IP et le journal d\'audit administrateur.', keywords: 'logs securite audit bruteforce pin ip csv' },
+        { id: 'system_sql', group: 'site', icon: 'bolt', label: 'Système & SQL', desc: 'Vérifiez la santé MySQL, lancez les migrations push-safe, restaurez depuis la corbeille ou sauvegardez en JSON.', keywords: 'systeme sql base migration corbeille restaurer sauvegarde snapshot json' },
+        { id: 'credits', group: 'site', icon: 'sparkle', label: 'Crédits', desc: 'Mettez à jour la page Crédits, l\'équipe créatrice et les mentions légales.', keywords: 'credits equipe photos mentions legales' },
     ];
 
-    const TEACHER_ALLOWED_TABS = new Set(['subjects', 'questions_sql', 'analytics', 'classes']);
+    const NAV_GROUPS = [
+        { id: 'overview', label: 'Vue d\'ensemble', emoji: '🏠', summary: 'Tableau de bord principal et indicateurs clés.' },
+        { id: 'pedagogie', label: 'Pédagogie & Contenu', emoji: '📚', summary: 'Matières, leçons, questions SQL/n8n, niveaux et filières.' },
+        { id: 'eleves', label: 'Élèves & Suivi', emoji: '👥', summary: 'Statistiques, classes avec code d\'invitation et comptes.' },
+        { id: 'gamification', label: 'Gamification', emoji: '🎮', summary: 'Succès, boutique, quêtes quotidiennes et événements datés.' },
+        { id: 'site', label: 'Site & Sécurité', emoji: '🛡️', summary: 'Réglages globaux, journaux, SQL, corbeille et sauvegardes.' },
+    ];
+
+    const TEACHER_ALLOWED_TABS = new Set(['home', 'subjects', 'questions_sql', 'analytics', 'classes']);
 
     function isTeacherOnly() {
         const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
@@ -573,37 +584,166 @@
             </div>`;
     }
 
+    function renderHomeOverview() {
+        const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
+        const teacherMode = isTeacherOnly();
+        const visibleTabs = getVisibleTabs();
+        const groups = NAV_GROUPS.filter(g => g.id !== 'overview' && visibleTabs.some(t => t.group === g.id));
+        const greetingName = (me && me.username) ? me.username : (teacherMode ? 'Enseignant' : 'Administrateur');
+
+        return `
+            <div class="adm-welcome-hero">
+                <div class="adm-welcome-copy">
+                    <span class="adm-role-pill ${teacherMode ? 'is-teacher' : 'is-admin'}">${teacherMode ? '🎓 Espace Enseignant' : '🛡️ Espace Administrateur'}</span>
+                    <h2>Bonjour ${esc(greetingName)} !</h2>
+                    <p>${teacherMode
+                        ? 'Créez vos questions, suivez les résultats de vos classes et prévisualisez le parcours élève en un coup d\'œil.'
+                        : 'Pilotez simplement les cours, les élèves, la gamification et la sécurité d\'EDUQUEST depuis un espace clair et organisé.'}</p>
+                </div>
+                <div class="adm-welcome-actions">
+                    <button type="button" class="adm-btn" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('questions_sql')">📝 Banque SQL &amp; n8n</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('analytics')">📊 Suivi &amp; Stats</button>
+                    ${!teacherMode ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('system_sql')">🗑️ Corbeille &amp; SQL</button>` : ''}
+                </div>
+            </div>
+
+            <div class="adm-home-section-head">
+                <h3>Que souhaitez-vous faire ?</h3>
+                <span>Choisissez un domaine ci-dessous ou utilisez le menu latéral à gauche.</span>
+            </div>
+
+            <div class="adm-home-grid">
+                ${groups.map(g => {
+                    const gTabs = visibleTabs.filter(t => t.group === g.id);
+                    return `
+                        <div class="adm-home-card">
+                            <div class="adm-home-card-head">
+                                <span class="adm-home-emoji">${g.emoji}</span>
+                                <div>
+                                    <h4>${esc(g.label)}</h4>
+                                    <p>${esc(g.summary)}</p>
+                                </div>
+                            </div>
+                            <div class="adm-home-links">
+                                ${gTabs.map(t => `
+                                    <button type="button" class="adm-home-link" onclick="ADM.tab('${t.id}')">
+                                        <span class="adm-home-link-left">${ico(t.icon, 16, 'gold')} <span>${esc(t.label)}</span></span>
+                                        <span class="adm-home-arrow">→</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>`;
+                }).join('')}
+            </div>`;
+    }
+
+    function renderSidebarNav(visibleTabs) {
+        const q = String(S.navSearch || '').trim().toLowerCase();
+        const filtered = q
+            ? visibleTabs.filter(t => (t.label + ' ' + (t.desc || '') + ' ' + (t.keywords || '')).toLowerCase().includes(q))
+            : visibleTabs;
+        const groupsHtml = NAV_GROUPS.map(g => {
+            const items = filtered.filter(t => t.group === g.id);
+            if (!items.length) return '';
+            return `
+                <div class="adm-nav-group">
+                    <div class="adm-nav-group-label">${g.emoji} ${esc(g.label)}</div>
+                    ${items.map(t => `
+                        <button type="button" role="tab" aria-selected="${S.tab === t.id ? 'true' : 'false'}"
+                            class="adm-nav-item adm-tab${S.tab === t.id ? ' active' : ''}"
+                            onclick="ADM.tab('${t.id}')">
+                            <span class="adm-nav-ico">${ico(t.icon, 16)}</span>
+                            <span class="adm-nav-txt">${esc(t.label)}</span>
+                        </button>`).join('')}
+                </div>`;
+        }).join('');
+        return groupsHtml || '<div class="adm-hint" style="padding:10px 8px;">Aucune rubrique ne correspond à votre recherche.</div>';
+    }
+
     function renderPanel() {
         const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
         const visibleTabs = getVisibleTabs();
         if (!visibleTabs.some(t => t.id === S.tab)) {
-            S.tab = visibleTabs[0] ? visibleTabs[0].id : 'subjects';
+            S.tab = 'home';
         }
         const teacherMode = isTeacherOnly();
+        const activeTabObj = visibleTabs.find(t => t.id === S.tab) || visibleTabs[0];
+        const activeGroupObj = activeTabObj ? NAV_GROUPS.find(g => g.id === activeTabObj.group) : null;
+        const userName = (me && me.username) ? me.username : (teacherMode ? 'Enseignant' : 'Admin');
+
         app.innerHTML = `
-            <div class="adm-stats" id="admStats">
-                <div class="adm-stat"><b>…</b><span>Comptes</span></div>
-                <div class="adm-stat"><b>…</b><span>Admins</span></div>
-                <div class="adm-stat"><b>…</b><span>Filières</span></div>
-                <div class="adm-stat"><b>…</b><span>Matières</span></div>
-                <div class="adm-stat"><b>…</b><span>Boutique</span></div>
-                <div class="adm-stat"><b>…</b><span>Succès</span></div>
+            <div class="adm-shell${S.navOpen ? ' is-nav-open' : ''}">
+                <div class="adm-nav-backdrop" onclick="ADM.toggleNav(false)"></div>
+                <aside class="adm-sidebar" aria-label="Navigation administration">
+                    <div class="adm-sidebar-user">
+                        <div class="adm-sidebar-avatar">${esc(userName.slice(0, 2).toUpperCase())}</div>
+                        <div class="adm-sidebar-user-meta">
+                            <b>${esc(userName)}</b>
+                            <span>${teacherMode ? 'Enseignant' : 'Administrateur'}</span>
+                        </div>
+                        <button type="button" class="adm-ico-btn adm-sidebar-close" onclick="ADM.toggleNav(false)" aria-label="Fermer le menu">✕</button>
+                    </div>
+
+                    <div class="adm-sidebar-search">
+                        <input type="search" id="admNavSearch" class="adm-input" value="${esc(S.navSearch || '')}"
+                            placeholder="🔍 Chercher une rubrique…" oninput="ADM.setNavSearch(this.value)" aria-label="Filtrer les rubriques">
+                    </div>
+
+                    <nav class="adm-sidebar-nav adm-tabs" role="tablist" id="admSidebarNav">
+                        ${renderSidebarNav(visibleTabs)}
+                    </nav>
+
+                    <div class="adm-sidebar-footer">
+                        <button type="button" class="adm-nav-action" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
+                        <button type="button" class="adm-nav-action" onclick="ADM.lockPanel()" title="Verrouiller l'accès sans déconnecter le jeu">🔒 Verrouiller</button>
+                        <button type="button" class="adm-nav-action is-danger" onclick="ADM.logout()" title="Déconnecter ${esc(userName)}">${ico('exit', 15)} Déconnexion</button>
+                    </div>
+                </aside>
+
+                <div class="adm-workspace">
+                    <div class="adm-mobile-bar">
+                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.toggleNav(true)">☰ Menu</button>
+                        <span class="adm-mobile-current">${activeTabObj ? esc(activeTabObj.label) : 'Accueil'}</span>
+                        <button type="button" class="adm-ico-btn" onclick="ADM.openStudentPreview()" title="Aperçu Vue élève">👁️</button>
+                    </div>
+
+                    <div class="adm-stats" id="admStats">
+                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'analytics' : 'members'}')" title="Voir les comptes & élèves"><b>…</b><span>Comptes</span></button>
+                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'classes' : 'members'}')" title="Voir les administrateurs"><b>…</b><span>Admins</span></button>
+                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'subjects' : 'filieres'}')" title="Gérer les filières"><b>…</b><span>Filières</span></button>
+                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('subjects')" title="Gérer les matières"><b>…</b><span>Matières</span></button>
+                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'questions_sql' : 'shop'}')" title="Gérer la boutique"><b>…</b><span>Boutique</span></button>
+                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'analytics' : 'badges'}')" title="Gérer les succès"><b>…</b><span>Succès</span></button>
+                    </div>
+
+                    ${!teacherMode ? `<div id="admGateBarWrap">${renderSiteGateBar()}</div>` : ''}
+
+                    ${S.tab !== 'home' && activeTabObj ? `
+                        <div class="adm-page-head">
+                            <div>
+                                <div class="adm-breadcrumb">
+                                    <button type="button" class="adm-crumb-link" onclick="ADM.tab('home')">Accueil</button>
+                                    <span>›</span>
+                                    ${activeGroupObj ? `<span>${esc(activeGroupObj.label)}</span><span>›</span>` : ''}
+                                    <b>${esc(activeTabObj.label)}</b>
+                                </div>
+                                <p class="adm-page-desc">${esc(activeTabObj.desc || '')}</p>
+                            </div>
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.tab('home')">← Accueil</button>
+                        </div>
+                    ` : ''}
+
+                    <div id="admTab">${renderTab()}</div>
+
+                    <p class="adm-hint" style="margin-top:22px; text-align:center;">
+                        Rechargez la page du jeu (F5) pour voir vos modifications appliquées.<br>
+                        <a href="credits.php" target="_blank" rel="noopener noreferrer">Crédits &amp; Équipe</a> ·
+                        <a href="legal.php" target="_blank" rel="noopener noreferrer">Mentions légales, confidentialité &amp; cookies</a>
+                    </p>
+                </div>
             </div>
-            ${teacherMode ? '<div class="adm-note ok" style="margin-bottom:12px;">🎓 <b>Espace Enseignant</b> — Vous disposez des droits pédagogiques (Matières, Banque SQL, Suivi &amp; Stats, Classes).</div>' : `<div id="admGateBarWrap">${renderSiteGateBar()}</div>`}
-            <div class="adm-tabs" role="tablist">
-                ${visibleTabs.map(t => `
-                    <button type="button" role="tab" aria-selected="${S.tab === t.id ? 'true' : 'false'}" class="adm-tab${S.tab === t.id ? ' active' : ''}" onclick="ADM.tab('${t.id}')">${ico(t.icon, 16)} ${t.label}</button>`).join('')}
-                <button type="button" class="adm-tab" onclick="ADM.openStudentPreview()" title="Prévisualiser ce que voit un élève selon sa classe et sa filière">👁️ Vue élève</button>
-                <button type="button" class="adm-tab" style="margin-left:auto;" onclick="ADM.lockPanel()" title="Verrouiller immédiatement l'accès au panneau sans déconnecter le jeu">🔒 Verrouiller</button>
-                <button type="button" class="adm-tab adm-tab-logout" onclick="ADM.logout()" title="Déconnecter ${esc(me && me.username ? me.username : 'l\'utilisateur')}">${ico('exit', 15)} Déconnexion</button>
-            </div>
-            <div id="admTab">${renderTab()}</div>
-            <div id="admModalWrap">${S.testModalQuestion ? renderTestModal() : ''}${S.studentPreview ? renderStudentPreviewModal() : ''}</div>
-            <p class="adm-hint" style="margin-top:18px; text-align:center;">
-                Rechargez la page du jeu (F5) pour voir vos modifications appliquées.<br>
-                <a href="credits.php" target="_blank" rel="noopener noreferrer">Crédits &amp; Équipe</a> ·
-                <a href="legal.php" target="_blank" rel="noopener noreferrer">Mentions légales, confidentialité &amp; cookies</a>
-            </p>`;
+            <div id="admModalWrap">${S.testModalQuestion ? renderTestModal() : ''}${S.studentPreview ? renderStudentPreviewModal() : ''}</div>`;
         refreshStats();
         mountActiveExternalTab();
     }
@@ -680,6 +820,7 @@
     }
 
     function renderTab() {
+        if (S.tab === 'home') return renderHomeOverview();
         if (isTeacherOnly() && !TEACHER_ALLOWED_TABS.has(S.tab)) {
             return '<div class="adm-card"><div class="adm-note warn">Cet onglet est réservé aux administrateurs.</div></div>';
         }
@@ -2926,12 +3067,24 @@
     const ADM = {
         async tab(id) {
             S.tab = id;
+            S.navOpen = false;
             // Mémorise l'onglet dans l'adresse (#onglet) : un rafraîchissement rouvre le même onglet
             try { history.replaceState(null, '', '#' + id); } catch { }
             if (id === 'members') {
                 try { await refreshMembers(); } catch { }
             }
             renderPanel();
+            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { }
+        },
+        toggleNav(open) {
+            S.navOpen = typeof open === 'boolean' ? open : !S.navOpen;
+            const shell = document.querySelector('.adm-shell');
+            if (shell) shell.classList.toggle('is-nav-open', S.navOpen);
+        },
+        setNavSearch(val) {
+            S.navSearch = String(val || '');
+            const nav = document.getElementById('admSidebarNav');
+            if (nav) nav.innerHTML = renderSidebarNav(getVisibleTabs());
         },
         switchGate() {
             if (S.hasAnyAdmin) {
@@ -5249,7 +5402,7 @@
         const barWrap = document.getElementById('admGateBarWrap');
         if (barWrap) barWrap.innerHTML = renderSiteGateBar();
         const modalWrap = document.getElementById('admModalWrap');
-        if (modalWrap) modalWrap.innerHTML = S.testModalQuestion ? renderTestModal() : '';
+        if (modalWrap) modalWrap.innerHTML = (S.testModalQuestion ? renderTestModal() : '') + (S.studentPreview ? renderStudentPreviewModal() : '');
         refreshStats();
         mountActiveExternalTab();
     }
