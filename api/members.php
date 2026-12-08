@@ -110,7 +110,12 @@ switch ($action) {
         }
 
         if (!empty($patch['password'])) {
-            $pw = (string)$patch['password'];
+            // SÉCURITÉ : son propre mot de passe se change via api/auth.php (profile), qui exige
+            // le mot de passe actuel — une session admin volée ne peut pas le réinitialiser ici.
+            if ($me && (int)$me['id'] === $uid) {
+                eq_fail('Modifiez votre propre mot de passe depuis votre profil (mot de passe actuel requis).', 403);
+            }
+            $pw = is_string($patch['password']) ? $patch['password'] : '';
             if (strlen($pw) < EQ_PASSWORD_MIN_LEN || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
                 eq_fail('Le mot de passe doit contenir entre 6 et 128 caractères.');
             }
@@ -124,7 +129,7 @@ switch ($action) {
         }
 
         if (array_key_exists('username', $patch)) {
-            $username = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)$patch['username']) ?? '');
+            $username = eq_clean_username(is_scalar($patch['username']) ? (string)$patch['username'] : '');
             if ($username === '') {
                 eq_fail('Le pseudo ne peut pas être vide.');
             }
@@ -220,7 +225,9 @@ switch ($action) {
                 // Table n8n facultative
             }
         }
-        eq_append_server_audit($me ? $me['email'] : 'admin', 'member_deleted', 'Suppression du compte ' . $target['email']);
+        // RGPD : effacement des journaux de connexion liés au compte supprimé
+        eq_erase_account_logs($uid, (string)$target['email']);
+        eq_append_server_audit($me ? $me['email'] : 'admin', 'member_deleted', 'Suppression du compte #' . $uid);
         $self = $me && (int)$me['id'] === $uid;
         if ($self) {
             unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active']);

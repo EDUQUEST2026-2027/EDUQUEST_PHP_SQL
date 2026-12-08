@@ -41,17 +41,28 @@ function eq_pdo(bool $withDatabase = true): PDO
         return $pdo;
     }
     $cfg = eq_config();
+    // Moindre privilège : le compte MySQL « root » n'est toléré que pour un serveur local de
+    // développement (XAMPP/WAMP). En production, un compte applicatif dédié est obligatoire.
+    $isLocalHost = in_array(strtolower((string)$cfg['host']), ['127.0.0.1', 'localhost', '::1'], true);
+    if (strtolower((string)$cfg['username']) === 'root' && !$isLocalHost) {
+        throw new RuntimeException('Compte MySQL root refusé hors environnement local.');
+    }
     $dsn = 'mysql:host=' . $cfg['host'] . ';port=' . (int)$cfg['port'] . ';charset=utf8mb4';
     if ($withDatabase) {
         $dsn .= ';dbname=' . $cfg['database'];
     }
-    $conn = new PDO($dsn, $cfg['username'], $cfg['password'], [
+    $options = [
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
         PDO::ATTR_TIMEOUT            => 3,
         PDO::ATTR_PERSISTENT         => false,
-    ]);
+    ];
+    // Défense en profondeur : interdit l'empilement de requêtes « ; » (exec/query)
+    if (defined('PDO::MYSQL_ATTR_MULTI_STATEMENTS')) {
+        $options[PDO::MYSQL_ATTR_MULTI_STATEMENTS] = false;
+    }
+    $conn = new PDO($dsn, $cfg['username'], $cfg['password'], $options);
     if ($withDatabase) {
         $pdo = $conn;
     }
@@ -103,6 +114,17 @@ function eq_upsert(string $table, array $data, array $keyCols, ?array $updateCol
         . implode(', ', array_fill(0, count($cols), '?')) . ') ON DUPLICATE KEY UPDATE '
         . implode(', ', array_map(static fn($c) => eq_sql_ident((string)$c) . ' = VALUES(' . eq_sql_ident((string)$c) . ')', $updateCols));
     eq_pdo()->prepare($sql)->execute(array_values($data));
+}
+
+/**
+ * Construit un motif LIKE « contient » sûr : échappe les jokers % _ et \ saisis par
+ * l'utilisateur et borne la longueur (évite les balayages coûteux sur motifs géants).
+ */
+function eq_like_pattern(string $needle, int $maxLen = 100): string
+{
+    $needle = trim($needle);
+    $needle = function_exists('mb_substr') ? mb_substr($needle, 0, $maxLen, 'UTF-8') : substr($needle, 0, $maxLen);
+    return '%' . addcslashes($needle, '%_\\') . '%';
 }
 
 /**

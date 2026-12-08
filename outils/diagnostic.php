@@ -60,7 +60,7 @@ echo "     hôte         : " . $cfg['host'] . "\n";
 echo "     port         : " . $cfg['port'] . "\n";
 echo "     base         : " . $cfg['database'] . "\n";
 echo "     utilisateur  : " . $cfg['username'] . "\n";
-echo "     mot de passe : " . ($cfg['password'] === '' ? '(vide)' : str_repeat('*', 8) . ' (' . strlen((string)$cfg['password']) . ' caractères)') . "\n";
+echo "     mot de passe : " . ($cfg['password'] === '' ? '(vide)' : '(défini, masqué)') . "\n";
 if ($cfg['host'] === '127.0.0.1' && $cfg['username'] === 'root') {
     ligne(false, 'Ce sont les valeurs par défaut (XAMPP)', 'Aucune configuration AlwaysData n\'a été chargée (voir ci-dessus).');
     $ok = false;

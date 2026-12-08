@@ -15,6 +15,13 @@
 
 declare(strict_types=1);
 
+// Masque les erreurs AVANT de charger les includes (une erreur fatale dans un include ou dans
+// config.local.php ne doit jamais afficher de chemin / DSN). Réactivé plus bas si debug=true.
+@ini_set('display_errors', '0');
+@ini_set('display_startup_errors', '0');
+@ini_set('log_errors', '1');
+@ini_set('zend.exception_ignore_args', '1');
+
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/security-log.php';
 require_once __DIR__ . '/accounts.php';
@@ -32,9 +39,30 @@ date_default_timezone_set('Europe/Paris');
 
 // Masque les erreurs PHP brutes en production (évite la fuite de chemins / DSN)
 $eqCfgBoot = eq_config();
-if (empty($eqCfgBoot['debug'])) {
-    @ini_set('display_errors', '0');
-    @ini_set('display_startup_errors', '0');
+if (!empty($eqCfgBoot['debug'])) {
+    @ini_set('display_errors', '1');
+}
+
+// Filet de sécurité global : toute exception non interceptée est journalisée côté serveur et
+// produit une réponse générique (jamais de trace, de requête SQL ni de DSN côté client).
+if (PHP_SAPI !== 'cli') {
+    set_exception_handler(static function (Throwable $e): void {
+        error_log('[EDUQUEST] Exception non interceptée : ' . get_class($e) . ' — ' . $e->getMessage()
+            . ' @ ' . $e->getFile() . ':' . $e->getLine());
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Cache-Control: no-store');
+        }
+        $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+        if (str_contains($script, '/api/')) {
+            if (!headers_sent()) {
+                header('Content-Type: application/json; charset=utf-8');
+            }
+            echo '{"ok":false,"error":"Erreur interne du serveur."}';
+        } else {
+            echo 'Erreur interne du serveur.';
+        }
+    });
 }
 
 // Compression GZIP PHP de secours pour les réponses HTML / JSON si non gérée par Apache/zlib.output_compression
@@ -49,17 +77,26 @@ if (
     @ob_start('ob_gzhandler');
 }
 
-/** Détecte HTTPS, y compris derrière un reverse proxy (AlwaysData, Nginx, Cloudflare). */
+/**
+ * Détecte HTTPS, y compris derrière un reverse proxy (AlwaysData, Nginx, Cloudflare).
+ * Les en-têtes X-Forwarded-* ne sont pris en compte que si la connexion directe provient
+ * d'une IP privée/loopback (proxy de l'hébergeur), jamais d'un client Internet.
+ */
 function eq_is_https(): bool
 {
     if (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') {
         return true;
     }
-    if (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
-        return true;
-    }
-    if (strtolower((string)($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on') {
-        return true;
+    $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $fromProxy = filter_var($remote, FILTER_VALIDATE_IP) !== false
+        && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+    if ($fromProxy) {
+        if (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+            return true;
+        }
+        if (strtolower((string)($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on') {
+            return true;
+        }
     }
     return (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
 }
@@ -203,11 +240,21 @@ function eq_current_user(): ?array
         return null;
     }
     $row = eq_query(
-        'SELECT id, email, username, role, niveau, filiere, xp, coins FROM joueurs WHERE id = ?',
+        'SELECT id, email, username, role, niveau, filiere, xp, coins, password_hash FROM joueurs WHERE id = ?',
         [(int)$_SESSION['uid']]
     )->fetch();
     if (!$row) {
-        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active']);
+        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        return null;
+    }
+    // Révocation des sessions : l'empreinte du hash de mot de passe est mémorisée en session ;
+    // si le mot de passe change (par l'utilisateur ou un admin), toutes les autres sessions tombent.
+    $fp = substr(hash('sha256', 'eq-pwfp|' . (string)$row['password_hash']), 0, 32);
+    unset($row['password_hash']);
+    if (!isset($_SESSION['pwfp']) || !is_string($_SESSION['pwfp'])) {
+        $_SESSION['pwfp'] = $fp;
+    } elseif (!hash_equals($_SESSION['pwfp'], $fp)) {
+        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
         return null;
     }
     $row['role'] = $row['role'] === 'admin' ? 'admin' : 'eleve';
@@ -281,7 +328,24 @@ function eq_admin_inactivity_seconds(): int
     return $mins * 60;
 }
 
-/** Administrateur connecté ET code PIN validé (et non expiré par inactivité côté serveur). */
+/** Empreinte de la configuration PIN courante (change à chaque nouveau PIN / activation / désactivation). */
+function eq_admin_pin_version(): string
+{
+    $sec = eq_get_global_json('admin_security');
+    $hash = is_array($sec) && !empty($sec['pinEnabled']) ? (string)($sec['pinHash'] ?? '') : '';
+    return substr(hash('sha256', 'eq-pinver|' . $hash), 0, 16);
+}
+
+/**
+ * Administrateur connecté ET code PIN validé (et non expiré par inactivité côté serveur).
+ *
+ * SÉCURITÉ :
+ * - Le délai d'inactivité s'applique AUSSI sans code PIN : à expiration, la session admin
+ *   est fermée (reconnexion obligatoire) au lieu de rester valide indéfiniment.
+ * - Le minuteur n'est rafraîchi que par une requête POST dont le jeton CSRF a été vérifié
+ *   (une simple navigation ou une requête intersite ne prolonge plus la session admin).
+ * - Un changement de PIN invalide les sessions déverrouillées avec l'ancien PIN.
+ */
 function eq_is_admin(?array $user = null): bool
 {
     $user = $user ?? eq_current_user();
@@ -290,17 +354,37 @@ function eq_is_admin(?array $user = null): bool
     }
     $timeout = eq_admin_inactivity_seconds();
     $now = time();
-    if (!empty($_SESSION['admin_last_active']) && ($now - (int)$_SESSION['admin_last_active']) > $timeout) {
-        unset($_SESSION['pin_ok'], $_SESSION['admin_last_active']);
-        if (eq_admin_pin_enabled()) {
+    if (empty($_SESSION['admin_last_active'])) {
+        $_SESSION['admin_last_active'] = $now;
+    } elseif (($now - (int)$_SESSION['admin_last_active']) > $timeout) {
+        unset($_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
+        if (!eq_admin_pin_enabled()) {
+            // Sans PIN, la seule ré-authentification possible est le mot de passe : on déconnecte.
+            unset($_SESSION['uid'], $_SESSION['pwfp']);
+            eq_forget_user();
+        }
+        return false;
+    }
+    if (eq_admin_pin_enabled()) {
+        if (empty($_SESSION['pin_ok'])) {
+            return false;
+        }
+        if (!isset($_SESSION['pin_ver']) || !hash_equals((string)$_SESSION['pin_ver'], eq_admin_pin_version())) {
+            unset($_SESSION['pin_ok'], $_SESSION['pin_ver']);
             return false;
         }
     }
-    if (eq_admin_pin_enabled() && empty($_SESSION['pin_ok'])) {
-        return false;
+    if (!empty($GLOBALS['eq_csrf_verified'])) {
+        $_SESSION['admin_last_active'] = $now;
     }
-    $_SESSION['admin_last_active'] = $now;
     return true;
+}
+
+/** Rôle admin en base (sans vérifier PIN / inactivité, sans effet de bord) : sert uniquement au dimensionnement. */
+function eq_has_admin_role(?array $user = null): bool
+{
+    $user = $user ?? eq_current_user();
+    return (bool)($user && $user['role'] === 'admin');
 }
 
 /* ---------------------------------------------------------------------------
@@ -372,6 +456,42 @@ function eq_require_csrf(?int $maxBytes = null): void
     if (!is_string($sent) || $sent === '' || empty($_SESSION['csrf']) || !hash_equals((string)$_SESSION['csrf'], $sent)) {
         eq_fail('Session expirée : rechargez la page.', 419);
     }
+    $GLOBALS['eq_csrf_verified'] = true;
+}
+
+/**
+ * Défense en profondeur anti-CSRF : si le navigateur envoie un en-tête Origin, il doit
+ * correspondre à l'hôte servi. (Le jeton CSRF reste la protection principale.)
+ */
+function eq_require_same_origin(): void
+{
+    $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    if ($origin === '' || $origin === 'null') {
+        return; // absent (anciens navigateurs, requêtes même origine GET) : le jeton CSRF fait foi
+    }
+    $originHost = strtolower((string)parse_url($origin, PHP_URL_HOST));
+    $originPort = parse_url($origin, PHP_URL_PORT);
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $hostOnly = preg_replace('/:\d+$/', '', $host) ?? $host;
+    $allowed = [$hostOnly];
+    // Derrière le reverse proxy de l'hébergeur (REMOTE_ADDR privée), l'hôte public peut figurer
+    // dans X-Forwarded-Host si le proxy réécrit Host.
+    $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    if (filter_var($remote, FILTER_VALIDATE_IP) !== false
+        && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false
+        && !empty($_SERVER['HTTP_X_FORWARDED_HOST'])) {
+        $fwd = strtolower(trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_HOST'])[0]));
+        $allowed[] = preg_replace('/:\d+$/', '', $fwd) ?? $fwd;
+    }
+    if ($originHost === '' || !in_array($originHost, $allowed, true)) {
+        eq_fail('Origine de la requête refusée.', 403);
+    }
+    if ($originHost !== $hostOnly) {
+        return; // hôte validé via X-Forwarded-Host : pas de comparaison de port avec Host interne
+    }
+    if ($originPort !== null && $originPort !== false && str_contains($host, ':') && !str_ends_with($host, ':' . $originPort)) {
+        eq_fail('Origine de la requête refusée.', 403);
+    }
 }
 
 /** Prépare une route d'API : en-têtes stricts, méthode POST, base prête, CSRF valide. */
@@ -381,10 +501,16 @@ function eq_api_init(?int $maxBytes = null): void
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
         eq_fail('Méthode non autorisée.', 405);
     }
+    eq_require_same_origin();
     if (!eq_db_ready()) {
         eq_fail('Base de données indisponible ou tables non créées (voir creation_tables.txt).', 503);
     }
-    $limit = $maxBytes ?? (eq_is_admin() ? EQ_MAX_API_BYTES_ADMIN : EQ_MAX_API_BYTES_USER);
+    // Dimensionnement sans effet de bord (ne rafraîchit pas le minuteur admin avant le contrôle CSRF) ;
+    // le plafond admin n'est accordé qu'à un admin pleinement validé (PIN + inactivité).
+    $limit = $maxBytes ?? ((eq_has_admin_role() && eq_is_admin()) ? EQ_MAX_API_BYTES_ADMIN : EQ_MAX_API_BYTES_USER);
+    if ($maxBytes !== null && $maxBytes > EQ_MAX_API_BYTES_USER && !(eq_has_admin_role() && eq_is_admin())) {
+        $limit = EQ_MAX_API_BYTES_USER; // les routes « grand format » (upload) restent bornées pour les non-admins
+    }
     $GLOBALS['eq_api_max_bytes'] = $limit;
     eq_require_csrf($limit);
 }

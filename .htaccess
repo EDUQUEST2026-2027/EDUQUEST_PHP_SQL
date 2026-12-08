@@ -30,17 +30,24 @@ FileETag MTime Size
     RewriteRule (^|/)\. - [F,L]
 
     # Bloquer les dossiers internes / SQL / stockage / documentation / outils / tests
-    RewriteRule ^(includes|outils|sql|storage|tests|docs|node_modules)(/|$) - [F,L]
+    RewriteRule ^(includes|outils|sql|storage|tests|docs|node_modules)(/|$) - [F,L,NC]
 
     # Bloquer les fichiers de schéma, archives, tests navigateur et métadonnées dev
-    RewriteRule ^(creation_tables\.txt|package\.json|package-lock\.json|composer\.json|composer\.lock|README\.md|CHANGELOG\.md|LICENSE|test\.html|backup-avant-php\.zip)$ - [F,L]
+    RewriteRule ^(creation_tables\.txt|package\.json|package-lock\.json|composer\.json|composer\.lock|README\.md|CHANGELOG\.md|LICENSE|test\.html|backup-avant-php\.zip)$ - [F,L,NC]
 
     # Redirection permanente des anciennes URL .html vers .php
     RewriteRule ^(index|dashboard|map|admin|credits|legal)\.html$ $1.php [R=301,L,NC]
 </IfModule>
 
 # Filet de sécurité supplémentaire (indépendant de mod_rewrite)
-<FilesMatch "(^\.|^creation_tables\.txt$|^package\.json$|^test\.html$|\.(sql|zip|tar|gz|bak|old|log|md|sh|yml|yaml|ini|env)$)">
+# Dossiers cachés (.git/, .github/, .vscode/…) : FilesMatch ne voit que le NOM du fichier
+# (ex. « config » dans .git/config), d'où cette règle mod_alias sur le CHEMIN complet.
+<IfModule mod_alias.c>
+    RedirectMatch 404 "(?i)(^|/)\.(git|github|vscode|svn|hg|env|idea)(/|$)"
+    RedirectMatch 404 "(?i)^/includes/config\.local\.(json|php)(\.tmp)?$"
+</IfModule>
+
+<FilesMatch "(?i)(^\.|^creation_tables\.txt$|^package\.json$|^test\.html$|\.(sql|sqlite|db|zip|tar|gz|bak|old|log|md|sh|yml|yaml|ini|env|tmp)$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

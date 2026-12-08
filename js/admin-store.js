@@ -2037,14 +2037,15 @@ const AdminStore = (() => {
             if (!ov) {
                 merged.push({ ...def });
             } else if (!ov.deleted) {
-                merged.push({ ...def, ...ov });
+                // Sécurité : `cost` est toujours un entier (il est inséré dans du HTML côté élève)
+                merged.push({ ...def, ...ov, cost: _parseIntPreserveZero(ov.cost, def.cost || 0, 0, 999999) });
             }
         }
 
         for (let i = 0; i < customs.length; i++) {
             const c = customs[i];
-            if (!c.deleted) {
-                merged.push({ ...c, _custom: true });
+            if (c && !c.deleted) {
+                merged.push({ ...c, cost: _parseIntPreserveZero(c.cost, 0, 0, 999999), _custom: true });
             }
         }
 

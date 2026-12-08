@@ -12,3 +12,9 @@ Thumbs.db
 node_modules/
 .env
 .env.*
+
+# Bases locales / fichiers temporaires de déploiement (ne jamais versionner de données personnelles)
+*.sqlite
+*.sqlite3
+*.db
+includes/config.local.json.tmp

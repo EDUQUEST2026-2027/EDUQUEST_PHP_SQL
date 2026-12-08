@@ -63,27 +63,35 @@ switch ($action) {
             eq_fail('L\'accès par code testeur est désactivé. Connectez-vous via le panneau administrateur.', 403);
         }
 
-        $ip = eq_client_ip();
-        $rlKey = 'eq_gate_ip:' . sha1($ip);
-        $cnt = eq_counter_get($rlKey);
-        if ($cnt >= EQ_GATE_RL_MAX_PER_IP) {
+        $rlKey = 'eq_gate_ip:' . sha1(eq_client_ip_bucket());
+        // SÉCURITÉ : incrément atomique AVANT la vérification (empêche le contournement par requêtes
+        // parallèles) + plafond global toutes IP confondues (résiste à la rotation d'adresses).
+        // Le plafond global ne compte que les ÉCHECS d'IP non bloquées (une seule IP ne peut plus
+        // à elle seule verrouiller le portail pour tous les testeurs).
+        $cnt = eq_counter_hit($rlKey, EQ_GATE_RL_WINDOW);
+        $cntGlobal = $cnt > EQ_GATE_RL_MAX_PER_IP ? 0 : eq_counter_get('eq_gate_global');
+        if ($cnt > EQ_GATE_RL_MAX_PER_IP || $cntGlobal >= EQ_GATE_RL_MAX_GLOBAL) {
             eq_log_auth_event('rate_limit', false, [
                 'role'    => 'visiteur',
                 'reason'  => 'gate_rate_limited',
-                'counter' => $cnt,
+                'counter' => max($cnt, $cntGlobal),
             ]);
             eq_fail('Trop de tentatives incorrectes. Réessayez dans quelques minutes.', 429);
         }
 
         $code = trim((string)($in['code'] ?? ''));
         if (!eq_gate_verify_code($code, $cfg)) {
-            $newCnt = eq_counter_hit($rlKey, EQ_GATE_RL_WINDOW);
+            eq_counter_hit('eq_gate_global', EQ_GATE_RL_WINDOW);
             eq_log_auth_event('gate_unlock', false, [
                 'role'    => 'visiteur',
                 'reason'  => 'bad_code',
-                'counter' => $newCnt,
+                'counter' => $cnt,
             ]);
-            eq_append_server_audit('visiteur', 'gate_unlock_fail', 'Code d\'accès portail refusé');
+            // Journal SQL uniquement : un visiteur anonyme ne doit pas pouvoir évincer les
+            // événements administrateur du miroir admin_audit (plafonné à 100 entrées).
+            if (function_exists('eq_log_audit_sql_only')) {
+                eq_log_audit_sql_only('visiteur', 'gate_unlock_fail', 'Code d\'accès portail refusé');
+            }
             usleep(300000);
             eq_fail('Code d\'accès incorrect.', 401);
         }

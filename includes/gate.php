@@ -23,7 +23,8 @@ const EQ_GATE_DEFAULT_TITLE = 'Accès restreint — Phase de tests';
 const EQ_GATE_DEFAULT_MESSAGE = 'EDUQUEST est actuellement en cours de tests internes. L\'accès au site est temporairement réservé à l\'équipe.';
 const EQ_GATE_RL_WINDOW = 900;       // 15 minutes
 const EQ_GATE_RL_MAX_PER_IP = 10;    // 10 essais max par IP / 15 min
-const EQ_GATE_CODE_MIN_LEN = 4;
+const EQ_GATE_RL_MAX_GLOBAL = 100;   // 100 essais max toutes IP confondues / 15 min (anti rotation d'IP)
+const EQ_GATE_CODE_MIN_LEN = 8;     // codes testeurs d'au moins 8 caractères (anti force brute)
 const EQ_GATE_CODE_MAX_LEN = 128;
 
 /** Configuration par défaut du portail d'accès privé. */

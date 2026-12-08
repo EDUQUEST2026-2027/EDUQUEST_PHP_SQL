@@ -28,7 +28,7 @@ const EQ_AI_MAX_PENDING = 50;
 
 $user = eq_current_user();
 $isAdmin = eq_is_admin($user);
-$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1(eq_client_ip()));
+$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1(eq_client_ip_bucket()));
 if (!$isAdmin && eq_counter_hit('eq_ai:' . $rlId, EQ_AI_RL_WINDOW) > EQ_AI_RL_MAX) {
     eq_fail('Trop de requêtes IA. Réessayez dans une minute.', 429);
 }
@@ -53,6 +53,15 @@ function eq_ai_tier_to_difficulty(string $tier): int
 switch ($action) {
 
     case 'fetch': {
+        // SÉCURITÉ : génération IA réservée aux comptes connectés autorisés par le portail
+        // (évite l'abus anonyme de l'API payante et l'injection de contenu dans la banque partagée).
+        if (!$user || !eq_gate_is_allowed($user)) {
+            eq_json(['ok' => false, 'fallback' => true, 'error' => 'Connexion requise pour les questions IA.']);
+        }
+        // Budget quotidien par compte (limite le coût des API IA payantes) : au-delà, repli local
+        if (!$isAdmin && eq_counter_hit('eq_ai_day:u_' . (int)$user['id'], 86400) > 300) {
+            eq_json(['ok' => false, 'fallback' => true, 'error' => 'Quota quotidien de questions IA atteint.']);
+        }
         $cfg = eq_n8n_get_active_providers();
         $providers = $cfg['providers'];
         if (!$providers) {
@@ -103,7 +112,9 @@ switch ($action) {
                     'difficulte' => eq_ai_tier_to_difficulty($ctx['difficultyTier']),
                     'source'     => ($pType === 'n8n_webhook' || $pType === 'make_webhook') ? 'n8n' : 'ai',
                     'cree_par'   => $user ? (string)$user['email'] : 'system',
-                    'actif'      => 1,
+                    // SÉCURITÉ : une question générée à la demande d'un élève (contexte influençable
+                    // côté client) reste inactive jusqu'à validation par un administrateur.
+                    'actif'      => $isAdmin ? 1 : 0,
                 ]);
                 if ($row !== null) {
                     $ins = eq_bank_insert_question($row, true);
@@ -134,14 +145,14 @@ switch ($action) {
             $publicLesson = eq_lesson_to_public($clean);
             $publicLesson['serverValidated'] = true;
             $publicLesson['aiQuestionId'] = $qid;
-            if ($bankId > 0 && !$hasRemoteValidator) {
+            if ($bankId > 0 && !$hasRemoteValidator && $isAdmin) {
                 $publicLesson['bankId'] = $bankId;
             }
 
             eq_json([
                 'ok'           => true,
                 'questionId'   => $qid,
-                'bankId'       => $bankId > 0 ? $bankId : null,
+                'bankId'       => ($bankId > 0 && $isAdmin) ? $bankId : null,
                 'savedToSql'   => $savedToSql,
                 'lesson'       => $publicLesson,
                 'providerId'   => (string)($provider['id'] ?? 'n8n-default'),

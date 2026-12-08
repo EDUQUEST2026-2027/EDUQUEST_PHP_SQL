@@ -21,6 +21,30 @@ const EQ_DATA_KEYS = [
 const EQ_MAX_LEVEL = 100;
 const EQ_SECRET_MASK = '__SERVER_SECRET__';
 
+/**
+ * Empreinte de la destination d'un secret (URL + type + en-tête). Un secret masqué n'est
+ * restauré que si cette empreinte est inchangée : modifier l'URL d'un fournisseur impose de
+ * ressaisir la clé, ce qui empêche de rediriger une clé stockée vers un serveur tiers.
+ *
+ * @param mixed $endpoint
+ * @param mixed $type
+ * @param mixed $header
+ * @param mixed $validateEndpoint URL de validation du fournisseur (le secret y est aussi envoyé)
+ */
+function eq_secret_binding($endpoint, $type, $header, $validateEndpoint = ''): string
+{
+    $type = is_string($type) ? strtolower(trim($type)) : '';
+    if ($type === 'make_webhook') {
+        $type = 'n8n_webhook';
+    }
+    return hash('sha256', implode("\n", [
+        is_string($endpoint) ? trim($endpoint) : '',
+        $type,
+        is_string($header) ? strtolower(trim($header)) : '',
+        is_string($validateEndpoint) ? trim($validateEndpoint) : '',
+    ]));
+}
+
 // Bornes anti-triche pour les joueurs non-admin (par synchronisation)
 const EQ_MAX_XP_TOTAL = 5000000;
 const EQ_MAX_COINS_TOTAL = 5000000;
@@ -227,7 +251,8 @@ function eq_sanitize_admin_data_for_client(string $rawJson, bool $isAdmin): stri
 {
     $data = json_decode($rawJson, false);
     if (!($data instanceof stdClass)) {
-        return $rawJson;
+        // Échec fermé : une valeur illisible n'est jamais renvoyée brute (elle pourrait contenir des secrets)
+        return '{}';
     }
     $data = eq_normalize_admin_data_objects($data);
     if (isset($data->aiConfig) && $data->aiConfig instanceof stdClass) {
@@ -812,8 +837,13 @@ function eq_save_quests(int $uid, ?string $value): bool
     if (!is_array($data)) {
         return false;
     }
-    $date = (isset($data['date']) && is_string($data['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $data['date']))
-        ? $data['date'] : date('Y-m-d');
+    // SÉCURITÉ : la date de la ligne est imposée par le serveur (jour courant). Une date fournie
+    // par le client permettait de créer une ligne de 32 Ko par date inventée (saturation de la
+    // base) ou d'épingler une date future. On tolère seulement la veille (synchro après minuit).
+    $today = date('Y-m-d');
+    $yesterday = date('Y-m-d', time() - 86400);
+    $clientDate = (isset($data['date']) && is_string($data['date'])) ? $data['date'] : '';
+    $date = ($clientDate === $yesterday) ? $yesterday : $today;
     eq_upsert('quetes_journalieres', [
         'joueur_id'     => $uid,
         'date_quete'    => $date,
@@ -821,6 +851,8 @@ function eq_save_quests(int $uid, ?string $value): bool
         'bonus_reclame' => !empty($data['bonusClaimed']) ? 1 : 0,
         'modifie_le'    => eq_now(),
     ], ['joueur_id', 'date_quete']);
+    // Rétention : seules les 30 dernières journées de quêtes sont conservées par joueur
+    eq_query('DELETE FROM quetes_journalieres WHERE joueur_id = ? AND date_quete < ?', [$uid, date('Y-m-d', time() - 30 * 86400)]);
     return true;
 }
 
@@ -923,6 +955,10 @@ function eq_save_data(int $uid, string $cle, ?string $value, bool $isAdmin = fal
     if ($decoded === null && trim($value) !== 'null') {
         return false;
     }
+    if (!$isAdmin && $cle === 'attempts' && (!is_array($decoded) || $decoded === [])) {
+        // Un élève ne peut pas non plus vider la table anti-triche via les chaînes "null" / "{}" / "[]"
+        return false;
+    }
     if ($cle === 'streak' && is_array($decoded)) {
         $oldRow = eq_query('SELECT streak, max_streak FROM joueurs WHERE id = ?', [$uid])->fetch();
         $oldStreak = $oldRow ? (int)$oldRow['streak'] : 0;
@@ -981,15 +1017,25 @@ function eq_save_admin_key(string $key, ?string $value): bool
         $oldData = eq_get_global_json('admin_data');
         $oldKeysById = [];
         $oldTokensById = [];
+        $oldBindingById = [];
         $oldGlobalN8nToken = (is_array($oldData) && !empty($oldData['aiConfig']['n8nAuthToken']) && is_string($oldData['aiConfig']['n8nAuthToken']))
             ? $oldData['aiConfig']['n8nAuthToken']
             : '';
+        $oldAi = is_array($oldData) && is_array($oldData['aiConfig'] ?? null) ? $oldData['aiConfig'] : [];
+        $oldGlobalBinding = eq_secret_binding(
+            ($oldAi['generateWebhookUrl'] ?? '') . '|' . ($oldAi['validateWebhookUrl'] ?? ''),
+            'n8n',
+            $oldAi['n8nAuthHeader'] ?? ''
+        );
         if (is_array($oldData) && isset($oldData['aiConfig']['providers']) && is_array($oldData['aiConfig']['providers'])) {
             foreach ($oldData['aiConfig']['providers'] as $op) {
                 if (!is_array($op) || empty($op['id'])) {
                     continue;
                 }
                 $oid = (string)$op['id'];
+                // Le secret reste lié à sa destination (endpoint + type + en-tête) : s'ils changent,
+                // le masque __SERVER_SECRET__ ne restaure PLUS l'ancien secret (anti exfiltration de clé).
+                $oldBindingById[$oid] = eq_secret_binding($op['endpoint'] ?? '', $op['type'] ?? '', $op['authHeader'] ?? '', $op['validateEndpoint'] ?? '');
                 if (!empty($op['apiKey']) && is_string($op['apiKey'])) {
                     $oldKeysById[$oid] = $op['apiKey'];
                 }
@@ -1000,7 +1046,13 @@ function eq_save_admin_key(string $key, ?string $value): bool
         }
         if (isset($dataObj->aiConfig) && $dataObj->aiConfig instanceof stdClass) {
             if (isset($dataObj->aiConfig->n8nAuthToken) && (string)$dataObj->aiConfig->n8nAuthToken === EQ_SECRET_MASK) {
-                $dataObj->aiConfig->n8nAuthToken = $oldGlobalN8nToken;
+                $ac = $dataObj->aiConfig;
+                $newGlobalBinding = eq_secret_binding(
+                    (string)($ac->generateWebhookUrl ?? '') . '|' . (string)($ac->validateWebhookUrl ?? ''),
+                    'n8n',
+                    (string)($ac->n8nAuthHeader ?? '')
+                );
+                $dataObj->aiConfig->n8nAuthToken = hash_equals($oldGlobalBinding, $newGlobalBinding) ? $oldGlobalN8nToken : '';
             }
             if (isset($dataObj->aiConfig->providers) && is_array($dataObj->aiConfig->providers)) {
                 foreach ($dataObj->aiConfig->providers as $np) {
@@ -1011,13 +1063,17 @@ function eq_save_admin_key(string $key, ?string $value): bool
                         $np->type = 'n8n_webhook';
                     }
                     $pid = isset($np->id) ? (string)$np->id : '';
+                    $sameDest = isset($oldBindingById[$pid]) && hash_equals(
+                        $oldBindingById[$pid],
+                        eq_secret_binding((string)($np->endpoint ?? ''), (string)($np->type ?? ''), (string)($np->authHeader ?? ''), (string)($np->validateEndpoint ?? ''))
+                    );
                     $sentKey = isset($np->apiKey) ? (string)$np->apiKey : '';
-                    if ($sentKey === EQ_SECRET_MASK && isset($oldKeysById[$pid])) {
-                        $np->apiKey = $oldKeysById[$pid];
+                    if ($sentKey === EQ_SECRET_MASK) {
+                        $np->apiKey = ($sameDest && isset($oldKeysById[$pid])) ? $oldKeysById[$pid] : '';
                     }
                     $sentToken = isset($np->authToken) ? (string)$np->authToken : '';
-                    if ($sentToken === EQ_SECRET_MASK && isset($oldTokensById[$pid])) {
-                        $np->authToken = $oldTokensById[$pid];
+                    if ($sentToken === EQ_SECRET_MASK) {
+                        $np->authToken = ($sameDest && isset($oldTokensById[$pid])) ? $oldTokensById[$pid] : '';
                     }
                 }
             }
@@ -1048,8 +1104,10 @@ function eq_save_admin_key(string $key, ?string $value): bool
         if ($hash === 'server') {
             $hash = $oldHash; // le navigateur ne connaît que le marqueur
         } elseif ($hash !== '' && $hash !== $oldHash) {
-            // Valide que le format du hash PIN est bien pbkdf2_ ou sh2_ (jamais du texte brut)
-            if (!preg_match('/^(pbkdf2|sh2)_[0-9a-f]{16,64}_[0-9a-f]{32,128}$/i', $hash)) {
+            // Valide que le format du hash PIN est bien pbkdf2_ (jamais du texte brut). Le format
+            // historique sh2_ (SHA-256 simple salé, trop rapide à casser) reste vérifiable s'il est
+            // déjà stocké, mais n'est plus accepté pour un NOUVEAU code PIN.
+            if (!preg_match('/^pbkdf2_[0-9a-f]{16,64}_[0-9a-f]{32,128}$/i', $hash)) {
                 return false;
             }
             $_SESSION['pin_ok'] = true; // l'admin qui vient de définir le PIN est déjà authentifié
@@ -1060,6 +1118,11 @@ function eq_save_admin_key(string $key, ?string $value): bool
             'pinHash'           => $hash,
             'inactivityMinutes' => min(120, max(1, (int)($new['inactivityMinutes'] ?? 15))),
         ]));
+        // La session de l'admin auteur du changement reste valide ; toutes les AUTRES sessions
+        // déverrouillées avec l'ancien PIN (pin_ver différent) devront ressaisir le nouveau.
+        if (!empty($_SESSION['pin_ok']) && function_exists('eq_admin_pin_version')) {
+            $_SESSION['pin_ver'] = eq_admin_pin_version();
+        }
         return true;
     }
 

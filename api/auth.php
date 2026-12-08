@@ -25,7 +25,8 @@ $in = eq_input();
 $action = (string)($in['action'] ?? '');
 
 const EQ_LOGIN_WINDOW = 900;        // 15 minutes
-const EQ_LOGIN_MAX_PER_EMAIL = 8;
+const EQ_LOGIN_MAX_PER_EMAIL = 8;          // par couple (e-mail, IP)
+const EQ_LOGIN_MAX_PER_EMAIL_GLOBAL = 40;  // par e-mail, toutes IP confondues
 const EQ_LOGIN_MAX_PER_IP = 30;
 const EQ_REGISTER_WINDOW = 3600;    // 1 heure
 const EQ_REGISTER_MAX_PER_IP = 10;
@@ -45,7 +46,7 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     session_regenerate_id(true);
     $csrf = eq_rotate_csrf();
     $_SESSION['uid'] = $uid;
-    unset($_SESSION['pin_ok'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
+    unset($_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
     eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
     eq_sync_profil($uid);
     eq_forget_user();
@@ -110,15 +111,23 @@ function eq_verify_js_hash(string $secret, string $stored): bool
 switch ($action) {
 
     case 'login': {
-        $email = eq_normalize_email($in['email'] ?? '');
-        $password = (string)($in['password'] ?? '');
-        $ip = eq_client_ip();
-        $keyMail = 'eq_login_mail:' . sha1($email);
-        $keyIp = 'eq_login_ip:' . sha1($ip);
+        $email = eq_normalize_email(is_string($in['email'] ?? null) ? $in['email'] : '');
+        $password = is_string($in['password'] ?? null) ? $in['password'] : '';
+        $ipBucket = eq_client_ip_bucket();
+        // Verrou par couple (e-mail, IP) : un tiers ne peut plus bloquer le compte d'autrui depuis
+        // sa propre IP ; un plafond global par e-mail (plus large) freine l'attaque distribuée.
+        $keyMail = 'eq_login_mail:' . sha1($email) . ':' . sha1($ipBucket); // préfixe effaçable par l'admin
+        $keyMailGlobal = 'eq_login_mailg:' . sha1($email);
+        $keyIp = 'eq_login_ip:' . sha1($ipBucket);
+        // IP « connue » (connexion réussie récente pour cet e-mail) : exemptée du plafond global par
+        // e-mail, afin qu'un attaquant distribué ne puisse pas verrouiller le titulaire légitime.
+        $keyKnown = 'eq_login_known:' . sha1($email) . ':' . sha1($ipBucket);
+        $isKnownIp = eq_counter_get($keyKnown) > 0;
 
         $cntMail = eq_counter_get($keyMail);
+        $cntMailGlobal = $isKnownIp ? 0 : eq_counter_get($keyMailGlobal);
         $cntIp = eq_counter_get($keyIp);
-        if ($cntMail >= EQ_LOGIN_MAX_PER_EMAIL || $cntIp >= EQ_LOGIN_MAX_PER_IP) {
+        if ($cntMail >= EQ_LOGIN_MAX_PER_EMAIL || $cntIp >= EQ_LOGIN_MAX_PER_IP || $cntMailGlobal >= EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => $email,
                 'role'    => 'eleve',
@@ -127,6 +136,17 @@ switch ($action) {
             ]);
             eq_fail('Trop de tentatives de connexion. Réessayez dans quelques minutes.', 429);
         }
+        // SÉCURITÉ : réservation atomique d'une tentative AVANT la vérification bcrypt (anti requêtes
+        // parallèles) ; les compteurs par e-mail sont remis à zéro en cas de succès.
+        $preMail = eq_counter_hit($keyMail, EQ_LOGIN_WINDOW);
+        $preMailGlobal = $isKnownIp ? 0 : eq_counter_hit($keyMailGlobal, EQ_LOGIN_WINDOW);
+        if ($preMail > EQ_LOGIN_MAX_PER_EMAIL || $preMailGlobal > EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
+            eq_fail('Trop de tentatives de connexion. Réessayez dans quelques minutes.', 429);
+        }
+
+        // Portail de tests actif : on refuse AVANT de vérifier le mot de passe (pas d'oracle
+        // « mot de passe correct mais portail fermé »), sauf compte administrateur ou session testeur.
+        $gateBlocksStudents = eq_gate_is_enabled() && !eq_gate_is_tester_unlocked();
 
         $row = $email !== ''
             ? eq_query('SELECT id, role, password_hash FROM joueurs WHERE email = ?', [$email])->fetch()
@@ -134,15 +154,30 @@ switch ($action) {
 
         $needsRehash = false;
         $valid = false;
-        if ($row) {
+        $isAdminRow = $row && $row['role'] === 'admin';
+        if ($isAdminRow) {
+            $valid = eq_check_password($password, (string)$row['password_hash'], $needsRehash);
+        } elseif ($row && !$gateBlocksStudents) {
             $valid = eq_check_password($password, (string)$row['password_hash'], $needsRehash);
         } else {
-            // Égalise le temps de calcul bcrypt pour empêcher l'énumération d'e-mails
+            // E-mail inconnu, ou compte élève alors que le portail est fermé : temps bcrypt égalisé
             eq_dummy_password_verify($password);
+        }
+        if ($gateBlocksStudents && !($isAdminRow && $valid)) {
+            // Portail fermé : réponse UNIQUE (inconnu, élève, ou admin avec mauvais mot de passe) →
+            // ni oracle « mot de passe correct », ni oracle « cet e-mail est administrateur ».
+            eq_counter_hit($keyIp, EQ_LOGIN_WINDOW);
+            eq_log_auth_event($isAdminRow ? 'login_admin' : 'login_eleve', false, [
+                'email'  => $email,
+                'role'   => $row ? (string)$row['role'] : 'eleve',
+                'reason' => $isAdminRow ? 'bad_password' : 'gate_locked',
+            ]);
+            usleep(300000);
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
         }
 
         if (!$valid) {
-            $newMail = eq_counter_hit($keyMail, EQ_LOGIN_WINDOW);
+            $newMail = $preMail;
             $newIp = eq_counter_hit($keyIp, EQ_LOGIN_WINDOW);
             $isTargetAdmin = $row && ($row['role'] ?? '') === 'admin';
             eq_log_auth_event($isTargetAdmin ? 'login_admin' : 'login_eleve', false, [
@@ -162,16 +197,9 @@ switch ($action) {
         if ($needsRehash) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), (int)$row['id']]);
         }
-        // Si le portail de tests est actif, seuls les administrateurs (ou une session testeur déverrouillée) peuvent se connecter
-        if (eq_gate_is_enabled() && $row['role'] !== 'admin' && !eq_gate_is_tester_unlocked()) {
-            eq_log_auth_event('login_eleve', false, [
-                'email'  => $email,
-                'role'   => (string)$row['role'],
-                'reason' => 'gate_locked',
-            ]);
-            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
-        }
         eq_counter_clear($keyMail);
+        eq_counter_clear($keyMailGlobal);
+        eq_counter_hit($keyKnown, 30 * 86400); // mémorise l'IP de confiance 30 jours
         eq_auth_success((int)$row['id'], 'login');
         break;
     }
@@ -194,10 +222,10 @@ switch ($action) {
             ]);
             eq_fail('Les inscriptions sont temporairement fermées par l\'administrateur.', 403);
         }
-        $ip = eq_client_ip();
-        $keyReg = 'eq_reg_ip:' . sha1($ip);
-        $cntReg = eq_counter_get($keyReg);
-        if ($cntReg >= EQ_REGISTER_MAX_PER_IP) {
+        $keyReg = 'eq_reg_ip:' . sha1(eq_client_ip_bucket());
+        // Réservation atomique avant création (anti requêtes parallèles)
+        $cntReg = eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
+        if ($cntReg > EQ_REGISTER_MAX_PER_IP) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => $normEmail,
                 'role'    => 'eleve',
@@ -207,22 +235,20 @@ switch ($action) {
             eq_fail('Trop de créations de comptes depuis cette adresse. Réessayez plus tard.', 429);
         }
         $res = eq_create_account(
-            (string)($in['email'] ?? ''),
-            (string)($in['username'] ?? ''),
-            (string)($in['password'] ?? ''),
+            is_string($in['email'] ?? null) ? $in['email'] : '',
+            is_string($in['username'] ?? null) ? $in['username'] : '',
+            is_string($in['password'] ?? null) ? $in['password'] : '',
             'eleve'
         );
         if (is_string($res)) {
-            $newCnt = eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
             eq_log_auth_event('register', false, [
                 'email'   => $normEmail,
                 'role'    => 'eleve',
                 'reason'  => $res === 'Cet e-mail est déjà utilisé.' ? 'email_exists' : 'invalid_input',
-                'counter' => $newCnt,
+                'counter' => $cntReg,
             ]);
             eq_fail($res, $res === 'Cet e-mail est déjà utilisé.' ? 409 : 400);
         }
-        eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
         // Autorise la migration initiale unique de la progression invité vers ce nouveau compte (120 s max)
         $_SESSION['eq_guest_migration_uid'] = $res;
         $_SESSION['eq_guest_migration_until'] = time() + 120;
@@ -239,7 +265,7 @@ switch ($action) {
                 'reason' => 'ok',
             ]);
         }
-        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
+        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
         session_regenerate_id(true);
         $csrf = eq_rotate_csrf();
         eq_json(['ok' => true, 'csrf' => $csrf]);
@@ -247,7 +273,7 @@ switch ($action) {
     }
 
     case 'lock_admin': {
-        unset($_SESSION['pin_ok'], $_SESSION['admin_last_active']);
+        unset($_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
         eq_json(['ok' => true]);
         break;
     }
@@ -282,14 +308,13 @@ switch ($action) {
             eq_fail('Aucune session active.', 401);
         }
         $keyProf = 'eq_prof:' . (int)$user['id'];
-        if (eq_counter_get($keyProf) >= EQ_PROFILE_MAX_PER_USER) {
+        if (eq_counter_hit($keyProf, EQ_PROFILE_WINDOW) > EQ_PROFILE_MAX_PER_USER) {
             eq_fail('Trop de modifications de profil. Réessayez dans quelques minutes.', 429);
         }
-        eq_counter_hit($keyProf, EQ_PROFILE_WINDOW);
 
         $patch = is_array($in['patch'] ?? null) ? $in['patch'] : [];
         if (array_key_exists('username', $patch)) {
-            $username = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)$patch['username']) ?? '');
+            $username = eq_clean_username(is_scalar($patch['username']) ? (string)$patch['username'] : '');
             if ($username === '' || eq_str_len($username) > 100) {
                 eq_fail('Le pseudo doit contenir entre 1 et 100 caractères.');
             }
@@ -297,7 +322,7 @@ switch ($action) {
             eq_sync_profil((int)$user['id']);
         }
         if (!empty($patch['password'])) {
-            $pw = (string)$patch['password'];
+            $pw = is_string($patch['password']) ? $patch['password'] : '';
             if (strlen($pw) < EQ_PASSWORD_MIN_LEN || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
                 eq_fail('Le mot de passe doit contenir entre 6 et 128 caractères.');
             }
@@ -309,15 +334,19 @@ switch ($action) {
                 if ($pwErr !== null) {
                     eq_fail($pwErr);
                 }
-            } else {
-                $currentPw = (string)($patch['currentPassword'] ?? '');
-                $storedRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [(int)$user['id']])->fetch();
-                $rehash = false;
-                if (!$storedRow || !eq_check_password($currentPw, (string)$storedRow['password_hash'], $rehash)) {
-                    eq_fail('Mot de passe actuel requis et valide pour modifier le mot de passe.', 401);
-                }
+            }
+            // SÉCURITÉ : mot de passe actuel exigé pour TOUS les rôles (une session volée ou laissée
+            // ouverte ne permet plus de prendre définitivement le contrôle du compte).
+            $currentPw = is_string($patch['currentPassword'] ?? null) ? $patch['currentPassword'] : '';
+            $storedRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [(int)$user['id']])->fetch();
+            $rehash = false;
+            if (!$storedRow || !eq_check_password($currentPw, (string)$storedRow['password_hash'], $rehash)) {
+                eq_fail('Mot de passe actuel requis et valide pour modifier le mot de passe.', 401);
             }
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$user['id']]);
+            // Invalide les autres sessions du compte (empreinte du hash) et renouvelle celle-ci
+            session_regenerate_id(true);
+            unset($_SESSION['pwfp']);
             if ($user['role'] === 'admin') {
                 eq_append_server_audit((string)$user['email'], 'password_reset', 'Mot de passe administrateur mis à jour');
             }
@@ -339,6 +368,7 @@ switch ($action) {
         }
         if (!eq_admin_pin_enabled()) {
             $_SESSION['pin_ok'] = true;
+            $_SESSION['pin_ver'] = eq_admin_pin_version();
             $_SESSION['admin_last_active'] = time();
             eq_log_auth_event('pin_admin', true, [
                 'email'  => (string)$user['email'],
@@ -348,8 +378,10 @@ switch ($action) {
             eq_json(['ok' => true]);
         }
         $key = 'eq_pin:' . (int)$user['id'];
-        $cntPin = eq_counter_get($key);
-        if ($cntPin >= 5) {
+        // Réservation atomique avant vérification + plafond global (le PIN est partagé par tous les admins)
+        $cntPin = eq_counter_hit($key, EQ_LOGIN_WINDOW);
+        $cntPinGlobal = eq_counter_get('eq_pin_global'); // n'augmente qu'en cas d'échec (voir plus bas)
+        if ($cntPin > 5 || $cntPinGlobal >= 15) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => (string)$user['email'],
                 'role'    => 'admin',
@@ -359,9 +391,10 @@ switch ($action) {
             eq_fail('Trop d\'essais de code PIN. Réessayez dans quelques minutes.', 429);
         }
         $sec = eq_get_global_json('admin_security');
-        $pin = trim((string)($in['pin'] ?? ''));
+        $pin = trim(is_string($in['pin'] ?? null) ? $in['pin'] : '');
         if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''))) {
-            $newPinCnt = eq_counter_hit($key, EQ_LOGIN_WINDOW);
+            $newPinCnt = $cntPin;
+            eq_counter_hit('eq_pin_global', EQ_LOGIN_WINDOW);
             eq_log_auth_event('pin_admin', false, [
                 'email'   => (string)$user['email'],
                 'role'    => 'admin',
@@ -373,7 +406,11 @@ switch ($action) {
             eq_fail('Code PIN administrateur incorrect.', 401);
         }
         eq_counter_clear($key);
+        // Élévation de privilège : nouvel identifiant de session + nouveau jeton CSRF
+        session_regenerate_id(true);
+        $csrf = eq_rotate_csrf();
         $_SESSION['pin_ok'] = true;
+        $_SESSION['pin_ver'] = eq_admin_pin_version();
         $_SESSION['admin_last_active'] = time();
         eq_log_auth_event('pin_admin', true, [
             'email'  => (string)$user['email'],
@@ -383,6 +420,7 @@ switch ($action) {
         eq_append_server_audit((string)$user['email'], 'pin_ok', 'Code PIN administrateur validé');
         eq_json([
             'ok'          => true,
+            'csrf'        => $csrf,
             'state'       => eq_build_state($user),
             'gate'        => eq_gate_public_config(true),
             'generatedAt' => eq_ms(),

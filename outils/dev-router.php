@@ -23,6 +23,14 @@ $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
 $path = (string)(parse_url($uri, PHP_URL_PATH) ?: '/');
 $path = '/' . ltrim(rawurldecode($path), '/');
 
+// 0. Sous Windows, « \ » est un séparateur pour realpath() : /includes%5Cconfig.local.json
+//    contournerait les filtres ci-dessous (qui ne raisonnent qu'avec « / »). Rejette « \ » et l'octet nul.
+if (str_contains($path, '\\') || str_contains($path, "\0")) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('403 Forbidden');
+}
+
 // 1. Rejette toute tentative de traversal ou fichier/dossier caché
 if (str_contains($path, '..') || preg_match('#(^|/)\.#', $path)) {
     http_response_code(403);

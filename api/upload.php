@@ -24,6 +24,11 @@ eq_api_init(EQ_MAX_API_BYTES_ADMIN);
 if (!eq_is_admin()) {
     eq_fail('Accès réservé aux administrateurs.', 403);
 }
+// Quota anti-saturation du stockage MySQL (session admin volée ou client défaillant)
+$eqUploadUser = eq_current_user();
+if (eq_counter_hit('eq_upload:' . (int)($eqUploadUser['id'] ?? 0), 3600) > 60) {
+    eq_fail('Trop d\'envois d\'images. Réessayez dans une heure.', 429);
+}
 
 const EQ_UPLOAD_MAX = 2 * 1024 * 1024; // 2 Mo
 const EQ_UPLOAD_MAX_DIM = 4096;
@@ -126,8 +131,11 @@ if (extension_loaded('gd') && function_exists('imagecreatefromstring')) {
     }
 }
 
-// 3. Double vérification via Fileinfo (avec normalisation des alias MIME)
-if (class_exists('finfo')) {
+// 3. Double vérification via Fileinfo (avec normalisation des alias MIME) — obligatoire
+if (!class_exists('finfo')) {
+    eq_fail('Extension PHP fileinfo requise pour valider les images.', 500);
+}
+{
     $finfo = new finfo(FILEINFO_MIME_TYPE);
     $detectedRaw = $finfo->buffer($data ?? $rawBytes);
     $detected = is_string($detectedRaw) ? eq_normalize_image_mime($detectedRaw) : '';

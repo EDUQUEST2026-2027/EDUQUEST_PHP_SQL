@@ -1646,7 +1646,7 @@ function initOptions() {
             const label = eqStripEmoji(t.name).replace(/^Thème\s+/i, '');
             const statusText = isActive
                 ? '✓ Actif'
-                : (isOwned ? 'Débloqué' : `🔒 ${t.cost} pièces`);
+                : (isOwned ? 'Débloqué' : `🔒 ${Number(t.cost) || 0} pièces`);
             return `<button type="button" class="options-theme-card ${isActive ? 'is-active' : ''} ${isOwned ? 'is-unlocked' : 'is-locked'}" data-theme-id="${escapeHtml(t.id)}" data-owned="${isOwned ? 'true' : 'false'}" role="radio" aria-checked="${isActive ? 'true' : 'false'}" style="--tc:${color};" title="${escapeHtml(eqStripEmoji(t.name))}${isOwned ? '' : ' — À débloquer dans la Boutique'}">
                 <span class="options-theme-dot" aria-hidden="true"></span>
                 <span class="options-theme-info">
@@ -6487,7 +6487,7 @@ function initDashboard() {
             if (isBooster) {
                 const affordable = state.coins >= s.cost;
                 btn = `<div style="font-size:12px; margin-bottom:8px; color:#ffd166; font-weight:700;">En réserve : ${boosterStock}</div>
-                       <button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" onclick="window._dashBuySkin(this.dataset.itemId)">Acheter (+1) · ${s.cost} pièces</button>`;
+                       <button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" onclick="window._dashBuySkin(this.dataset.itemId)">Acheter (+1) · ${Number(s.cost) || 0} pièces</button>`;
             } else if (isEquipped) {
                 const canUnequip = isTitle || (isTheme && s.id !== 'default');
                 btn = canUnequip
@@ -6498,14 +6498,14 @@ function initDashboard() {
                 btn = `<button type="button" class="dash-skin-btn equip" data-item-id="${escapeHtml(s.id)}" onclick="window._dashEquipSkin(this.dataset.itemId)">${actionLabel}</button>`;
             } else {
                 const affordable = state.coins >= s.cost;
-                btn = `<button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" onclick="window._dashBuySkin(this.dataset.itemId)">${s.cost === 0 ? 'Obtenir' : `Acheter (${s.cost} pièces)`}</button>`;
+                btn = `<button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" onclick="window._dashBuySkin(this.dataset.itemId)">${s.cost === 0 ? 'Obtenir' : `Acheter (${Number(s.cost) || 0} pièces)`}</button>`;
             }
 
             return `<div class="dash-skin-card ${owned ? 'is-owned' : ''} ${isEquipped ? 'is-equipped' : ''}">
                 ${visualHtml}
                 <div class="dash-skin-name" title="${escapeHtml(cleanName)}">${escapeHtml(cleanName)}</div>
                 ${s.desc ? `<div class="dash-skin-desc" style="font-size: 11px; color: rgba(255,255,255,0.6); margin-bottom: 8px; line-height: 1.3;">${escapeHtml(s.desc)}</div>` : ''}
-                <div class="dash-skin-cost">${s.cost === 0 ? 'Offert' : `${s.cost} pièces`}</div>
+                <div class="dash-skin-cost">${s.cost === 0 ? 'Offert' : `${Number(s.cost) || 0} pièces`}</div>
                 ${btn}
             </div>`;
         }).join('');

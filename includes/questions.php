@@ -827,7 +827,7 @@ function eq_bank_list_admin(array $filters = [], int $limit = 50, int $offset = 
         $params[] = (int)$filters['actif'];
     }
     if (!empty($filters['q']) && is_string($filters['q'])) {
-        $like = '%' . trim($filters['q']) . '%';
+        $like = eq_like_pattern((string)$filters['q']);
         $where[] = '(enonce LIKE ? OR chapitre LIKE ? OR bonne_reponse LIKE ? OR explication LIKE ?)';
         array_push($params, $like, $like, $like, $like);
     }
