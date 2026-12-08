@@ -1,6 +1,6 @@
-# Architecture & Audit de Sécurité — EDUQUEST v3.0.0
+# Architecture & Audit de Sécurité — EDUQUEST v3.1.0
 
-Ce document décrit le modèle de menace, les protections en place sur toutes les couches (serveur PHP, base MySQL, proxy IA, téléversements, front-end, PWA et Apache/dev-router) ainsi que les règles à respecter lors de toute évolution du code.
+Ce document décrit le modèle de menace, les protections en place sur toutes les couches (serveur PHP, base MySQL, sessions persistantes 30 j découplées du verrou admin, RBAC `enseignant`/`admin`, proxy IA, téléversements, front-end, PWA et Apache/dev-router) ainsi que les règles à respecter lors de toute évolution du code.
 
 ---
 
@@ -29,7 +29,7 @@ Chaque synchronisation joueur non-administrateur est contrôlée avant écriture
 |---|---|---|
 | Portée utilisateur | `eq_scope($user['email'])` | Impossible d'écrire une clé appartenant à un autre compte |
 | Liste blanche des options | `EQ_ALLOWED_OPTION_KEYS` (30 clés) | Empêche le flooding de la table `parametres` (128 Ko max / 32 Ko par valeur) |
-| Plafond XP & pièces | `EQ_MAX_XP_TOTAL = 5 000 000`, `EQ_MAX_XP_DELTA_PER_SYNC = 2 500`, `EQ_MAX_COINS_DELTA_PER_SYNC = 1 500` | Bloque les injections arbitraires depuis la console DevTools |
+| Plafond XP & pièces | `EQ_MAX_XP_TOTAL = 5 000 000`, `maxXpDeltaPerSync` (défaut `2 500`, réglable) et `maxCoinsDeltaPerSync` (défaut `1 500`, réglable) ajustés aux événements & multiplicateurs | Bloque les injections arbitraires depuis la console DevTools sans bloquer les bonus légitimes |
 | Intégrité Boutique | `EQ_FREE_STARTER_ITEMS` (`aurore`, `robot`, `david-martinez`, `default`) + articles à coût `0` | Refuse tout ajout d'article payant sans baisse de pièces ou > 5 articles d'un coup |
 | Continuité & monotonie progression | `EQ_MAX_LEVEL = 100`, `EQ_MAX_LEVEL_JUMP_PER_SYNC = 5`, niveau `N-1` validé avant `N`, `max(old, new)` sur les étoiles | Empêche le saut direct au niveau 100 et la falsification d'étoiles |
 | Stock de boosters | `EQ_MAX_BOOSTER_STACK = 99`, `EQ_MAX_BOOSTER_GAIN_PER_SYNC = 10` | Empêche la génération infinie de potions |
@@ -41,6 +41,8 @@ Toute tentative suspecte est journalisée côté serveur via `error_log('[EDUQUE
 ---
 
 ## 3. Authentification, sessions, CSRF et panneau d'administration
+
+> **Découplage Session Jeu vs Panneau Admin (v3.1) :** la session jeu (`$_SESSION['uid']`, cookie `EDUQUESTSID` + jeton persistant HttpOnly `EDUQUEST_REM` stocké haché SHA-256 dans `sessions_persistantes`, durée réglable `1–365 j`, défaut 30 j) maintient joueurs, enseignants et admins connectés au jeu. **Seul le déverrouillage du panneau admin** (`$_SESSION['admin_panel_ok']`, `pin_ok`) expire après inactivité (`1–240 min`, défaut 15 min), sans jamais fermer la session jeu. L'éditeur `save_game_data` exclut strictement toute donnée personnelle (`email`, `username`, `password_hash`). Les formulaires de connexion/inscription respectent les standards `<form>`, `name` et `autocomplete` pour les gestionnaires de mots de passe.
 
 | Mécanisme | Implémentation | Fichiers |
 |---|---|---|

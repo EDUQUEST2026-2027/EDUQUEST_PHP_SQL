@@ -4438,14 +4438,17 @@
         async grantPlayerReward(xp, coins, reset = false) {
             let currentXp = parseInt(DB.getOption('dash_xp') || '0', 10);
             if (!Number.isFinite(currentXp)) currentXp = 0;
-            let currentCoins = parseInt(DB.getOption('dash_coins') || '30', 10);
-            if (!Number.isFinite(currentCoins)) currentCoins = 30;
+            const defaultCoins = (typeof AdminStore !== 'undefined' && AdminStore.getRewardsConfig)
+                ? (Number(AdminStore.getRewardsConfig().startingCoins) || 30)
+                : 30;
+            let currentCoins = parseInt(DB.getOption('dash_coins') || String(defaultCoins), 10);
+            if (!Number.isFinite(currentCoins)) currentCoins = defaultCoins;
             if (reset) {
                 currentXp = 0;
-                currentCoins = 30;
+                currentCoins = defaultCoins;
                 DB.saveOption('dash_xp', '0');
-                DB.saveOption('dash_coins', '30');
-                toast('Portefeuille local réinitialisé à 30 pièces.', 'ok');
+                DB.saveOption('dash_coins', String(defaultCoins));
+                toast(`Portefeuille local réinitialisé à ${defaultCoins} pièces.`, 'ok');
             } else {
                 const addXp = Number.isFinite(Number(xp)) ? Number(xp) : 0;
                 const addCoins = Number.isFinite(Number(coins)) ? Number(coins) : 0;

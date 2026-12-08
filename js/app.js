@@ -1201,7 +1201,7 @@ function initConnexion() {
         const sp = new URLSearchParams(window.location.search || '');
         if (sp.get('loginRequired') === '1' && !DB.isLoggedIn()) {
             const m = document.getElementById('modalLogin');
-            if (m) m.style.display = 'flex';
+            if (m) m.hidden = false;
             showNotification('Connexion requise pour jouer sur cet établissement.', 'info');
         }
     } catch { /* ignore */ }

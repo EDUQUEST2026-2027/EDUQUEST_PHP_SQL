@@ -62,7 +62,7 @@ test.describe('Audit sécurité 2026 — correctifs serveur', () => {
         assert.ok(boot.includes('function eq_admin_pin_version()'));
         assert.ok(boot.includes("$GLOBALS['eq_csrf_verified'] = true;"));
         assert.match(boot, /if \(!empty\(\$GLOBALS\['eq_csrf_verified'\]\)\) \{\s*\$_SESSION\['admin_last_active'\] = \$now;/);
-        assert.ok(boot.includes('// Sans PIN, la seule ré-authentification possible est le mot de passe : on déconnecte.'));
+        assert.ok(boot.includes("unset(\$_SESSION['admin_panel_ok'], \$_SESSION['pin_ok'], \$_SESSION['pin_ver'], \$_SESSION['admin_last_active']);"));
     });
 
     test('SEC-07 : PIN validé → régénération de session + rotation CSRF', () => {

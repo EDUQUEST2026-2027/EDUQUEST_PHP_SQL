@@ -321,8 +321,9 @@ switch ($action) {
                 eq_fail('Modifiez votre propre mot de passe depuis votre profil (mot de passe actuel requis).', 403);
             }
             $pw = is_string($patch['password']) ? $patch['password'] : '';
-            if (strlen($pw) < EQ_PASSWORD_MIN_LEN || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
-                eq_fail('Le mot de passe doit contenir entre 6 et 128 caractères.');
+            $minPw = function_exists('eq_min_password_length') ? eq_min_password_length() : EQ_PASSWORD_MIN_LEN;
+            if (strlen($pw) < $minPw || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
+                eq_fail("Le mot de passe doit contenir entre {$minPw} et " . EQ_PASSWORD_MAX_LEN . ' caractères.');
             }
             // Vérifie la politique robuste sur le rôle EFFECTIF (bloque promotion + mot de passe faible)
             if ($effectiveRole === 'admin' || $effectiveRole === 'enseignant') {
@@ -343,6 +344,9 @@ switch ($action) {
         }
         if (!empty($patch['password'])) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash((string)$patch['password'], PASSWORD_DEFAULT), $uid]);
+            if (eq_table_exists('sessions_persistantes')) {
+                eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
+            }
             eq_append_server_audit($me ? $me['email'] : 'admin', 'password_reset', 'Mot de passe réinitialisé pour ' . $target['email']);
         }
         if (array_key_exists('role', $patch)) {
@@ -498,31 +502,24 @@ switch ($action) {
                     }
                     $completed = max(0, min(EQ_MAX_LEVEL, (int)($cfg['completed'] ?? 0)));
                     $starsVal = max(1, min(3, (int)($cfg['defaultStars'] ?? 3)));
-                    // Réécrit proprement les niveaux 1..completed (étoiles) + niveau completed+1 débloqué
+                    // Réécrit proprement les niveaux 1..completed (étoiles) + niveau completed+1 débloqué en une seule requête multi-lignes
                     eq_query('DELETE FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ?', [$uid, $subId, $inspectNiv]);
+                    $bulkPlaceholders = [];
+                    $bulkParams = [];
                     for ($lv = 1; $lv <= $completed; $lv++) {
-                        eq_upsert('progression', [
-                            'joueur_id'  => $uid,
-                            'matiere'    => $subId,
-                            'niveau'     => $inspectNiv,
-                            'niveau_num' => $lv,
-                            'etoiles'    => $starsVal,
-                            'debloque'   => 1,
-                            'termine_le' => $now,
-                            'modifie_le' => $now,
-                        ], ['joueur_id', 'matiere', 'niveau', 'niveau_num']);
+                        $bulkPlaceholders[] = '(?, ?, ?, ?, ?, 1, ?, ?)';
+                        array_push($bulkParams, $uid, $subId, $inspectNiv, $lv, $starsVal, $now, $now);
                     }
                     if ($completed < EQ_MAX_LEVEL) {
-                        eq_upsert('progression', [
-                            'joueur_id'  => $uid,
-                            'matiere'    => $subId,
-                            'niveau'     => $inspectNiv,
-                            'niveau_num' => $completed + 1,
-                            'etoiles'    => 0,
-                            'debloque'   => 1,
-                            'termine_le' => null,
-                            'modifie_le' => $now,
-                        ], ['joueur_id', 'matiere', 'niveau', 'niveau_num']);
+                        $bulkPlaceholders[] = '(?, ?, ?, ?, 0, 1, NULL, ?)';
+                        array_push($bulkParams, $uid, $subId, $inspectNiv, $completed + 1, $now);
+                    }
+                    if ($bulkPlaceholders) {
+                        eq_query(
+                            'INSERT INTO progression (joueur_id, matiere, niveau, niveau_num, etoiles, debloque, termine_le, modifie_le) VALUES '
+                            . implode(', ', $bulkPlaceholders),
+                            $bulkParams
+                        );
                     }
                     if ($inspectNiv === $effectiveNiveau) {
                         $dashProg[$subId] = $completed;
@@ -573,15 +570,19 @@ switch ($action) {
                     'modifie_le'  => $now,
                 ], ['joueur_id', 'cle']);
                 eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND categorie = 'article'", [$uid]);
-                foreach ($cleanSkins as $sid) {
-                    eq_upsert('inventaire', [
-                        'joueur_id' => $uid,
-                        'item_id'   => $sid,
-                        'categorie' => 'article',
-                        'quantite'  => 1,
-                        'equipe'    => 0,
-                        'obtenu_le' => $now,
-                    ], ['joueur_id', 'item_id'], ['categorie', 'quantite']);
+                if ($cleanSkins) {
+                    $artPh = [];
+                    $artParams = [];
+                    foreach ($cleanSkins as $sid) {
+                        $artPh[] = "(?, ?, 'article', 1, 0, ?)";
+                        array_push($artParams, $uid, $sid, $now);
+                    }
+                    eq_query(
+                        'INSERT INTO inventaire (joueur_id, item_id, categorie, quantite, equipe, obtenu_le) VALUES '
+                        . implode(', ', $artPh)
+                        . ' ON DUPLICATE KEY UPDATE categorie = VALUES(categorie), quantite = VALUES(quantite)',
+                        $artParams
+                    );
                 }
             }
             if (is_array($d['equipped'] ?? null)) {
@@ -733,7 +734,8 @@ switch ($action) {
         eq_append_server_audit($me ? $me['email'] : 'admin', 'member_deleted', 'Suppression du compte #' . $uid);
         $self = $me && (int)$me['id'] === $uid;
         if ($self) {
-            unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active']);
+            eq_clear_remember_cookie($uid, true);
+            unset($_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
         }
         eq_json(['ok' => true, 'self' => $self]);
         break;
@@ -756,6 +758,9 @@ switch ($action) {
         $reason = $suspend ? eq_str_sub(trim((string)($in['reason'] ?? '')), 0, 250) : null;
         $newStatus = $suspend ? 'suspendu' : 'actif';
         eq_query('UPDATE joueurs SET statut = ?, motif_suspension = ? WHERE id = ?', [$newStatus, $reason ?: null, $uid]);
+        if ($suspend && eq_table_exists('sessions_persistantes')) {
+            eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
+        }
         eq_append_server_audit(
             $me ? $me['email'] : 'admin',
             $suspend ? 'member_suspended' : 'member_reactivated',
@@ -782,6 +787,9 @@ switch ($action) {
             eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 1 WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
         } else {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
+        }
+        if (eq_table_exists('sessions_persistantes')) {
+            eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
         }
         eq_append_server_audit($me ? $me['email'] : 'admin', 'temp_password_issued', 'Mot de passe temporaire généré pour ' . $target['email']);
         eq_json(['ok' => true, 'tempPassword' => $temp, 'email' => $target['email']]);

@@ -4,6 +4,31 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [3.1.0] — 2026-12-08
+
+### Sessions persistantes, Sécurité & Gestionnaires de mots de passe
+- **Sessions jeu persistantes (`sessions_persistantes`, `includes/bootstrap.php`, `api/auth.php`, `api/session.php`, `js/server-sync.js`) :**
+  - Maintien de la connexion jeu pendant **30 jours glissants** (réglable de 1 à 365 j via `sessionDurationDays`) pour les élèves, enseignants et administrateurs via cookie `EDUQUESTSID` étendu + jeton HttpOnly persistant `EDUQUEST_REM` stocké haché en base (`sessions_persistantes`).
+  - Reprise silencieuse après veille prolongée / purge `/tmp` (récupération automatique HTTP 419 CSRF via `api/session.php` et mise à jour horaire de `joueurs.derniere_cnx`).
+  - Révocation immédiate des jetons persistants lors d'une déconnexion, d'un changement/reset de mot de passe ou d'une suspension.
+- **Verrouillage isolé du panneau d'administration :**
+  - L'expiration d'inactivité (15 min par défaut, réglable librement `1–240 min` dans **Réglages → Sécurité** avec synchro SQL immédiate) verrouille **uniquement** l'accès au panneau admin (`admin_panel_ok`, `pin_ok`) sans jamais déconnecter l'administrateur du jeu.
+  - Nouvelles actions `unlock_admin` (rouvre `admin.php` sans déconnecter du jeu en cas d'échec) et `ping_admin` (aligne le minuteur serveur sur l'activité réelle).
+- **Compatibilité gestionnaires de mots de passe (`index.php`, `js/app.js`, `js/admin.js`) :**
+  - Conversion de `#panelLogin` et `#panelRegister` en vrais `<form method="post">` avec `<label for>`, `name`, `autocomplete="username"` / `current-password` / `new-password` / `nickname` et boutons `type="submit"`.
+  - Isolation (`data-lpignore` / `data-1p-ignore` / `data-bwignore`) des champs non-connexion dans `admin.php` (clés API, n8n, création membre, PIN).
+
+### Gestion pédagogique avancée, RBAC & Console Admin repensée
+- **Schéma SQL étendu (`sql/schema.sql`, `creation_tables.txt`, `outils/migrate.php`) :** **25 tables + 4 vues** avec ajout de `sessions_persistantes`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config`, et colonnes `joueurs.statut`, `motif_suspension`, `doit_changer_mdp`.
+- **Console Admin modernisée (`js/admin.js`, `css/admin.css`, 7 modules `js/admin/*.js`) :**
+  - Navigation latérale groupée en 5 domaines (16 rubriques) avec recherche instantanée, tiroir responsive tablette/mobile, fil d'Ariane et page d'accueil récapitulative (`home`).
+  - **Éditeur complet de progression & suivi des comptes (`api/members.php` `get_game_data` / `save_game_data`) :** modification par onglets de la classe, filière, XP, pièces, score, série/combo, progression 0–100 et étoiles par matière (écritures SQL groupées multi-lignes), paliers adaptatifs, succès, boosters, boutique, quêtes et classes — **sans accès ni modification des données personnelles**.
+  - **Pilotage intégral des paramètres :** exposition et branchement PHP/JS de tous les réglages (durée de session, mode Invité, verrou classe/filière élève, signalement questions, code classe, boosters en quiz, explications après réponse, Série/Combo, seuil urgent chrono, longueur min. mdp, essais max connexion, plafonds anti-triche, pièces de départ, XP/niveau, plafond combo, bonus Sablier, nombre/récompenses quêtes).
+  - **RBAC Enseignant, Classes réelles, Suivi & Stats, Signalements, Corbeille/Snapshot JSON, Import/Export CSV/JSON et Événements planifiés** (`api/analytics.php`, `api/classes.php`, `api/catalog.php`, `api/questions.php`, `api/quiz.php`).
+- **Interface Tablette, Succès & Cache-busting :** mise en page tablette dédiée (`681px–1280px`), refonte de l'affichage des Succès, masquage du bouton `Administration` pour les non-staff sur `index.php`, suppression propre des matières personnalisées et cache-busting automatique `eq_asset()` (`filemtime`) + PWA `v3.0.5`.
+
+---
+
 ## [3.0.0] — 2026-12-03
 
 ### Architecture SQL-First, Mode Secours JS & Persistance Push-Safe

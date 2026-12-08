@@ -1,8 +1,8 @@
-# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v3.0.0 — PHP 8 & MySQL Prioritaire + n8n)
+# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v3.1.0 — PHP 8 & MySQL Prioritaire + n8n)
 
 Application web française open source d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa **classe** (`6e → Terminale`, `BTS 1 & 2`) et, dès le lycée, sa **filière** parmi **18 voies officielles filtrées par niveau** (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), explore **43 îles du savoir** conformes aux programmes officiels (dont **Allemand** de la 6e au BTS 2), répond à **6 formats de quiz interactifs**, suit sa **synthèse de niveau & compétences (radar à 5 piliers)**, accomplit des missions quotidiennes, gagne de l'XP, des pièces et **79 succès**, et personnalise son avatar dans une boutique de **98 articles** (100 % icônes & illustrations **SVG** sur thème unifié *Astral & Or*).
 
-**Version 3.0.0 : architecture SQL-First (MySQL prioritaire, JS en mode secours uniquement), IA 100 % n8n, persistance push-safe et pilotage intégral depuis le panneau admin.** Les comptes, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), progression, quêtes, inventaire et médias sont stockés dans **MySQL** (18 tables + 4 vues, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
+**Version 3.1.0 : architecture SQL-First (MySQL prioritaire, JS en mode secours uniquement), sessions persistantes 30 jours + verrouillage isolé du panneau admin, RBAC Enseignant, classes réelles, suivi pédagogique, événements planifiés, IA 100 % n8n et pilotage intégral depuis le panneau admin.** Les comptes, sessions persistantes (`sessions_persistantes`), classes, signalements, événements, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), progression, quêtes, inventaire et médias sont stockés dans **MySQL** (**25 tables + 4 vues**, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
 
 ---
 
@@ -11,13 +11,13 @@ Application web française open source d'apprentissage et de révision sous form
 | Document | Contenu |
 |---|---|
 | [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) | **Guide de reprise externe & mise en production** : prérequis serveur, déploiement AlwaysData/manuel, checklist pré-prod, optimisation disque/musiques et carte de maintenance |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.0.0, modules UMD, admin modulaire et flux de quiz |
-| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP 8, schéma SQL (18 tables + 4 vues dans `sql/schema.sql`), 10 routes API, contrat n8n, AlwaysData & XAMPP |
-| [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, journaux `logs_connexion` / anti-brute-force, proxy n8n anti-SSRF, CSRF, CSP/HSTS, upload GD & PIN |
-| [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Priorité SQL sur `localStorage`, protection push-safe (`modifie_par_admin`/`supprime`), schéma `AdminStore` & sync |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.1, modules UMD, 7 modules admin et flux de quiz |
+| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP 8, schéma SQL (25 tables + 4 vues dans `sql/schema.sql`), 13 routes API, contrat n8n, AlwaysData & XAMPP |
+| [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, sessions persistantes vs verrou admin, RBAC, `logs_connexion`, proxy n8n anti-SSRF, CSRF, CSP/HSTS & PIN |
+| [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Priorité SQL sur `localStorage`, reprise silencieuse 419, protection push-safe (`modifie_par_admin`/`supprime`) & `AdminStore` |
 | [docs/ANALYSE_TECHNIQUE.md](docs/ANALYSE_TECHNIQUE.md) | Analyse technique complète du dépôt : métriques, algorithmes (SkillsSummary, AdaptiveEngine, QuestionBank), responsive & QA |
 | [docs/GUIDE_CONTRIBUTION.md](docs/GUIDE_CONTRIBUTION.md) | Installation locale (VS Code + XAMPP), tests, ajout de questions/matières, standards PHPDoc/JSDoc |
-| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.0.0` |
+| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.1.0` |
 
 ---
 
@@ -54,8 +54,8 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 - **🤖 Connecteur IA 100 % n8n & Auto-persistance SQL (`includes/n8n-client.php`, `api/ai.php`, `api/questions.php`) :**
   - Webhook POST JSON vers **n8n** sécurisé par en-tête secret configurable (`X-N8N-Token` par défaut) et protection anti-SSRF côté serveur (OpenAI-compatible & Gemini également supportés).
   - Auto-enregistrement des questions générées (en quiz live ou par lots de 1 à 20 en admin) dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`) + mode optionnel **100 % SQL** (`sqlOnlyQuestions`).
-- **🛡️ Console Admin Modulaire (12 onglets) & Anti-Brute-Force (`admin.php`, `js/admin/*.js`) :**
-  - Nouveaux onglets chargés à la demande : **Banque SQL & n8n** (CRUD 6 types de quiz, générateur n8n → SQL, import secours JS), **Logs & Sécurité** (alertes brute-force actives, `logs_connexion` bons/mauvais/429, `logs_audit`, déblocage 1 clic, export CSV sécurisé, purge), **Système & SQL** (santé 18 tables, latence, migrations push-safe 1 clic, test n8n).
+- **🛡️ Console Admin Modulaire (16 rubriques groupées, 7 modules `js/admin/*.js`) & RBAC (`admin` / `enseignant`) :**
+  - Navigation latérale par domaines avec recherche instantanée, page d'accueil récapitulative, aperçu Vue Élève, **Suivi & Stats** (`api/analytics.php`), **Classes & Groupes** avec codes d'invitation (`api/classes.php`), **Événements planifiés**, **Banque SQL & n8n** (CRUD, import/export CSV/JSON, file de signalements élèves), **Logs & Sécurité**, **Système & SQL** (santé 25 tables, corbeille/restauration, snapshot JSON), **éditeur complet de progression & suivi des comptes** (hors données personnelles) et pilotage de tous les paramètres de jeu, d'économie, de sessions et de sécurité.
 
 - **📊 Synthèse de niveau & Bilan des compétences (`js/core/skills-summary.js`) :**
   - Onglet dédié dans le tableau de bord calculant en temps réel le **rang global** (6 paliers d'*Apprenti Explorateur* à *Maître du Savoir*), la **maîtrise globale (`/100 %`)**, les **KPIs clés** et un **diagramme radar SVG à 5 piliers** (*Progression*, *Précision*, *Régularité*, *Polyvalence*, *Maîtrise*).

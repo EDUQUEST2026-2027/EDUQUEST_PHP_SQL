@@ -1,8 +1,8 @@
-# Guide de Persistance & Schéma des Données — EDUQUEST v3.0.0
+# Guide de Persistance & Schéma des Données — EDUQUEST v3.1.0
 
-EDUQUEST applique désormais le principe **SQL-First (Priorité #1)** avec **Mode Secours JS** uniquement en cas d'indisponibilité de la base :
+EDUQUEST applique le principe **SQL-First (Priorité #1)** avec **Mode Secours JS** uniquement en cas d'indisponibilité de la base :
 
-1. **Mode SQL Prioritaire (`dbMode === 'sql'`) :** les 18 tables MySQL constituent la source de vérité unique (comptes, catalogue scolaire `niveaux_config` / `filieres_config` / `matieres_config`, banque `questions_bank`, réglages `configuration_site` / `configuration_ia`, journaux `logs_connexion` / `logs_audit`). Au chargement, `js/server-sync.js` impose le catalogue et les réglages SQL en écrasant tout `localStorage` global périmé. Les modifications admin portent `modifie_par_admin = 1` ou `supprime = 1` pour résister aux futurs `git push`.
+1. **Mode SQL Prioritaire (`dbMode === 'sql'`) :** les **25 tables MySQL** constituent la source de vérité unique (comptes, sessions persistantes `sessions_persistantes`, classes `classes_groupes`/`classes_membres`, signalements `signalements_questions`, événements `evenements_config`, catalogue scolaire `niveaux_config`/`filieres_config`/`matieres_config`, banque `questions_bank`, réglages `configuration_site`/`configuration_ia`, journaux `logs_connexion`/`logs_audit`). Au chargement, `js/server-sync.js` impose le catalogue et les réglages SQL en écrasant tout `localStorage` global périmé, et récupère silencieusement un jeton CSRF frais via `GET api/session.php` en cas de réponse HTTP 419 après veille prolongée. Les modifications admin portent `modifie_par_admin = 1` ou `supprime = 1` pour résister aux futurs `git push`.
 2. **Mode Secours JS (`dbMode === 'fallback'`) :** si MySQL est inaccessible, l'application bascule automatiquement sur les fichiers JS statiques (`js/core/curriculum.js`, `js/question-bank.js`, `js/admin-store.js`) et le `localStorage` cloisonné par compte.
 
 ---

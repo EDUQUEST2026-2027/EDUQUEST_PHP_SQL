@@ -1,6 +1,6 @@
-# Backend PHP 8 & MySQL — EDUQUEST v3.0.0
+# Backend PHP 8 & MySQL — EDUQUEST v3.1.0
 
-Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL canonique (`sql/schema.sql` — 18 tables + 4 vues), migrations push-safe (`outils/migrate.php`), 10 routes d'API JSON/multipart, intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
+Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL canonique (`sql/schema.sql` — **25 tables + 4 vues**, dont `sessions_persistantes`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config`), migrations push-safe (`outils/migrate.php`), **13 routes d'API** JSON/multipart (`ai.php`, `analytics.php`, `auth.php`, `catalog.php`, `classes.php`, `gate.php`, `logs.php`, `members.php`, `questions.php`, `quiz.php`, `session.php`, `sync.php`, `upload.php`), RBAC `eleve`/`enseignant`/`admin`, sessions persistantes 30 jours avec verrouillage isolé du panneau admin, édition groupée de progression (`members.php` `get_game_data`/`save_game_data`), intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
 
 > Tout le code est open source (GPL-3.0-or-later) et versionné. Les **seules** données absentes du dépôt sont les identifiants MySQL (`includes/config.local.json` ou `includes/config.local.php`, ignorés par `.gitignore`).
 

@@ -491,10 +491,13 @@ function eq_try_restore_remember_session(): bool
         $modTs = strtotime((string)($row['modifie_le'] ?? '')) ?: 0;
         if (($nowTs - $modTs) >= 3600) {
             $newExpTs = $nowTs + $life;
+            $nowSql = eq_now();
             eq_query(
                 'UPDATE sessions_persistantes SET expire_le = ?, modifie_le = ? WHERE selector = ?',
-                [date('Y-m-d H:i:s', $newExpTs), eq_now(), $selector]
+                [date('Y-m-d H:i:s', $newExpTs), $nowSql, $selector]
             );
+            // Met à jour derniere_cnx pour que le suivi pédagogique (Analytics) voie le joueur actif
+            eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [$nowSql, (int)$row['joueur_id']]);
             eq_set_remember_cookie_header($raw, $newExpTs);
         }
         if (PHP_SAPI !== 'cli' && !headers_sent() && session_status() === PHP_SESSION_ACTIVE) {
