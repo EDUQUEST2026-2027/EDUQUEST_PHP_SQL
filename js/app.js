@@ -296,6 +296,36 @@ function getSiteConfigSafe() {
         : {};
 }
 
+/** Retourne le solde initial de pièces configuré par l'administrateur (défaut 30). */
+function getStartingCoinsSafe() {
+    try {
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.getRewardsConfig === 'function') {
+            const v = Number(AdminStore.getRewardsConfig().startingCoins);
+            if (Number.isFinite(v) && v >= 0) return Math.round(v);
+        }
+    } catch { /* ignore */ }
+    return 30;
+}
+
+/** Retourne l'XP requis par niveau de joueur configuré par l'administrateur (défaut 100). */
+function getXpPerLevelSafe() {
+    try {
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.getRewardsConfig === 'function') {
+            const v = Number(AdminStore.getRewardsConfig().xpPerPlayerLevel);
+            if (Number.isFinite(v) && v >= 20) return Math.round(v);
+        }
+    } catch { /* ignore */ }
+    return 100;
+}
+
+/** Vrai si l'utilisateur connecté est admin ou enseignant (exempté des verrous élèves). */
+function isStaffSessionSafe() {
+    try {
+        const u = (typeof DB !== 'undefined' && typeof DB.getCurrentUser === 'function') ? DB.getCurrentUser() : null;
+        return Boolean(u && (u.role === 'admin' || u.role === 'enseignant'));
+    } catch { return false; }
+}
+
 /**
  * Applique l'identité visuelle textuelle (titre d'onglet, texte alternatif du logo,
  * messages de sortie) configurée dans `admin.php`.
@@ -1166,6 +1196,16 @@ function initConnexion() {
     // Mise à jour immédiate dès le chargement de la page
     updateUserDisplay();
 
+    // Si le mode Invité est désactivé et que l'utilisateur a été redirigé vers index.php?loginRequired=1
+    try {
+        const sp = new URLSearchParams(window.location.search || '');
+        if (sp.get('loginRequired') === '1' && !DB.isLoggedIn()) {
+            const m = document.getElementById('modalLogin');
+            if (m) m.style.display = 'flex';
+            showNotification('Connexion requise pour jouer sur cet établissement.', 'info');
+        }
+    } catch { /* ignore */ }
+
     /* --- Gestion des onglets Connexion / Inscription --- */
 
     function isRegistrationAllowed() {
@@ -1201,95 +1241,110 @@ function initConnexion() {
     }
 
     /* --- Connexion classique (email + mot de passe) --- */
-    if (classicLogin) {
-        classicLogin.addEventListener('click', async () => {
-            const email    = String((document.getElementById('loginEmail')    || {}).value || '').trim();
-            const password = String((document.getElementById('loginPassword') || {}).value || '');
+    const handleClassicLogin = async (e) => {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (classicLogin && classicLogin.disabled) return;
+        const email    = String((document.getElementById('loginEmail')    || {}).value || '').trim();
+        const password = String((document.getElementById('loginPassword') || {}).value || '');
 
-            if (!email || !password) {
-                showNotification('Veuillez remplir tous les champs.', 'error');
-                return;
-            }
+        if (!email || !password) {
+            showNotification('Veuillez remplir tous les champs.', 'error');
+            return;
+        }
 
-            classicLogin.disabled = true;
-            showNotification('Connexion en cours...');
-            try {
-                const result = await DB.login(email, password);
-                if (result && result.ok) {
-                    updateUserDisplay();
-                    showNotification('Bienvenue, ' + result.username + ' !');
-                    setTimeout(() => {
-                        const m = document.getElementById('modalLogin');
-                        if (m) m.hidden = true;
-                        window.location.reload();
-                    }, 800);
-                } else {
-                    showNotification((result && result.error) || 'Erreur de connexion.', 'error');
-                }
-            } catch (_) {
-                showNotification('Erreur lors de la connexion.', 'error');
-            } finally {
-                classicLogin.disabled = false;
+        if (classicLogin) classicLogin.disabled = true;
+        showNotification('Connexion en cours...');
+        try {
+            const result = await DB.login(email, password);
+            if (result && result.ok) {
+                updateUserDisplay();
+                showNotification('Bienvenue, ' + result.username + ' !');
+                setTimeout(() => {
+                    const m = document.getElementById('modalLogin');
+                    if (m) m.hidden = true;
+                    window.location.reload();
+                }, 800);
+            } else {
+                showNotification((result && result.error) || 'Erreur de connexion.', 'error');
             }
-        });
+        } catch (_) {
+            showNotification('Erreur lors de la connexion.', 'error');
+        } finally {
+            if (classicLogin) classicLogin.disabled = false;
+        }
+    };
+    if (panelLogin && panelLogin.tagName === 'FORM') {
+        panelLogin.addEventListener('submit', handleClassicLogin);
+    } else if (classicLogin) {
+        classicLogin.addEventListener('click', handleClassicLogin);
     }
 
     /* --- Inscription (création d'un nouveau compte) --- */
-    if (registerBtn) {
-        registerBtn.addEventListener('click', async () => {
-            if (!isRegistrationAllowed()) {
-                showNotification('Les inscriptions sont temporairement fermées par l\'administrateur.', 'error');
-                return;
-            }
-            const email    = String((document.getElementById('regEmail')    || {}).value || '').trim();
-            const username = String((document.getElementById('regUsername') || {}).value || '').trim();
-            const password = String((document.getElementById('regPassword') || {}).value || '');
-            const confirm  = String((document.getElementById('regConfirm')  || {}).value || '');
+    const handleRegisterSubmit = async (e) => {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (registerBtn && registerBtn.disabled) return;
+        if (!isRegistrationAllowed()) {
+            showNotification('Les inscriptions sont temporairement fermées par l\'administrateur.', 'error');
+            return;
+        }
+        const email    = String((document.getElementById('regEmail')    || {}).value || '').trim();
+        const username = String((document.getElementById('regUsername') || {}).value || '').trim();
+        const password = String((document.getElementById('regPassword') || {}).value || '');
+        const confirm  = String((document.getElementById('regConfirm')  || {}).value || '');
+        const minPwLen = Math.max(6, parseInt(getSiteConfigSafe().minPasswordLength, 10) || 6);
 
-            if (!email || !username || !password || !confirm) {
-                showNotification('Veuillez remplir tous les champs.', 'error');
-                return;
-            }
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                showNotification('Adresse e-mail invalide.', 'error');
-                return;
-            }
-            if (password !== confirm) {
-                showNotification('Les mots de passe ne correspondent pas.', 'error');
-                return;
-            }
-            if (password.length < 6) {
-                showNotification('Le mot de passe doit faire au moins 6 caractères.', 'error');
-                return;
-            }
+        if (!email || !username || !password || !confirm) {
+            showNotification('Veuillez remplir tous les champs.', 'error');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            showNotification('Adresse e-mail invalide.', 'error');
+            return;
+        }
+        if (password !== confirm) {
+            showNotification('Les mots de passe ne correspondent pas.', 'error');
+            return;
+        }
+        if (password.length < minPwLen) {
+            showNotification(`Le mot de passe doit faire au moins ${minPwLen} caractères.`, 'error');
+            return;
+        }
 
-            registerBtn.disabled = true;
-            showNotification('Création du compte...');
-            try {
-                const result = await DB.register(email, username, password);
-                if (result && result.ok) {
-                    showNotification(
-                        result.migratedGuest
-                            ? 'Compte créé et progression conservée ! Bienvenue, ' + result.username + ' !'
-                            : 'Compte créé ! Bienvenue, ' + result.username + ' !'
-                    );
-                    setTimeout(() => {
-                        const m = document.getElementById('modalLogin');
-                        if (m) m.hidden = true;
-                        window.location.reload();
-                    }, 800);
-                } else {
-                    showNotification((result && result.error) || 'Erreur lors de l\'inscription.', 'error');
-                }
-            } catch (_) {
-                showNotification('Erreur lors de l\'inscription.', 'error');
-            } finally {
-                registerBtn.disabled = false;
+        if (registerBtn) registerBtn.disabled = true;
+        showNotification('Création du compte...');
+        try {
+            const result = await DB.register(email, username, password);
+            if (result && result.ok) {
+                showNotification(
+                    result.migratedGuest
+                        ? 'Compte créé et progression conservée ! Bienvenue, ' + result.username + ' !'
+                        : 'Compte créé ! Bienvenue, ' + result.username + ' !'
+                );
+                setTimeout(() => {
+                    const m = document.getElementById('modalLogin');
+                    if (m) m.hidden = true;
+                    window.location.reload();
+                }, 800);
+            } else {
+                showNotification((result && result.error) || 'Erreur lors de l\'inscription.', 'error');
             }
-        });
+        } catch (_) {
+            showNotification('Erreur lors de l\'inscription.', 'error');
+        } finally {
+            if (registerBtn) registerBtn.disabled = false;
+        }
+    };
+    if (panelRegister && panelRegister.tagName === 'FORM') {
+        panelRegister.addEventListener('submit', handleRegisterSubmit);
+    } else if (registerBtn) {
+        registerBtn.addEventListener('click', handleRegisterSubmit);
     }
 
     /* --- Rejoindre une classe réelle via code d'invitation --- */
+    const joinClassBox = document.getElementById('joinClassBox');
+    if (joinClassBox) {
+        joinClassBox.style.display = getSiteConfigSafe().allowClassJoin === false ? 'none' : 'flex';
+    }
     const joinClassBtn = document.getElementById('joinClassBtn');
     if (joinClassBtn) {
         joinClassBtn.addEventListener('click', async () => {
@@ -1335,29 +1390,6 @@ function initConnexion() {
     }
 
     const modalLogin = document.getElementById('modalLogin');
-    // Soumission au clavier (touche Entrée) dans les champs Connexion / Inscription
-    ['loginEmail', 'loginPassword'].forEach(id => {
-        const inp = document.getElementById(id);
-        if (inp && classicLogin) {
-            inp.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (!classicLogin.disabled) classicLogin.click();
-                }
-            });
-        }
-    });
-    ['regEmail', 'regUsername', 'regPassword', 'regConfirm'].forEach(id => {
-        const inp = document.getElementById(id);
-        if (inp && registerBtn) {
-            inp.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (!registerBtn.disabled) registerBtn.click();
-                }
-            });
-        }
-    });
     const closeLoginX = document.getElementById('closeLoginX');
     const closeLoginModal = () => {
         if (modalLogin) modalLogin.hidden = true;
@@ -1896,14 +1928,17 @@ function initOptions() {
             : 'generale';
         syncFiliereGroupVisibility(savedFil);
 
-        // Verrouillage anti-triche du sélecteur de classe/filière pendant un exercice actif
-        const lockGrade = (!siteCfg || siteCfg.hideGradeDuringQuiz !== false) && isQuizActiveInDom();
+        // Verrouillage du sélecteur de classe/filière (pendant un exercice ou verrouillage global admin)
+        const adminLocksClass = Boolean(siteCfg && siteCfg.allowClassSwitch === false && !isStaffSessionSafe());
+        const lockGrade = adminLocksClass || ((!siteCfg || siteCfg.hideGradeDuringQuiz !== false) && isQuizActiveInDom());
         if (optNiveauSelect) optNiveauSelect.disabled = lockGrade;
         if (optFiliereSelect) optFiliereSelect.disabled = lockGrade;
         if (optNiveauHint) {
-            optNiveauHint.textContent = lockGrade
-                ? '🔒 Changement de classe verrouillé pendant un exercice en cours.'
-                : 'Adapte automatiquement les matières et questions aux programmes officiels.';
+            optNiveauHint.textContent = adminLocksClass
+                ? '🔒 Changement de classe verrouillé par votre établissement.'
+                : (lockGrade
+                    ? '🔒 Changement de classe verrouillé pendant un exercice en cours.'
+                    : 'Adapte automatiquement les matières et questions aux programmes officiels.');
         }
 
         if (sonsActifs && !sonsActifs.checked && musiqueActive && effetsActifs) {
@@ -2605,6 +2640,7 @@ window._showStatHelp = function (kind) {
  * - ⚡ Énergie / Combo (multiplicateur d'XP & score — couleur électrique)
  */
 function renderStreakAndComboPillsHtml(streakData, { compact = false } = {}) {
+    if (getSiteConfigSafe().showStreakAndCombo === false) return '';
     const data = streakData || { count: 0, combo: 0 };
     const streakCount = data.count || 0;
     const comboCount = data.combo || 0;
@@ -2631,6 +2667,7 @@ function renderStreakAndComboPillsHtml(streakData, { compact = false } = {}) {
  * Éclair = Énergie / Multiplicateur de Combo ; Flamme = Série de victoires.
  */
 function renderQuizComboBarHtml(streakData) {
+    if (getSiteConfigSafe().showStreakAndCombo === false) return '';
     const data = streakData || { count: 0, combo: 0 };
     const streakCount = data.count || 0;
     const comboCount = data.combo || 0;
@@ -2781,6 +2818,10 @@ function isSafeAvatarImgSrc(src) {
 function initMap() {
     const mapHeader = document.querySelector('.map-header');
     if (!mapHeader) return; // Pas sur la page map.php → on sort
+    if (getSiteConfigSafe().allowGuestMode === false && typeof DB !== 'undefined' && typeof DB.isLoggedIn === 'function' && !DB.isLoggedIn()) {
+        window.location.href = 'index.php?loginRequired=1';
+        return;
+    }
 
     /** Vérifie si une chaîne correspond à un fichier image local ou sûr. */
     function isIconFile(icon) {
@@ -3670,7 +3711,8 @@ function initMap() {
                 ? AdminStore.getSiteConfig()
                 : null;
 
-            if (typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_XP_ID)) {
+            const boostersOn = !siteCfg || siteCfg.enableBoosters !== false;
+            if (boostersOn && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_XP_ID)) {
                 usedDoubleXp = DB.useBooster(GameRules.DOUBLE_XP_ID);
                 if (usedDoubleXp && typeof showNotification === 'function') {
                     showNotification('Potion Double XP consommée : XP doublée !', 'success');
@@ -3678,7 +3720,7 @@ function initMap() {
             }
 
             const doubleCoinsId = GameRules.DOUBLE_COINS_ID || 'boost-coins';
-            if (typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(doubleCoinsId)) {
+            if (boostersOn && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(doubleCoinsId)) {
                 usedDoubleCoins = DB.useBooster(doubleCoinsId);
                 if (usedDoubleCoins && typeof showNotification === 'function') {
                     showNotification('Élixir de Fortune consommé : pièces doublées !', 'success');
@@ -3705,7 +3747,7 @@ function initMap() {
             saveOption('dash_total_score', String(currentScore + scoreGained));
 
             const currentXp = parseInt(getOption('dash_xp') || '0', 10);
-            const currentCoins = parseInt(getOption('dash_coins') || '30', 10);
+            const currentCoins = parseInt(getOption('dash_coins') || String(getStartingCoinsSafe()), 10);
             saveOption('dash_xp', String(currentXp + xpGained));
             saveOption('dash_coins', String(currentCoins + coinsGained));
         }
@@ -3921,8 +3963,11 @@ function initMap() {
                 if (chronoEnabled && mapTimer) {
                     let effectiveDuration = chronoDuration;
                     const extraTimeId = (typeof GameRules !== 'undefined' && GameRules.EXTRA_TIME_ID) ? GameRules.EXTRA_TIME_ID : 'boost-time';
-                    const extraSec = (typeof GameRules !== 'undefined' && GameRules.EXTRA_TIME_BONUS_S) ? GameRules.EXTRA_TIME_BONUS_S : 15;
-                    if (!currentAttempt.usedExtraTime && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(extraTimeId) && DB.useBooster(extraTimeId)) {
+                    const extraSec = (typeof GameRules !== 'undefined' && typeof GameRules.getExtraTimeBonusSeconds === 'function')
+                        ? GameRules.getExtraTimeBonusSeconds()
+                        : ((typeof GameRules !== 'undefined' && GameRules.EXTRA_TIME_BONUS_S) ? GameRules.EXTRA_TIME_BONUS_S : 15);
+                    const mapBoostersOn = getSiteConfigSafe().enableBoosters !== false;
+                    if (mapBoostersOn && !currentAttempt.usedExtraTime && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(extraTimeId) && DB.useBooster(extraTimeId)) {
                         currentAttempt.usedExtraTime = true;
                         effectiveDuration += extraSec;
                         currentAttempt.chronoDuration = effectiveDuration;
@@ -3941,8 +3986,9 @@ function initMap() {
             if (hintSlot) hintSlot.innerHTML = '';
             stopMapTimer();
             QuizEngine.reveal(body, lesson, submitted);
-            const multTag = multiplier > 1.0 ? `<span class="dash-combo-tag">x${multiplier.toFixed(1)}</span> ` : '';
-            const expText = currentAttempt.explanation || (lesson ? lesson.exp : '') || '';
+            const multTag = (getSiteConfigSafe().showStreakAndCombo !== false && multiplier > 1.0) ? `<span class="dash-combo-tag">x${multiplier.toFixed(1)}</span> ` : '';
+            const showExpMap = getSiteConfigSafe().showExplanationsAfterAnswer !== false;
+            const expText = showExpMap ? (currentAttempt.explanation || (lesson ? lesson.exp : '') || '') : '';
             feedbackEl.innerHTML = `
                 <div class="dash-feedback ${isCorrect ? 'ok' : 'ko'}">
                     <div class="dash-feedback-badge">${isCorrect ? `${eqIcon('check', 16, 'emerald')} Bonne réponse ! ${multTag}` : `${eqIcon('close', 16, 'danger')} Pas tout à fait... (une nouvelle question te sera proposée)`}</div>
@@ -4938,8 +4984,8 @@ function checkBadges(extra = {}) {
 
     const currentNiveauVal = (typeof DB.getNiveau === 'function' ? DB.getNiveau() : '6eme') || '6eme';
     const xp = parseInt(DB.getOption('dash_xp') || '0', 10);
-    const coins = parseInt(DB.getOption('dash_coins') || '30', 10);
-    const playerLevel = Math.floor(xp / 100) + 1;
+    const coins = parseInt(DB.getOption('dash_coins') || String(getStartingCoinsSafe()), 10);
+    const playerLevel = Math.floor(xp / getXpPerLevelSafe()) + 1;
     let ownedSkins = [];
     try { ownedSkins = JSON.parse(DB.getOption('dash_ownedSkins') || '["aurore", "robot"]'); } catch(e) {}
     const theme = DB.getOption('dash_equippedTheme') || 'default';
@@ -5384,6 +5430,10 @@ window.checkBadges = checkBadges;
 function initDashboard() {
     const dashApp = document.getElementById('dashboard-app');
     if (!dashApp) return; // Pas sur la page dashboard.php → on sort
+    if (getSiteConfigSafe().allowGuestMode === false && typeof DB !== 'undefined' && typeof DB.isLoggedIn === 'function' && !DB.isLoggedIn()) {
+        window.location.href = 'index.php?loginRequired=1';
+        return;
+    }
 
     DASH_SUBJECTS = getEffectiveSubjects();
 
@@ -5419,7 +5469,7 @@ function initDashboard() {
         } catch { parsedProgress = {}; }
 
         return {
-            coins:          parseInt(getOption('dash_coins') || '30', 10),
+            coins:          parseInt(getOption('dash_coins') || String(getStartingCoinsSafe()), 10),
             xp:             parseInt(getOption('dash_xp') || '0', 10),
             equippedSkin:   savedSkin,
             equippedAura:   equippedAura,
@@ -5493,8 +5543,8 @@ function initDashboard() {
         const item = getShopCatalog().find(s => s.id === targetId);
         return (item && isSafeAvatarImgSrc(item.img)) ? item.img : null;
     }
-    function level() { return Math.floor(state.xp / 100) + 1; }
-    function xpInLevel() { return state.xp % 100; }
+    function level() { return Math.floor(state.xp / getXpPerLevelSafe()) + 1; }
+    function xpInLevel() { return state.xp % getXpPerLevelSafe(); }
 
     function triggerBadgesCheck(extra = {}) {
         const unlocked = checkBadges({ dashProgress: state.progress, ...extra });
@@ -5598,6 +5648,10 @@ function initDashboard() {
 
         const siteCfg = getSiteConfigSafe();
         const hideControlsDuringQuiz = Boolean(state.quiz && siteCfg.hideGradeDuringQuiz !== false);
+        const lockGradeByAdmin = Boolean(siteCfg.allowClassSwitch === false && !isStaffSessionSafe());
+        const gradeDisabledAttr = (state.quiz || lockGradeByAdmin)
+            ? `disabled title="${lockGradeByAdmin ? 'Changement de classe verrouillé par votre établissement' : 'Changement de classe verrouillé pendant un exercice'}"`
+            : '';
         const brandTitle = (typeof siteCfg.title === 'string' && siteCfg.title.trim()) ? siteCfg.title.trim() : 'EDUQUEST';
         const brandHtml = brandTitle.toUpperCase() === 'EDUQUEST'
             ? '<b>EDU</b><span>QUEST</span>'
@@ -5607,10 +5661,10 @@ function initDashboard() {
             <div class="dash-header-left">
                 <div class="dash-brand" title="${escapeHtml(brandTitle)}">${brandHtml}</div>
                 <div class="dash-header-controls" ${hideControlsDuringQuiz ? 'style="display:none;"' : ''}>
-                    <select class="dash-grade-select" id="dashGradeSelect" ${state.quiz ? 'disabled title="Changement de classe verrouillé pendant un exercice"' : ''} onchange="window._dashChangeNiveau(this.value)" aria-label="Choisir sa classe">
+                    <select class="dash-grade-select" id="dashGradeSelect" ${gradeDisabledAttr} onchange="window._dashChangeNiveau(this.value)" aria-label="Choisir sa classe">
                         ${optionsHtml}
                     </select>
-                    ${filiereSelectHtml}
+                    ${lockGradeByAdmin ? filiereSelectHtml.replace('<select ', '<select disabled title="Changement de filière verrouillé par votre établissement" ') : filiereSelectHtml}
                 </div>
             </div>
             ${greeting}
@@ -5618,7 +5672,9 @@ function initDashboard() {
     }
 
     function renderHud() {
-        const pct = xpInLevel();
+        const xpNeed = getXpPerLevelSafe();
+        const curXpLvl = xpInLevel();
+        const pct = Math.min(100, Math.round((curXpLvl / xpNeed) * 100));
         const equippedTitleObj = state.equippedTitle ? getShopCatalog().find(x => x.id === state.equippedTitle) : null;
         const titleColor = equippedTitleObj ? safeHexColor(equippedTitleObj.color, '#ffd166') : '#ffd166';
         const titleIconName = (equippedTitleObj && typeof window !== 'undefined' && window.EduIcons)
@@ -5637,7 +5693,7 @@ function initDashboard() {
             <div class="dash-avatar" style="--dash-skin:${safeHexColor(skinColor(state.equippedAura), '#4fd8c4')}">${hudAvatarImg ? `<img src="${escapeHtml(hudAvatarImg)}" alt="Avatar" decoding="async">` : `N${level()}`}</div>
             <div class="dash-hud-mid">
                 <div class="dash-hud-level">
-                    <span>Niveau ${level()} <span class="mono">· ${pct}/100 XP</span></span>
+                    <span>Niveau ${level()} <span class="mono">· ${curXpLvl}/${xpNeed} XP</span></span>
                     ${titleBadge}
                     <button type="button" class="dash-hud-bilan-btn ${state.view === 'skills' ? 'active' : ''}" onclick="window._dashGoSkills()" title="Voir la synthèse complète de ton niveau et de tes compétences">${eqIcon('chart', 12, 'cyan')} Bilan</button>
                 </div>
@@ -6751,8 +6807,9 @@ function initDashboard() {
         if (checking) {
             feedback = `<div class="dash-feedback" role="status" aria-live="polite">Correction en cours…</div>`;
         } else if (answered) {
-            const multTag = multiplier > 1.0 ? `<span class="dash-combo-tag">x${multiplier.toFixed(1)}</span> ` : '';
-            const expText = explanation || (lesson ? lesson.exp : '') || '';
+            const multTag = (getSiteConfigSafe().showStreakAndCombo !== false && multiplier > 1.0) ? `<span class="dash-combo-tag">x${multiplier.toFixed(1)}</span> ` : '';
+            const showExpDash = !siteCfg || siteCfg.showExplanationsAfterAnswer !== false;
+            const expText = showExpDash ? (explanation || (lesson ? lesson.exp : '') || '') : '';
             feedback = `<div class="dash-feedback ${isCorrect ? 'ok' : 'ko'}">
                 <div class="dash-feedback-badge">${isCorrect ? `${eqIcon('check', 16, 'emerald')} Bonne réponse ! ${multTag}` : `${eqIcon('close', 16, 'danger')} Pas tout à fait... (une nouvelle question te sera proposée)`}</div>
                 ${expText ? `
@@ -6771,8 +6828,8 @@ function initDashboard() {
                         chronoEnabled,
                         timeRemaining: getDashRemainingTime(),
                         chronoDuration: state.quiz.chronoDuration || chronoDuration,
-                        doubleXp: (typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_XP_ID)),
-                        doubleCoins: (typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_COINS_ID || 'boost-coins')),
+                        doubleXp: ((!siteCfg || siteCfg.enableBoosters !== false) && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_XP_ID)),
+                        doubleCoins: ((!siteCfg || siteCfg.enableBoosters !== false) && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_COINS_ID || 'boost-coins')),
                         rewards: (typeof AdminStore !== 'undefined' && typeof AdminStore.getRewardsConfig === 'function')
                             ? AdminStore.getRewardsConfig() : null,
                         siteXpMultiplier: siteCfg ? siteCfg.xpMultiplier : 1,
@@ -6841,7 +6898,7 @@ function initDashboard() {
             ? `Séquence ${lesson.sequenceIndex} · ${lesson.sequenceTitle}`
             : (lesson ? lesson.title : '');
         overlay.dataset.quizKey = quizKey || '';
-        const reportBtnHtml = (lesson && lesson.q)
+        const reportBtnHtml = (lesson && lesson.q && (!siteCfg || siteCfg.allowQuestionReporting !== false))
             ? `<button type="button" class="dash-quiz-report-btn" onclick="window._dashReportQuestion()" title="Signaler une erreur sur cette question">🚩 Signaler un problème</button>`
             : '';
         overlay.innerHTML = `<div class="dash-modal">
@@ -6867,8 +6924,11 @@ function initDashboard() {
             if (chronoEnabled && dashTimer) {
                 let effectiveDuration = chronoDuration;
                 const extraTimeId = (typeof GameRules !== 'undefined' && GameRules.EXTRA_TIME_ID) ? GameRules.EXTRA_TIME_ID : 'boost-time';
-                const extraSec = (typeof GameRules !== 'undefined' && GameRules.EXTRA_TIME_BONUS_S) ? GameRules.EXTRA_TIME_BONUS_S : 15;
-                if (!state.quiz.usedExtraTime && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(extraTimeId) && DB.useBooster(extraTimeId)) {
+                const extraSec = (typeof GameRules !== 'undefined' && typeof GameRules.getExtraTimeBonusSeconds === 'function')
+                    ? GameRules.getExtraTimeBonusSeconds()
+                    : ((typeof GameRules !== 'undefined' && GameRules.EXTRA_TIME_BONUS_S) ? GameRules.EXTRA_TIME_BONUS_S : 15);
+                const dashBoostersOn = !siteCfg || siteCfg.enableBoosters !== false;
+                if (dashBoostersOn && !state.quiz.usedExtraTime && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(extraTimeId) && DB.useBooster(extraTimeId)) {
                     state.quiz.usedExtraTime = true;
                     effectiveDuration += extraSec;
                     state.quiz.chronoDuration = effectiveDuration;
@@ -6882,6 +6942,11 @@ function initDashboard() {
     /* ============ ACTIONS (exposées sur window pour les onclick inline) ============ */
 
     window._dashChangeNiveau = function(val) {
+        if (getSiteConfigSafe().allowClassSwitch === false && !isStaffSessionSafe()) {
+            showNotification('🔒 Le changement de classe est verrouillé par votre établissement.', 'error');
+            render();
+            return;
+        }
         if (state.quiz) {
             showNotification('Termine ou ferme l\'exercice en cours avant de changer de classe.', 'error');
             return;
@@ -6919,6 +6984,11 @@ function initDashboard() {
     };
 
     window._dashChangeFiliere = function(val) {
+        if (getSiteConfigSafe().allowClassSwitch === false && !isStaffSessionSafe()) {
+            showNotification('🔒 Le changement de filière est verrouillé par votre établissement.', 'error');
+            render();
+            return;
+        }
         if (state.quiz) {
             showNotification('Termine ou ferme l\'exercice en cours avant de changer de filière.', 'error');
             return;
@@ -7252,12 +7322,13 @@ function initDashboard() {
                 ? AdminStore.getSiteConfig()
                 : null;
 
-            if (typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_XP_ID)) {
+            const dashFinishBoosters = !siteCfg || siteCfg.enableBoosters !== false;
+            if (dashFinishBoosters && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(GameRules.DOUBLE_XP_ID)) {
                 usedDoubleXp = DB.useBooster(GameRules.DOUBLE_XP_ID);
                 if (usedDoubleXp) showNotification('Potion Double XP consommée : XP doublée !', 'success');
             }
             const doubleCoinsId = GameRules.DOUBLE_COINS_ID || 'boost-coins';
-            if (typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(doubleCoinsId)) {
+            if (dashFinishBoosters && typeof DB !== 'undefined' && DB.hasBooster && DB.hasBooster(doubleCoinsId)) {
                 usedDoubleCoins = DB.useBooster(doubleCoinsId);
                 if (usedDoubleCoins) showNotification('Élixir de Fortune consommé : pièces doublées !', 'success');
             }
@@ -7338,7 +7409,7 @@ function initDashboard() {
 
     function syncWallet() {
         state.xp = parseInt(getOption('dash_xp') || '0', 10);
-        state.coins = parseInt(getOption('dash_coins') || '30', 10);
+        state.coins = parseInt(getOption('dash_coins') || String(getStartingCoinsSafe()), 10);
     }
 
     window._dashClaimQuest = function (id, btn) {

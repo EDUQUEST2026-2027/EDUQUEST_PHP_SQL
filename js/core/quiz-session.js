@@ -164,17 +164,23 @@
                 }
             }
             // Priorité défensive : 1) Bouclier d'Étoile (protège 3★ + série), 2) Flamme Éternelle (protège uniquement série/combo)
+            let boostersAllowed = true;
+            try {
+                if (root && root.AdminStore && typeof root.AdminStore.getSiteConfig === 'function') {
+                    boostersAllowed = root.AdminStore.getSiteConfig().enableBoosters !== false;
+                }
+            } catch { /* ignore */ }
             const shieldId = rules ? rules.SHIELD_ID : 'boost-shield';
             const comboGuardId = (rules && rules.COMBO_GUARD_ID) ? rules.COMBO_GUARD_ID : 'boost-combo';
-            const hasShield = Boolean(db && db.hasBooster && db.hasBooster(shieldId));
+            const hasShield = boostersAllowed && Boolean(db && db.hasBooster && db.hasBooster(shieldId));
             const streakSnap = (db && typeof db.getStreakData === 'function') ? db.getStreakData() : null;
             const hasStreakToProtect = !streakSnap || (streakSnap.combo || 0) > 0 || (streakSnap.count || 0) > 0;
             let comboGuardUsed = false;
-            if (rules && rules.shouldShieldAbsorb(attempt, hasShield) && db.useBooster(shieldId)) {
+            if (boostersAllowed && rules && rules.shouldShieldAbsorb(attempt, hasShield) && db.useBooster(shieldId)) {
                 attempt.usedShield = true;
                 shieldAbsorbed = true;
                 if (notify) notify('🛡️ Bouclier d\'Étoile consommé : série et 3 étoiles protégées !', 'info');
-            } else if (hasStreakToProtect && db && db.hasBooster && db.hasBooster(comboGuardId) && db.useBooster(comboGuardId)) {
+            } else if (boostersAllowed && hasStreakToProtect && db && db.hasBooster && db.hasBooster(comboGuardId) && db.useBooster(comboGuardId)) {
                 attempt.usedComboGuard = true;
                 comboGuardUsed = true;
                 if (notify) notify('🔥 Flamme Éternelle consommée : ta série et ton combo sont sauvegardés !', 'info');

@@ -9,7 +9,7 @@ require __DIR__ . '/includes/bootstrap.php';
 ?>
 <?php
 $eqIndexUser = eq_current_user();
-$eqIsStaffLoggedIn = (bool)($eqIndexUser && (eq_is_admin($eqIndexUser) || eq_is_teacher($eqIndexUser)));
+$eqIsStaffLoggedIn = (bool)($eqIndexUser && (eq_has_admin_role($eqIndexUser) || eq_is_teacher($eqIndexUser)));
 $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseignant' : 'Administration';
 ?>
 <!DOCTYPE html>
@@ -437,7 +437,8 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
             <div class="user-info-panel" id="userInfo" style="display:none;">
                 <p class="user-info-text" id="userNameDisplay">Joueur</p>
                 <div id="joinClassBox" style="display:flex; gap:6px; margin:10px 0 12px; flex-wrap:wrap;">
-                    <input type="text" id="joinClassCode" class="login-input" placeholder="Code classe (ex. CIEL-4829)" maxlength="24" style="flex:1; min-width:150px; margin:0; text-transform:uppercase;">
+                    <label class="sr-only" for="joinClassCode">Code d'invitation de classe</label>
+                    <input type="text" id="joinClassCode" name="class_code" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" class="login-input" placeholder="Code classe (ex. CIEL-4829)" maxlength="24" style="flex:1; min-width:150px; margin:0; text-transform:uppercase;">
                     <button type="button" class="option-button" id="joinClassBtn" style="padding:8px 14px; min-height:42px;">🏫 Rejoindre</button>
                 </div>
                 <button type="button" class="option-button danger" id="logoutBtn"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -451,19 +452,21 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
                 <button type="button" class="login-tab" id="tabRegister">Créer un compte</button>
             </div>
 
-            <div id="panelLogin">
+            <form id="panelLogin" method="post" action="index.php" autocomplete="on" novalidate>
                 <div class="login-description">
                     <p class="login-description-text">Connectez-vous pour sauvegarder votre progression</p>
                 </div>
 
-                <input type="email" id="loginEmail" placeholder="votre@email.com" class="login-input"
-                    autocomplete="email">
+                <label class="sr-only" for="loginEmail">Adresse e-mail</label>
+                <input type="email" id="loginEmail" name="username" placeholder="votre@email.com" class="login-input"
+                    autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
 
-                <input type="password" id="loginPassword" placeholder="Mot de passe" class="login-input"
-                    autocomplete="current-password">
+                <label class="sr-only" for="loginPassword">Mot de passe</label>
+                <input type="password" id="loginPassword" name="password" placeholder="Mot de passe" class="login-input"
+                    autocomplete="current-password" required>
 
                 <div class="options-buttons">
-                    <button type="button" class="option-button" id="classicLogin"><svg class="eq-icon eq-icon--emerald" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <button type="submit" class="option-button" id="classicLogin"><svg class="eq-icon eq-icon--emerald" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M5 13l4 4L19 7" />
                         </svg> CONNEXION</button>
                     <button type="button" class="option-button danger"
@@ -471,27 +474,31 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
                             <path d="M19 12H5M11 6l-6 6 6 6" />
                         </svg> RETOUR</button>
                 </div>
-            </div>
+            </form>
 
-            <div id="panelRegister" hidden>
+            <form id="panelRegister" method="post" action="index.php" autocomplete="on" novalidate hidden>
                 <div class="login-description">
                     <p class="login-description-text">Créez votre compte pour rejoindre l'aventure !</p>
                 </div>
 
-                <input type="text" id="regUsername" placeholder="Pseudo affiché" class="login-input"
-                    autocomplete="username">
+                <label class="sr-only" for="regUsername">Pseudo affiché</label>
+                <input type="text" id="regUsername" name="nickname" placeholder="Pseudo affiché" class="login-input"
+                    autocomplete="nickname" required>
 
-                <input type="email" id="regEmail" placeholder="votre@email.com" class="login-input"
-                    autocomplete="email">
+                <label class="sr-only" for="regEmail">Adresse e-mail</label>
+                <input type="email" id="regEmail" name="username" placeholder="votre@email.com" class="login-input"
+                    autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
 
-                <input type="password" id="regPassword" placeholder="Mot de passe (min. 6 caractères)" class="login-input"
-                    autocomplete="new-password">
+                <label class="sr-only" for="regPassword">Mot de passe</label>
+                <input type="password" id="regPassword" name="password" placeholder="Mot de passe (min. 6 caractères)" class="login-input"
+                    autocomplete="new-password" required>
 
-                <input type="password" id="regConfirm" placeholder="Confirmer le mot de passe" class="login-input"
-                    autocomplete="new-password">
+                <label class="sr-only" for="regConfirm">Confirmer le mot de passe</label>
+                <input type="password" id="regConfirm" name="password_confirm" placeholder="Confirmer le mot de passe" class="login-input"
+                    autocomplete="new-password" required>
 
                 <div class="options-buttons">
-                    <button type="button" class="option-button" id="registerBtn"><svg class="eq-icon eq-icon--gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <button type="submit" class="option-button" id="registerBtn"><svg class="eq-icon eq-icon--gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24" />
                         </svg> CRÉER UN COMPTE</button>
                     <button type="button" class="option-button danger"
@@ -499,7 +506,7 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
                             <path d="M19 12H5M11 6l-6 6 6 6" />
                         </svg> RETOUR</button>
                 </div>
-            </div>
+            </form>
 
         </section>
     </div>
@@ -526,7 +533,7 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
     </div>
 
     <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/db.js') ?>"></script>
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>

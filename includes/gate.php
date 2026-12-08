@@ -217,6 +217,7 @@ function eq_gate_enforce(): void
         'api/gate.php',
         'api/auth.php',
         'api/members.php',
+        'api/session.php',
     ];
     if (in_array($script, $exempt, true)) {
         return;

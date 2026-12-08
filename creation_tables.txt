@@ -364,6 +364,24 @@ CREATE TABLE IF NOT EXISTS kv_counters (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
+-- A18b. sessions_persistantes : jetons « Rester connecté » (30 jours glissants)
+--       Maintient la session jeu (élèves, enseignants, admins) sans débloquer le
+--       panneau d'administration (qui reste soumis à son délai d'inactivité).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sessions_persistantes (
+    selector   VARCHAR(32)  PRIMARY KEY,
+    joueur_id  INT          NOT NULL,
+    token_hash CHAR(64)     NOT NULL,
+    pwfp       CHAR(32)     NOT NULL,
+    expire_le  DATETIME     NOT NULL,
+    cree_le    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modifie_le DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    INDEX idx_sp_joueur (joueur_id),
+    INDEX idx_sp_expire (expire_le)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
 -- A19. signalements_questions : file de modération des erreurs signalées par les élèves
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS signalements_questions (

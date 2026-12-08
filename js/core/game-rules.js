@@ -42,6 +42,13 @@
         dailyChestCoins: 50,
         firstTryBonusXp: 10,
         questRewardMultiplier: 1,
+        startingCoins: 30,
+        xpPerPlayerLevel: 100,
+        extraTimeBonusSeconds: 15,
+        comboMultiplierMax: 2.5,
+        dailyQuestsCount: 3,
+        loginQuestXp: 10,
+        loginQuestCoins: 5,
     });
 
     /** Identifiants canoniques des boosters de la boutique (partagés avec DB et QuizSession). */
@@ -56,20 +63,56 @@
     /* ================= 2. COMBO, BOUCLIER & ÉTOILES ================= */
 
     /**
-     * Retourne le multiplicateur de combo (x1.0 à x2.5).
+     * Retourne le bonus en secondes du booster Sablier Temporel (configurable via AdminStore).
+     *
+     * @param {object} [rewards] - Barème optionnel (sinon lit AdminStore.getRewardsConfig()).
+     * @returns {number} Secondes ajoutées (>= 5).
+     */
+    function getExtraTimeBonusSeconds(rewards) {
+        let raw = rewards && rewards.extraTimeBonusSeconds;
+        if (raw == null) {
+            try {
+                const A = typeof globalThis !== 'undefined' ? globalThis.AdminStore : null;
+                if (A && typeof A.getRewardsConfig === 'function') {
+                    raw = A.getRewardsConfig().extraTimeBonusSeconds;
+                }
+            } catch { /* ignore */ }
+        }
+        const n = Math.round(Number(raw));
+        return (Number.isFinite(n) && n >= 5 && n <= 120) ? n : EXTRA_TIME_BONUS_S;
+    }
+
+    /**
+     * Retourne le multiplicateur de combo (x1.0 jusqu'au plafond configuré `comboMultiplierMax`, défaut x2.5).
      * Table volontairement alignée sur `DB.getMultiplier`.
      *
      * @param {number} combo - Longueur actuelle de la série de bonnes réponses.
+     * @param {number} [maxCap] - Plafond optionnel (sinon lu dans AdminStore.getRewardsConfig().comboMultiplierMax).
      * @returns {number} Multiplicateur appliqué à l'XP et au score.
      */
-    function getMultiplier(combo) {
+    function getMultiplier(combo, maxCap) {
+        let cap = Number(maxCap);
+        if (!Number.isFinite(cap) || cap <= 0) {
+            try {
+                const A = typeof globalThis !== 'undefined' ? globalThis.AdminStore : null;
+                if (A && typeof A.getRewardsConfig === 'function') {
+                    cap = Number(A.getRewardsConfig().comboMultiplierMax);
+                }
+            } catch { /* ignore */ }
+        }
+        if (!Number.isFinite(cap) || cap <= 0) cap = 2.5;
+        cap = Math.min(5.0, Math.max(1.0, cap));
+        if (cap <= 1.0) return 1.0;
+
         const c = Number(combo) || 0;
-        if (c <= 1) return 1.0;
-        if (c === 2) return 1.2;
-        if (c === 3) return 1.4;
-        if (c === 4) return 1.6;
-        if (c < 10) return 2.0;
-        return 2.5;
+        let base;
+        if (c <= 1) base = 1.0;
+        else if (c === 2) base = 1.2;
+        else if (c === 3) base = 1.4;
+        else if (c === 4) base = 1.6;
+        else if (c < 10) base = 2.0;
+        else base = cap;
+        return Math.round(Math.min(cap, base) * 10) / 10;
     }
 
     /**
@@ -218,6 +261,7 @@
         EXTRA_TIME_ID,
         COMBO_GUARD_ID,
         EXTRA_TIME_BONUS_S,
+        getExtraTimeBonusSeconds,
         getMultiplier,
         shouldShieldAbsorb,
         effectiveAttempts,

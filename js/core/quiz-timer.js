@@ -205,13 +205,23 @@
                 remainingSec = Math.ceil(exactLeft);
                 const pct = durationSec > 0 ? Math.max(0, Math.min(100, (exactLeft / durationSec) * 100)) : 0;
 
+                let urgentSec = 5;
+                try {
+                    const st = root && root.AdminStore;
+                    if (st && typeof st.getSiteConfig === 'function') {
+                        const cfg = st.getSiteConfig();
+                        if (cfg && Number(cfg.chronoUrgentSeconds) >= 2) {
+                            urgentSec = Math.min(60, Math.round(Number(cfg.chronoUrgentSeconds)));
+                        }
+                    }
+                } catch { /* ignore */ }
                 const tickPayload = {
                     remaining: remainingSec,
                     exactRemaining: exactLeft,
                     duration: durationSec,
                     percent: pct,
-                    urgent: remainingSec <= 5,
-                    warning: remainingSec <= Math.max(10, Math.round(durationSec * 0.35)),
+                    urgent: remainingSec <= urgentSec,
+                    warning: remainingSec <= Math.max(urgentSec + 5, Math.round(durationSec * 0.35)),
                 };
 
                 if (defaultContainerId) {

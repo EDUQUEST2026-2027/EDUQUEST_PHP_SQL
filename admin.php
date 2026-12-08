@@ -47,15 +47,15 @@ require __DIR__ . '/includes/bootstrap.php';
     <div id="admToast" class="adm-toast" aria-live="polite"></div>
 
     <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/db.js') ?>"></script>
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/core/game-rules.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/core/game-rules.js') ?>"></script>
     <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
     <script src="js/quiz-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/adaptive-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/ai-provider.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/features/daily-quests.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/features/daily-quests.js') ?>"></script>
     <script src="<?= eq_asset('js/app.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/js-sql-importer.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/system-panel.js') ?>"></script>

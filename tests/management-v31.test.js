@@ -95,3 +95,122 @@ test('Lot 3 & Lot 4 : Classes réelles, Événements planifiés & anti-triche se
     assert.match(adminPhp, /classes-panel\.js/);
     assert.match(adminPhp, /events-panel\.js/);
 });
+
+test('Sessions persistantes (30j jeu) & verrouillage panneau admin uniquement (inactivité paramétrable)', () => {
+    const schema = read('sql/schema.sql');
+    const boot = read('includes/bootstrap.php');
+    const auth = read('api/auth.php');
+    const sessionApi = read('api/session.php');
+    const gate = read('includes/gate.php');
+    const indexPhp = read('index.php');
+    const syncJs = read('js/server-sync.js');
+    const dbJs = read('js/db.js');
+    const adminJs = read('js/admin.js');
+
+    // Table SQL dédiée + session PHP 30 jours + cookie HttpOnly persistant
+    assert.match(schema, /CREATE TABLE IF NOT EXISTS sessions_persistantes/);
+    assert.match(boot, /const EQ_SESSION_LIFETIME = 2592000;/);
+    assert.match(boot, /const EQ_REMEMBER_COOKIE = 'EDUQUEST_REM';/);
+    assert.match(boot, /function eq_issue_remember_cookie/);
+    assert.match(boot, /function eq_try_restore_remember_session/);
+    assert.match(boot, /function eq_clear_remember_cookie/);
+
+    // eq_is_admin() ne doit JAMAIS détruire la session jeu ($_SESSION['uid']) à expiration
+    const isAdminFn = boot.slice(boot.indexOf('function eq_is_admin('), boot.indexOf('function eq_has_admin_role('));
+    assert.ok(isAdminFn.length > 50, 'eq_is_admin introuvable');
+    assert.match(isAdminFn, /\$_SESSION\['admin_panel_ok'\]/);
+    assert.doesNotMatch(isAdminFn, /unset\([^)]*\$_SESSION\['uid'\]/, 'eq_is_admin ne doit jamais unset $_SESSION[uid]');
+    assert.doesNotMatch(isAdminFn, /eq_forget_user\(\)/, 'eq_is_admin ne doit jamais oublier la session jeu');
+
+    // Routes auth & session silencieuse
+    assert.match(auth, /case 'unlock_admin':/);
+    assert.match(auth, /case 'ping_admin':/);
+    assert.match(auth, /eq_issue_remember_cookie\(/);
+    assert.match(auth, /eq_clear_remember_cookie\(/);
+    assert.match(sessionApi, /adminPanelUnlocked/);
+    assert.match(gate, /'api\/session\.php'/);
+
+    // index.php garde le bouton Administration visible pour un admin même panneau verrouillé
+    assert.match(indexPhp, /eq_has_admin_role\(\$eqIndexUser\)/);
+
+    // JS : récupération automatique 419, conservation rôle enseignant, déverrouillage admin sans logout jeu, sync timeout
+    assert.match(syncJs, /async function refreshSession\(\)/);
+    assert.match(syncJs, /res\.status === 419/);
+    assert.match(syncJs, /u\.role === 'enseignant' \? 'enseignant' : 'eleve'/);
+    assert.match(dbJs, /async function unlockAdminPanel\(/);
+    assert.match(dbJs, /if \(role === 'enseignant'\) return 'enseignant';/);
+    assert.match(dbJs, /action:\s*'ping_admin'/);
+    assert.match(adminJs, /async saveAdminTimeout\(\)/);
+    assert.match(adminJs, /DB\.unlockAdminPanel\(/);
+});
+
+test('Tous les paramètres étendus (sessions, gameplay, économie, sécurité) sont exposés et branchés', () => {
+    const GameRules = require('../js/core/game-rules.js');
+    const storeJs = read('js/admin-store.js');
+    const adminJs = read('js/admin.js');
+    const boot = read('includes/bootstrap.php');
+    const accounts = read('includes/accounts.php');
+    const state = read('includes/state.php');
+    const auth = read('api/auth.php');
+    const quizApi = read('api/quiz.php');
+    const classesApi = read('api/classes.php');
+    const appJs = read('js/app.js');
+
+    // GameRules : plafond combo & bonus sablier paramétrables
+    assert.equal(GameRules.getMultiplier(12, 1.0), 1.0);
+    assert.equal(GameRules.getMultiplier(12, 4.0), 4.0);
+    assert.equal(GameRules.getMultiplier(3, 1.3), 1.3);
+    assert.equal(GameRules.getExtraTimeBonusSeconds({ extraTimeBonusSeconds: 45 }), 45);
+    assert.equal(GameRules.getExtraTimeBonusSeconds({}), 15);
+
+    // Clés présentes dans AdminStore + Admin UI
+    for (const k of [
+        'sessionDurationDays', 'chronoUrgentSeconds', 'minPasswordLength', 'loginMaxAttempts',
+        'maxXpDeltaPerSync', 'maxCoinsDeltaPerSync', 'allowGuestMode', 'allowClassSwitch',
+        'allowClassJoin', 'allowQuestionReporting', 'enableBoosters',
+        'showExplanationsAfterAnswer', 'showStreakAndCombo',
+        'startingCoins', 'xpPerPlayerLevel', 'extraTimeBonusSeconds',
+        'comboMultiplierMax', 'dailyQuestsCount', 'loginQuestXp', 'loginQuestCoins',
+    ]) {
+        assert.match(storeJs, new RegExp(`\\b${k}\\b`), `Clé ${k} manquante dans admin-store.js`);
+        assert.match(adminJs, new RegExp(`\\b${k}\\b`), `Clé ${k} non exposée dans admin.js`);
+    }
+
+    // Branchements PHP & App
+    assert.match(boot, /function eq_session_lifetime_seconds/);
+    assert.match(accounts, /function eq_min_password_length/);
+    assert.match(accounts, /function eq_starting_coins/);
+    assert.match(state, /maxXpDeltaPerSync/);
+    assert.match(state, /maxCoinsDeltaPerSync/);
+    assert.match(auth, /loginMaxAttempts/);
+    assert.match(quizApi, /allowQuestionReporting/);
+    assert.match(classesApi, /allowClassJoin/);
+    assert.match(appJs, /allowGuestMode/);
+    assert.match(appJs, /allowClassSwitch/);
+    assert.match(appJs, /showExplanationsAfterAnswer/);
+    assert.match(appJs, /getXpPerLevelSafe/);
+    assert.match(appJs, /getStartingCoinsSafe/);
+});
+
+test('Édition complète de la progression & du suivi des comptes (hors données personnelles)', () => {
+    const membersApi = read('api/members.php');
+    const adminJs = read('js/admin.js');
+
+    assert.match(membersApi, /case 'get_game_data':/);
+    assert.match(membersApi, /case 'save_game_data':/);
+    assert.match(membersApi, /function eq_build_member_game_data/);
+
+    // Vérifie que save_game_data ne touche jamais email, username ou password_hash
+    const saveBlock = membersApi.slice(
+        membersApi.indexOf("case 'save_game_data':"),
+        membersApi.indexOf("case 'delete':")
+    );
+    assert.ok(saveBlock.length > 200, 'Bloc save_game_data introuvable');
+    assert.doesNotMatch(saveBlock, /UPDATE joueurs SET[^;]*\b(email|username|password_hash)\b/i, 'save_game_data ne doit jamais modifier les données personnelles');
+
+    // UI modale multi-onglets dans admin.js
+    assert.match(adminJs, /function renderMemberGameDataModal\(\)/);
+    assert.match(adminJs, /async openMemberGameData\(/);
+    assert.match(adminJs, /async saveMemberGameData\(/);
+    assert.match(adminJs, /Données personnelles protégées/);
+});

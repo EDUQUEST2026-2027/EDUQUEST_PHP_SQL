@@ -123,6 +123,8 @@
     function seededPick(dateStr) {
         const rand = rngFromString('eduquest-quests:' + dateStr);
         const pool = getEffectivePool().slice();
+        const cfgCount = parseInt(getRewardsConfig().dailyQuestsCount, 10);
+        const count = (Number.isFinite(cfgCount) && cfgCount >= 1 && cfgCount <= 6) ? cfgCount : 3;
         for (let i = pool.length - 1; i > 0; i--) {
             const j = Math.floor(rand() * (i + 1));
             [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -132,14 +134,14 @@
             if (usedTypes.has(q.type)) continue;
             usedTypes.add(q.type);
             picked.push(q);
-            if (picked.length === 3) break;
+            if (picked.length === count) break;
         }
-        // Si le pool personnalisé contient moins de 3 types distincts, complète jusqu'à 3 quêtes
-        if (picked.length < 3) {
+        // Si le pool personnalisé contient moins de types distincts que count, complète jusqu'à count quêtes
+        if (picked.length < count) {
             for (const q of pool) {
                 if (picked.includes(q)) continue;
                 picked.push(q);
-                if (picked.length === 3) break;
+                if (picked.length === count) break;
             }
         }
         return picked;
@@ -167,8 +169,11 @@
      * @returns {{v:number, date:string, quests:Array<object>, bonusClaimed:boolean}}
      */
     function generate(date) {
+        const rw = getRewardsConfig();
+        const loginXp = (rw.loginQuestXp !== undefined && Number.isFinite(Number(rw.loginQuestXp)) && Number(rw.loginQuestXp) >= 0) ? Math.round(Number(rw.loginQuestXp)) : 10;
+        const loginCoins = (rw.loginQuestCoins !== undefined && Number.isFinite(Number(rw.loginQuestCoins)) && Number(rw.loginQuestCoins) >= 0) ? Math.round(Number(rw.loginQuestCoins)) : 5;
         const quests = [
-            { id: 'q_login', type: 'login', icon: '🌅', title: 'Connecte-toi aujourd\'hui', target: 1, progress: 1, xp: 10, coins: 5, color: '#6bca82', claimed: false },
+            { id: 'q_login', type: 'login', icon: '🌅', title: 'Connecte-toi aujourd\'hui', target: 1, progress: 1, xp: loginXp, coins: loginCoins, color: '#6bca82', claimed: false },
             ...seededPick(date).map((q, i) => ({ id: 'q_' + q.type + '_' + i, ...q, progress: 0, claimed: false })),
         ];
         return { v: VERSION, date, quests, bonusClaimed: false };
@@ -257,8 +262,12 @@
     function addRewards(xp, coins) {
         const d = db();
         if (!d) return;
+        const rw = getRewardsConfig();
+        const initCoins = (rw.startingCoins !== undefined && Number.isFinite(Number(rw.startingCoins)) && Number(rw.startingCoins) >= 0)
+            ? Math.round(Number(rw.startingCoins))
+            : DEFAULT_COINS;
         d.saveOption('dash_xp', String((parseInt(d.getOption('dash_xp') || '0', 10) || 0) + xp));
-        d.saveOption('dash_coins', String((parseInt(d.getOption('dash_coins') || String(DEFAULT_COINS), 10) || 0) + coins));
+        d.saveOption('dash_coins', String((parseInt(d.getOption('dash_coins') || String(initCoins), 10) || 0) + coins));
     }
 
     /**

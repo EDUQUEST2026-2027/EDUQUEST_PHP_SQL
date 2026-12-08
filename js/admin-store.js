@@ -240,15 +240,22 @@ const AdminStore = (() => {
 
     // Configuration par défaut des récompenses
     const DEFAULT_REWARDS = {
-        xpBase: 15,              // XP par quiz réussi
-        coinsBase: 10,           // Pièces par quiz réussi
-        chronoBonusMaxXp: 15,    // Bonus max de rapidité en mode Chrono
-        dailyChestCoins: 50,     // Récompense du coffre bonus quotidien
-        firstTryBonusXp: 10,     // Bonus premier essai
-        questRewardMultiplier: 1,// Multiplicateur récompenses des quêtes
+        xpBase: 15,                // XP par quiz réussi
+        coinsBase: 10,             // Pièces par quiz réussi
+        chronoBonusMaxXp: 15,      // Bonus max de rapidité en mode Chrono
+        dailyChestCoins: 50,       // Récompense du coffre bonus quotidien
+        firstTryBonusXp: 10,       // Bonus premier essai
+        questRewardMultiplier: 1,  // Multiplicateur récompenses des quêtes
+        startingCoins: 30,         // Solde initial en pièces pour les nouveaux comptes
+        xpPerPlayerLevel: 100,     // XP requis par niveau de joueur sur le profil
+        extraTimeBonusSeconds: 15, // Secondes ajoutées par le booster Sablier Temporel
+        comboMultiplierMax: 2.5,   // Plafond du multiplicateur de combo (1.0 = neutre, jusqu'à 5.0)
+        dailyQuestsCount: 3,       // Nombre de quêtes tirées par jour (hors quête de connexion)
+        loginQuestXp: 10,          // XP de la quête quotidienne de connexion
+        loginQuestCoins: 5,        // Pièces de la quête quotidienne de connexion
     };
 
-    // Configuration par défaut globale du site (v1.29.2 — pilotage intégral client depuis admin)
+    // Configuration par défaut globale du site (v3.1 — pilotage intégral client & serveur depuis admin)
     const DEFAULT_SITE_CONFIG = {
         title: 'EDUQUEST',
         siteTitle: 'EDUQUEST',
@@ -260,20 +267,33 @@ const AdminStore = (() => {
         defaultNiveau: '6eme',
         defaultFiliere: 'generale',
         quizTimerSeconds: 45,          // Durée standard en secondes du compte à rebours chrono
+        chronoUrgentSeconds: 5,        // Seuil d'alerte urgente du chrono (secondes)
         xpMultiplier: 1.0,             // Multiplicateur global d'XP
         coinMultiplier: 1.0,           // Multiplicateur global de pièces
         coinsMultiplier: 1.0,
+        sessionDurationDays: 30,       // Durée de persistance des sessions de jeu (1..365 jours)
+        minPasswordLength: 6,          // Longueur minimale mot de passe élève (6..32 car.)
+        loginMaxAttempts: 8,           // Tentatives de connexion max avant blocage (15 min)
+        maxXpDeltaPerSync: 2500,       // Plafond anti-triche XP par synchronisation
+        maxCoinsDeltaPerSync: 1500,    // Plafond anti-triche pièces par synchronisation
         sfxVolume: 0.6,
         musicVolume: 0.35,
         defaultBgmVolume: 35,          // Volume musique par défaut (0-100)
         defaultSfxVolume: 60,          // Volume effets sonores par défaut (0-100)
         soundEnabledByDefault: true,   // Son actif par défaut
         allowRegistration: true,       // Autoriser de nouveaux élèves à créer un compte
+        allowGuestMode: true,          // Autoriser de jouer sans compte (mode Invité)
+        allowClassSwitch: true,        // Autoriser les élèves à changer eux-mêmes de classe / filière
+        allowClassJoin: true,          // Autoriser les élèves à rejoindre une classe par code d'invitation
+        allowQuestionReporting: true,  // Autoriser les élèves à signaler une erreur sur une question
         enableShop: true,              // Activer l'onglet Boutique
+        enableBoosters: true,          // Autoriser la consommation des boosters / potions en quiz
         enableQuests: true,            // Activer le bloc Missions quotidiennes
         enableBadges: true,            // Activer l'onglet Succès
         enableChrono: true,            // Autoriser le Mode Défi Chronométré
         chronoEnabledByDefault: true,  // Activer le Mode Défi Chronométré par défaut
+        showExplanationsAfterAnswer: true, // Afficher l'explication pédagogique après correction
+        showStreakAndCombo: true,      // Afficher la série (Streak) et le multiplicateur de Combo
         strictStarsAntiCheat: true,    // Conserver le plafond d'étoiles (2★/1★) après erreur même en rejouant
         strictCollegeSubjects: true,   // Bloquer SES & Philosophie au collège même contre surcharges/matières custom
         confirmBeforeQuit: true,       // Afficher la modale de confirmation avant de quitter
@@ -2157,13 +2177,21 @@ const AdminStore = (() => {
     /** Sauvegarde la configuration des récompenses (préserve les valeurs 0 légitimes). */
     function saveRewardsConfig(values) {
         if (!values || typeof values !== 'object') return { ok: false, error: 'Configuration invalide.' };
+        const cur = getRewardsConfig();
         const clean = {
-            xpBase: _parseIntPreserveZero(values.xpBase, DEFAULT_REWARDS.xpBase, 1, 5000),
-            coinsBase: _parseIntPreserveZero(values.coinsBase, DEFAULT_REWARDS.coinsBase, 0, 5000),
-            chronoBonusMaxXp: _parseIntPreserveZero(values.chronoBonusMaxXp, DEFAULT_REWARDS.chronoBonusMaxXp, 0, 5000),
-            dailyChestCoins: _parseIntPreserveZero(values.dailyChestCoins, DEFAULT_REWARDS.dailyChestCoins, 0, 10000),
-            firstTryBonusXp: _parseIntPreserveZero(values.firstTryBonusXp, DEFAULT_REWARDS.firstTryBonusXp, 0, 5000),
-            questRewardMultiplier: _parseFloatPreserveZero(values.questRewardMultiplier, 1, 0.1, 20),
+            xpBase: _parseIntPreserveZero(values.xpBase, cur.xpBase ?? DEFAULT_REWARDS.xpBase, 1, 5000),
+            coinsBase: _parseIntPreserveZero(values.coinsBase, cur.coinsBase ?? DEFAULT_REWARDS.coinsBase, 0, 5000),
+            chronoBonusMaxXp: _parseIntPreserveZero(values.chronoBonusMaxXp, cur.chronoBonusMaxXp ?? DEFAULT_REWARDS.chronoBonusMaxXp, 0, 5000),
+            dailyChestCoins: _parseIntPreserveZero(values.dailyChestCoins, cur.dailyChestCoins ?? DEFAULT_REWARDS.dailyChestCoins, 0, 10000),
+            firstTryBonusXp: _parseIntPreserveZero(values.firstTryBonusXp, cur.firstTryBonusXp ?? DEFAULT_REWARDS.firstTryBonusXp, 0, 5000),
+            questRewardMultiplier: _parseFloatPreserveZero(values.questRewardMultiplier, cur.questRewardMultiplier ?? 1, 0.1, 20),
+            startingCoins: _parseIntPreserveZero(values.startingCoins, cur.startingCoins ?? DEFAULT_REWARDS.startingCoins, 0, 5000),
+            xpPerPlayerLevel: _parseIntPreserveZero(values.xpPerPlayerLevel, cur.xpPerPlayerLevel ?? DEFAULT_REWARDS.xpPerPlayerLevel, 20, 2000),
+            extraTimeBonusSeconds: _parseIntPreserveZero(values.extraTimeBonusSeconds, cur.extraTimeBonusSeconds ?? DEFAULT_REWARDS.extraTimeBonusSeconds, 5, 120),
+            comboMultiplierMax: _parseFloatPreserveZero(values.comboMultiplierMax, cur.comboMultiplierMax ?? DEFAULT_REWARDS.comboMultiplierMax, 1.0, 5.0),
+            dailyQuestsCount: _parseIntPreserveZero(values.dailyQuestsCount, cur.dailyQuestsCount ?? DEFAULT_REWARDS.dailyQuestsCount, 1, 6),
+            loginQuestXp: _parseIntPreserveZero(values.loginQuestXp, cur.loginQuestXp ?? DEFAULT_REWARDS.loginQuestXp, 0, 500),
+            loginQuestCoins: _parseIntPreserveZero(values.loginQuestCoins, cur.loginQuestCoins ?? DEFAULT_REWARDS.loginQuestCoins, 0, 500),
         };
         const data = _data();
         data.rewards = clean;
@@ -2425,6 +2453,24 @@ const AdminStore = (() => {
         const timerSec = values.quizTimerSeconds != null
             ? _parseIntPreserveZero(values.quizTimerSeconds, cur.quizTimerSeconds, 0, 600)
             : cur.quizTimerSeconds;
+        const chronoUrgentSeconds = values.chronoUrgentSeconds != null
+            ? _parseIntPreserveZero(values.chronoUrgentSeconds, cur.chronoUrgentSeconds ?? 5, 2, 60)
+            : (cur.chronoUrgentSeconds ?? 5);
+        const sessionDurationDays = values.sessionDurationDays != null
+            ? _parseIntPreserveZero(values.sessionDurationDays, cur.sessionDurationDays ?? 30, 1, 365)
+            : (cur.sessionDurationDays ?? 30);
+        const minPasswordLength = values.minPasswordLength != null
+            ? _parseIntPreserveZero(values.minPasswordLength, cur.minPasswordLength ?? 6, 6, 32)
+            : (cur.minPasswordLength ?? 6);
+        const loginMaxAttempts = values.loginMaxAttempts != null
+            ? _parseIntPreserveZero(values.loginMaxAttempts, cur.loginMaxAttempts ?? 8, 3, 30)
+            : (cur.loginMaxAttempts ?? 8);
+        const maxXpDeltaPerSync = values.maxXpDeltaPerSync != null
+            ? _parseIntPreserveZero(values.maxXpDeltaPerSync, cur.maxXpDeltaPerSync ?? 2500, 500, 100000)
+            : (cur.maxXpDeltaPerSync ?? 2500);
+        const maxCoinsDeltaPerSync = values.maxCoinsDeltaPerSync != null
+            ? _parseIntPreserveZero(values.maxCoinsDeltaPerSync, cur.maxCoinsDeltaPerSync ?? 1500, 200, 100000)
+            : (cur.maxCoinsDeltaPerSync ?? 1500);
         const xpMult = values.xpMultiplier != null
             ? _parseFloatPreserveZero(values.xpMultiplier, cur.xpMultiplier, 0.1, 20)
             : cur.xpMultiplier;
@@ -2462,6 +2508,12 @@ const AdminStore = (() => {
             defaultNiveau,
             defaultFiliere,
             quizTimerSeconds: timerSec,
+            chronoUrgentSeconds,
+            sessionDurationDays,
+            minPasswordLength,
+            loginMaxAttempts,
+            maxXpDeltaPerSync,
+            maxCoinsDeltaPerSync,
             xpMultiplier: xpMult,
             coinMultiplier: coinMult,
             coinsMultiplier: coinMult,
@@ -2471,11 +2523,18 @@ const AdminStore = (() => {
             defaultBgmVolume: Math.round(mus * 100),
             soundEnabledByDefault: boolOpt('soundEnabledByDefault', true),
             allowRegistration: boolOpt('allowRegistration', true),
+            allowGuestMode: boolOpt('allowGuestMode', true),
+            allowClassSwitch: boolOpt('allowClassSwitch', true),
+            allowClassJoin: boolOpt('allowClassJoin', true),
+            allowQuestionReporting: boolOpt('allowQuestionReporting', true),
             enableShop: boolOpt('enableShop', true),
+            enableBoosters: boolOpt('enableBoosters', true),
             enableQuests: boolOpt('enableQuests', true),
             enableBadges: boolOpt('enableBadges', true),
             enableChrono: boolOpt('enableChrono', true),
             chronoEnabledByDefault: boolOpt('chronoEnabledByDefault', true),
+            showExplanationsAfterAnswer: boolOpt('showExplanationsAfterAnswer', true),
+            showStreakAndCombo: boolOpt('showStreakAndCombo', true),
             strictStarsAntiCheat: boolOpt('strictStarsAntiCheat', true),
             strictCollegeSubjects: boolOpt('strictCollegeSubjects', true),
             confirmBeforeQuit: boolOpt('confirmBeforeQuit', true),

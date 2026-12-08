@@ -3,7 +3,7 @@
  * API/AUTH.PHP — EDUQUEST v3.0.0 — Authentification, profil, PIN & journalisation sécurité
  *
  * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
- *   { action: 'login' | 'register' | 'logout' | 'lock_admin' | 'me' | 'profile' | 'verify_pin', … }
+ *   { action: 'login' | 'register' | 'logout' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }
  * Sécurité :
  *   - Limitation anti-force brute via `kv_counters` (8/e-mail, 30/IP, 10 inscriptions/IP, 5 PIN)
  *   - Journalisation systématique de TOUTES les tentatives (succès, échecs, HTTP 429) dans `logs_connexion`
@@ -46,9 +46,15 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     session_regenerate_id(true);
     $csrf = eq_rotate_csrf();
     $_SESSION['uid'] = $uid;
-    unset($_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
+    $_SESSION['sid_refreshed_at'] = time();
+    unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
     eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
     eq_sync_profil($uid);
+    // Émet le cookie persistant 30 jours (maintient la session jeu pour élèves, enseignants et admins)
+    $pwRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
+    if ($pwRow && !empty($pwRow['password_hash'])) {
+        eq_issue_remember_cookie($uid, (string)$pwRow['password_hash']);
+    }
     eq_forget_user();
     $user = eq_current_user();
     $role = $user ? (string)$user['role'] : 'eleve';
@@ -65,9 +71,11 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     ]);
 
     if ($user && $role === 'admin' && !$pinRequired) {
+        $_SESSION['admin_panel_ok'] = true;
         $_SESSION['admin_last_active'] = time();
         eq_append_server_audit($email, 'login_ok', 'Connexion administrateur (serveur)');
     }
+    $isAdminUnlocked = (bool)($user && eq_is_admin($user));
     eq_json([
         'ok'                 => true,
         'csrf'               => $csrf,
@@ -75,9 +83,10 @@ function eq_auth_success(int $uid, string $event = 'login'): void
         'username'           => $user ? $user['username'] : '',
         'role'               => $role,
         'pinRequired'        => $pinRequired,
+        'adminPanelUnlocked' => $isAdminUnlocked,
         'mustChangePassword' => (bool)($user && !empty($user['doit_changer_mdp'])),
         'state'              => eq_build_state($user),
-        'gate'               => eq_gate_public_config((bool)($user && eq_is_admin($user))),
+        'gate'               => eq_gate_public_config($isAdminUnlocked),
         'generatedAt'        => eq_ms(),
     ]);
 }
@@ -125,10 +134,11 @@ switch ($action) {
         $keyKnown = 'eq_login_known:' . sha1($email) . ':' . sha1($ipBucket);
         $isKnownIp = eq_counter_get($keyKnown) > 0;
 
+        $maxPerEmail = min(30, max(3, (int)eq_site_config('loginMaxAttempts', EQ_LOGIN_MAX_PER_EMAIL)));
         $cntMail = eq_counter_get($keyMail);
         $cntMailGlobal = $isKnownIp ? 0 : eq_counter_get($keyMailGlobal);
         $cntIp = eq_counter_get($keyIp);
-        if ($cntMail >= EQ_LOGIN_MAX_PER_EMAIL || $cntIp >= EQ_LOGIN_MAX_PER_IP || $cntMailGlobal >= EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
+        if ($cntMail >= $maxPerEmail || $cntIp >= EQ_LOGIN_MAX_PER_IP || $cntMailGlobal >= EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => $email,
                 'role'    => 'eleve',
@@ -141,7 +151,7 @@ switch ($action) {
         // parallèles) ; les compteurs par e-mail sont remis à zéro en cas de succès.
         $preMail = eq_counter_hit($keyMail, EQ_LOGIN_WINDOW);
         $preMailGlobal = $isKnownIp ? 0 : eq_counter_hit($keyMailGlobal, EQ_LOGIN_WINDOW);
-        if ($preMail > EQ_LOGIN_MAX_PER_EMAIL || $preMailGlobal > EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
+        if ($preMail > $maxPerEmail || $preMailGlobal > EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
             eq_fail('Trop de tentatives de connexion. Réessayez dans quelques minutes.', 429);
         }
 
@@ -281,7 +291,17 @@ switch ($action) {
                 'reason' => 'ok',
             ]);
         }
-        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
+        eq_clear_remember_cookie($prevUser ? (int)$prevUser['id'] : null, false);
+        unset(
+            $_SESSION['uid'],
+            $_SESSION['admin_panel_ok'],
+            $_SESSION['pin_ok'],
+            $_SESSION['pin_ver'],
+            $_SESSION['pwfp'],
+            $_SESSION['admin_last_active'],
+            $_SESSION['sid_refreshed_at'],
+            $_SESSION['ai_pending']
+        );
         session_regenerate_id(true);
         $csrf = eq_rotate_csrf();
         eq_json(['ok' => true, 'csrf' => $csrf]);
@@ -289,8 +309,101 @@ switch ($action) {
     }
 
     case 'lock_admin': {
-        unset($_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
-        eq_json(['ok' => true]);
+        // Verrouille UNIQUEMENT le panneau d'administration : la session jeu ($_SESSION['uid']) reste active
+        unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
+        eq_json(['ok' => true, 'adminPanelUnlocked' => false]);
+        break;
+    }
+
+    case 'unlock_admin': {
+        // Déverrouille le panneau admin pour un administrateur déjà connecté au jeu (sans jamais le déconnecter du jeu en cas d'erreur)
+        $user = eq_current_user();
+        if (!$user || $user['role'] !== 'admin') {
+            eq_fail('Accès réservé aux administrateurs.', 403);
+        }
+        $email = eq_normalize_email(is_string($in['email'] ?? null) ? $in['email'] : (string)$user['email']);
+        $password = is_string($in['password'] ?? null) ? $in['password'] : '';
+        $pin = trim(is_string($in['pin'] ?? null) ? $in['pin'] : '');
+        if ($email !== eq_normalize_email((string)$user['email'])) {
+            eq_fail('Utilisez l\'adresse e-mail de votre session administrateur active.', 401);
+        }
+        $ipBucket = eq_client_ip_bucket();
+        $keyUnlock = 'eq_login_mail:' . sha1($email) . ':' . sha1($ipBucket);
+        $maxUnlock = min(30, max(3, (int)eq_site_config('loginMaxAttempts', EQ_LOGIN_MAX_PER_EMAIL)));
+        if (eq_counter_hit($keyUnlock, EQ_LOGIN_WINDOW) > $maxUnlock) {
+            eq_log_auth_event('rate_limit', false, [
+                'email'  => $email,
+                'role'   => 'admin',
+                'reason' => 'admin_unlock_rate_limited',
+            ]);
+            eq_fail('Trop de tentatives de déverrouillage. Réessayez dans quelques minutes.', 429);
+        }
+        $row = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [(int)$user['id']])->fetch();
+        $needsRehash = false;
+        if (!$row || !eq_check_password($password, (string)$row['password_hash'], $needsRehash)) {
+            eq_log_auth_event('login_admin', false, [
+                'email'  => $email,
+                'role'   => 'admin',
+                'reason' => 'bad_password',
+            ]);
+            eq_append_server_audit($email, 'login_fail', 'Échec de déverrouillage du panneau administrateur');
+            usleep(300000);
+            eq_fail('Mot de passe administrateur incorrect.', 401);
+        }
+        if (eq_admin_pin_enabled()) {
+            $sec = eq_get_global_json('admin_security');
+            if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''))) {
+                eq_log_auth_event('pin_admin', false, [
+                    'email'  => $email,
+                    'role'   => 'admin',
+                    'reason' => 'bad_pin',
+                ]);
+                eq_append_server_audit($email, 'pin_fail', 'Échec PIN au déverrouillage du panneau administrateur');
+                usleep(300000);
+                eq_fail('Code PIN administrateur incorrect.', 401);
+            }
+            $_SESSION['pin_ok'] = true;
+            $_SESSION['pin_ver'] = eq_admin_pin_version();
+        }
+        if ($needsRehash) {
+            $newHash = password_hash($password, PASSWORD_DEFAULT);
+            eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, (int)$user['id']]);
+            $_SESSION['pwfp'] = eq_password_fingerprint($newHash);
+            eq_issue_remember_cookie((int)$user['id'], $newHash);
+        }
+        eq_counter_clear($keyUnlock);
+        session_regenerate_id(true);
+        $csrf = eq_rotate_csrf();
+        $_SESSION['admin_panel_ok'] = true;
+        $_SESSION['admin_last_active'] = time();
+        eq_log_auth_event('login_admin', true, [
+            'email'  => $email,
+            'role'   => 'admin',
+            'reason' => 'panel_unlock',
+        ]);
+        eq_append_server_audit($email, 'login_ok', 'Déverrouillage du panneau administrateur');
+        eq_json([
+            'ok'                 => true,
+            'csrf'               => $csrf,
+            'user'               => eq_public_user($user),
+            'adminPanelUnlocked' => true,
+            'state'              => eq_build_state($user),
+            'gate'               => eq_gate_public_config(true),
+            'generatedAt'        => eq_ms(),
+        ]);
+        break;
+    }
+
+    case 'ping_admin': {
+        // Prolonge uniquement le minuteur d'inactivité du panneau admin tant que l'admin est actif sur admin.php
+        $user = eq_current_user();
+        $unlocked = (bool)($user && eq_is_admin($user));
+        eq_json([
+            'ok'                 => true,
+            'unlocked'           => $unlocked,
+            'adminPanelUnlocked' => $unlocked,
+            'inactivityMinutes'  => (int)round(eq_admin_inactivity_seconds() / 60),
+        ]);
         break;
     }
 
@@ -305,12 +418,14 @@ switch ($action) {
                 'generatedAt' => eq_ms(),
             ]);
         }
+        $isAdminUnlocked = (bool)($user && eq_is_admin($user));
         eq_json([
-            'ok'          => true,
-            'user'        => eq_public_user($user),
-            'state'       => eq_build_state($user),
-            'gate'        => eq_gate_public_config((bool)($user && eq_is_admin($user))),
-            'generatedAt' => eq_ms(),
+            'ok'                 => true,
+            'user'               => eq_public_user($user),
+            'adminPanelUnlocked' => $isAdminUnlocked,
+            'state'              => eq_build_state($user),
+            'gate'               => eq_gate_public_config($isAdminUnlocked),
+            'generatedAt'        => eq_ms(),
         ]);
         break;
     }
@@ -339,8 +454,9 @@ switch ($action) {
         }
         if (!empty($patch['password'])) {
             $pw = is_string($patch['password']) ? $patch['password'] : '';
-            if (strlen($pw) < EQ_PASSWORD_MIN_LEN || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
-                eq_fail('Le mot de passe doit contenir entre 6 et 128 caractères.');
+            $minPw = function_exists('eq_min_password_length') ? eq_min_password_length() : EQ_PASSWORD_MIN_LEN;
+            if (strlen($pw) < $minPw || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
+                eq_fail("Le mot de passe doit contenir entre {$minPw} et " . EQ_PASSWORD_MAX_LEN . ' caractères.');
             }
             if ($user['role'] === 'admin') {
                 if (!eq_is_admin($user)) {
@@ -359,14 +475,17 @@ switch ($action) {
             if (!$storedRow || !eq_check_password($currentPw, (string)$storedRow['password_hash'], $rehash)) {
                 eq_fail('Mot de passe actuel requis et valide pour modifier le mot de passe.', 401);
             }
+            $newHash = password_hash($pw, PASSWORD_DEFAULT);
             if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
-                eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 0 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$user['id']]);
+                eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 0 WHERE id = ?', [$newHash, (int)$user['id']]);
             } else {
-                eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$user['id']]);
+                eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, (int)$user['id']]);
             }
-            // Invalide les autres sessions du compte (empreinte du hash) et renouvelle celle-ci
+            // Invalide les autres sessions/appareils du compte et renouvelle celle-ci
+            eq_clear_remember_cookie((int)$user['id'], true);
             session_regenerate_id(true);
-            unset($_SESSION['pwfp']);
+            $_SESSION['pwfp'] = eq_password_fingerprint($newHash);
+            eq_issue_remember_cookie((int)$user['id'], $newHash);
             if ($user['role'] === 'admin') {
                 eq_append_server_audit((string)$user['email'], 'password_reset', 'Mot de passe administrateur mis à jour');
             }
@@ -387,6 +506,7 @@ switch ($action) {
             eq_fail('Accès réservé aux administrateurs.', 403);
         }
         if (!eq_admin_pin_enabled()) {
+            $_SESSION['admin_panel_ok'] = true;
             $_SESSION['pin_ok'] = true;
             $_SESSION['pin_ver'] = eq_admin_pin_version();
             $_SESSION['admin_last_active'] = time();
@@ -395,7 +515,7 @@ switch ($action) {
                 'role'   => 'admin',
                 'reason' => 'pin_disabled',
             ]);
-            eq_json(['ok' => true]);
+            eq_json(['ok' => true, 'adminPanelUnlocked' => true]);
         }
         $key = 'eq_pin:' . (int)$user['id'];
         // Réservation atomique avant vérification + plafond global (le PIN est partagé par tous les admins)
@@ -429,6 +549,7 @@ switch ($action) {
         // Élévation de privilège : nouvel identifiant de session + nouveau jeton CSRF
         session_regenerate_id(true);
         $csrf = eq_rotate_csrf();
+        $_SESSION['admin_panel_ok'] = true;
         $_SESSION['pin_ok'] = true;
         $_SESSION['pin_ver'] = eq_admin_pin_version();
         $_SESSION['admin_last_active'] = time();
@@ -439,11 +560,12 @@ switch ($action) {
         ]);
         eq_append_server_audit((string)$user['email'], 'pin_ok', 'Code PIN administrateur validé');
         eq_json([
-            'ok'          => true,
-            'csrf'        => $csrf,
-            'state'       => eq_build_state($user),
-            'gate'        => eq_gate_public_config(true),
-            'generatedAt' => eq_ms(),
+            'ok'                 => true,
+            'csrf'               => $csrf,
+            'adminPanelUnlocked' => true,
+            'state'              => eq_build_state($user),
+            'gate'               => eq_gate_public_config(true),
+            'generatedAt'        => eq_ms(),
         ]);
         break;
     }

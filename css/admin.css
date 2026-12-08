@@ -1520,3 +1520,96 @@ body > * { position: relative; z-index: 1; }
     border: 1px solid rgba(102, 187, 106, 0.45);
     color: #86efac;
 }
+
+/* Modale d'édition complète de la progression & suivi d'un compte */
+.adm-mdata-modal {
+    width: min(980px, 100%);
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.adm-mdata-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 8px 0 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 12px;
+}
+.adm-mdata-tab {
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(15, 23, 42, 0.65);
+    color: var(--muted);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.adm-mdata-tab:hover {
+    color: #fff;
+    border-color: rgba(95, 212, 230, 0.45);
+}
+.adm-mdata-tab.active {
+    background: rgba(95, 212, 230, 0.16);
+    border-color: var(--cyan);
+    color: #fff;
+}
+.adm-mdata-body {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+.adm-mdata-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    margin-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.adm-mdata-check-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 8px;
+    max-height: 330px;
+    overflow-y: auto;
+    padding: 4px 2px;
+}
+.adm-mdata-check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(12, 18, 42, 0.65);
+    font-size: 0.84rem;
+    cursor: pointer;
+}
+.adm-mdata-check-item:has(input:checked) {
+    border-color: rgba(200, 168, 75, 0.55);
+    background: rgba(200, 168, 75, 0.12);
+}
+.adm-mdata-quick-btns {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.adm-mdata-quick-btns button {
+    padding: 2px 7px;
+    font-size: 0.75rem;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink);
+    cursor: pointer;
+}
+.adm-mdata-quick-btns button:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+}

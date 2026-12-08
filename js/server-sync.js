@@ -50,11 +50,13 @@
 
     let user = CFG.user || null;
     let csrf = String(CFG.csrf || '');
+    let adminPanelUnlocked = Boolean(CFG.adminPanelUnlocked);
     let scope = user ? scopeOf(user.email) : null;
     let dbMode = CFG.dbMode === 'sql' ? 'sql' : 'fallback';
     let catalog = (CFG.catalog && typeof CFG.catalog === 'object') ? CFG.catalog : null;
     const isPartialBridge = Boolean(CFG.partialState);
     let fallbackBankPromise = null;
+    let refreshSessionPromise = null;
     let flushTimer = null;
     let flushing = false;
     let inFlightFlush = null;
@@ -127,13 +129,55 @@
      */
     function writeSession(u) {
         if (u) {
+            const normRole = u.role === 'admin' ? 'admin' : (u.role === 'enseignant' ? 'enseignant' : 'eleve');
             set(SESSION_KEY, JSON.stringify({
                 token: 'php-session', server: true,
-                username: u.username, email: u.email, role: u.role === 'admin' ? 'admin' : 'eleve',
+                username: u.username, email: u.email, role: normRole,
             }));
         } else {
             del(SESSION_KEY);
         }
+    }
+
+    /**
+     * Récupère un jeton CSRF frais et restaure silencieusement la session jeu
+     * (via le cookie persistant HttpOnly `EDUQUEST_REM`) après une longue veille.
+     *
+     * @returns {Promise<{ok:boolean, csrf?:string, user?:object|null, adminPanelUnlocked?:boolean}>}
+     */
+    async function refreshSession() {
+        if (refreshSessionPromise) return refreshSessionPromise;
+        refreshSessionPromise = (async () => {
+            try {
+                const res = await fetch(CFG.apiBase + 'session.php', {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                const data = await res.json().catch(() => null);
+                if (!res.ok || !data || !data.ok) return { ok: false };
+                if (typeof data.csrf === 'string' && data.csrf.trim()) {
+                    csrf = data.csrf.trim();
+                    CFG.csrf = csrf;
+                }
+                if (typeof data.adminPanelUnlocked === 'boolean') {
+                    adminPanelUnlocked = data.adminPanelUnlocked;
+                    CFG.adminPanelUnlocked = adminPanelUnlocked;
+                }
+                if (data.user) {
+                    user = { ...data.user };
+                    scope = scopeOf(user.email);
+                    CFG.user = { ...user };
+                    writeSession(user);
+                }
+                return { ok: true, csrf, user: user ? { ...user } : null, adminPanelUnlocked };
+            } catch (_) {
+                return { ok: false };
+            } finally {
+                refreshSessionPromise = null;
+            }
+        })();
+        return refreshSessionPromise;
     }
 
     /**
@@ -250,19 +294,31 @@
         const sent = {};
         const changes = {};
         keys.forEach(k => { sent[k] = pending[k]; changes[k] = get(k); });
-        const body = JSON.stringify({ csrf, changes });
+        const sendSync = async () => {
+            const body = JSON.stringify({ csrf, changes });
+            const res = await fetch(CFG.apiBase + 'sync.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+                body,
+                keepalive: isKeepalive && body.length < 60000,
+            });
+            const data = await res.json().catch(() => null);
+            return { res, data };
+        };
 
         const run = (async () => {
             flushing = true;
             try {
-                const res = await fetch(CFG.apiBase + 'sync.php', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-                    body,
-                    keepalive: isKeepalive && body.length < 60000,
-                });
-                const data = await res.json().catch(() => null);
+                let { res, data } = await sendSync();
+                // Si la session PHP /tmp a été purgée après veille prolongée (HTTP 419),
+                // rafraîchit silencieusement le jeton CSRF via le cookie persistant et réessaie une fois.
+                if (res.status === 419 && !isKeepalive) {
+                    const ref = await refreshSession();
+                    if (ref && ref.ok) {
+                        ({ res, data } = await sendSync());
+                    }
+                }
                 if (!res.ok || !data || !data.ok) {
                     const errMsg = data && typeof data.error === 'string' ? data.error : undefined;
                     return { ok: false, status: res.status, error: errMsg };
@@ -297,7 +353,7 @@
      * @param {Object} [payload] - Corps JSON envoyé.
      * @returns {Promise<Object>} Réponse JSON décodée.
      */
-    async function postApi(file, payload) {
+    async function postApi(file, payload, _retried) {
         const res = await fetch(CFG.apiBase + file, {
             method: 'POST',
             credentials: 'same-origin',
@@ -308,9 +364,19 @@
             body: JSON.stringify(Object.assign({ csrf }, payload || {})),
         });
         const data = await res.json().catch(() => null);
+        if (res.status === 419 && !_retried) {
+            const ref = await refreshSession();
+            if (ref && ref.ok) {
+                return postApi(file, payload, true);
+            }
+        }
         if (data && typeof data.csrf === 'string' && data.csrf.trim()) {
             csrf = data.csrf.trim();
             CFG.csrf = csrf;
+        }
+        if (data && typeof data.adminPanelUnlocked === 'boolean') {
+            adminPanelUnlocked = data.adminPanelUnlocked;
+            CFG.adminPanelUnlocked = adminPanelUnlocked;
         }
         if (!res.ok) {
             const err = new Error((data && data.error) || ('HTTP ' + res.status));
@@ -392,9 +458,8 @@
 
     /* ================= 6. DÉMARRAGE, CYCLE DE VIE & API PUBLIQUE ================= */
 
-    if (applyState(CFG.state, CFG.generatedAt, isPartialBridge)) {
-        writeSession(user);
-    }
+    applyState(CFG.state, CFG.generatedAt, isPartialBridge);
+    writeSession(user);
     if (Object.keys(readPending()).length) scheduleFlush(300);
 
     window.addEventListener('pagehide', () => { flush({ keepalive: true }); });
@@ -436,10 +501,18 @@
                 CFG.csrf = csrf;
             }
         },
+        /** @returns {boolean} True si le panneau administrateur est actuellement déverrouillé côté serveur. */
+        get adminPanelUnlocked() { return adminPanelUnlocked; },
+        /** @param {boolean} val */
+        setAdminPanelUnlocked(val) {
+            adminPanelUnlocked = Boolean(val);
+            CFG.adminPanelUnlocked = adminPanelUnlocked;
+        },
         /** @returns {string} URL de base des endpoints PHP (`api/`). */
         get apiBase() { return CFG.apiBase; },
         flush,
         postApi,
+        refreshSession,
         loadFallbackQuestionBank,
         /**
          * Bascule l'utilisateur connecté et applique l'état renvoyé par le serveur.

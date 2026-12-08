@@ -106,6 +106,9 @@ switch ($action) {
     }
 
     case 'report_question': {
+        if (eq_site_config('allowQuestionReporting', true) === false) {
+            eq_fail('Le signalement de questions est temporairement désactivé par l\'administrateur.', 403);
+        }
         if (!eq_db_ready() || !eq_table_exists('signalements_questions')) {
             eq_fail('Le signalement est momentanément indisponible (migration SQL requise).', 503);
         }

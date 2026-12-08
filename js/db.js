@@ -80,7 +80,7 @@ const DB = (() => {
      * @param {Object} [body={}] - Charge utile JSON sérialisée.
      * @returns {Promise<{ok: boolean, data: any, error: string|null}>} Résultat normalisé.
      */
-    async function serverRequest(file, body = {}) {
+    async function serverRequest(file, body = {}, _retried = false) {
         const csrf = (typeof window !== 'undefined' && window.EduSync) ? window.EduSync.csrf : SERVER.csrf;
         try {
             const res = await fetch(SERVER.apiBase + file, {
@@ -91,11 +91,21 @@ const DB = (() => {
             });
             let data = null;
             try { data = await res.json(); } catch { data = null; }
+            if (res.status === 419 && !_retried && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.refreshSession === 'function') {
+                const ref = await window.EduSync.refreshSession();
+                if (ref && ref.ok) {
+                    return serverRequest(file, body, true);
+                }
+            }
             // Rotation CSRF côté serveur (connexion, PIN admin, déconnexion…) : on applique
             // systématiquement le nouveau jeton renvoyé, sinon les requêtes suivantes échoueraient (419).
             if (res.ok && data && typeof data.csrf === 'string' && data.csrf
                 && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setCsrf === 'function') {
                 window.EduSync.setCsrf(data.csrf);
+            }
+            if (res.ok && data && typeof data.adminPanelUnlocked === 'boolean'
+                && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setAdminPanelUnlocked === 'function') {
+                window.EduSync.setAdminPanelUnlocked(data.adminPanelUnlocked);
             }
             if (res.ok && data && data.ok !== false) return { ok: true, data, error: null };
             return { ok: false, data, error: (data && data.error) || ('Erreur serveur (HTTP ' + res.status + ')') };
@@ -1217,12 +1227,23 @@ const DB = (() => {
      */
     function getMultiplier(comboVal) {
         const c = typeof comboVal === 'number' ? comboVal : getCombo();
-        if (c <= 1) return 1.0;
-        if (c === 2) return 1.2;
-        if (c === 3) return 1.4;
-        if (c === 4) return 1.6;
-        if (c < 10) return 2.0;
-        return 2.5;
+        let cap = 2.5;
+        try {
+            const A = typeof window !== 'undefined' ? window.AdminStore : (typeof globalThis !== 'undefined' ? globalThis.AdminStore : null);
+            if (A && typeof A.getRewardsConfig === 'function') {
+                const rawCap = Number(A.getRewardsConfig().comboMultiplierMax);
+                if (Number.isFinite(rawCap) && rawCap >= 1.0) cap = Math.min(5.0, rawCap);
+            }
+        } catch { /* ignore */ }
+        if (cap <= 1.0) return 1.0;
+        let base;
+        if (c <= 1) base = 1.0;
+        else if (c === 2) base = 1.2;
+        else if (c === 3) base = 1.4;
+        else if (c === 4) base = 1.6;
+        else if (c < 10) base = 2.0;
+        else base = cap;
+        return Math.round(Math.min(cap, base) * 10) / 10;
     }
 
     /**
@@ -1600,7 +1621,7 @@ const DB = (() => {
             return {
                 pinEnabled: Boolean(parsed.pinEnabled && parsed.pinHash),
                 pinHash: typeof parsed.pinHash === 'string' ? parsed.pinHash : '',
-                inactivityMinutes: Math.min(120, Math.max(1, parseInt(parsed.inactivityMinutes, 10) || 15)),
+                inactivityMinutes: Math.min(240, Math.max(1, parseInt(parsed.inactivityMinutes, 10) || 15)),
             };
         } catch {
             return { pinEnabled: false, pinHash: '', inactivityMinutes: 15 };
@@ -1693,7 +1714,7 @@ const DB = (() => {
      * @returns {{ok: true, inactivityMinutes: number}}
      */
     function setAdminInactivityMinutes(mins) {
-        const n = Math.min(120, Math.max(1, parseInt(mins, 10) || 15));
+        const n = Math.min(240, Math.max(1, parseInt(mins, 10) || 15));
         const raw = _readAdminSecurityRaw();
         raw.inactivityMinutes = n;
         _writeAdminSecurityRaw(raw);
@@ -1796,8 +1817,39 @@ const DB = (() => {
     }
 
     /**
+     * Déverrouille le panneau administrateur côté serveur pour un administrateur
+     * déjà connecté au jeu, sans jamais fermer sa session jeu en cas d'échec.
+     *
+     * @param {string} email - Adresse e-mail de l'administrateur connecté.
+     * @param {string} password - Mot de passe administrateur.
+     * @param {string} [pin=''] - Code PIN si activé.
+     * @returns {Promise<{ok: boolean, error?: string|null}>}
+     */
+    async function unlockAdminPanel(email, password, pin = '') {
+        if (SERVER) {
+            const res = await serverRequest('auth.php', {
+                action: 'unlock_admin',
+                email: String(email || '').trim().toLowerCase(),
+                password: String(password || ''),
+                pin: String(pin || '').trim(),
+            });
+            if (!res.ok) return { ok: false, error: res.error || 'Déverrouillage refusé.' };
+            if (res.data && res.data.state && typeof window !== 'undefined' && window.EduSync) {
+                window.EduSync.applyState(res.data.state, res.data.generatedAt);
+            }
+            if (typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setAdminPanelUnlocked === 'function') {
+                window.EduSync.setAdminPanelUnlocked(true);
+            }
+            openAdminPanelSession();
+            return { ok: true, error: null };
+        }
+        return { ok: false, error: 'Mode serveur requis.' };
+    }
+
+    /**
      * Verrouille immédiatement le panneau administrateur (supprime le verrou
      * `sessionStorage`) et notifie `api/auth.php` (`lock_admin`) en mode serveur.
+     * La session jeu de l'utilisateur reste intacte.
      *
      * @param {boolean} [notifyServer=true] - Si `false`, évite un appel serveur redondant (ex. lors de `logout()`).
      * @returns {void}
@@ -1805,29 +1857,45 @@ const DB = (() => {
     function lockAdminPanelSession(notifyServer = true) {
         const hadLock = Boolean(_readPanelLock());
         _writePanelLock(null);
+        if (typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setAdminPanelUnlocked === 'function') {
+            window.EduSync.setAdminPanelUnlocked(false);
+        }
         if (SERVER && notifyServer && hadLock) {
             serverRequest('auth.php', { action: 'lock_admin' }).catch(() => { });
         }
     }
 
+    let _lastServerAdminPing = 0;
+
     /**
      * Met à jour l'horodatage `lastActivityAt` du verrou panneau pour repousser
-     * l'expiration automatique par inactivité.
+     * l'expiration automatique par inactivité (et synchronise le minuteur serveur
+     * au plus une fois toutes les 2 minutes tant que l'admin est actif sur admin.php).
      *
      * @returns {boolean} `true` si un verrou actif a été rafraîchi.
      */
     function touchAdminPanelSession() {
         const lock = _readPanelLock();
         if (!lock) return false;
-        lock.lastActivityAt = Date.now();
+        const now = Date.now();
+        lock.lastActivityAt = now;
         _writePanelLock(lock);
+        if (SERVER && (now - _lastServerAdminPing) >= 120000) {
+            _lastServerAdminPing = now;
+            serverRequest('auth.php', { action: 'ping_admin' }).then(res => {
+                if (res && res.ok && res.data && res.data.unlocked === false) {
+                    lockAdminPanelSession(false);
+                }
+            }).catch(() => { });
+        }
         return true;
     }
 
     /**
      * Garde complet du panneau d'administration : vérifie la session admin, la
      * correspondance e-mail/preuve du verrou d'onglet et le délai d'inactivité.
-     * Verrouille automatiquement et journalise `'lock_auto'` en cas d'expiration.
+     * Verrouille automatiquement et journalise `'lock_auto'` en cas d'expiration
+     * SANS déconnecter l'administrateur du jeu.
      *
      * @returns {{ok: boolean, user?: {username: string, email: string, role: 'admin'}, reason?: string}}
      */
@@ -1836,6 +1904,10 @@ const DB = (() => {
         if (!verified.ok) {
             lockAdminPanelSession();
             return { ok: false, reason: verified.reason };
+        }
+        if (SERVER && typeof window !== 'undefined' && window.EduSync && window.EduSync.adminPanelUnlocked === false) {
+            _writePanelLock(null);
+            return { ok: false, reason: 'locked' };
         }
         const lock = _readPanelLock();
         if (!lock || String(lock.email || '').toLowerCase() !== String(verified.user.email || '').toLowerCase()) {
@@ -1848,7 +1920,7 @@ const DB = (() => {
         const timeoutMs = _readAdminSecurityRaw().inactivityMinutes * 60 * 1000;
         if (Date.now() - (Number(lock.lastActivityAt) || 0) > timeoutMs) {
             lockAdminPanelSession();
-            appendAdminAudit('lock_auto', 'Session admin verrouillée après inactivité');
+            appendAdminAudit('lock_auto', 'Panneau admin verrouillé après inactivité (session jeu conservée)');
             return { ok: false, reason: 'expired' };
         }
         return { ok: true, user: verified.user };
@@ -1992,7 +2064,9 @@ const DB = (() => {
      * @returns {'admin'|'eleve'}
      */
     function _normalizeRole(role) {
-        return role === 'admin' ? 'admin' : 'eleve';
+        if (role === 'admin') return 'admin';
+        if (role === 'enseignant') return 'enseignant';
+        return 'eleve';
     }
 
     /**
@@ -2694,6 +2768,7 @@ const DB = (() => {
         validateAdminPassword,
         verifyAdminSession,
         openAdminPanelSession,
+        unlockAdminPanel,
         lockAdminPanelSession,
         touchAdminPanelSession,
         checkAdminPanelSession,

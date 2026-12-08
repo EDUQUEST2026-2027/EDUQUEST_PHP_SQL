@@ -586,8 +586,12 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
                 $evCoinsMult = max($evCoinsMult, (float)($ev['coinsMult'] ?? 1.0));
             }
         }
-        $maxXpDelta = $isGuestMigration ? 25000 : (int)ceil(EQ_MAX_XP_DELTA_PER_SYNC * $evXpMult);
-        $maxCoinsDelta = $isGuestMigration ? 10000 : (int)ceil(EQ_MAX_COINS_DELTA_PER_SYNC * $evCoinsMult);
+        $siteXpMult = max(1.0, (float)eq_site_config('xpMultiplier', 1.0));
+        $siteCoinsMult = max(1.0, (float)eq_site_config('coinMultiplier', 1.0));
+        $baseMaxXpDelta = min(100000, max(500, (int)eq_site_config('maxXpDeltaPerSync', EQ_MAX_XP_DELTA_PER_SYNC)));
+        $baseMaxCoinsDelta = min(100000, max(200, (int)eq_site_config('maxCoinsDeltaPerSync', EQ_MAX_COINS_DELTA_PER_SYNC)));
+        $maxXpDelta = $isGuestMigration ? 25000 : (int)ceil($baseMaxXpDelta * $evXpMult * $siteXpMult);
+        $maxCoinsDelta = $isGuestMigration ? 10000 : (int)ceil($baseMaxCoinsDelta * $evCoinsMult * $siteCoinsMult);
         if ($xp - $oldXp > $maxXpDelta || $xp < 0) {
             error_log("[EDUQUEST anti-cheat] XP suspect refusé pour joueur #$uid ($oldXp -> $xp)");
             $xp = $oldXp;
@@ -1124,7 +1128,7 @@ function eq_save_admin_key(string $key, ?string $value): bool
         eq_set_global('admin_security', json_encode([
             'pinEnabled'        => !empty($new['pinEnabled']) && $hash !== '',
             'pinHash'           => $hash,
-            'inactivityMinutes' => min(120, max(1, (int)($new['inactivityMinutes'] ?? 15))),
+            'inactivityMinutes' => min(240, max(1, (int)($new['inactivityMinutes'] ?? 15))),
         ]));
         // La session de l'admin auteur du changement reste valide ; toutes les AUTRES sessions
         // déverrouillées avec l'ancien PIN (pin_ver différent) devront ressaisir le nouveau.

@@ -85,6 +85,9 @@ switch ($action) {
     }
 
     case 'join': {
+        if (eq_site_config('allowClassJoin', true) === false) {
+            eq_fail('L\'inscription dans une classe par code est temporairement désactivée par l\'administrateur.', 403);
+        }
         $code = strtoupper(trim((string)($in['code'] ?? '')));
         if ($code === '' || strlen($code) > 24) {
             eq_fail('Code d\'invitation invalide.', 400);

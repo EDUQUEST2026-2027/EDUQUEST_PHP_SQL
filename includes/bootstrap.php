@@ -34,6 +34,8 @@ require_once __DIR__ . '/gate.php';
 const EQ_VERSION = '3.0.0';
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
+const EQ_SESSION_LIFETIME = 2592000;       // 30 jours glissants pour la session jeu (joueurs, enseignants, admins)
+const EQ_REMEMBER_COOKIE = 'EDUQUEST_REM'; // Jeton persistant HttpOnly (restaure la session jeu, jamais le panneau admin)
 
 date_default_timezone_set('Europe/Paris');
 
@@ -121,18 +123,35 @@ if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
     @ini_set('session.use_strict_mode', '1');
     @ini_set('session.use_only_cookies', '1');
     @ini_set('session.cookie_httponly', '1');
+    @ini_set('session.gc_maxlifetime', (string)EQ_SESSION_LIFETIME);
+    @ini_set('session.cookie_lifetime', (string)EQ_SESSION_LIFETIME);
     if ($secure) {
         @ini_set('session.cookie_secure', '1');
     }
     session_name('EDUQUESTSID');
     session_set_cookie_params([
-        'lifetime' => 0,
+        'lifetime' => EQ_SESSION_LIFETIME,
         'path'     => '/',
         'secure'   => $secure,
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
     session_start();
+    // Fenêtre glissante : prolonge le cookie de session au plus une fois par heure
+    if (!empty($_SESSION['uid']) && !headers_sent()) {
+        $lastRef = (int)($_SESSION['sid_refreshed_at'] ?? 0);
+        if ((time() - $lastRef) >= 3600) {
+            $_SESSION['sid_refreshed_at'] = time();
+            $life = function_exists('eq_session_lifetime_seconds') ? eq_session_lifetime_seconds() : EQ_SESSION_LIFETIME;
+            setcookie(session_name(), session_id(), [
+                'expires'  => time() + $life,
+                'path'     => '/',
+                'secure'   => $secure,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+    }
 } elseif (session_status() !== PHP_SESSION_ACTIVE && !isset($_SESSION)) {
     $_SESSION = [];
 }
@@ -248,6 +267,252 @@ function eq_normalize_role(mixed $role): string
     return 'eleve';
 }
 
+/** Retourne la durée de persistance des sessions jeu en secondes (réglable 1..365 j dans Admin → Réglages). */
+function eq_session_lifetime_seconds(): int
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    $days = 30;
+    if (eq_db_ready() && function_exists('eq_site_config')) {
+        $raw = eq_site_config('sessionDurationDays', 30);
+        if (is_numeric($raw)) {
+            $days = min(365, max(1, (int)$raw));
+        }
+    }
+    $cached = $days * 86400;
+    return $cached;
+}
+
+/** Calcule l'empreinte de révocation du hash de mot de passe d'un joueur. */
+function eq_password_fingerprint(string $passwordHash): string
+{
+    return substr(hash('sha256', 'eq-pwfp|' . $passwordHash), 0, 32);
+}
+
+/** S'assure que la table `sessions_persistantes` existe (auto-création push-safe). */
+function eq_ensure_remember_table(): bool
+{
+    static $ready = null;
+    if ($ready !== null) {
+        return $ready;
+    }
+    if (!eq_db_ready()) {
+        $ready = false;
+        return false;
+    }
+    if (eq_table_exists('sessions_persistantes')) {
+        $ready = true;
+        return true;
+    }
+    try {
+        eq_pdo()->exec(
+            'CREATE TABLE IF NOT EXISTS sessions_persistantes ('
+            . 'selector VARCHAR(32) PRIMARY KEY, '
+            . 'joueur_id INT NOT NULL, '
+            . 'token_hash CHAR(64) NOT NULL, '
+            . 'pwfp CHAR(32) NOT NULL, '
+            . 'expire_le DATETIME NOT NULL, '
+            . 'cree_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, '
+            . 'modifie_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, '
+            . 'FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE, '
+            . 'INDEX idx_sp_joueur (joueur_id), '
+            . 'INDEX idx_sp_expire (expire_le)'
+            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+        $ready = true;
+    } catch (Throwable $e) {
+        error_log('[EDUQUEST] Création sessions_persistantes impossible : ' . $e->getMessage());
+        $ready = false;
+    }
+    return $ready;
+}
+
+/** Envoie ou efface le cookie persistant `EDUQUEST_REM` (HttpOnly, SameSite=Lax). */
+function eq_set_remember_cookie_header(string $value, int $expires): void
+{
+    if (PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    setcookie(EQ_REMEMBER_COOKIE, $value, [
+        'expires'  => $expires,
+        'path'     => '/',
+        'secure'   => eq_is_https(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+/**
+ * Émet un jeton persistant en base (30 jours glissants) + cookie HttpOnly `EDUQUEST_REM`
+ * afin que joueurs, enseignants et admins restent connectés au jeu même après fermeture
+ * du navigateur, mise en veille tablette ou purge `/tmp` des sessions PHP.
+ */
+function eq_issue_remember_cookie(int $uid, string $passwordHash): void
+{
+    if ($uid <= 0 || !eq_ensure_remember_table()) {
+        return;
+    }
+    try {
+        // Remplace l'ancien jeton de cet appareil s'il existe
+        $existingRaw = (string)($_COOKIE[EQ_REMEMBER_COOKIE] ?? '');
+        if ($existingRaw !== '' && str_contains($existingRaw, ':')) {
+            $oldSel = explode(':', $existingRaw, 2)[0];
+            if (preg_match('/^[a-f0-9]{16,32}$/', $oldSel) === 1) {
+                eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$oldSel]);
+            }
+        }
+        $selector = bin2hex(random_bytes(12));   // 24 car. hex
+        $validator = bin2hex(random_bytes(32));  // 64 car. hex
+        $tokenHash = hash('sha256', $validator);
+        $pwfp = eq_password_fingerprint($passwordHash);
+        $now = eq_now();
+        $expTs = time() + eq_session_lifetime_seconds();
+        $expSql = date('Y-m-d H:i:s', $expTs);
+
+        eq_query(
+            'INSERT INTO sessions_persistantes (selector, joueur_id, token_hash, pwfp, expire_le, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$selector, $uid, $tokenHash, $pwfp, $expSql, $now, $now]
+        );
+        // Garde au maximum 8 appareils actifs par compte + ménage des jetons expirés
+        $rows = eq_query(
+            'SELECT selector FROM sessions_persistantes WHERE joueur_id = ? ORDER BY modifie_le DESC',
+            [$uid]
+        )->fetchAll(PDO::FETCH_COLUMN);
+        if (is_array($rows) && count($rows) > 8) {
+            $drop = array_slice($rows, 8);
+            $ph = implode(',', array_fill(0, count($drop), '?'));
+            eq_query("DELETE FROM sessions_persistantes WHERE selector IN ($ph)", $drop);
+        }
+        if (random_int(1, 25) === 1) {
+            eq_query('DELETE FROM sessions_persistantes WHERE expire_le < ?', [$now]);
+        }
+
+        $cookieVal = $selector . ':' . $validator;
+        $_COOKIE[EQ_REMEMBER_COOKIE] = $cookieVal;
+        eq_set_remember_cookie_header($cookieVal, $expTs);
+    } catch (Throwable $e) {
+        error_log('[EDUQUEST] Émission jeton persistant échouée : ' . $e->getMessage());
+    }
+}
+
+/**
+ * Révoque le jeton persistant courant (ou tous les appareils d'un compte si `$allDevices = true`).
+ */
+function eq_clear_remember_cookie(?int $uid = null, bool $allDevices = false): void
+{
+    $raw = (string)($_COOKIE[EQ_REMEMBER_COOKIE] ?? '');
+    if (eq_db_ready() && eq_table_exists('sessions_persistantes')) {
+        try {
+            if ($allDevices && $uid !== null && $uid > 0) {
+                eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
+            } elseif ($raw !== '' && str_contains($raw, ':')) {
+                $sel = explode(':', $raw, 2)[0];
+                if (preg_match('/^[a-f0-9]{16,32}$/', $sel) === 1) {
+                    eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$sel]);
+                }
+            }
+        } catch (Throwable $e) {
+            // Nettoyage best-effort
+        }
+    }
+    unset($_COOKIE[EQ_REMEMBER_COOKIE]);
+    eq_set_remember_cookie_header('', time() - 3600);
+}
+
+/**
+ * Restaure silencieusement la session jeu (`$_SESSION['uid']` + `$_SESSION['pwfp']`)
+ * depuis le cookie HttpOnly `EDUQUEST_REM` si la session PHP a expiré sur le serveur.
+ *
+ * SÉCURITÉ :
+ * - Ne restaure JAMAIS `admin_panel_ok` ni `pin_ok` (le panneau admin reste verrouillé).
+ * - Refuse tout compte suspendu ou dont le mot de passe a changé (`pwfp`).
+ */
+function eq_try_restore_remember_session(): bool
+{
+    if (!empty($_SESSION['uid']) || !eq_db_ready()) {
+        return false;
+    }
+    $raw = (string)($_COOKIE[EQ_REMEMBER_COOKIE] ?? '');
+    if ($raw === '' || !str_contains($raw, ':')) {
+        return false;
+    }
+    [$selector, $validator] = explode(':', $raw, 2);
+    if (preg_match('/^[a-f0-9]{16,32}$/', $selector) !== 1 || preg_match('/^[a-f0-9]{32,128}$/', $validator) !== 1) {
+        eq_clear_remember_cookie();
+        return false;
+    }
+    if (!eq_table_exists('sessions_persistantes')) {
+        return false;
+    }
+    try {
+        $hasStatusCols = eq_column_exists('joueurs', 'statut');
+        $statusSel = $hasStatusCols ? 'j.statut' : "'actif' AS statut";
+        $row = eq_query(
+            "SELECT s.selector, s.joueur_id, s.token_hash, s.pwfp, s.expire_le, s.modifie_le, j.password_hash, {$statusSel} "
+            . 'FROM sessions_persistantes s '
+            . 'JOIN joueurs j ON j.id = s.joueur_id '
+            . 'WHERE s.selector = ? LIMIT 1',
+            [$selector]
+        )->fetch();
+        if (!$row) {
+            eq_clear_remember_cookie();
+            return false;
+        }
+        $nowTs = time();
+        $expTs = strtotime((string)$row['expire_le']) ?: 0;
+        if ($expTs <= $nowTs) {
+            eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$selector]);
+            eq_clear_remember_cookie();
+            return false;
+        }
+        if (($row['statut'] ?? 'actif') === 'suspendu') {
+            eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [(int)$row['joueur_id']]);
+            eq_clear_remember_cookie();
+            return false;
+        }
+        $calcHash = hash('sha256', $validator);
+        $curFp = eq_password_fingerprint((string)$row['password_hash']);
+        if (!hash_equals((string)$row['token_hash'], $calcHash) || !hash_equals((string)$row['pwfp'], $curFp)) {
+            eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$selector]);
+            eq_clear_remember_cookie();
+            return false;
+        }
+
+        // Restauration de la session JEU uniquement (jamais admin_panel_ok ni pin_ok)
+        $_SESSION['uid'] = (int)$row['joueur_id'];
+        $_SESSION['pwfp'] = $curFp;
+        $_SESSION['sid_refreshed_at'] = $nowTs;
+        unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
+
+        // Prolongation glissante selon sessionDurationDays (au plus une écriture par heure)
+        $life = eq_session_lifetime_seconds();
+        $modTs = strtotime((string)($row['modifie_le'] ?? '')) ?: 0;
+        if (($nowTs - $modTs) >= 3600) {
+            $newExpTs = $nowTs + $life;
+            eq_query(
+                'UPDATE sessions_persistantes SET expire_le = ?, modifie_le = ? WHERE selector = ?',
+                [date('Y-m-d H:i:s', $newExpTs), eq_now(), $selector]
+            );
+            eq_set_remember_cookie_header($raw, $newExpTs);
+        }
+        if (PHP_SAPI !== 'cli' && !headers_sent() && session_status() === PHP_SESSION_ACTIVE) {
+            setcookie(session_name(), session_id(), [
+                'expires'  => $nowTs + $life,
+                'path'     => '/',
+                'secure'   => eq_is_https(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+        return true;
+    } catch (Throwable $e) {
+        error_log('[EDUQUEST] Restauration jeton persistant échouée : ' . $e->getMessage());
+        return false;
+    }
+}
+
 /** Utilisateur connecté (ligne de la table joueurs) ou null. */
 function eq_current_user(): ?array
 {
@@ -255,7 +520,13 @@ function eq_current_user(): ?array
         return $GLOBALS['eq_user_cache'];
     }
     $GLOBALS['eq_user_cache'] = null;
-    if (empty($_SESSION['uid']) || !eq_db_ready()) {
+    if (!eq_db_ready()) {
+        return null;
+    }
+    if (empty($_SESSION['uid'])) {
+        eq_try_restore_remember_session();
+    }
+    if (empty($_SESSION['uid'])) {
         return null;
     }
     $hasStatusCols = eq_column_exists('joueurs', 'statut');
@@ -267,21 +538,25 @@ function eq_current_user(): ?array
         [(int)$_SESSION['uid']]
     )->fetch();
     if (!$row) {
-        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        unset($_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        eq_clear_remember_cookie();
         return null;
     }
     if ($hasStatusCols && (($row['statut'] ?? 'actif') === 'suspendu')) {
-        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        $suspendedId = (int)$row['id'];
+        unset($_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        eq_clear_remember_cookie($suspendedId, true);
         return null;
     }
     // Révocation des sessions : l'empreinte du hash de mot de passe est mémorisée en session ;
     // si le mot de passe change (par l'utilisateur ou un admin), toutes les autres sessions tombent.
-    $fp = substr(hash('sha256', 'eq-pwfp|' . (string)$row['password_hash']), 0, 32);
+    $fp = eq_password_fingerprint((string)$row['password_hash']);
     unset($row['password_hash']);
     if (!isset($_SESSION['pwfp']) || !is_string($_SESSION['pwfp'])) {
         $_SESSION['pwfp'] = $fp;
     } elseif (!hash_equals($_SESSION['pwfp'], $fp)) {
-        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        unset($_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        eq_clear_remember_cookie();
         return null;
     }
     $row['role'] = eq_normalize_role($row['role'] ?? 'eleve');
@@ -350,12 +625,12 @@ function eq_admin_pin_enabled(): bool
     return is_array($sec) && !empty($sec['pinEnabled']) && !empty($sec['pinHash']);
 }
 
-/** Délai d'inactivité admin configuré en secondes (1 à 120 min, défaut 15 min). */
+/** Délai d'inactivité admin configuré en secondes (1 à 240 min, défaut 15 min). */
 function eq_admin_inactivity_seconds(): int
 {
     $sec = eq_get_global_json('admin_security');
     $mins = is_array($sec) ? (int)($sec['inactivityMinutes'] ?? 15) : 15;
-    $mins = min(120, max(1, $mins));
+    $mins = min(240, max(1, $mins));
     return $mins * 60;
 }
 
@@ -368,14 +643,15 @@ function eq_admin_pin_version(): string
 }
 
 /**
- * Administrateur connecté ET code PIN validé (et non expiré par inactivité côté serveur).
+ * Administrateur connecté ET panneau d'administration déverrouillé (non expiré par inactivité).
  *
- * SÉCURITÉ :
- * - Le délai d'inactivité s'applique AUSSI sans code PIN : à expiration, la session admin
- *   est fermée (reconnexion obligatoire) au lieu de rester valide indéfiniment.
- * - Le minuteur n'est rafraîchi que par une requête POST dont le jeton CSRF a été vérifié
- *   (une simple navigation ou une requête intersite ne prolonge plus la session admin).
- * - Un changement de PIN invalide les sessions déverrouillées avec l'ancien PIN.
+ * SÉCURITÉ & EXPÉRIENCE :
+ * - La session JEU (`$_SESSION['uid']`, `EDUQUEST_REM`) reste persistante 30 jours même pour un admin.
+ * - Seul le déverrouillage du PANNEAU ADMIN (`admin_panel_ok`, `pin_ok`) expire après
+ *   `eq_admin_inactivity_seconds()` (15 min par défaut, réglable 1–120 min dans les paramètres).
+ * - À expiration, SEUL l'accès au panneau admin est verrouillé : l'admin reste connecté au jeu.
+ * - Le minuteur est rafraîchi par les requêtes POST avec jeton CSRF vérifié (actions admin ou ping_admin).
+ * - Un changement de PIN invalide immédiatement les panneaux déverrouillés avec l'ancien PIN.
  */
 function eq_is_admin(?array $user = null): bool
 {
@@ -383,17 +659,14 @@ function eq_is_admin(?array $user = null): bool
     if (!$user || $user['role'] !== 'admin') {
         return false;
     }
+    if (empty($_SESSION['admin_panel_ok'])) {
+        return false;
+    }
     $timeout = eq_admin_inactivity_seconds();
     $now = time();
-    if (empty($_SESSION['admin_last_active'])) {
-        $_SESSION['admin_last_active'] = $now;
-    } elseif (($now - (int)$_SESSION['admin_last_active']) > $timeout) {
-        unset($_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
-        if (!eq_admin_pin_enabled()) {
-            // Sans PIN, la seule ré-authentification possible est le mot de passe : on déconnecte.
-            unset($_SESSION['uid'], $_SESSION['pwfp']);
-            eq_forget_user();
-        }
+    if (empty($_SESSION['admin_last_active']) || ($now - (int)$_SESSION['admin_last_active']) > $timeout) {
+        // Verrouille UNIQUEMENT le panneau d'administration : la session jeu ($_SESSION['uid']) reste intacte.
+        unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
         return false;
     }
     if (eq_admin_pin_enabled()) {
@@ -401,7 +674,7 @@ function eq_is_admin(?array $user = null): bool
             return false;
         }
         if (!isset($_SESSION['pin_ver']) || !hash_equals((string)$_SESSION['pin_ver'], eq_admin_pin_version())) {
-            unset($_SESSION['pin_ok'], $_SESSION['pin_ver']);
+            unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver']);
             return false;
         }
     }
@@ -677,19 +950,20 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
     $isFull = ($scope === 'full');
     $includeQuestions = $isFull && $withQuestions;
     $payload = [
-        'dbMode'       => 'sql',
-        'apiBase'      => 'api/',
-        'csrf'         => $_SESSION['csrf'],
-        'user'         => eq_public_user($user),
-        'state'        => eq_build_state($user, $scope),
-        'catalog'      => eq_catalog_public_payload($isAdmin, $scope),
-        'partialState' => !$isFull,
-        'generatedAt'  => eq_ms(),
-        'version'      => EQ_VERSION,
-        'hasServerAi'  => $isFull ? eq_has_server_ai() : false,
-        'gate'         => $isFull ? eq_gate_public_config($isAdmin) : null,
+        'dbMode'             => 'sql',
+        'apiBase'            => 'api/',
+        'csrf'               => $_SESSION['csrf'],
+        'user'               => eq_public_user($user),
+        'adminPanelUnlocked' => (bool)$isAdmin,
+        'state'              => eq_build_state($user, $scope),
+        'catalog'            => eq_catalog_public_payload($isAdmin, $scope),
+        'partialState'       => !$isFull,
+        'generatedAt'        => eq_ms(),
+        'version'            => EQ_VERSION,
+        'hasServerAi'        => $isFull ? eq_has_server_ai() : false,
+        'gate'               => $isFull ? eq_gate_public_config($isAdmin) : null,
         // Questions publiques de questions_bank (SANS correct / accepted / exp)
-        'questions'    => $includeQuestions ? eq_bank_questions_public($onlySubject, $onlyLevel) : [],
+        'questions'          => $includeQuestions ? eq_bank_questions_public($onlySubject, $onlyLevel) : [],
     ];
     $json = json_encode(
         $payload,

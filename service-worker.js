@@ -26,7 +26,7 @@
 
 /* ================= 1. MANIFESTE DE PRÉCACHAGE MINIMAL ================= */
 
-const CACHE_NAME = 'eduquest-cache-v3.0.2';
+const CACHE_NAME = 'eduquest-cache-v3.0.5';
 const MEDIA_CACHE_NAME = 'eduquest-media-v3.0.2';
 const PRECACHE_CONCURRENCY = 6;
 

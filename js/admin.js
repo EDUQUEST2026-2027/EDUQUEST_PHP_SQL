@@ -141,6 +141,7 @@
         testModalQuestion: null,       // question en cours de test interactif
         testModalAnswer: null,         // réponse saisie par l'administrateur
         testModalResult: null,         // résultat de correction { isCorrect, exp, correctStr }
+        memberDataModal: null,         // modale d'édition progression & suivi d'un compte (hors données personnelles)
         siteGate: (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.gate)
             ? Object.assign({}, window.EDUQUEST_SERVER.gate)
             : null,                    // état du portail d'accès privé (mode tests)
@@ -265,6 +266,7 @@
 
     function isAdminAuthorized() {
         if (!S.authed) return false;
+        if (isTeacherOnly()) return true;
         if (typeof DB !== 'undefined' && typeof DB.checkAdminPanelSession === 'function') {
             const check = DB.checkAdminPanelSession();
             if (!check.ok) {
@@ -289,26 +291,34 @@
             : { pinEnabled: false, inactivityMinutes: 15 };
         const remSec = Math.ceil((lockout.remainingMs || 0) / 1000);
 
+        const curGameUser = (typeof DB !== 'undefined' && typeof DB.getCurrentUser === 'function')
+            ? DB.getCurrentUser()
+            : null;
+        const prefillAdminEmail = (curGameUser && curGameUser.role === 'admin' && curGameUser.email)
+            ? String(curGameUser.email)
+            : '';
+
         app.innerHTML = `
             <div class="adm-gate">
                 <div class="adm-card">
-                    <h2>${ico('shield', 20, 'gold')} ${isSetup ? 'Initialiser le premier administrateur' : 'Accès administrateur sécurisé'}</h2>
+                    <h2>${ico('shield', 20, 'gold')} ${isSetup ? 'Initialiser le premier administrateur' : 'Déverrouiller le panneau d\'administration'}</h2>
                     <p class="adm-gate-sub">${isSetup
                 ? 'Aucun compte administrateur n\'existe encore sur cet appareil. Créez un compte protégé par un mot de passe robuste.'
-                : 'Authentification requise par session d\'onglet (verrouillage automatique à la fermeture et après ' + secCfg.inactivityMinutes + ' min d\'inactivité).'}</p>
+                : 'Seul le panneau d\'administration se verrouille après ' + secCfg.inactivityMinutes + ' min d\'inactivité (votre session sur le jeu reste connectée).'}</p>
+                    ${(!isSetup && prefillAdminEmail) ? `<div class="adm-note" style="margin-bottom:12px;">✅ Session jeu active : <b>${esc(prefillAdminEmail)}</b> — saisissez votre mot de passe pour rouvrir le panneau admin.</div>` : ''}
                     ${noticeMsg ? `<div class="adm-note warn" style="margin-bottom:12px;">${esc(noticeMsg)}</div>` : ''}
                     ${lockout.locked ? `<div class="adm-note warn" id="admLockoutBanner" style="margin-bottom:12px; border-color:rgba(248,113,113,0.5);">🔒 Trop de tentatives échouées. Accès temporairement bloqué (<b id="admLockoutSec">${remSec}s</b>).</div>` : ''}
 
                     ${isSetup ? `
-                        <form class="adm-form" onsubmit="event.preventDefault(); ADM.setupFirst();">
-                            <div class="adm-field"><label>Adresse e-mail administrateur</label>
-                                <input class="adm-input" id="admSetEmail" type="email" autocomplete="username" placeholder="admin@ecole.fr" required></div>
-                            <div class="adm-field"><label>Pseudo</label>
-                                <input class="adm-input" id="admSetPseudo" autocomplete="nickname" placeholder="Administrateur" required></div>
-                            <div class="adm-field"><label>Mot de passe robuste (8 car. min., lettre + chiffre)</label>
-                                <input class="adm-input" id="admSetPass" type="password" autocomplete="new-password" minlength="8" required></div>
-                            <div class="adm-field"><label>Confirmer le mot de passe</label>
-                                <input class="adm-input" id="admSetPassConfirm" type="password" autocomplete="new-password" minlength="8" required></div>
+                        <form class="adm-form" method="post" action="admin.php" autocomplete="on" onsubmit="event.preventDefault(); ADM.setupFirst();">
+                            <div class="adm-field"><label for="admSetEmail">Adresse e-mail administrateur</label>
+                                <input class="adm-input" id="admSetEmail" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="admin@ecole.fr" required></div>
+                            <div class="adm-field"><label for="admSetPseudo">Pseudo</label>
+                                <input class="adm-input" id="admSetPseudo" name="nickname" type="text" autocomplete="nickname" placeholder="Administrateur" required></div>
+                            <div class="adm-field"><label for="admSetPass">Mot de passe robuste (8 car. min., lettre + chiffre)</label>
+                                <input class="adm-input" id="admSetPass" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+                            <div class="adm-field"><label for="admSetPassConfirm">Confirmer le mot de passe</label>
+                                <input class="adm-input" id="admSetPassConfirm" name="password_confirm" type="password" autocomplete="new-password" minlength="8" required></div>
                             <label class="adm-feature-toggle" style="margin:4px 0 6px;">
                                 <input type="checkbox" id="admSetConfirmAuth" required>
                                 Je confirme être administrateur ou enseignant autorisé
@@ -317,14 +327,14 @@
                             <button type="submit" class="adm-btn">Créer et déverrouiller le panneau</button>
                         </form>
                     ` : `
-                        <form class="adm-form" onsubmit="event.preventDefault(); ADM.login();">
-                            <div class="adm-field"><label>Adresse e-mail</label>
-                                <input class="adm-input" id="admLoginEmail" type="email" autocomplete="username" placeholder="admin@ecole.fr" ${lockout.locked ? 'disabled' : ''} required></div>
-                            <div class="adm-field"><label>Mot de passe</label>
-                                <input class="adm-input" id="admLoginPass" type="password" autocomplete="current-password" ${lockout.locked ? 'disabled' : ''} required></div>
+                        <form class="adm-form" method="post" action="admin.php" autocomplete="on" onsubmit="event.preventDefault(); ADM.login();">
+                            <div class="adm-field"><label for="admLoginEmail">Adresse e-mail</label>
+                                <input class="adm-input" id="admLoginEmail" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" value="${esc(prefillAdminEmail)}" placeholder="admin@ecole.fr" ${lockout.locked ? 'disabled' : ''} required></div>
+                            <div class="adm-field"><label for="admLoginPass">Mot de passe</label>
+                                <input class="adm-input" id="admLoginPass" name="password" type="password" autocomplete="current-password" ${lockout.locked ? 'disabled' : ''} required></div>
                             ${secCfg.pinEnabled ? `
-                            <div class="adm-field"><label>🔐 Code PIN d'accès administrateur</label>
-                                <input class="adm-input" id="admLoginPin" type="password" autocomplete="one-time-code" placeholder="Code PIN requis" ${lockout.locked ? 'disabled' : ''} required></div>` : ''}
+                            <div class="adm-field"><label for="admLoginPin">🔐 Code PIN d'accès administrateur</label>
+                                <input class="adm-input" id="admLoginPin" name="pin" type="password" autocomplete="one-time-code" placeholder="Code PIN requis" ${lockout.locked ? 'disabled' : ''} required></div>` : ''}
                             <div class="adm-error" id="admLoginErr"></div>
                             <button type="submit" class="adm-btn" ${lockout.locked ? 'disabled' : ''}>Déverrouiller le panneau</button>
                         </form>
@@ -556,7 +566,7 @@
                                 Code d'accès testeur (${g.hasCode ? '<span style="color:#6bca82;">Code configuré ✔</span>' : '<span style="color:#fcd34d;">Aucun code défini</span>'})
                             </label>
                             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                <input class="adm-input" type="password" id="admGateCode" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (8+ car.)'}" autocomplete="new-password" style="flex:1; min-width:160px;">
+                                <input class="adm-input" type="password" id="admGateCode" name="gate_code" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (8+ car.)'}" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" style="flex:1; min-width:160px;">
                                 <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.toggleSiteGateCodeVis()" title="Afficher ou masquer le code">👁️</button>
                                 <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.generateSiteGateCode()" title="Générer un code aléatoire facile à partager">🎲 Générer</button>
                             </div>
@@ -597,8 +607,8 @@
                     <span class="adm-role-pill ${teacherMode ? 'is-teacher' : 'is-admin'}">${teacherMode ? '🎓 Espace Enseignant' : '🛡️ Espace Administrateur'}</span>
                     <h2>Bonjour ${esc(greetingName)} !</h2>
                     <p>${teacherMode
-                        ? 'Créez vos questions, suivez les résultats de vos classes et prévisualisez le parcours élève en un coup d\'œil.'
-                        : 'Pilotez simplement les cours, les élèves, la gamification et la sécurité d\'EDUQUEST depuis un espace clair et organisé.'}</p>
+                ? 'Créez vos questions, suivez les résultats de vos classes et prévisualisez le parcours élève en un coup d\'œil.'
+                : 'Pilotez simplement les cours, les élèves, la gamification et la sécurité d\'EDUQUEST depuis un espace clair et organisé.'}</p>
                 </div>
                 <div class="adm-welcome-actions">
                     <button type="button" class="adm-btn" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
@@ -743,7 +753,7 @@
                     </p>
                 </div>
             </div>
-            <div id="admModalWrap">${S.testModalQuestion ? renderTestModal() : ''}${S.studentPreview ? renderStudentPreviewModal() : ''}</div>`;
+            <div id="admModalWrap">${S.testModalQuestion ? renderTestModal() : ''}${S.studentPreview ? renderStudentPreviewModal() : ''}${S.memberDataModal ? renderMemberGameDataModal() : ''}</div>`;
         refreshStats();
         mountActiveExternalTab();
     }
@@ -792,12 +802,295 @@
                 <h4 style="margin:10px 0 6px; color:var(--gold-soft);">Matières affichées sur le tableau de bord élève :</h4>
                 <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
                     ${visibleSubs.map(s => {
-                        const isSpec = isFilUsed && AdminStore.isSubjectSpecialtyForFiliere && AdminStore.isSubjectSpecialtyForFiliere(s, fil);
-                        return `<span class="adm-badge${isSpec ? ' adm-badge-ok' : ''}" style="${isSpec ? 'border:1px solid var(--gold); color:#ffd166;' : ''}">${isSpec ? '★ ' : ''}${esc(s.name)}</span>`;
-                    }).join('') || '<span class="adm-hint">Aucune matière active pour ce parcours.</span>'}
+            const isSpec = isFilUsed && AdminStore.isSubjectSpecialtyForFiliere && AdminStore.isSubjectSpecialtyForFiliere(s, fil);
+            return `<span class="adm-badge${isSpec ? ' adm-badge-ok' : ''}" style="${isSpec ? 'border:1px solid var(--gold); color:#ffd166;' : ''}">${isSpec ? '★ ' : ''}${esc(s.name)}</span>`;
+        }).join('') || '<span class="adm-hint">Aucune matière active pour ce parcours.</span>'}
                 </div>
                 <div style="text-align:right;">
                     <button type="button" class="adm-btn" onclick="ADM.closeStudentPreview()">Fermer l'aperçu</button>
+                </div>
+            </div>
+        </div>`;
+    }
+
+    function renderMemberGameDataModal() {
+        const m = S.memberDataModal;
+        if (!m) return '';
+        if (m.loading) {
+            return `<div class="adm-modal-backdrop" onclick="if(event.target===this)ADM.closeMemberGameData()">
+                <div class="adm-modal-card adm-mdata-modal">
+                    <div class="adm-modal-header">
+                        <h3 class="adm-modal-title" style="margin:0;">📊 Progression &amp; Données du compte</h3>
+                        <button type="button" class="adm-ico-btn" onclick="ADM.closeMemberGameData()">✕</button>
+                    </div>
+                    <div class="adm-note">Chargement des données de jeu et de suivi…</div>
+                </div>
+            </div>`;
+        }
+        const gd = m.data;
+        const acc = gd.account || {};
+        const tab = m.subTab || 'general';
+        const levels = AdminStore.getLevels();
+        const filieres = AdminStore.getFilieres();
+        const curNiv = gd.niveau || acc.niveau || '6eme';
+        const filApp = AdminStore.isFiliereApplicable(curNiv);
+        const availFil = (filApp && AdminStore.getFilieresForNiveau) ? AdminStore.getFilieresForNiveau(curNiv) : filieres;
+        const curFil = (filApp && AdminStore.resolveFiliereForNiveau) ? AdminStore.resolveFiliereForNiveau(gd.filiere || acc.filiere || 'generale', curNiv) : (gd.filiere || 'generale');
+        const allSubs = (AdminStore.applyOverrides && AdminStore.getDefaultSubjects)
+            ? AdminStore.applyOverrides(AdminStore.getDefaultSubjects())
+            : [];
+        const allBadges = AdminStore.getBadges ? AdminStore.getBadges() : [];
+        const allShop = AdminStore.getShopItems ? AdminStore.getShopItems() : [];
+        const inspectNiv = gd.inspectNiveau || curNiv;
+        const progMap = gd.subjectProgress || {};
+        const adaptiveMap = gd.adaptiveBuckets || {};
+        const badgesSet = new Set(Array.isArray(gd.badges) ? gd.badges : []);
+        const skinsSet = new Set(Array.isArray(gd.ownedSkins) ? gd.ownedSkins : []);
+        const boosters = gd.boosters || {};
+        const eq = gd.equipped || {};
+        const sd = gd.streakData || { count: 0, best: 0, combo: 0, maxCombo: 0 };
+        const classIdsSet = new Set(Array.isArray(gd.classIds) ? gd.classIds.map(Number) : []);
+        const allClasses = (gd.classes && Array.isArray(gd.classes.all)) ? gd.classes.all : [];
+
+        const qSub = String(m.subSearch || '').trim().toLowerCase();
+        const filteredSubs = allSubs.filter(s => !qSub || (s.name + ' ' + s.id).toLowerCase().includes(qSub));
+        const qBadge = String(m.badgeSearch || '').trim().toLowerCase();
+        const filteredBadges = allBadges.filter(b => !qBadge || (b.name + ' ' + b.id + ' ' + (b.desc || '')).toLowerCase().includes(qBadge));
+        const qShop = String(m.shopSearch || '').trim().toLowerCase();
+        const shopArticles = allShop.filter(i => i.category !== 'booster' && (!qShop || (i.name + ' ' + i.id + ' ' + i.category).toLowerCase().includes(qShop)));
+
+        const BOOSTER_LIST = [
+            { id: 'boost-xp', label: '🧪 Potion Double XP' },
+            { id: 'boost-shield', label: '🛡️ Bouclier d\'Étoile' },
+            { id: 'boost-coins', label: '🪙 Élixir de Fortune (Pièces ×2)' },
+            { id: 'boost-time', label: '⏳ Sablier Temporel' },
+            { id: 'boost-combo', label: '🔥 Flamme Éternelle (Garde-Série)' },
+        ];
+
+        let bodyHtml = '';
+        if (tab === 'general') {
+            bodyHtml = `
+                <div class="adm-grid-2">
+                    <div class="adm-field">
+                        <label for="admMdNiveau">Classe scolaire</label>
+                        <select class="adm-select" id="admMdNiveau" onchange="ADM.mdSetField('niveau', this.value, true)">
+                            ${levels.map(l => `<option value="${esc(l.id)}"${curNiv === l.id ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="adm-field">
+                        <label for="admMdFiliere">Filière / Voie</label>
+                        ${filApp ? `<select class="adm-select" id="admMdFiliere" onchange="ADM.mdSetField('filiere', this.value)">
+                            ${availFil.map(f => `<option value="${esc(f.id)}"${curFil === f.id ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}
+                        </select>` : '<div class="adm-note" style="margin:0;">Collège — tronc commun</div>'}
+                    </div>
+                </div>
+                <div class="adm-grid-3" style="margin-top:10px;">
+                    <div class="adm-field">
+                        <label for="admMdXp">⚡ XP cumulés</label>
+                        <input class="adm-input" type="number" id="admMdXp" min="0" max="5000000" value="${Number(gd.xp) || 0}" oninput="ADM.mdSetField('xp', Number(this.value) || 0)">
+                    </div>
+                    <div class="adm-field">
+                        <label for="admMdCoins">🪙 Pièces d'or</label>
+                        <input class="adm-input" type="number" id="admMdCoins" min="0" max="5000000" value="${Number(gd.coins) || 0}" oninput="ADM.mdSetField('coins', Number(this.value) || 0)">
+                    </div>
+                    <div class="adm-field">
+                        <label for="admMdScore">🏅 Score total</label>
+                        <input class="adm-input" type="number" id="admMdScore" min="0" max="99999999" value="${Number(gd.totalScore) || 0}" oninput="ADM.mdSetField('totalScore', Number(this.value) || 0)">
+                    </div>
+                </div>
+                <div class="adm-grid-2" style="margin-top:10px;">
+                    <div class="adm-card" style="margin:0; padding:12px;">
+                        <h4 style="margin:0 0 8px; color:var(--gold-soft);">🔥 Série (Streak) &amp; Combo</h4>
+                        <div class="adm-grid-2">
+                            <div class="adm-field"><label>Série actuelle</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.count || 0}" oninput="ADM.mdSetStreak('count', Number(this.value) || 0)"></div>
+                            <div class="adm-field"><label>Meilleure série</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.best || 0}" oninput="ADM.mdSetStreak('best', Number(this.value) || 0)"></div>
+                            <div class="adm-field"><label>Combo actuel</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.combo || 0}" oninput="ADM.mdSetStreak('combo', Number(this.value) || 0)"></div>
+                            <div class="adm-field"><label>Combo max</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.maxCombo || 0}" oninput="ADM.mdSetStreak('maxCombo', Number(this.value) || 0)"></div>
+                        </div>
+                    </div>
+                    <div class="adm-card" style="margin:0; padding:12px;">
+                        <h4 style="margin:0 0 8px; color:var(--cyan);">🏫 Classes / Groupes</h4>
+                        ${allClasses.length ? `<div class="adm-mdata-check-grid" style="max-height:140px; grid-template-columns:1fr;">
+                            ${allClasses.map(c => `<label class="adm-mdata-check-item">
+                                <input type="checkbox" ${classIdsSet.has(Number(c.id)) ? 'checked' : ''} onchange="ADM.mdToggleClass(${Number(c.id)}, this.checked)">
+                                <span><b>${esc(c.nom)}</b> <small style="color:var(--muted);">(${esc(c.code_invitation)})</small></span>
+                            </label>`).join('')}
+                        </div>` : '<p class="adm-hint">Aucune classe active créée (onglet Classes &amp; Groupes).</p>'}
+                    </div>
+                </div>
+                <div class="adm-card" style="margin-top:12px; padding:12px; border-color:rgba(245,158,11,0.35);">
+                    <h4 style="margin:0 0 8px; color:#fcd34d;">🧰 Actions rapides de suivi</h4>
+                    <div class="adm-toolbar" style="margin:0; gap:8px;">
+                        <label class="adm-feature-toggle"><input type="checkbox" ${gd.clearAttempts ? 'checked' : ''} onchange="ADM.mdSetField('clearAttempts', this.checked)"> 🛡️ Effacer les pénalités d'échecs 3★ (${gd.attemptsCount || 0} verrou(s))</label>
+                        <label class="adm-feature-toggle"><input type="checkbox" ${gd.clearAdaptive ? 'checked' : ''} onchange="ADM.mdSetField('clearAdaptive', this.checked)"> 🧠 Réinitialiser l'historique adaptatif</label>
+                    </div>
+                </div>`;
+        } else if (tab === 'progress') {
+            bodyHtml = `
+                <div class="adm-toolbar" style="margin-bottom:10px; gap:8px;">
+                    <label style="font-size:0.85rem; color:var(--muted);">Classe inspectée :</label>
+                    <select class="adm-select" style="width:auto;" onchange="ADM.mdSwitchInspectNiveau(this.value)">
+                        ${levels.map(l => `<option value="${esc(l.id)}"${inspectNiv === l.id ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}
+                    </select>
+                    <input class="adm-input" id="admMdSubSearch" style="max-width:220px;" value="${esc(m.subSearch || '')}" placeholder="🔍 Filtrer une matière…" oninput="ADM.mdSearch('subSearch', this.value, 'admMdSubSearch')">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdBulkProgress(0, 3)">Tout à 0</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdBulkProgress(100, 3)">Tout à 100 (3★)</button>
+                </div>
+                <div class="adm-table-wrap" style="max-height:360px; overflow-y:auto;">
+                    <table class="adm-table">
+                        <thead><tr><th>Matière</th><th style="width:130px;">Niveaux finis (0–100)</th><th>Raccourcis</th><th style="width:110px;">Étoiles</th><th style="width:160px;">Palier adaptatif</th></tr></thead>
+                        <tbody>
+                            ${filteredSubs.map(s => {
+                                const p = progMap[s.id] || { completed: 0, defaultStars: 3 };
+                                const bKey = s.id + '::' + inspectNiv;
+                                const tier = (adaptiveMap[bKey] && adaptiveMap[bKey].tier) ? adaptiveMap[bKey].tier : 'standard';
+                                return `<tr>
+                                    <td><b>${esc(s.name)}</b> <small style="color:var(--muted);">${esc(s.id)}</small></td>
+                                    <td><input class="adm-input" type="number" min="0" max="100" value="${Number(p.completed) || 0}" style="padding:5px 8px;" onchange="ADM.mdSetSubProgress('${esc(s.id)}', Number(this.value), null)"></td>
+                                    <td><div class="adm-mdata-quick-btns">
+                                        ${[0, 10, 25, 50, 100].map(v => `<button type="button" onclick="ADM.mdSetSubProgress('${esc(s.id)}', ${v}, null, true)">${v}</button>`).join('')}
+                                    </div></td>
+                                    <td><select class="adm-select" style="padding:5px 6px;" onchange="ADM.mdSetSubProgress('${esc(s.id)}', null, Number(this.value))">
+                                        <option value="3"${(p.defaultStars || 3) === 3 ? ' selected' : ''}>★★★ (3★)</option>
+                                        <option value="2"${p.defaultStars === 2 ? ' selected' : ''}>★★ (2★)</option>
+                                        <option value="1"${p.defaultStars === 1 ? ' selected' : ''}>★ (1★)</option>
+                                    </select></td>
+                                    <td><select class="adm-select" style="padding:5px 6px;" onchange="ADM.mdSetAdaptiveTier('${esc(bKey)}', this.value)">
+                                        <option value="remediation"${tier === 'remediation' ? ' selected' : ''}>🌱 Consolidation</option>
+                                        <option value="standard"${tier === 'standard' ? ' selected' : ''}>⚡ Standard</option>
+                                        <option value="approfondissement"${tier === 'approfondissement' ? ' selected' : ''}>🚀 Défi +</option>
+                                    </select></td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+        } else if (tab === 'badges') {
+            bodyHtml = `
+                <div class="adm-toolbar" style="margin-bottom:10px;">
+                    <span class="adm-badge adm-badge-ok">🏆 ${badgesSet.size} / ${allBadges.length} débloqués</span>
+                    <input class="adm-input" id="admMdBadgeSearch" style="max-width:240px;" value="${esc(m.badgeSearch || '')}" placeholder="🔍 Chercher un succès…" oninput="ADM.mdSearch('badgeSearch', this.value, 'admMdBadgeSearch')">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllBadges(true)">Tout débloquer</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllBadges(false)">Tout verrouiller</button>
+                </div>
+                <div class="adm-mdata-check-grid">
+                    ${filteredBadges.map(b => `<label class="adm-mdata-check-item" title="${esc(b.desc || '')}">
+                        <input type="checkbox" ${badgesSet.has(b.id) ? 'checked' : ''} onchange="ADM.mdToggleBadge('${esc(b.id)}', this.checked)">
+                        <span>${esc(b.icon || '🏆')} <b>${esc(b.name)}</b></span>
+                    </label>`).join('')}
+                </div>`;
+        } else if (tab === 'inventory') {
+            const auras = allShop.filter(i => i.category === 'aura');
+            const avatars = allShop.filter(i => i.category === 'avatar');
+            const titles = allShop.filter(i => i.category === 'title');
+            const themes = allShop.filter(i => i.category === 'theme');
+            bodyHtml = `
+                <div class="adm-card" style="margin:0 0 12px; padding:12px;">
+                    <h4 style="margin:0 0 8px; color:var(--cyan);">🧪 Stock de Boosters / Potions (0–99)</h4>
+                    <div class="adm-grid-3">
+                        ${BOOSTER_LIST.map(b => `<div class="adm-field">
+                            <label>${b.label}</label>
+                            <input class="adm-input" type="number" min="0" max="99" value="${Number(boosters[b.id]) || 0}" oninput="ADM.mdSetBooster('${b.id}', Number(this.value) || 0)">
+                        </div>`).join('')}
+                    </div>
+                </div>
+                <div class="adm-card" style="margin:0 0 12px; padding:12px;">
+                    <h4 style="margin:0 0 8px; color:var(--gold-soft);">✨ Équipement actif</h4>
+                    <div class="adm-grid-2">
+                        <div class="adm-field"><label>Aura équipée</label><select class="adm-select" onchange="ADM.mdSetEquipped('aura', this.value)">
+                            ${auras.map(a => `<option value="${esc(a.id)}"${eq.aura === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}
+                        </select></div>
+                        <div class="adm-field"><label>Avatar équipé</label><select class="adm-select" onchange="ADM.mdSetEquipped('avatar', this.value)">
+                            ${avatars.map(a => `<option value="${esc(a.id)}"${eq.avatar === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}
+                        </select></div>
+                        <div class="adm-field"><label>Titre équipé</label><select class="adm-select" onchange="ADM.mdSetEquipped('title', this.value)">
+                            <option value=""${!eq.title ? ' selected' : ''}>— Aucun titre —</option>
+                            ${titles.map(t => `<option value="${esc(t.id)}"${eq.title === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
+                        </select></div>
+                        <div class="adm-field"><label>Thème équipé</label><select class="adm-select" onchange="ADM.mdSetEquipped('theme', this.value)">
+                            ${themes.map(t => `<option value="${esc(t.id)}"${eq.theme === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
+                        </select></div>
+                    </div>
+                </div>
+                <div class="adm-toolbar" style="margin-bottom:8px;">
+                    <span class="adm-badge adm-badge-ok">🛍️ ${skinsSet.size} article(s) possédé(s)</span>
+                    <input class="adm-input" id="admMdShopSearch" style="max-width:220px;" value="${esc(m.shopSearch || '')}" placeholder="🔍 Chercher un article…" oninput="ADM.mdSearch('shopSearch', this.value, 'admMdShopSearch')">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllSkins(true)">Tout offrir</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllSkins(false)">Offerts de base seul.</button>
+                </div>
+                <div class="adm-mdata-check-grid" style="max-height:200px;">
+                    ${shopArticles.map(item => `<label class="adm-mdata-check-item">
+                        <input type="checkbox" ${skinsSet.has(item.id) ? 'checked' : ''} onchange="ADM.mdToggleSkin('${esc(item.id)}', this.checked)">
+                        <span><b>${esc(item.name)}</b> <small style="color:var(--muted);">(${esc(item.category)})</small></span>
+                    </label>`).join('')}
+                </div>`;
+        } else if (tab === 'tracking') {
+            const dq = gd.dailyQuests;
+            const adKeys = Object.keys(adaptiveMap);
+            bodyHtml = `
+                <div class="adm-card" style="margin:0 0 12px; padding:12px;">
+                    <div class="adm-toolbar" style="margin-bottom:8px;">
+                        <h4 style="margin:0; color:var(--gold-soft);">📋 Quêtes du jour ${dq ? '(' + esc(dq.date) + ')' : ''}</h4>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdSetQuestsAction('complete_all')">✅ Marquer toutes accomplies</button>
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdSetQuestsAction('reset_today')">🔄 Réinitialiser les quêtes</button>
+                        </div>
+                    </div>
+                    ${gd.questsAction ? `<div class="adm-note" style="margin-bottom:8px;">Action en attente : <b>${gd.questsAction === 'complete_all' ? 'Compléter toutes les quêtes du jour' : 'Réinitialiser les quêtes du jour'}</b> (cliquez sur Enregistrer).</div>` : ''}
+                    ${dq && Array.isArray(dq.quests) && dq.quests.length ? `<div class="adm-table-wrap"><table class="adm-table">
+                        <thead><tr><th>Mission</th><th>Progression</th><th>Statut</th></tr></thead>
+                        <tbody>${dq.quests.map(q => `<tr>
+                            <td>${esc(q.icon || '🎯')} <b>${esc(q.title || q.type)}</b></td>
+                            <td>${Number(q.progress) || 0} / ${Number(q.target) || 1}</td>
+                            <td>${q.claimed ? '<span class="adm-badge adm-badge-ok">Réclamée</span>' : ((Number(q.progress) || 0) >= (Number(q.target) || 1) ? '<span class="adm-badge adm-badge-type">Prête</span>' : '<span class="adm-hint">En cours</span>')}</td>
+                        </tr>`).join('')}</tbody>
+                    </table></div>
+                    <p class="adm-hint" style="margin-top:6px;">Coffre bonus : <b>${dq.bonusClaimed ? 'Ouvert ✔' : 'Non ouvert'}</b></p>` : '<p class="adm-hint">Aucune quête enregistrée aujourd\'hui pour ce compte.</p>'}
+                </div>
+                <div class="adm-card" style="margin:0; padding:12px;">
+                    <h4 style="margin:0 0 8px; color:var(--cyan);">🧠 Suivi adaptatif par matière &amp; classe (${adKeys.length})</h4>
+                    ${adKeys.length ? `<div class="adm-table-wrap" style="max-height:220px; overflow-y:auto;"><table class="adm-table">
+                        <thead><tr><th>Matière :: Classe</th><th>Palier</th><th>Questions vues</th><th>Série</th></tr></thead>
+                        <tbody>${adKeys.map(k => {
+                            const b = adaptiveMap[k] || {};
+                            return `<tr>
+                                <td><code>${esc(k)}</code></td>
+                                <td><select class="adm-select" style="padding:4px 6px;" onchange="ADM.mdSetAdaptiveTier('${esc(k)}', this.value)">
+                                    <option value="remediation"${b.tier === 'remediation' ? ' selected' : ''}>🌱 Consolidation</option>
+                                    <option value="standard"${(b.tier || 'standard') === 'standard' ? ' selected' : ''}>⚡ Standard</option>
+                                    <option value="approfondissement"${b.tier === 'approfondissement' ? ' selected' : ''}>🚀 Défi +</option>
+                                </select></td>
+                                <td>${Number(b.seenCount) || 0}</td>
+                                <td>${Number(b.streak) || 0}</td>
+                            </tr>`;
+                        }).join('')}</tbody>
+                    </table></div>` : '<p class="adm-hint">Aucun historique adaptatif enregistré pour ce compte.</p>'}
+                </div>`;
+        }
+
+        return `<div class="adm-modal-backdrop" onclick="if(event.target===this)ADM.closeMemberGameData()">
+            <div class="adm-modal-card adm-mdata-modal">
+                <div class="adm-modal-header">
+                    <div>
+                        <h3 class="adm-modal-title" style="margin:0;">📊 Progression &amp; Données — ${esc(acc.username || m.email)}</h3>
+                        <div class="adm-hint" style="margin-top:2px;">Compte #${Number(acc.id) || '?'} · Rôle : <b>${esc(acc.role || 'eleve')}</b> · Dernière connexion : ${fmtDate(acc.lastLogin)}</div>
+                    </div>
+                    <button type="button" class="adm-ico-btn" onclick="ADM.closeMemberGameData()">✕</button>
+                </div>
+                <div class="adm-note" style="margin-bottom:8px; padding:8px 12px; font-size:0.84rem;">
+                    🔒 <b>Données personnelles protégées</b> : seuls la progression, le suivi pédagogique, l'inventaire et les succès sont modifiables ici (aucun accès à l'e-mail, au pseudo ni au mot de passe).
+                </div>
+                <div class="adm-mdata-tabs" role="tablist">
+                    <button type="button" class="adm-mdata-tab${tab === 'general' ? ' active' : ''}" onclick="ADM.mdTab('general')">⚡ Général &amp; Suivi</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'progress' ? ' active' : ''}" onclick="ADM.mdTab('progress')">🗺️ Progression matières</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'badges' ? ' active' : ''}" onclick="ADM.mdTab('badges')">🏆 Succès (${badgesSet.size})</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'inventory' ? ' active' : ''}" onclick="ADM.mdTab('inventory')">🧪 Boosters &amp; Boutique</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'tracking' ? ' active' : ''}" onclick="ADM.mdTab('tracking')">📋 Quêtes &amp; Adaptatif</button>
+                </div>
+                <div class="adm-mdata-body">${bodyHtml}</div>
+                <div class="adm-mdata-footer">
+                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.closeMemberGameData()">Fermer</button>
+                    <button type="button" class="adm-btn adm-btn-ok" ${m.saving ? 'disabled' : ''} onclick="ADM.saveMemberGameData()">${m.saving ? 'Enregistrement…' : '💾 Enregistrer la progression & le suivi'}</button>
                 </div>
             </div>
         </div>`;
@@ -1194,9 +1487,9 @@
                 <label for="admLessonSelect">Choisir une leçon (triée en séquence)</label>
                 <select class="adm-select" id="admLessonSelect" onchange="ADM.pickLesson(this.value)">
                     ${lessons.map((l, i) => {
-                        const seqTag = seqLabelFor(l, i);
-                        return `<option value="${i}"${i === lessonPick ? ' selected' : ''}>${i + 1}. ${seqTag ? '[' + esc(seqTag) + '] ' : ''}${esc(l.title || ('Niveau ' + (i + 1)))} — ${esc(typeLabel(l.type))}</option>`;
-                    }).join('')}
+            const seqTag = seqLabelFor(l, i);
+            return `<option value="${i}"${i === lessonPick ? ' selected' : ''}>${i + 1}. ${seqTag ? '[' + esc(seqTag) + '] ' : ''}${esc(l.title || ('Niveau ' + (i + 1)))} — ${esc(typeLabel(l.type))}</option>`;
+        }).join('')}
                 </select>
             </div>
             ${lessonRowList[lessonPick]}
@@ -1288,9 +1581,9 @@
                         </summary>
                         <div style="margin-top:10px; display:flex; flex-direction:column; gap:10px;">
                             ${(seq.lessonIndices || []).map(idx => {
-                                const q = (gradeQuestions.generated || [])[idx];
-                                return q ? renderProceduralCard(q, idx) : '';
-                            }).join('')}
+                    const q = (gradeQuestions.generated || [])[idx];
+                    return q ? renderProceduralCard(q, idx) : '';
+                }).join('')}
                         </div>
                     </details>
                 `).join('')
@@ -1496,8 +1789,8 @@
                                 <button type="button" class="adm-btn adm-btn-ok" style="margin-top:10px;" onclick="ADM.setSubjectSubTab('manual')">Ajouter une leçon manuelle</button>
                             </div>
                         ` : (needBankLoad
-                            ? '<div class="adm-note">⏳ Chargement de la banque de questions et des séquences…</div>'
-                            : (proceduralCards || '<div class="adm-empty">Aucune question disponible pour ce niveau.</div>'))}
+                ? '<div class="adm-note">⏳ Chargement de la banque de questions et des séquences…</div>'
+                : (proceduralCards || '<div class="adm-empty">Aucune question disponible pour ce niveau.</div>'))}
                     </div>
                 `}
             </div>`;
@@ -2237,31 +2530,72 @@
                         <div class="adm-grid-2">
                             <div class="adm-field">
                                 <label>Bonus max Mode Défi Chronométré (XP)</label>
-                                <input class="adm-input" type="number" id="admRwChronoXp" min="0" max="500" value="${r.chronoBonusMaxXp}">
-                                <span class="adm-hint">Calculé au prorata des secondes restantes (0s → 0 XP, 30s → max XP).</span>
+                                <input class="adm-input" type="number" id="admRwChronoXp" min="0" max="5000" value="${r.chronoBonusMaxXp}">
+                                <span class="adm-hint">Calculé au prorata des secondes restantes (0s → 0 XP, chrono plein → max XP).</span>
                             </div>
                             <div class="adm-field">
                                 <label>Bonus premier coup sans faute (XP)</label>
-                                <input class="adm-input" type="number" id="admRwFirstTryXp" min="0" max="500" value="${r.firstTryBonusXp}">
+                                <input class="adm-input" type="number" id="admRwFirstTryXp" min="0" max="5000" value="${r.firstTryBonusXp}">
                                 <span class="adm-hint">Bonus accordé si la bonne réponse est trouvée dès le premier essai.</span>
+                            </div>
+                        </div>
+                        <div class="adm-grid-2">
+                            <div class="adm-field">
+                                <label>Pièces de départ (nouveau compte)</label>
+                                <input class="adm-input" type="number" id="admRwStartingCoins" min="0" max="5000" value="${r.startingCoins ?? 30}">
+                                <span class="adm-hint">Solde initial offert à l'inscription d'un nouvel élève (défaut : 30 pièces).</span>
+                            </div>
+                            <div class="adm-field">
+                                <label>XP requis par niveau de joueur</label>
+                                <input class="adm-input" type="number" id="admRwXpPerLevel" min="20" max="2000" value="${r.xpPerPlayerLevel ?? 100}">
+                                <span class="adm-hint">Palier d'XP pour monter de niveau sur le profil (défaut : 100 XP).</span>
+                            </div>
+                        </div>
+                        <div class="adm-grid-2">
+                            <div class="adm-field">
+                                <label>Plafond du multiplicateur de Combo (×1.0 à ×5.0)</label>
+                                <input class="adm-input" type="number" step="0.1" min="1.0" max="5.0" id="admRwComboMax" value="${r.comboMultiplierMax ?? 2.5}">
+                                <span class="adm-hint">Par défaut : ×2.5 (mettre 1.0 pour désactiver le bonus de combo).</span>
+                            </div>
+                            <div class="adm-field">
+                                <label>Bonus du booster Sablier Temporel (secondes)</label>
+                                <input class="adm-input" type="number" min="5" max="120" id="admRwExtraTimeSec" value="${r.extraTimeBonusSeconds ?? 15}">
+                                <span class="adm-hint">Secondes ajoutées au chrono lors de l'utilisation du Sablier (défaut : +15s).</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 <div class="adm-card" style="border-color: rgba(200,168,75,0.35); margin-top: 16px;">
-                    <h3 style="font-family:'Cinzel',serif; font-size:15px; color:var(--gold-soft); margin-bottom:12px;">📜 Quêtes Quotidiennes & Coffre Bonus</h3>
+                    <h3 style="font-family:'Cinzel',serif; font-size:15px; color:var(--gold-soft); margin-bottom:12px;">📜 Quêtes Quotidiennes &amp; Coffre Bonus</h3>
                     <div class="adm-form">
-                        <div class="adm-grid-2">
+                        <div class="adm-grid-3">
                             <div class="adm-field">
                                 <label>Pièces du coffre bonus quotidien</label>
-                                <input class="adm-input" type="number" id="admRwDailyChest" min="0" max="1000" value="${r.dailyChestCoins}">
-                                <span class="adm-hint">Débloqué lorsque toutes les 3 quêtes du jour sont accomplies.</span>
+                                <input class="adm-input" type="number" id="admRwDailyChest" min="0" max="10000" value="${r.dailyChestCoins}">
+                                <span class="adm-hint">Débloqué quand toutes les quêtes du jour sont réclamées.</span>
                             </div>
                             <div class="adm-field">
                                 <label>Multiplicateur des récompenses de quêtes</label>
-                                <input class="adm-input" type="number" step="0.1" min="0.1" max="5.0" id="admRwQuestMult" value="${r.questRewardMultiplier}">
-                                <span class="adm-hint">Ex: 1.5 pour +50% de gains sur toutes les quêtes journalières.</span>
+                                <input class="adm-input" type="number" step="0.1" min="0.1" max="20" id="admRwQuestMult" value="${r.questRewardMultiplier}">
+                                <span class="adm-hint">Ex: 1.5 pour +50% sur toutes les quêtes journalières.</span>
+                            </div>
+                            <div class="adm-field">
+                                <label>Nombre de quêtes tirées par jour</label>
+                                <input class="adm-input" type="number" min="1" max="6" id="admRwDailyCount" value="${r.dailyQuestsCount ?? 3}">
+                                <span class="adm-hint">En plus de la quête quotidienne de connexion (défaut : 3).</span>
+                            </div>
+                        </div>
+                        <div class="adm-grid-2">
+                            <div class="adm-field">
+                                <label>Quête de connexion : XP offerts</label>
+                                <input class="adm-input" type="number" min="0" max="500" id="admRwLoginXp" value="${r.loginQuestXp ?? 10}">
+                                <span class="adm-hint">Par défaut : 10 XP.</span>
+                            </div>
+                            <div class="adm-field">
+                                <label>Quête de connexion : Pièces offertes</label>
+                                <input class="adm-input" type="number" min="0" max="500" id="admRwLoginCoins" value="${r.loginQuestCoins ?? 5}">
+                                <span class="adm-hint">Par défaut : 5 pièces.</span>
                             </div>
                         </div>
                     </div>
@@ -2411,6 +2745,7 @@
                     </td>
                     <td>
                         <div class="adm-row-actions">
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" style="padding:4px 9px; font-size:0.78rem;" title="Modifier progression, suivi, succès, boosters et inventaire (hors données personnelles)" data-email="${esc(m.email)}" onclick="ADM.openMemberGameData(this.dataset.email)">📊 Progression</button>
                             <button type="button" class="adm-ico-btn" title="Offrir +100 pièces & +50 XP" data-email="${esc(m.email)}" onclick="ADM.bonusMember(this.dataset.email)">${ico('gift', 14, 'gold')}</button>
                             <button type="button" class="adm-ico-btn" title="Changer le pseudo" data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.renameMember(this.dataset.email, this.dataset.name)">${ico('edit', 14)}</button>
                             <button type="button" class="adm-ico-btn" title="Réinitialiser le mot de passe" data-email="${esc(m.email)}" onclick="ADM.resetPass(this.dataset.email)">${ico('key', 14, 'cyan')}</button>
@@ -2433,9 +2768,9 @@
                     <h3 style="font-family:'Cinzel',serif; font-size:14px; color:var(--gold-soft); margin-bottom:10px;">➕ Créer un compte</h3>
                     <div class="adm-form">
                         <div class="adm-form-row">
-                            <div class="adm-field"><label>E-mail</label><input class="adm-input" id="admNewEmail" type="email" placeholder="eleve@ecole.fr"></div>
-                            <div class="adm-field"><label>Pseudo</label><input class="adm-input" id="admNewPseudo" placeholder="Camille"></div>
-                            <div class="adm-field"><label>Mot de passe (6 min.)</label><input class="adm-input" id="admNewPass" type="password"></div>
+                            <div class="adm-field"><label for="admNewEmail">E-mail</label><input class="adm-input" id="admNewEmail" name="new_member_email" type="email" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="eleve@ecole.fr"></div>
+                            <div class="adm-field"><label for="admNewPseudo">Pseudo</label><input class="adm-input" id="admNewPseudo" name="new_member_pseudo" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="Camille"></div>
+                            <div class="adm-field"><label for="admNewPass">Mot de passe (6 min.)</label><input class="adm-input" id="admNewPass" name="new_member_password" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-bwignore="true"></div>
                             <div class="adm-field" style="max-width:170px;"><label>Rôle</label>
                                 <select class="adm-select" id="admNewRole">
                                     <option value="eleve">Élève</option>
@@ -2545,15 +2880,45 @@
                     <div class="adm-grid-3">
                         <div class="adm-field">
                             <label>Chronomètre de quiz (secondes)</label>
-                            <input class="adm-input" type="number" id="admSiteTimer" min="10" max="300" value="${siteCfg.quizTimerSeconds || 45}">
+                            <input class="adm-input" type="number" id="admSiteTimer" min="5" max="600" value="${siteCfg.quizTimerSeconds || 45}">
                         </div>
                         <div class="adm-field">
+                            <label>Seuil alerte urgente chrono (secondes)</label>
+                            <input class="adm-input" type="number" id="admSiteChronoUrgent" min="2" max="60" value="${siteCfg.chronoUrgentSeconds ?? 5}">
+                        </div>
+                        <div class="adm-field">
+                            <label>Durée des sessions de jeu (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteSessionDays" min="1" max="365" value="${siteCfg.sessionDurationDays ?? 30}">
+                        </div>
+                    </div>
+
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
                             <label>Multiplicateur global d'XP</label>
-                            <input class="adm-input" type="number" step="0.1" min="0.1" max="10" id="admSiteXpMult" value="${siteCfg.xpMultiplier || 1}">
+                            <input class="adm-input" type="number" step="0.1" min="0.1" max="20" id="admSiteXpMult" value="${siteCfg.xpMultiplier || 1}">
                         </div>
                         <div class="adm-field">
                             <label>Multiplicateur global de pièces 🪙</label>
-                            <input class="adm-input" type="number" step="0.1" min="0.1" max="10" id="admSiteCoinMult" value="${siteCfg.coinMultiplier || 1}">
+                            <input class="adm-input" type="number" step="0.1" min="0.1" max="20" id="admSiteCoinMult" value="${siteCfg.coinMultiplier || 1}">
+                        </div>
+                        <div class="adm-field">
+                            <label>Longueur min. mot de passe élève</label>
+                            <input class="adm-input" type="number" id="admSiteMinPwLen" min="6" max="32" value="${siteCfg.minPasswordLength ?? 6}">
+                        </div>
+                    </div>
+
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <label>Essais connexion max (par 15 min)</label>
+                            <input class="adm-input" type="number" id="admSiteLoginMax" min="3" max="30" value="${siteCfg.loginMaxAttempts ?? 8}">
+                        </div>
+                        <div class="adm-field">
+                            <label>Plafond anti-triche XP / synchro</label>
+                            <input class="adm-input" type="number" id="admSiteMaxXpDelta" min="500" max="100000" step="100" value="${siteCfg.maxXpDeltaPerSync ?? 2500}">
+                        </div>
+                        <div class="adm-field">
+                            <label>Plafond anti-triche Pièces / synchro</label>
+                            <input class="adm-input" type="number" id="admSiteMaxCoinsDelta" min="200" max="100000" step="100" value="${siteCfg.maxCoinsDeltaPerSync ?? 1500}">
                         </div>
                     </div>
 
@@ -2574,14 +2939,21 @@
                         <label>Activation des modules, règles de jeu &amp; comportements de l'interface client</label>
                         <div class="adm-feature-grid">
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteAllowReg" ${siteCfg.allowRegistration !== false ? 'checked' : ''}> 👥 Autoriser l'auto-inscription</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteAllowGuest" ${siteCfg.allowGuestMode !== false ? 'checked' : ''}> 👤 Autoriser le mode Invité (sans compte)</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteAllowClassSwitch" ${siteCfg.allowClassSwitch !== false ? 'checked' : ''}> 🎓 Autoriser les élèves à changer de classe / filière</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteAllowClassJoin" ${siteCfg.allowClassJoin !== false ? 'checked' : ''}> 🏫 Autoriser de rejoindre une classe par code</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteAllowReporting" ${siteCfg.allowQuestionReporting !== false ? 'checked' : ''}> 🚩 Autoriser le signalement de questions</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteSoundDef" ${siteCfg.soundEnabledByDefault !== false ? 'checked' : ''}> 🔊 Son actif à la 1ère visite</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteShowAudioBtn" ${siteCfg.showAudioToggleButton !== false ? 'checked' : ''}> 🎛️ Bouton flottant Audio 🔊/🔇</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteEnableShop" ${siteCfg.enableShop !== false ? 'checked' : ''}> 🛍️ Activer la Boutique</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteEnableBoosters" ${siteCfg.enableBoosters !== false ? 'checked' : ''}> 🧪 Autoriser les boosters / potions en quiz</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteEnableQuests" ${siteCfg.enableQuests !== false ? 'checked' : ''}> 📋 Activer les Missions du jour</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteEnableBadges" ${siteCfg.enableBadges !== false ? 'checked' : ''}> 🏆 Activer les Succès</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteEnableChrono" ${siteCfg.enableChrono !== false ? 'checked' : ''}> ⏱️ Autoriser le Mode Chrono</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteChronoDef" ${siteCfg.chronoEnabledByDefault !== false ? 'checked' : ''}> ⏱️ Chrono activé par défaut</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteShowHints" ${siteCfg.showHintsInQuiz !== false ? 'checked' : ''}> 💡 Indices actifs dans les quiz</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteShowExplanations" ${siteCfg.showExplanationsAfterAnswer !== false ? 'checked' : ''}> 📖 Afficher les explications après réponse</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteShowStreakCombo" ${siteCfg.showStreakAndCombo !== false ? 'checked' : ''}> 🔥 Afficher Série (Streak) &amp; Combo</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteStrictStars" ${siteCfg.strictStarsAntiCheat !== false ? 'checked' : ''}> 🛡️ Anti-triche 3★ strict (même en rejeu)</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteStrictCollege" ${siteCfg.strictCollegeSubjects !== false ? 'checked' : ''}> 🎓 Verrou strict Collège (bloquer SES/Philo)</label>
                             <label class="adm-feature-toggle"><input type="checkbox" id="admSiteHideGradeQuiz" ${siteCfg.hideGradeDuringQuiz !== false ? 'checked' : ''}> 🔒 Masquer la classe pendant un quiz</label>
@@ -2801,7 +3173,7 @@
                         <div class="adm-grid-2" style="margin-top:8px;">
                             <div class="adm-field">
                                 <label>Clé API / Jeton secret n8n (protégé côté serveur)</label>
-                                <input class="adm-input" type="password" id="admNewAiKey" placeholder="sk-... / AIza... / jeton n8n">
+                                <input class="adm-input" type="password" id="admNewAiKey" name="ai_api_key" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="sk-... / AIza... / jeton n8n">
                             </div>
                             <div class="adm-field">
                                 <label>Webhook validation n8n (optionnel)</label>
@@ -2830,7 +3202,7 @@
                         </div>
                         <div class="adm-field">
                             <label>Jeton secret n8n (protégé côté serveur)</label>
-                            <input class="adm-input" type="password" id="admAiN8nToken" value="${esc(aiCfg.n8nAuthToken || '')}" placeholder="Jeton partagé avec votre nœud Webhook n8n">
+                            <input class="adm-input" type="password" id="admAiN8nToken" name="n8n_auth_token" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" value="${esc(aiCfg.n8nAuthToken || '')}" placeholder="Jeton partagé avec votre nœud Webhook n8n">
                         </div>
                     </div>
                     <div class="adm-feature-grid" style="margin:8px 0;">
@@ -2873,7 +3245,7 @@
 
             <div class="adm-card" style="border-color: rgba(56,189,248,0.35);">
                 <h2>${ico('shield', 18, 'gold')} Sécurité d'accès du panneau &amp; Journal d'audit</h2>
-                <p class="adm-hint">L'accès au panneau est protégé par hachage <b>PBKDF2-SHA256 salé</b>, session isolée à l'onglet (verrouillage automatique à la fermeture), blocage progressif anti-force brute après 5 échecs, et délai d'inactivité paramétrable.</p>
+                <p class="adm-hint">Les joueurs, enseignants et administrateurs restent connectés au jeu (<b>session persistante de ${siteCfg.sessionDurationDays ?? 30} jours</b>, réglable ci-dessus). <b>Seul le panneau d'administration</b> se verrouille automatiquement après le délai d'inactivité choisi ci-dessous, sans jamais déconnecter votre compte du jeu.</p>
                 ${(() => {
                 const secCfg = (typeof DB !== 'undefined' && DB.getAdminSecurityConfig)
                     ? DB.getAdminSecurityConfig()
@@ -2882,18 +3254,19 @@
                 return `
                         <div class="adm-grid-2" style="margin-top:12px;">
                             <div class="adm-field">
-                                <label>Verrouillage automatique après inactivité</label>
-                                <div style="display:flex; gap:8px; align-items:center;">
-                                    <select class="adm-select" id="admSecTimeout">
-                                        ${[5, 10, 15, 30, 60].map(m => `<option value="${m}"${secCfg.inactivityMinutes === m ? ' selected' : ''}>${m} minutes</option>`).join('')}
-                                    </select>
+                                <label>Verrouillage automatique du panneau admin après inactivité (1–240 min)</label>
+                                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                    <input class="adm-input" type="number" id="admSecTimeout" min="1" max="240" value="${secCfg.inactivityMinutes}" style="width:110px;">
                                     <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveAdminTimeout()">Appliquer</button>
+                                </div>
+                                <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;">
+                                    ${[5, 10, 15, 30, 60, 120].map(m => `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;${secCfg.inactivityMinutes === m ? ' border-color:var(--gold); color:var(--gold-soft);' : ''}" onclick="document.getElementById('admSecTimeout').value=${m}; ADM.saveAdminTimeout();">${m} min</button>`).join('')}
                                 </div>
                             </div>
                             <div class="adm-field">
                                 <label>Double vérification par Code PIN (${secCfg.pinEnabled ? '<span style="color:#6bca82;">Actif</span>' : '<span style="color:var(--muted);">Désactivé</span>'})</label>
                                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                    <input class="adm-input" type="password" id="admSecPinInput" placeholder="${secCfg.pinEnabled ? 'Nouveau code PIN (4+ car.)' : 'Définir un code PIN (4+ car.)'}" style="flex:1; min-width:150px;">
+                                    <input class="adm-input" type="password" id="admSecPinInput" name="admin_new_pin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="${secCfg.pinEnabled ? 'Nouveau code PIN (4+ car.)' : 'Définir un code PIN (4+ car.)'}" style="flex:1; min-width:150px;">
                                     <button type="button" class="adm-btn" onclick="ADM.saveAdminPin()">🔐 ${secCfg.pinEnabled ? 'Modifier PIN' : 'Activer PIN'}</button>
                                     ${secCfg.pinEnabled ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.disableAdminPin()">Désactiver</button>` : ''}
                                 </div>
@@ -3110,36 +3483,58 @@
             const pin = (document.getElementById('admLoginPin') || {}).value || '';
             if (!email || !pass) { setError('admLoginErr', 'Renseignez l\'e-mail et le mot de passe.'); return; }
 
-            const r = await DB.login(email, pass);
-            if (!r.ok) {
-                const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
-                await new Promise(res => setTimeout(res, 300));
-                if (st && st.locked) { renderGate(); return; }
-                const left = st ? Math.max(0, st.maxAttempts - st.attempts) : 0;
-                setError('admLoginErr', (r.error || 'Connexion impossible.') + (st ? ` (${left} tentative(s) restante(s))` : ''));
-                return;
-            }
-            const loggedUser = DB.getCurrentUser ? DB.getCurrentUser() : null;
-            const isTeacherLogin = Boolean(loggedUser && loggedUser.role === 'enseignant');
-            const verified = isTeacherLogin
-                ? { ok: true }
-                : (DB.verifyAdminSession ? DB.verifyAdminSession() : { ok: Boolean(loggedUser && loggedUser.role === 'admin') });
-            if (!verified.ok) {
-                await DB.logout();
-                const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
-                if (st && st.locked) { renderGate(); return; }
-                setError('admLoginErr', 'Ce compte n\'est ni administrateur ni enseignant.');
-                return;
-            }
-            if (!isTeacherLogin && DB.getAdminSecurityConfig && DB.getAdminSecurityConfig().pinEnabled) {
-                const pinCheck = await DB.verifyAdminPin(pin);
-                if (!pinCheck.ok) {
-                    await DB.logout();
+            const existingGameUser = DB.getCurrentUser ? DB.getCurrentUser() : null;
+            const isSameAdminUnlock = Boolean(
+                DB.serverMode
+                && typeof DB.unlockAdminPanel === 'function'
+                && existingGameUser
+                && existingGameUser.role === 'admin'
+                && String(existingGameUser.email || '').trim().toLowerCase() === email.toLowerCase()
+            );
+
+            if (isSameAdminUnlock) {
+                // Déverrouillage direct du panneau admin sans jamais déconnecter la session jeu
+                const ur = await DB.unlockAdminPanel(email, pass, pin);
+                if (!ur.ok) {
                     const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
                     await new Promise(res => setTimeout(res, 300));
                     if (st && st.locked) { renderGate(); return; }
-                    setError('admLoginErr', 'Code PIN administrateur incorrect.');
+                    const left = st ? Math.max(0, st.maxAttempts - st.attempts) : 0;
+                    setError('admLoginErr', (ur.error || 'Déverrouillage impossible.') + (st ? ` (${left} tentative(s) restante(s))` : ''));
                     return;
+                }
+            } else {
+                const r = await DB.login(email, pass);
+                if (!r.ok) {
+                    const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
+                    await new Promise(res => setTimeout(res, 300));
+                    if (st && st.locked) { renderGate(); return; }
+                    const left = st ? Math.max(0, st.maxAttempts - st.attempts) : 0;
+                    setError('admLoginErr', (r.error || 'Connexion impossible.') + (st ? ` (${left} tentative(s) restante(s))` : ''));
+                    return;
+                }
+                const loggedUser = DB.getCurrentUser ? DB.getCurrentUser() : null;
+                const isTeacherLogin = Boolean(loggedUser && loggedUser.role === 'enseignant');
+                const verified = isTeacherLogin
+                    ? { ok: true }
+                    : (DB.verifyAdminSession ? DB.verifyAdminSession() : { ok: Boolean(loggedUser && loggedUser.role === 'admin') });
+                if (!verified.ok) {
+                    if (DB.lockAdminPanelSession) DB.lockAdminPanelSession(true);
+                    const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
+                    if (st && st.locked) { renderGate(); return; }
+                    setError('admLoginErr', 'Ce compte n\'est ni administrateur ni enseignant.');
+                    return;
+                }
+                if (!isTeacherLogin && DB.getAdminSecurityConfig && DB.getAdminSecurityConfig().pinEnabled) {
+                    const pinCheck = await DB.verifyAdminPin(pin);
+                    if (!pinCheck.ok) {
+                        if (DB.lockAdminPanelSession) DB.lockAdminPanelSession(true);
+                        const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
+                        await new Promise(res => setTimeout(res, 300));
+                        if (st && st.locked) { renderGate(); return; }
+                        setError('admLoginErr', 'Code PIN administrateur incorrect.');
+                        return;
+                    }
                 }
             }
             if (DB.clearAdminLoginFailures) DB.clearAdminLoginFailures();
@@ -4010,9 +4405,18 @@
             const dailyChestCoins = parseInt((document.getElementById('admRwDailyChest') || {}).value, 10);
             const firstTryBonusXp = parseInt((document.getElementById('admRwFirstTryXp') || {}).value, 10);
             const questRewardMultiplier = parseFloat((document.getElementById('admRwQuestMult') || {}).value);
+            const startingCoins = parseInt((document.getElementById('admRwStartingCoins') || {}).value, 10);
+            const xpPerPlayerLevel = parseInt((document.getElementById('admRwXpPerLevel') || {}).value, 10);
+            const comboMultiplierMax = parseFloat((document.getElementById('admRwComboMax') || {}).value);
+            const extraTimeBonusSeconds = parseInt((document.getElementById('admRwExtraTimeSec') || {}).value, 10);
+            const dailyQuestsCount = parseInt((document.getElementById('admRwDailyCount') || {}).value, 10);
+            const loginQuestXp = parseInt((document.getElementById('admRwLoginXp') || {}).value, 10);
+            const loginQuestCoins = parseInt((document.getElementById('admRwLoginCoins') || {}).value, 10);
 
             const r = AdminStore.saveRewardsConfig({
-                xpBase, coinsBase, chronoBonusMaxXp, dailyChestCoins, firstTryBonusXp, questRewardMultiplier
+                xpBase, coinsBase, chronoBonusMaxXp, dailyChestCoins, firstTryBonusXp, questRewardMultiplier,
+                startingCoins, xpPerPlayerLevel, comboMultiplierMax, extraTimeBonusSeconds,
+                dailyQuestsCount, loginQuestXp, loginQuestCoins,
             });
             if (!r.ok) {
                 toast(r.error || 'Erreur lors de la sauvegarde des récompenses.', 'err');
@@ -4125,6 +4529,234 @@
         closeStudentPreview() {
             S.studentPreview = null;
             render();
+        },
+
+        /* ----- Éditeur complet Progression & Suivi d'un compte (hors données personnelles) ----- */
+        async openMemberGameData(email, inspectNiveau = null) {
+            const api = window.EduAdminApi;
+            if (!api || !api.isSqlMode()) {
+                toast('L\'édition complète de la progression nécessite le mode serveur SQL.', 'err');
+                return;
+            }
+            const prevTab = (S.memberDataModal && S.memberDataModal.email === email) ? S.memberDataModal.subTab : 'general';
+            S.memberDataModal = { email, loading: true, saving: false, subTab: prevTab, subSearch: '', badgeSearch: '', shopSearch: '', data: null };
+            renderTabContent();
+            try {
+                const payload = { action: 'get_game_data', email };
+                if (inspectNiveau) payload.inspectNiveau = inspectNiveau;
+                const res = await api.post('members.php', payload);
+                const gd = res.gameData || {};
+                const acc = gd.account || {};
+                const rawProg = gd.progressBySubject || {};
+                const subjectProgress = {};
+                Object.keys(rawProg).forEach(k => {
+                    subjectProgress[k] = {
+                        completed: Number(rawProg[k].completed) || 0,
+                        defaultStars: Number(rawProg[k].avgStars) || 3,
+                    };
+                });
+                S.memberDataModal = {
+                    email,
+                    loading: false,
+                    saving: false,
+                    subTab: prevTab,
+                    subSearch: '',
+                    badgeSearch: '',
+                    shopSearch: '',
+                    dirtySubjects: {},
+                    dirtyAdaptive: {},
+                    data: {
+                        account: acc,
+                        niveau: acc.niveau || '6eme',
+                        filiere: acc.filiere || 'generale',
+                        xp: Number(acc.xp) || 0,
+                        coins: Number(acc.coins) || 0,
+                        totalScore: Number(acc.totalScore) || 0,
+                        inspectNiveau: gd.inspectNiveau || acc.niveau || '6eme',
+                        streakData: Object.assign({ count: 0, best: 0, combo: 0, maxCombo: 0 }, gd.streakData || {}),
+                        subjectProgress,
+                        badges: Array.isArray(gd.badges) ? gd.badges.slice() : [],
+                        boosters: Object.assign({ 'boost-xp': 0, 'boost-shield': 0, 'boost-coins': 0, 'boost-time': 0, 'boost-combo': 0 }, gd.boosters || {}),
+                        ownedSkins: Array.isArray(gd.ownedSkins) ? gd.ownedSkins.slice() : [],
+                        equipped: Object.assign({ aura: 'aurore', avatar: 'robot', title: '', theme: 'default' }, gd.equipped || {}),
+                        adaptiveBuckets: Object.assign({}, gd.adaptiveBuckets || {}),
+                        attemptsCount: Number(gd.attemptsCount) || 0,
+                        dailyQuests: gd.dailyQuests || null,
+                        classes: gd.classes || { all: [], memberOf: [] },
+                        classIds: (gd.classes && Array.isArray(gd.classes.memberOf)) ? gd.classes.memberOf.slice() : [],
+                        clearAttempts: false,
+                        clearAdaptive: false,
+                        questsAction: '',
+                    },
+                };
+                renderTabContent();
+            } catch (err) {
+                S.memberDataModal = null;
+                renderTabContent();
+                toast((err && err.message) || 'Impossible de charger les données du compte.', 'err');
+            }
+        },
+        closeMemberGameData() {
+            S.memberDataModal = null;
+            renderTabContent();
+        },
+        mdTab(tab) {
+            if (!S.memberDataModal) return;
+            S.memberDataModal.subTab = tab;
+            renderTabContent();
+        },
+        mdSearch(key, val, focusId = '') {
+            if (!S.memberDataModal) return;
+            S.memberDataModal[key] = String(val || '');
+            renderTabContent();
+            if (focusId) {
+                const el = document.getElementById(focusId);
+                if (el) {
+                    el.focus();
+                    try { el.setSelectionRange(el.value.length, el.value.length); } catch { }
+                }
+            }
+        },
+        mdSetField(key, val, rerender = false) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            S.memberDataModal.data[key] = val;
+            if (key === 'niveau' && AdminStore.isFiliereApplicable(val) && typeof AdminStore.resolveFiliereForNiveau === 'function') {
+                S.memberDataModal.data.filiere = AdminStore.resolveFiliereForNiveau(S.memberDataModal.data.filiere || 'generale', val);
+            }
+            if (rerender) renderTabContent();
+        },
+        mdSetStreak(key, val) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            S.memberDataModal.data.streakData[key] = Math.max(0, Number(val) || 0);
+        },
+        mdToggleClass(cid, checked) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            const list = new Set((S.memberDataModal.data.classIds || []).map(Number));
+            if (checked) list.add(Number(cid));
+            else list.delete(Number(cid));
+            S.memberDataModal.data.classIds = Array.from(list);
+        },
+        async mdSwitchInspectNiveau(niv) {
+            if (!S.memberDataModal) return;
+            await ADM.openMemberGameData(S.memberDataModal.email, niv);
+        },
+        mdSetSubProgress(subId, completed, defaultStars, rerender = false) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            const map = S.memberDataModal.data.subjectProgress;
+            const cur = map[subId] || { completed: 0, defaultStars: 3 };
+            if (completed !== null && completed !== undefined) cur.completed = Math.max(0, Math.min(100, Math.round(Number(completed) || 0)));
+            if (defaultStars !== null && defaultStars !== undefined) cur.defaultStars = Math.max(1, Math.min(3, Math.round(Number(defaultStars) || 3)));
+            map[subId] = cur;
+            S.memberDataModal.dirtySubjects[subId] = true;
+            if (rerender) renderTabContent();
+        },
+        mdBulkProgress(completed, defaultStars) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            const allSubs = (AdminStore.applyOverrides && AdminStore.getDefaultSubjects)
+                ? AdminStore.applyOverrides(AdminStore.getDefaultSubjects())
+                : [];
+            const q = String(S.memberDataModal.subSearch || '').trim().toLowerCase();
+            allSubs.filter(s => !q || (s.name + ' ' + s.id).toLowerCase().includes(q)).forEach(s => {
+                S.memberDataModal.data.subjectProgress[s.id] = { completed, defaultStars };
+                S.memberDataModal.dirtySubjects[s.id] = true;
+            });
+            renderTabContent();
+        },
+        mdSetAdaptiveTier(bucketKey, tier) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            const map = S.memberDataModal.data.adaptiveBuckets;
+            map[bucketKey] = Object.assign({ seenCount: 0, recentCount: 0, streak: 0 }, map[bucketKey] || {}, { tier });
+            S.memberDataModal.dirtyAdaptive[bucketKey] = tier;
+        },
+        mdToggleBadge(id, checked) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            const set = new Set(S.memberDataModal.data.badges || []);
+            if (checked) set.add(id);
+            else set.delete(id);
+            S.memberDataModal.data.badges = Array.from(set);
+            renderTabContent();
+        },
+        mdAllBadges(unlock) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            S.memberDataModal.data.badges = unlock ? (AdminStore.getBadges ? AdminStore.getBadges().map(b => b.id) : []) : [];
+            renderTabContent();
+        },
+        mdSetBooster(id, qty) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            S.memberDataModal.data.boosters[id] = Math.max(0, Math.min(99, Math.round(Number(qty) || 0)));
+        },
+        mdSetEquipped(slot, val) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            S.memberDataModal.data.equipped[slot] = String(val || '');
+            if (val && slot !== 'title' && !S.memberDataModal.data.ownedSkins.includes(val)) {
+                S.memberDataModal.data.ownedSkins.push(val);
+            }
+        },
+        mdToggleSkin(id, checked) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            const set = new Set(S.memberDataModal.data.ownedSkins || []);
+            if (checked) set.add(id);
+            else set.delete(id);
+            S.memberDataModal.data.ownedSkins = Array.from(set);
+            renderTabContent();
+        },
+        mdAllSkins(grantAll) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            const allShop = AdminStore.getShopItems ? AdminStore.getShopItems().filter(i => i.category !== 'booster') : [];
+            S.memberDataModal.data.ownedSkins = grantAll
+                ? allShop.map(i => i.id)
+                : allShop.filter(i => (Number(i.cost) || 0) === 0).map(i => i.id);
+            renderTabContent();
+        },
+        mdSetQuestsAction(act) {
+            if (!S.memberDataModal || !S.memberDataModal.data) return;
+            S.memberDataModal.data.questsAction = act;
+            renderTabContent();
+        },
+        async saveMemberGameData() {
+            const m = S.memberDataModal;
+            const api = window.EduAdminApi;
+            if (!m || !m.data || !api || m.saving) return;
+            m.saving = true;
+            renderTabContent();
+            try {
+                const d = m.data;
+                const subjectProgressPayload = {};
+                Object.keys(m.dirtySubjects || {}).forEach(subId => {
+                    if (d.subjectProgress[subId]) subjectProgressPayload[subId] = d.subjectProgress[subId];
+                });
+                const payload = {
+                    action: 'save_game_data',
+                    email: m.email,
+                    data: {
+                        niveau: d.niveau,
+                        filiere: d.filiere,
+                        xp: d.xp,
+                        coins: d.coins,
+                        totalScore: d.totalScore,
+                        streakData: d.streakData,
+                        inspectNiveau: d.inspectNiveau,
+                        subjectProgress: subjectProgressPayload,
+                        badges: d.badges,
+                        boosters: d.boosters,
+                        ownedSkins: d.ownedSkins,
+                        equipped: d.equipped,
+                        adaptiveTiers: m.dirtyAdaptive || {},
+                        clearAdaptive: Boolean(d.clearAdaptive),
+                        clearAttempts: Boolean(d.clearAttempts),
+                        questsAction: d.questsAction || '',
+                        classIds: d.classIds,
+                    },
+                };
+                await api.post('members.php', payload);
+                toast('Progression et données de suivi enregistrées ✔', 'ok');
+                await refreshMembers();
+                await ADM.openMemberGameData(m.email, d.inspectNiveau);
+            } catch (err) {
+                if (S.memberDataModal) S.memberDataModal.saving = false;
+                renderTabContent();
+                toast((err && err.message) || 'Erreur lors de la sauvegarde.', 'err');
+            }
         },
 
         /* ----- Membres ----- */
@@ -4314,19 +4946,32 @@
                 ? AdminStore.resolveFiliereForNiveau(rawDefaultFiliere, defaultNiveau)
                 : rawDefaultFiliere;
             const quizTimerSeconds = parseInt((document.getElementById('admSiteTimer') || {}).value, 10);
+            const chronoUrgentSeconds = parseInt((document.getElementById('admSiteChronoUrgent') || {}).value, 10);
+            const sessionDurationDays = parseInt((document.getElementById('admSiteSessionDays') || {}).value, 10);
             const xpMultiplier = parseFloat((document.getElementById('admSiteXpMult') || {}).value);
             const coinMultiplier = parseFloat((document.getElementById('admSiteCoinMult') || {}).value);
+            const minPasswordLength = parseInt((document.getElementById('admSiteMinPwLen') || {}).value, 10);
+            const loginMaxAttempts = parseInt((document.getElementById('admSiteLoginMax') || {}).value, 10);
+            const maxXpDeltaPerSync = parseInt((document.getElementById('admSiteMaxXpDelta') || {}).value, 10);
+            const maxCoinsDeltaPerSync = parseInt((document.getElementById('admSiteMaxCoinsDelta') || {}).value, 10);
             const sfxVol = parseInt((document.getElementById('admSiteSfxVol') || {}).value, 10);
             const musVol = parseInt((document.getElementById('admSiteMusVol') || {}).value, 10);
             const allowRegistration = Boolean((document.getElementById('admSiteAllowReg') || {}).checked);
+            const allowGuestMode = Boolean((document.getElementById('admSiteAllowGuest') || {}).checked);
+            const allowClassSwitch = Boolean((document.getElementById('admSiteAllowClassSwitch') || {}).checked);
+            const allowClassJoin = Boolean((document.getElementById('admSiteAllowClassJoin') || {}).checked);
+            const allowQuestionReporting = Boolean((document.getElementById('admSiteAllowReporting') || {}).checked);
             const soundEnabledByDefault = Boolean((document.getElementById('admSiteSoundDef') || {}).checked);
             const showAudioToggleButton = Boolean((document.getElementById('admSiteShowAudioBtn') || {}).checked);
             const enableShop = Boolean((document.getElementById('admSiteEnableShop') || {}).checked);
+            const enableBoosters = Boolean((document.getElementById('admSiteEnableBoosters') || {}).checked);
             const enableQuests = Boolean((document.getElementById('admSiteEnableQuests') || {}).checked);
             const enableBadges = Boolean((document.getElementById('admSiteEnableBadges') || {}).checked);
             const enableChrono = Boolean((document.getElementById('admSiteEnableChrono') || {}).checked);
             const chronoEnabledByDefault = Boolean((document.getElementById('admSiteChronoDef') || {}).checked);
             const showHintsInQuiz = Boolean((document.getElementById('admSiteShowHints') || {}).checked);
+            const showExplanationsAfterAnswer = Boolean((document.getElementById('admSiteShowExplanations') || {}).checked);
+            const showStreakAndCombo = Boolean((document.getElementById('admSiteShowStreakCombo') || {}).checked);
             const strictStarsAntiCheat = Boolean((document.getElementById('admSiteStrictStars') || {}).checked);
             const strictCollegeSubjects = Boolean((document.getElementById('admSiteStrictCollege') || {}).checked);
             const hideGradeDuringQuiz = Boolean((document.getElementById('admSiteHideGradeQuiz') || {}).checked);
@@ -4349,12 +4994,16 @@
             const r = AdminStore.saveSiteConfig({
                 title, tagline, announcement, exitTitle, exitSubtitle, dashboardFooterNote,
                 defaultNiveau, defaultFiliere,
-                quizTimerSeconds, xpMultiplier, coinMultiplier,
+                quizTimerSeconds, chronoUrgentSeconds, sessionDurationDays,
+                xpMultiplier, coinMultiplier,
+                minPasswordLength, loginMaxAttempts, maxXpDeltaPerSync, maxCoinsDeltaPerSync,
                 sfxVolume: isNaN(sfxVol) ? 0.6 : sfxVol / 100,
                 musicVolume: isNaN(musVol) ? 0.35 : musVol / 100,
-                allowRegistration, soundEnabledByDefault, showAudioToggleButton,
-                enableShop, enableQuests, enableBadges, enableChrono, chronoEnabledByDefault,
-                showHintsInQuiz, strictStarsAntiCheat, strictCollegeSubjects,
+                allowRegistration, allowGuestMode, allowClassSwitch, allowClassJoin, allowQuestionReporting,
+                soundEnabledByDefault, showAudioToggleButton,
+                enableShop, enableBoosters, enableQuests, enableBadges, enableChrono, chronoEnabledByDefault,
+                showHintsInQuiz, showExplanationsAfterAnswer, showStreakAndCombo,
+                strictStarsAntiCheat, strictCollegeSubjects,
                 hideGradeDuringQuiz, showExpulsionTransition, confirmBeforeQuit, logoutOnQuit,
                 enableParticlesByDefault, enableConfetti,
                 allowClientAppearance, defaultTheme, defaultUiPreset, defaultUiColor, defaultUiAccent,
@@ -4789,11 +5438,13 @@
         },
 
         /* ----- Sécurité du panneau (PIN, délai d'inactivité, journal d'audit) ----- */
-        saveAdminTimeout() {
-            const mins = parseInt((document.getElementById('admSecTimeout') || {}).value, 10) || 15;
+        async saveAdminTimeout() {
+            const mins = Math.min(240, Math.max(1, parseInt((document.getElementById('admSecTimeout') || {}).value, 10) || 15));
             if (DB.setAdminInactivityMinutes) DB.setAdminInactivityMinutes(mins);
             renderTabContent();
-            toast(`Verrouillage automatique réglé sur ${mins} min ✔`, 'ok');
+            if (await flushAdminToServer()) {
+                toast(`Verrouillage du panneau admin réglé sur ${mins} min ✔`, 'ok');
+            }
         },
         async saveAdminPin() {
             const pinEl = document.getElementById('admSecPinInput');
@@ -4803,13 +5454,17 @@
             if (!r.ok) { toast(r.error || 'Code PIN invalide.', 'err'); return; }
             if (pinEl) pinEl.value = '';
             renderTabContent();
-            toast('Code PIN administrateur enregistré ✔', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Code PIN administrateur enregistré ✔', 'ok');
+            }
         },
-        disableAdminPin() {
+        async disableAdminPin() {
             if (!confirm('Désactiver la double vérification par Code PIN ?')) return;
             if (DB.disableAdminPin) DB.disableAdminPin();
             renderTabContent();
-            toast('Code PIN désactivé.', 'ok');
+            if (await flushAdminToServer()) {
+                toast('Code PIN désactivé.', 'ok');
+            }
         },
         clearSecurityAudit() {
             if (!confirm('Vider le journal d\'audit de sécurité ?')) return;
@@ -5402,7 +6057,7 @@
         const barWrap = document.getElementById('admGateBarWrap');
         if (barWrap) barWrap.innerHTML = renderSiteGateBar();
         const modalWrap = document.getElementById('admModalWrap');
-        if (modalWrap) modalWrap.innerHTML = (S.testModalQuestion ? renderTestModal() : '') + (S.studentPreview ? renderStudentPreviewModal() : '');
+        if (modalWrap) modalWrap.innerHTML = (S.testModalQuestion ? renderTestModal() : '') + (S.studentPreview ? renderStudentPreviewModal() : '') + (S.memberDataModal ? renderMemberGameDataModal() : '');
         refreshStats();
         mountActiveExternalTab();
     }
@@ -5423,8 +6078,8 @@
         setInterval(() => {
             if (!S.authed) return;
             if (!isAdminAuthorized()) {
-                renderGate('Session verrouillée automatiquement après inactivité.');
-                toast('Session administrateur verrouillée 🔒', 'err');
+                renderGate('Panneau d\'administration verrouillé automatiquement après inactivité (votre session jeu reste connectée).');
+                toast('Panneau administrateur verrouillé 🔒', 'err');
             }
         }, 20000);
 
@@ -5498,7 +6153,7 @@
             S.gate = S.hasAnyAdmin ? 'login' : 'setup';
             S.authed = false;
             const msg = panelCheck.reason === 'expired'
-                ? 'Session expirée par inactivité. Veuillez vous reconnecter.'
+                ? 'Panneau d\'administration verrouillé par inactivité (votre session jeu reste active).'
                 : '';
             renderGate(msg);
             return;

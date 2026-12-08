@@ -17,6 +17,30 @@
 const EQ_PASSWORD_MIN_LEN = 6;
 const EQ_PASSWORD_MAX_LEN = 128;
 
+/** Longueur minimale de mot de passe configurée par l'admin (6 à 32 caractères, défaut 6). */
+function eq_min_password_length(): int
+{
+    if (function_exists('eq_site_config') && function_exists('eq_db_ready') && eq_db_ready()) {
+        $raw = eq_site_config('minPasswordLength', EQ_PASSWORD_MIN_LEN);
+        if (is_numeric($raw)) {
+            return min(32, max(EQ_PASSWORD_MIN_LEN, (int)$raw));
+        }
+    }
+    return EQ_PASSWORD_MIN_LEN;
+}
+
+/** Solde initial de pièces configuré par l'admin pour les nouveaux comptes (défaut 30). */
+function eq_starting_coins(): int
+{
+    if (function_exists('eq_get_global_json') && function_exists('eq_db_ready') && eq_db_ready()) {
+        $ad = eq_get_global_json('admin_data');
+        if (is_array($ad) && isset($ad['rewards']['startingCoins']) && is_numeric($ad['rewards']['startingCoins'])) {
+            return min(5000, max(0, (int)$ad['rewards']['startingCoins']));
+        }
+    }
+    return 30;
+}
+
 // Hash bcrypt factice utilisé pour égaliser le temps de réponse si l'e-mail n'existe pas (anti-énumération)
 const EQ_DUMMY_BCRYPT = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
 
@@ -104,8 +128,9 @@ function eq_create_account(string $email, string $username, string $password, st
     if ($username === '' || $len > 100) {
         return 'Le pseudo doit contenir entre 1 et 100 caractères.';
     }
-    if (strlen($password) < EQ_PASSWORD_MIN_LEN || strlen($password) > EQ_PASSWORD_MAX_LEN) {
-        return 'Le mot de passe doit contenir entre 6 et 128 caractères.';
+    $minPw = eq_min_password_length();
+    if (strlen($password) < $minPw || strlen($password) > EQ_PASSWORD_MAX_LEN) {
+        return "Le mot de passe doit contenir entre {$minPw} et " . EQ_PASSWORD_MAX_LEN . ' caractères.';
     }
     if (eq_query('SELECT 1 FROM joueurs WHERE email = ?', [$email])->fetchColumn()) {
         return 'Cet e-mail est déjà utilisé.';
@@ -113,10 +138,17 @@ function eq_create_account(string $email, string $username, string $password, st
     $safeRole = function_exists('eq_normalize_role')
         ? eq_normalize_role($role)
         : ($role === 'admin' ? 'admin' : ($role === 'enseignant' ? 'enseignant' : 'eleve'));
+    $defNiv = (function_exists('eq_site_config') && is_string(eq_site_config('defaultNiveau', '6eme')))
+        ? (string)eq_site_config('defaultNiveau', '6eme')
+        : '6eme';
+    $defFil = (function_exists('eq_site_config') && is_string(eq_site_config('defaultFiliere', 'generale')))
+        ? (string)eq_site_config('defaultFiliere', 'generale')
+        : 'generale';
+    $startCoins = eq_starting_coins();
     try {
         eq_query(
-            'INSERT INTO joueurs (email, username, password_hash, role, cree_le) VALUES (?, ?, ?, ?, ?)',
-            [$email, $username, password_hash($password, PASSWORD_DEFAULT), $safeRole, eq_now()]
+            'INSERT INTO joueurs (email, username, password_hash, role, niveau, filiere, coins, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$email, $username, password_hash($password, PASSWORD_DEFAULT), $safeRole, $defNiv ?: '6eme', $defFil ?: 'generale', $startCoins, eq_now()]
         );
     } catch (PDOException $e) {
         // Inscriptions concurrentes : la contrainte UNIQUE(email) tranche → message 409 propre

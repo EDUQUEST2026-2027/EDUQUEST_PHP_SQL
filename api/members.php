@@ -3,7 +3,7 @@
    API/MEMBERS.PHP — EDUQUEST v2.1.2 — Gestion administrateur des comptes
    -----------------------------------------------------------------------------
    Requête : POST JSON + jeton CSRF
-     { action: 'list' | 'create' | 'update' | 'update_data' | 'delete', … }
+     { action: 'list' | 'create' | 'update' | 'update_data' | 'get_game_data' | 'save_game_data' | 'delete' | 'suspend' | 'reset_temp_password' | 'promote_batch', … }
    Toutes les actions (hors statut minimal d'existence admin sur `list`) exigent
    une session administrateur active et PIN validé (`eq_require_admin_api()`).
    ============================================================================= */
@@ -50,6 +50,198 @@ function eq_require_admin_api(): void
     if (!eq_is_admin()) {
         eq_fail('Accès réservé aux administrateurs.', 403);
     }
+}
+
+/**
+ * Assemble l'ensemble des données de jeu & suivi d'un compte (AUCUNE donnée personnelle modifiable).
+ *
+ * @param array       $target        Ligne joueur SQL
+ * @param string|null $inspectNiveau Niveau scolaire inspecté pour la progression par matière
+ * @return array<string, mixed>
+ */
+function eq_build_member_game_data(array $target, ?string $inspectNiveau = null): array
+{
+    $uid = (int)$target['id'];
+    $curNiv = (string)($target['niveau'] ?: '6eme');
+    $curFil = (string)($target['filiere'] ?: 'generale');
+    $progNiv = ($inspectNiveau && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $inspectNiveau))
+        ? $inspectNiveau
+        : $curNiv;
+
+    // 1. Options de jeu (parametres)
+    $paramRows = eq_query('SELECT cle, valeur, type_valeur FROM parametres WHERE joueur_id = ?', [$uid])->fetchAll();
+    $opts = [];
+    foreach ($paramRows as $r) {
+        $opts[(string)$r['cle']] = (string)$r['valeur'];
+    }
+    $badges = json_decode($opts['dash_badges'] ?? '[]', true);
+    if (!is_array($badges)) {
+        $badges = [];
+    }
+    $dashProg = json_decode($opts['dash_progress'] ?? '{}', true);
+    if (!is_array($dashProg)) {
+        $dashProg = [];
+    }
+    $ownedSkins = json_decode($opts['dash_ownedSkins'] ?? '[]', true);
+    if (!is_array($ownedSkins)) {
+        $ownedSkins = [];
+    }
+
+    // 2. Progression SQL (pour $progNiv + liste des niveaux ayant des données)
+    $progRows = eq_query(
+        'SELECT matiere, niveau, niveau_num, etoiles, debloque FROM progression WHERE joueur_id = ? ORDER BY matiere, niveau, niveau_num',
+        [$uid]
+    )->fetchAll();
+    $progressBySubject = [];
+    $storedNiveaux = [$curNiv => true];
+    foreach ($progRows as $pr) {
+        $m = (string)$pr['matiere'];
+        $n = (string)$pr['niveau'];
+        $storedNiveaux[$n] = true;
+        if ($n !== $progNiv) {
+            continue;
+        }
+        if (!isset($progressBySubject[$m])) {
+            $progressBySubject[$m] = ['completed' => 0, 'maxUnlocked' => 1, 'totalStars' => 0, 'avgStars' => 3];
+        }
+        $num = (int)$pr['niveau_num'];
+        $stars = (int)$pr['etoiles'];
+        $unlocked = !empty($pr['debloque']);
+        if ($unlocked && $num > $progressBySubject[$m]['maxUnlocked']) {
+            $progressBySubject[$m]['maxUnlocked'] = $num;
+        }
+        if ($stars > 0) {
+            $progressBySubject[$m]['completed']++;
+            $progressBySubject[$m]['totalStars'] += $stars;
+        }
+    }
+    foreach ($progressBySubject as $m => &$st) {
+        $st['avgStars'] = $st['completed'] > 0
+            ? max(1, min(3, (int)round($st['totalStars'] / $st['completed'])))
+            : 3;
+    }
+    unset($st);
+    // Complète avec dash_progress pour le niveau actif si la table progression est vide pour une matière
+    if ($progNiv === $curNiv) {
+        foreach ($dashProg as $m => $cnt) {
+            $c = max(0, min(EQ_MAX_LEVEL, (int)$cnt));
+            if (!isset($progressBySubject[$m]) && $c > 0) {
+                $progressBySubject[$m] = ['completed' => $c, 'maxUnlocked' => min(EQ_MAX_LEVEL, $c + 1), 'totalStars' => $c * 3, 'avgStars' => 3];
+            }
+        }
+    }
+
+    // 3. Inventaire (boosters + articles)
+    $invRows = eq_query('SELECT item_id, categorie, quantite FROM inventaire WHERE joueur_id = ?', [$uid])->fetchAll();
+    $boosters = [
+        'boost-xp'     => 0,
+        'boost-shield' => 0,
+        'boost-coins'  => 0,
+        'boost-time'   => 0,
+        'boost-combo'  => 0,
+    ];
+    foreach ($invRows as $ir) {
+        $iid = (string)$ir['item_id'];
+        if (($ir['categorie'] ?? '') === 'booster') {
+            $boosters[$iid] = max(0, (int)$ir['quantite']);
+        } elseif (($ir['categorie'] ?? '') === 'article' && !in_array($iid, $ownedSkins, true)) {
+            $ownedSkins[] = $iid;
+        }
+    }
+
+    // 4. Données de suivi structurées (donnees_joueur : streak, adaptive, attempts)
+    $dataRows = eq_query('SELECT cle, valeur FROM donnees_joueur WHERE joueur_id = ?', [$uid])->fetchAll();
+    $dj = [];
+    foreach ($dataRows as $dr) {
+        $dj[(string)$dr['cle']] = json_decode((string)$dr['valeur'], true);
+    }
+    $streakRaw = is_array($dj['streak'] ?? null) ? $dj['streak'] : [];
+    $streakRow = eq_query('SELECT streak, max_streak FROM joueurs WHERE id = ?', [$uid])->fetch();
+    $streakData = [
+        'count'          => max(0, (int)($streakRaw['count'] ?? ($streakRow['streak'] ?? 0))),
+        'best'           => max(0, (int)($streakRaw['best'] ?? ($streakRow['max_streak'] ?? 0))),
+        'combo'          => max(0, (int)($streakRaw['combo'] ?? 0)),
+        'maxCombo'       => max(0, (int)($streakRaw['maxCombo'] ?? 0)),
+        'lastPlayedDate' => is_string($streakRaw['lastPlayedDate'] ?? null) ? $streakRaw['lastPlayedDate'] : null,
+    ];
+
+    $adaptiveRaw = is_array($dj['adaptive'] ?? null) ? $dj['adaptive'] : [];
+    $adaptiveBuckets = [];
+    foreach ($adaptiveRaw as $bucketKey => $bVal) {
+        if (!is_array($bVal)) {
+            continue;
+        }
+        $tier = (string)($bVal['tier'] ?? 'standard');
+        if (!in_array($tier, ['remediation', 'standard', 'approfondissement'], true)) {
+            $tier = 'standard';
+        }
+        $adaptiveBuckets[(string)$bucketKey] = [
+            'tier'        => $tier,
+            'seenCount'   => is_array($bVal['seenSignatures'] ?? null) ? count($bVal['seenSignatures']) : 0,
+            'recentCount' => is_array($bVal['recentResults'] ?? null) ? count($bVal['recentResults']) : 0,
+            'streak'      => (int)($bVal['streak'] ?? 0),
+        ];
+    }
+    $attemptsRaw = is_array($dj['attempts'] ?? null) ? $dj['attempts'] : [];
+    $attemptsCount = count($attemptsRaw);
+
+    // 5. Quêtes du jour (dernière entrée)
+    $qRow = eq_query(
+        'SELECT date_quete, quetes_json, bonus_reclame FROM quetes_journalieres WHERE joueur_id = ? ORDER BY date_quete DESC LIMIT 1',
+        [$uid]
+    )->fetch();
+    $dailyQuests = null;
+    if ($qRow) {
+        $qParsed = json_decode((string)$qRow['quetes_json'], true);
+        $dailyQuests = [
+            'date'         => (string)$qRow['date_quete'],
+            'bonusClaimed' => !empty($qRow['bonus_reclame']),
+            'quests'       => is_array($qParsed['quests'] ?? null) ? $qParsed['quests'] : [],
+        ];
+    }
+
+    // 6. Classes / groupes
+    $classesAll = [];
+    $classesMemberOf = [];
+    if (eq_table_exists('classes_groupes') && eq_table_exists('classes_membres')) {
+        $classesAll = eq_query('SELECT id, nom, code_invitation, niveau_defaut, filiere_defaut FROM classes_groupes WHERE actif = 1 ORDER BY nom ASC')->fetchAll();
+        $classesMemberOf = array_map('intval', eq_query('SELECT classe_id FROM classes_membres WHERE joueur_id = ?', [$uid])->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    return [
+        'account' => [
+            'id'         => $uid,
+            'username'   => (string)$target['username'],
+            'role'       => eq_normalize_role($target['role'] ?? 'eleve'),
+            'statut'     => (string)($target['statut'] ?? 'actif'),
+            'niveau'     => $curNiv,
+            'filiere'    => $curFil,
+            'xp'         => (int)$target['xp'],
+            'coins'      => (int)$target['coins'],
+            'totalScore' => (int)($opts['dash_total_score'] ?? 0),
+            'lastLogin'  => !empty($target['derniere_cnx']) ? date('c', strtotime((string)$target['derniere_cnx'])) : null,
+        ],
+        'inspectNiveau'     => $progNiv,
+        'storedNiveaux'     => array_keys($storedNiveaux),
+        'streakData'        => $streakData,
+        'progressBySubject' => (object)$progressBySubject,
+        'badges'            => array_values(array_unique(array_map('strval', $badges))),
+        'boosters'          => $boosters,
+        'ownedSkins'        => array_values(array_unique(array_map('strval', $ownedSkins))),
+        'equipped'          => [
+            'aura'   => (string)($opts['dash_equippedAura'] ?? $opts['dash_equippedSkin'] ?? 'aurore'),
+            'avatar' => (string)($opts['dash_equippedAvatar'] ?? 'robot'),
+            'title'  => (string)($opts['dash_equippedTitle'] ?? ''),
+            'theme'  => (string)($opts['dash_equippedTheme'] ?? 'default'),
+        ],
+        'adaptiveBuckets'   => (object)$adaptiveBuckets,
+        'attemptsCount'     => $attemptsCount,
+        'dailyQuests'       => $dailyQuests,
+        'classes'           => [
+            'all'      => $classesAll,
+            'memberOf' => $classesMemberOf,
+        ],
+    ];
 }
 
 switch ($action) {
@@ -207,6 +399,304 @@ switch ($action) {
         }
         eq_sync_profil($uid);
         eq_json(['ok' => true, 'stats' => eq_member_row(eq_find_member($target['email']))]);
+        break;
+    }
+
+    case 'get_game_data': {
+        eq_require_admin_api();
+        $target = eq_find_member((string)($in['email'] ?? ''));
+        $inspectNiv = is_string($in['inspectNiveau'] ?? null) ? trim($in['inspectNiveau']) : null;
+        eq_json([
+            'ok'       => true,
+            'gameData' => eq_build_member_game_data($target, $inspectNiv),
+        ]);
+        break;
+    }
+
+    case 'save_game_data': {
+        // SÉCURITÉ / CONFIDENTIALITÉ : modifie UNIQUEMENT la progression, le suivi et l'inventaire jeu.
+        // Aucune donnée personnelle (e-mail, pseudo, mot de passe, rôle) n'est acceptée ni modifiée ici.
+        eq_require_admin_api();
+        $target = eq_find_member((string)($in['email'] ?? ''));
+        $uid = (int)$target['id'];
+        $d = is_array($in['data'] ?? null) ? $in['data'] : [];
+        $pdo = eq_pdo();
+        $now = eq_now();
+
+        $pdo->beginTransaction();
+        try {
+            // 1. Parcours scolaire (niveau / filière)
+            $effectiveNiveau = (string)($target['niveau'] ?: '6eme');
+            if (!empty($d['niveau']) && is_string($d['niveau'])) {
+                $niv = eq_str_sub(trim($d['niveau']), 0, 50);
+                if (preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niv)) {
+                    eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$niv, $uid]);
+                    eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => 'niveau_actuel', 'valeur' => $niv, 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
+                    $effectiveNiveau = $niv;
+                }
+            }
+            if (!empty($d['filiere']) && is_string($d['filiere'])) {
+                $fil = eq_str_sub(strtolower(trim($d['filiere'])), 0, 50);
+                if (preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $fil)) {
+                    eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [$fil, $uid]);
+                    eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => 'filiere_actuelle', 'valeur' => $fil, 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
+                }
+            }
+
+            // 2. Compteurs XP, Pièces & Score total
+            if (array_key_exists('xp', $d)) {
+                $xp = max(0, min(EQ_MAX_XP_TOTAL, (int)$d['xp']));
+                eq_query('UPDATE joueurs SET xp = ? WHERE id = ?', [$xp, $uid]);
+                eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => 'dash_xp', 'valeur' => (string)$xp, 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
+            }
+            if (array_key_exists('coins', $d)) {
+                $coins = max(0, min(EQ_MAX_COINS_TOTAL, (int)$d['coins']));
+                eq_query('UPDATE joueurs SET coins = ? WHERE id = ?', [$coins, $uid]);
+                eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => 'dash_coins', 'valeur' => (string)$coins, 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
+            }
+            if (array_key_exists('totalScore', $d)) {
+                $score = max(0, min(99999999, (int)$d['totalScore']));
+                eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => 'dash_total_score', 'valeur' => (string)$score, 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
+            }
+
+            // 3. Série (Streak) & Combo
+            if (is_array($d['streakData'] ?? null)) {
+                $sd = $d['streakData'];
+                $prevStreakRow = eq_query("SELECT valeur FROM donnees_joueur WHERE joueur_id = ? AND cle = 'streak'", [$uid])->fetchColumn();
+                $prevStreak = is_string($prevStreakRow) ? (json_decode($prevStreakRow, true) ?: []) : [];
+                $sCount = max(0, min(99999, (int)($sd['count'] ?? ($prevStreak['count'] ?? 0))));
+                $sBest = max($sCount, min(99999, (int)($sd['best'] ?? ($prevStreak['best'] ?? $sCount))));
+                $sCombo = max(0, min(99999, (int)($sd['combo'] ?? ($prevStreak['combo'] ?? 0))));
+                $sMaxCombo = max($sCombo, min(99999, (int)($sd['maxCombo'] ?? ($prevStreak['maxCombo'] ?? $sCombo))));
+                $nextStreak = [
+                    'count'          => $sCount,
+                    'best'           => $sBest,
+                    'combo'          => $sCombo,
+                    'maxCombo'       => $sMaxCombo,
+                    'lastPlayedDate' => $prevStreak['lastPlayedDate'] ?? date('Y-m-d'),
+                ];
+                eq_upsert('donnees_joueur', [
+                    'joueur_id'  => $uid,
+                    'cle'        => 'streak',
+                    'valeur'     => (string)json_encode($nextStreak, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'modifie_le' => $now,
+                ], ['joueur_id', 'cle']);
+                eq_query('UPDATE joueurs SET streak = ?, max_streak = ? WHERE id = ?', [$sCount, $sBest, $uid]);
+            }
+
+            // 4. Progression par matière pour le niveau inspecté (table progression + parametres.dash_progress)
+            $inspectNiv = (is_string($d['inspectNiveau'] ?? null) && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', trim($d['inspectNiveau'])))
+                ? trim($d['inspectNiveau'])
+                : $effectiveNiveau;
+            if (is_array($d['subjectProgress'] ?? null)) {
+                $dashProgRaw = eq_query("SELECT valeur FROM parametres WHERE joueur_id = ? AND cle = 'dash_progress'", [$uid])->fetchColumn();
+                $dashProg = is_string($dashProgRaw) ? (json_decode($dashProgRaw, true) ?: []) : [];
+                foreach ($d['subjectProgress'] as $subId => $cfg) {
+                    $subId = trim((string)$subId);
+                    if (!preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $subId) || !is_array($cfg)) {
+                        continue;
+                    }
+                    $completed = max(0, min(EQ_MAX_LEVEL, (int)($cfg['completed'] ?? 0)));
+                    $starsVal = max(1, min(3, (int)($cfg['defaultStars'] ?? 3)));
+                    // Réécrit proprement les niveaux 1..completed (étoiles) + niveau completed+1 débloqué
+                    eq_query('DELETE FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ?', [$uid, $subId, $inspectNiv]);
+                    for ($lv = 1; $lv <= $completed; $lv++) {
+                        eq_upsert('progression', [
+                            'joueur_id'  => $uid,
+                            'matiere'    => $subId,
+                            'niveau'     => $inspectNiv,
+                            'niveau_num' => $lv,
+                            'etoiles'    => $starsVal,
+                            'debloque'   => 1,
+                            'termine_le' => $now,
+                            'modifie_le' => $now,
+                        ], ['joueur_id', 'matiere', 'niveau', 'niveau_num']);
+                    }
+                    if ($completed < EQ_MAX_LEVEL) {
+                        eq_upsert('progression', [
+                            'joueur_id'  => $uid,
+                            'matiere'    => $subId,
+                            'niveau'     => $inspectNiv,
+                            'niveau_num' => $completed + 1,
+                            'etoiles'    => 0,
+                            'debloque'   => 1,
+                            'termine_le' => null,
+                            'modifie_le' => $now,
+                        ], ['joueur_id', 'matiere', 'niveau', 'niveau_num']);
+                    }
+                    if ($inspectNiv === $effectiveNiveau) {
+                        $dashProg[$subId] = $completed;
+                    }
+                }
+                if ($inspectNiv === $effectiveNiveau) {
+                    eq_upsert('parametres', [
+                        'joueur_id'   => $uid,
+                        'cle'         => 'dash_progress',
+                        'valeur'      => (string)json_encode((object)$dashProg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                        'type_valeur' => 'string',
+                        'modifie_le'  => $now,
+                    ], ['joueur_id', 'cle']);
+                }
+            }
+
+            // 5. Succès / Badges
+            if (is_array($d['badges'] ?? null)) {
+                $cleanBadges = array_values(array_unique(array_filter(
+                    array_map('strval', array_filter($d['badges'], 'is_scalar')),
+                    static fn($id) => preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $id) === 1
+                )));
+                eq_upsert('parametres', [
+                    'joueur_id'   => $uid,
+                    'cle'         => 'dash_badges',
+                    'valeur'      => (string)json_encode($cleanBadges, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'type_valeur' => 'string',
+                    'modifie_le'  => $now,
+                ], ['joueur_id', 'cle']);
+            }
+
+            // 6. Boosters consommables
+            if (is_array($d['boosters'] ?? null)) {
+                eq_save_boosters($uid, (string)json_encode($d['boosters']), true);
+            }
+
+            // 7. Articles de boutique possédés & équipements actifs
+            if (is_array($d['ownedSkins'] ?? null)) {
+                $cleanSkins = array_values(array_unique(array_filter(
+                    array_map('strval', array_filter($d['ownedSkins'], 'is_scalar')),
+                    static fn($id) => preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $id) === 1
+                )));
+                eq_upsert('parametres', [
+                    'joueur_id'   => $uid,
+                    'cle'         => 'dash_ownedSkins',
+                    'valeur'      => (string)json_encode($cleanSkins, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'type_valeur' => 'string',
+                    'modifie_le'  => $now,
+                ], ['joueur_id', 'cle']);
+                eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND categorie = 'article'", [$uid]);
+                foreach ($cleanSkins as $sid) {
+                    eq_upsert('inventaire', [
+                        'joueur_id' => $uid,
+                        'item_id'   => $sid,
+                        'categorie' => 'article',
+                        'quantite'  => 1,
+                        'equipe'    => 0,
+                        'obtenu_le' => $now,
+                    ], ['joueur_id', 'item_id'], ['categorie', 'quantite']);
+                }
+            }
+            if (is_array($d['equipped'] ?? null)) {
+                $eqMap = [
+                    'aura'   => 'dash_equippedAura',
+                    'avatar' => 'dash_equippedAvatar',
+                    'title'  => 'dash_equippedTitle',
+                    'theme'  => 'dash_equippedTheme',
+                ];
+                foreach ($eqMap as $k => $optCle) {
+                    if (array_key_exists($k, $d['equipped']) && is_scalar($d['equipped'][$k])) {
+                        $val = trim((string)$d['equipped'][$k]);
+                        if ($val === '' || preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $val)) {
+                            eq_upsert('parametres', [
+                                'joueur_id'   => $uid,
+                                'cle'         => $optCle,
+                                'valeur'      => $val,
+                                'type_valeur' => 'string',
+                                'modifie_le'  => $now,
+                            ], ['joueur_id', 'cle']);
+                            if ($k === 'aura' && $val !== '') {
+                                eq_upsert('parametres', [
+                                    'joueur_id'   => $uid,
+                                    'cle'         => 'dash_equippedSkin',
+                                    'valeur'      => $val,
+                                    'type_valeur' => 'string',
+                                    'modifie_le'  => $now,
+                                ], ['joueur_id', 'cle']);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8. Suivi adaptatif & verrou anti-triche des tentatives
+            if (!empty($d['clearAdaptive'])) {
+                eq_query("DELETE FROM donnees_joueur WHERE joueur_id = ? AND cle = 'adaptive'", [$uid]);
+            } elseif (is_array($d['adaptiveTiers'] ?? null) && !empty($d['adaptiveTiers'])) {
+                $adRaw = eq_query("SELECT valeur FROM donnees_joueur WHERE joueur_id = ? AND cle = 'adaptive'", [$uid])->fetchColumn();
+                $adMap = is_string($adRaw) ? (json_decode($adRaw, true) ?: []) : [];
+                foreach ($d['adaptiveTiers'] as $bKey => $tier) {
+                    $bKey = trim((string)$bKey);
+                    $tier = trim((string)$tier);
+                    if ($bKey === '' || strlen($bKey) > 120 || !in_array($tier, ['remediation', 'standard', 'approfondissement'], true)) {
+                        continue;
+                    }
+                    if (!isset($adMap[$bKey]) || !is_array($adMap[$bKey])) {
+                        $adMap[$bKey] = ['tier' => $tier, 'seenSignatures' => [], 'recentQuestions' => [], 'recentResults' => [], 'streak' => 0];
+                    } else {
+                        $adMap[$bKey]['tier'] = $tier;
+                    }
+                }
+                eq_upsert('donnees_joueur', [
+                    'joueur_id'  => $uid,
+                    'cle'        => 'adaptive',
+                    'valeur'     => (string)json_encode($adMap, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'modifie_le' => $now,
+                ], ['joueur_id', 'cle']);
+            }
+            if (!empty($d['clearAttempts'])) {
+                eq_query("DELETE FROM donnees_joueur WHERE joueur_id = ? AND cle = 'attempts'", [$uid]);
+            }
+
+            // 9. Quêtes du jour
+            $qAction = is_string($d['questsAction'] ?? null) ? $d['questsAction'] : '';
+            if ($qAction === 'reset_today') {
+                eq_query('DELETE FROM quetes_journalieres WHERE joueur_id = ?', [$uid]);
+            } elseif ($qAction === 'complete_all') {
+                $qRow = eq_query('SELECT id, quetes_json FROM quetes_journalieres WHERE joueur_id = ? ORDER BY date_quete DESC LIMIT 1', [$uid])->fetch();
+                if ($qRow) {
+                    $qObj = json_decode((string)$qRow['quetes_json'], true);
+                    if (is_array($qObj) && is_array($qObj['quests'] ?? null)) {
+                        foreach ($qObj['quests'] as &$qi) {
+                            if (is_array($qi) && isset($qi['target'])) {
+                                $qi['progress'] = (int)$qi['target'];
+                            }
+                        }
+                        unset($qi);
+                        eq_query(
+                            'UPDATE quetes_journalieres SET quetes_json = ?, modifie_le = ? WHERE id = ?',
+                            [(string)json_encode($qObj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $now, (int)$qRow['id']]
+                        );
+                    }
+                }
+            }
+
+            // 10. Appartenance aux classes / groupes
+            if (is_array($d['classIds'] ?? null) && eq_table_exists('classes_groupes') && eq_table_exists('classes_membres')) {
+                $cleanClassIds = array_values(array_unique(array_filter(array_map('intval', $d['classIds']), static fn($id) => $id > 0)));
+                eq_query('DELETE FROM classes_membres WHERE joueur_id = ?', [$uid]);
+                foreach ($cleanClassIds as $cid) {
+                    $existsCls = eq_query('SELECT 1 FROM classes_groupes WHERE id = ? AND actif = 1', [$cid])->fetchColumn();
+                    if ($existsCls) {
+                        eq_query('INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)', [$cid, $uid, $now]);
+                    }
+                }
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[EDUQUEST members save_game_data] ' . $e->getMessage());
+            eq_fail('Impossible d\'enregistrer les données de progression.', 500);
+        }
+
+        eq_sync_profil($uid);
+        eq_append_server_audit($me ? $me['email'] : 'admin', 'member_game_data', 'Modification progression & suivi du compte #' . $uid);
+        $freshTarget = eq_find_member($target['email']);
+        eq_json([
+            'ok'       => true,
+            'stats'    => eq_member_row($freshTarget),
+            'gameData' => eq_build_member_game_data($freshTarget, $inspectNiv),
+        ]);
         break;
     }
 
