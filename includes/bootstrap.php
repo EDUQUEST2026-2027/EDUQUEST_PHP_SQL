@@ -235,6 +235,19 @@ function eq_db_ready(): bool
     return $ready;
 }
 
+/** Normalise un rôle utilisateur parmi 'eleve', 'enseignant' et 'admin'. */
+function eq_normalize_role(mixed $role): string
+{
+    $r = strtolower(trim((string)$role));
+    if ($r === 'admin') {
+        return 'admin';
+    }
+    if ($r === 'enseignant') {
+        return 'enseignant';
+    }
+    return 'eleve';
+}
+
 /** Utilisateur connecté (ligne de la table joueurs) ou null. */
 function eq_current_user(): ?array
 {
@@ -245,11 +258,19 @@ function eq_current_user(): ?array
     if (empty($_SESSION['uid']) || !eq_db_ready()) {
         return null;
     }
+    $hasStatusCols = eq_column_exists('joueurs', 'statut');
+    $cols = $hasStatusCols
+        ? 'id, email, username, role, statut, motif_suspension, doit_changer_mdp, niveau, filiere, xp, coins, password_hash'
+        : 'id, email, username, role, niveau, filiere, xp, coins, password_hash';
     $row = eq_query(
-        'SELECT id, email, username, role, niveau, filiere, xp, coins, password_hash FROM joueurs WHERE id = ?',
+        "SELECT {$cols} FROM joueurs WHERE id = ?",
         [(int)$_SESSION['uid']]
     )->fetch();
     if (!$row) {
+        unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        return null;
+    }
+    if ($hasStatusCols && (($row['statut'] ?? 'actif') === 'suspendu')) {
         unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
         return null;
     }
@@ -263,7 +284,10 @@ function eq_current_user(): ?array
         unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
         return null;
     }
-    $row['role'] = $row['role'] === 'admin' ? 'admin' : 'eleve';
+    $row['role'] = eq_normalize_role($row['role'] ?? 'eleve');
+    $row['statut'] = (string)($row['statut'] ?? 'actif');
+    $row['motif_suspension'] = $row['motif_suspension'] ?? null;
+    $row['doit_changer_mdp'] = !empty($row['doit_changer_mdp']);
     $GLOBALS['eq_user_cache'] = $row;
     return $row;
 }
@@ -286,10 +310,11 @@ function eq_public_user(?array $user): ?array
         return null;
     }
     return [
-        'id'       => (int)$user['id'],
-        'email'    => $user['email'],
-        'username' => $user['username'],
-        'role'     => $user['role'] === 'admin' ? 'admin' : 'eleve',
+        'id'                 => (int)$user['id'],
+        'email'              => $user['email'],
+        'username'           => $user['username'],
+        'role'               => eq_normalize_role($user['role'] ?? 'eleve'),
+        'mustChangePassword' => !empty($user['doit_changer_mdp']),
     ];
 }
 
@@ -390,7 +415,67 @@ function eq_is_admin(?array $user = null): bool
 function eq_has_admin_role(?array $user = null): bool
 {
     $user = $user ?? eq_current_user();
-    return (bool)($user && $user['role'] === 'admin');
+    return (bool)($user && eq_normalize_role($user['role'] ?? '') === 'admin');
+}
+
+/** Enseignant connecté et actif (rôle intermédiaire pédagogique). */
+function eq_is_teacher(?array $user = null): bool
+{
+    $user = $user ?? eq_current_user();
+    return (bool)($user && eq_normalize_role($user['role'] ?? '') === 'enseignant');
+}
+
+/** Personnel pédagogique ou administrateur (admin validé ou enseignant actif). */
+function eq_is_staff(?array $user = null): bool
+{
+    $user = $user ?? eq_current_user();
+    if (!$user) {
+        return false;
+    }
+    return eq_is_admin($user) || eq_is_teacher($user);
+}
+
+/**
+ * Contrôle de capacité RBAC côté serveur.
+ * - `admin` : accès complet à toutes les capacités.
+ * - `enseignant` : accès aux capacités pédagogiques (matières, questions, signalements,
+ *   statistiques, classes/groupes, aperçu élève, consultation élèves).
+ *
+ * @param string     $capability Nom de la capacité
+ * @param array|null $user       Utilisateur courant (optionnel)
+ * @return bool
+ */
+function eq_user_can(string $capability, ?array $user = null): bool
+{
+    $user = $user ?? eq_current_user();
+    if (!$user) {
+        return false;
+    }
+    if (eq_is_admin($user)) {
+        return true;
+    }
+    if (!eq_is_teacher($user)) {
+        return false;
+    }
+    static $teacherCaps = [
+        'subjects.manage'  => true,
+        'questions.manage' => true,
+        'reports.manage'   => true,
+        'analytics.view'   => true,
+        'classes.manage'   => true,
+        'students.view'    => true,
+    ];
+    return !empty($teacherCaps[$capability]);
+}
+
+/** Exige une capacité RBAC sur une route API ou répond immédiatement en HTTP 403. */
+function eq_require_capability(string $capability): array
+{
+    $user = eq_current_user();
+    if (!$user || !eq_user_can($capability, $user)) {
+        eq_fail('Accès non autorisé pour votre rôle.', 403);
+    }
+    return $user;
 }
 
 /* ---------------------------------------------------------------------------

@@ -1697,7 +1697,18 @@ const AdminStore = (() => {
         if (sqlSubjects) {
             // Priorité #1 : catalogue SQL `matieres_config` (ordre, visibilité, soft-delete push-safe)
             const rawById = new Map(rawList.map(r => [r.id, r]));
-            result = sqlSubjects.map(sqlSub => {
+            const customIds = new Set((data.subjects.customs || []).map(c => c.id));
+            result = sqlSubjects.filter(sqlSub => {
+                if (!sqlSub || !sqlSub.id) return false;
+                if (sqlSub.deleted) return false;
+                const ov = data.subjects.overrides[sqlSub.id];
+                if (ov && (ov.deleted || ov._deleted)) return false;
+                // Exclut les matières personnalisées orphelines supprimées dans l'admin
+                if (sqlSub.isCustom && !rawById.has(sqlSub.id) && !customIds.has(sqlSub.id)) {
+                    return false;
+                }
+                return true;
+            }).map(sqlSub => {
                 const raw = rawById.get(sqlSub.id) || null;
                 const rule = SUBJECT_DEFAULT_RULES[sqlSub.id];
                 const out = raw ? _clone(raw) : { id: sqlSub.id, lessons: [] };
@@ -1736,7 +1747,10 @@ const AdminStore = (() => {
             });
         } else {
             // Mode secours JS : matières intégrées + règles par défaut
-            result = rawList.map(raw => {
+            result = rawList.filter(raw => {
+                const ov = data.subjects.overrides[raw.id];
+                return !(ov && (ov.deleted || ov._deleted));
+            }).map(raw => {
                 const rule = SUBJECT_DEFAULT_RULES[raw.id];
                 const out = _clone(raw);
                 if (rule) {
@@ -2001,6 +2015,13 @@ const AdminStore = (() => {
         const idx = data.subjects.customs.findIndex(c => c.id === id);
         if (idx === -1) return { ok: false, error: 'Matière personnalisée introuvable.' };
         data.subjects.customs.splice(idx, 1);
+        if (data.subjects.overrides && Object.prototype.hasOwnProperty.call(data.subjects.overrides, id)) {
+            delete data.subjects.overrides[id];
+        }
+        // Purge immédiatement le miroir mémoire du catalogue SQL pour la session en cours
+        if (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.catalog && Array.isArray(window.EDUQUEST_SERVER.catalog.subjects)) {
+            window.EDUQUEST_SERVER.catalog.subjects = window.EDUQUEST_SERVER.catalog.subjects.filter(s => !s || s.id !== id);
+        }
         _save();
         return { ok: true };
     }

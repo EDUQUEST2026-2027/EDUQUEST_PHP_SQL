@@ -1149,9 +1149,14 @@ function eq_catalog_sync_from_admin_data(array $adminData): void
                         $sets[] = 'description = ?';
                         $params[] = eq_str_sub(trim($ov['desc']), 0, 1000);
                     }
-                    if ($hasV3Cols && array_key_exists('deleted', $ov)) {
-                        $sets[] = 'supprime = ?';
-                        $params[] = !empty($ov['deleted']) ? 1 : 0;
+                    if (array_key_exists('deleted', $ov)) {
+                        if ($hasV3Cols) {
+                            $sets[] = 'supprime = ?';
+                            $params[] = !empty($ov['deleted']) ? 1 : 0;
+                        }
+                        if (!empty($ov['deleted']) && !array_key_exists('enabled', $ov)) {
+                            $sets[] = 'active = 0';
+                        }
                     }
                     $params[] = $id;
                     eq_query('UPDATE matieres_config SET ' . implode(', ', $sets) . ' WHERE id = ?', $params);
@@ -1159,13 +1164,33 @@ function eq_catalog_sync_from_admin_data(array $adminData): void
             }
 
             if (isset($adminData['subjects']['customs']) && is_array($adminData['subjects']['customs'])) {
+                $presentCustomIds = [];
                 foreach ($adminData['subjects']['customs'] as $idx => $c) {
                     if (!is_array($c) || empty($c['id'])) {
                         continue;
                     }
                     $c['isCustom'] = true;
                     $c['order'] = 200 + (int)$idx;
-                    eq_catalog_save_subject($c);
+                    if (eq_catalog_save_subject($c)) {
+                        $presentCustomIds[] = (string)$c['id'];
+                    }
+                }
+                // Supprime logiquement (et désactive) toute matière personnalisée retirée par l'admin
+                $hasSupprime = eq_column_exists('matieres_config', 'supprime');
+                $softDeleteSet = $hasSupprime
+                    ? ($hasV3Cols ? 'supprime = 1, active = 0, modifie_par_admin = 1, modifie_le = ?' : 'supprime = 1, active = 0, modifie_le = ?')
+                    : 'active = 0, modifie_le = ?';
+                if ($presentCustomIds) {
+                    $ph = implode(', ', array_fill(0, count($presentCustomIds), '?'));
+                    eq_query(
+                        "UPDATE matieres_config SET {$softDeleteSet} WHERE est_custom = 1 AND id NOT IN ($ph)",
+                        array_merge([$now], $presentCustomIds)
+                    );
+                } else {
+                    eq_query(
+                        "UPDATE matieres_config SET {$softDeleteSet} WHERE est_custom = 1",
+                        [$now]
+                    );
                 }
             }
         }
@@ -1231,6 +1256,48 @@ function eq_catalog_sync_from_admin_data(array $adminData): void
  * @param string $scope   Portée du catalogue ('minimal'|'menu'|'full')
  * @return array<string, mixed>
  */
+/**
+ * Retourne les événements planifiés actuellement actifs (`NOW() BETWEEN date_debut AND date_fin`).
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function eq_catalog_get_active_events(): array
+{
+    return eq_catalog_cached('active_events', static function (): array {
+        if (!eq_table_exists('evenements_config')) {
+            return [];
+        }
+        try {
+            $now = eq_now();
+            $rows = eq_query(
+                'SELECT id, titre, description, date_debut, date_fin, xp_mult, coins_mult, matiere_id, filieres_json
+                 FROM evenements_config
+                 WHERE actif = 1 AND date_debut <= ? AND date_fin >= ?
+                 ORDER BY xp_mult DESC, coins_mult DESC, id DESC',
+                [$now, $now]
+            )->fetchAll();
+            $out = [];
+            foreach ($rows as $r) {
+                $fils = !empty($r['filieres_json']) ? json_decode((string)$r['filieres_json'], true) : [];
+                $out[] = [
+                    'id'          => (int)$r['id'],
+                    'titre'       => (string)$r['titre'],
+                    'description' => (string)($r['description'] ?? ''),
+                    'dateDebut'   => (string)$r['date_debut'],
+                    'dateFin'     => (string)$r['date_fin'],
+                    'xpMult'      => max(1.0, min(3.0, (float)$r['xp_mult'])),
+                    'coinsMult'   => max(1.0, min(3.0, (float)$r['coins_mult'])),
+                    'matiereId'   => $r['matiere_id'] !== null ? (string)$r['matiere_id'] : '',
+                    'filieres'    => is_array($fils) ? array_values($fils) : [],
+                ];
+            }
+            return $out;
+        } catch (Throwable $e) {
+            return [];
+        }
+    });
+}
+
 function eq_catalog_public_payload(bool $isAdmin = false, string $scope = 'full'): array
 {
     if ($scope === 'minimal') {
@@ -1242,11 +1309,12 @@ function eq_catalog_public_payload(bool $isAdmin = false, string $scope = 'full'
     }
     if ($scope === 'menu') {
         return [
-            'source'     => 'sql',
-            'scope'      => 'menu',
-            'levels'     => eq_catalog_get_levels(false),
-            'filieres'   => eq_catalog_get_filieres(false),
-            'siteConfig' => eq_catalog_get_site_config(),
+            'source'       => 'sql',
+            'scope'        => 'menu',
+            'levels'       => eq_catalog_get_levels(false),
+            'filieres'     => eq_catalog_get_filieres(false),
+            'siteConfig'   => eq_catalog_get_site_config(),
+            'activeEvents' => eq_catalog_get_active_events(),
         ];
     }
     $ai = eq_catalog_get_ai_config(false, $isAdmin);
@@ -1259,6 +1327,7 @@ function eq_catalog_public_payload(bool $isAdmin = false, string $scope = 'full'
         'badges'                 => eq_catalog_get_badges(false),
         'gameRules'              => eq_catalog_get_rules(true),
         'siteConfig'             => eq_catalog_get_site_config(),
+        'activeEvents'           => eq_catalog_get_active_events(),
         'sqlOnlyQuestions'       => !empty($ai['sqlOnlyQuestions']),
         'autoSaveGeneratedToSql' => !array_key_exists('autoSaveGeneratedToSql', $ai) || !empty($ai['autoSaveGeneratedToSql']),
     ];

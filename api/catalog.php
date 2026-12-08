@@ -408,6 +408,271 @@ switch ($action) {
         break;
     }
 
+    case 'list_trash': {
+        $items = [];
+        $sources = [
+            'level'   => ['table' => 'niveaux_config',  'labelCol' => 'label'],
+            'filiere' => ['table' => 'filieres_config', 'labelCol' => 'label'],
+            'subject' => ['table' => 'matieres_config', 'labelCol' => 'nom'],
+            'badge'   => ['table' => 'succes_config',   'labelCol' => 'nom'],
+        ];
+        foreach ($sources as $type => $cfg) {
+            $tbl = $cfg['table'];
+            if (!eq_table_exists($tbl) || !eq_column_exists($tbl, 'supprime')) {
+                continue;
+            }
+            $lbl = $cfg['labelCol'];
+            $hasMod = eq_column_exists($tbl, 'modifie_le');
+            $sql = "SELECT id, `{$lbl}` AS label" . ($hasMod ? ', modifie_le' : '') . " FROM `{$tbl}` WHERE supprime = 1 ORDER BY " . ($hasMod ? 'modifie_le DESC, ' : '') . 'id ASC';
+            try {
+                foreach (eq_query($sql)->fetchAll() as $row) {
+                    $items[] = [
+                        'type'      => $type,
+                        'id'        => (string)$row['id'],
+                        'label'     => (string)($row['label'] ?? $row['id']),
+                        'updatedAt' => $hasMod ? ($row['modifie_le'] ?? null) : null,
+                    ];
+                }
+            } catch (Throwable $e) {
+                // Ignore table non migrée
+            }
+        }
+        eq_json(['ok' => true, 'items' => $items, 'total' => count($items)]);
+        break;
+    }
+
+    case 'restore_item': {
+        $type = trim((string)($in['type'] ?? ''));
+        $id = trim((string)($in['id'] ?? ''));
+        $map = [
+            'level'   => ['table' => 'niveaux_config',  'activeCol' => 'actif'],
+            'filiere' => ['table' => 'filieres_config', 'activeCol' => 'actif'],
+            'subject' => ['table' => 'matieres_config', 'activeCol' => 'active'],
+            'badge'   => ['table' => 'succes_config',   'activeCol' => 'actif'],
+        ];
+        if (!isset($map[$type]) || !preg_match('/^[a-zA-Z0-9_-]{1,80}$/', $id)) {
+            eq_fail('Paramètres de restauration invalides.', 400);
+        }
+        $tbl = $map[$type]['table'];
+        $actCol = $map[$type]['activeCol'];
+        if (!eq_table_exists($tbl) || !eq_column_exists($tbl, 'supprime')) {
+            eq_fail('Table non compatible avec la corbeille.', 400);
+        }
+        $sets = ['supprime = 0', "`{$actCol}` = 1"];
+        $params = [];
+        if (eq_column_exists($tbl, 'modifie_par_admin')) {
+            $sets[] = 'modifie_par_admin = 1';
+        }
+        if (eq_column_exists($tbl, 'modifie_le')) {
+            $sets[] = 'modifie_le = ?';
+            $params[] = eq_now();
+        }
+        $params[] = $id;
+        eq_query("UPDATE `{$tbl}` SET " . implode(', ', $sets) . ' WHERE id = ?', $params);
+        eq_catalog_reset_cache();
+        eq_log_audit_event($adminEmail, 'trash_restore', "Élément restauré ({$type}) : {$id}", "{$tbl}:{$id}");
+        eq_json(['ok' => true, 'type' => $type, 'id' => $id, 'pushSafe' => eq_catalog_push_safe_stats()]);
+        break;
+    }
+
+    case 'purge_item': {
+        $type = trim((string)($in['type'] ?? ''));
+        $id = trim((string)($in['id'] ?? ''));
+        $tables = [
+            'level'   => 'niveaux_config',
+            'filiere' => 'filieres_config',
+            'subject' => 'matieres_config',
+            'badge'   => 'succes_config',
+        ];
+        if (!isset($tables[$type]) || !preg_match('/^[a-zA-Z0-9_-]{1,80}$/', $id)) {
+            eq_fail('Paramètres de purge invalides.', 400);
+        }
+        $tbl = $tables[$type];
+        if (!eq_table_exists($tbl) || !eq_column_exists($tbl, 'supprime')) {
+            eq_fail('Table non compatible avec la corbeille.', 400);
+        }
+        $st = eq_query("DELETE FROM `{$tbl}` WHERE id = ? AND supprime = 1", [$id]);
+        if ($st->rowCount() === 0) {
+            eq_fail('Élément absent de la corbeille.', 404);
+        }
+        eq_catalog_reset_cache();
+        eq_log_audit_event($adminEmail, 'trash_purge', "Purge définitive ({$type}) : {$id}", "{$tbl}:{$id}");
+        eq_json(['ok' => true, 'type' => $type, 'id' => $id, 'pushSafe' => eq_catalog_push_safe_stats()]);
+        break;
+    }
+
+    case 'export_snapshot': {
+        $snapshot = [
+            'schemaVersion' => '3.1',
+            'appVersion'    => EQ_VERSION,
+            'exportedAt'    => eq_now(),
+            'exportedBy'    => $adminEmail,
+            'levels'        => eq_catalog_get_levels(false),
+            'filieres'      => eq_catalog_get_filieres(false),
+            'subjects'      => eq_catalog_get_subjects(false),
+            'badges'        => eq_catalog_get_badges(false),
+            'rules'         => eq_catalog_get_rules(false),
+            'siteConfig'    => eq_catalog_get_site_config(),
+        ];
+        eq_log_audit_event($adminEmail, 'snapshot_export', 'Export instantané JSON de la configuration (sans secrets)', 'catalog');
+        eq_json(['ok' => true, 'snapshot' => $snapshot]);
+        break;
+    }
+
+    case 'import_snapshot': {
+        $snap = is_array($in['snapshot'] ?? null) ? $in['snapshot'] : null;
+        if (!$snap || !is_array($snap)) {
+            eq_fail('Fichier snapshot JSON invalide.', 400);
+        }
+        $counts = ['levels' => 0, 'filieres' => 0, 'subjects' => 0, 'badges' => 0, 'rules' => 0, 'siteConfig' => 0];
+        if (!empty($snap['levels']) && is_array($snap['levels'])) {
+            foreach ($snap['levels'] as $lvl) {
+                if (is_array($lvl) && eq_catalog_save_level($lvl)) {
+                    $counts['levels']++;
+                }
+            }
+        }
+        if (!empty($snap['filieres']) && is_array($snap['filieres'])) {
+            foreach ($snap['filieres'] as $fil) {
+                if (is_array($fil) && eq_catalog_save_filiere($fil)) {
+                    $counts['filieres']++;
+                }
+            }
+        }
+        if (!empty($snap['subjects']) && is_array($snap['subjects'])) {
+            foreach ($snap['subjects'] as $sub) {
+                if (is_array($sub) && eq_catalog_save_subject($sub)) {
+                    $counts['subjects']++;
+                }
+            }
+        }
+        if (!empty($snap['badges']) && is_array($snap['badges'])) {
+            foreach ($snap['badges'] as $b) {
+                if (is_array($b) && eq_catalog_save_badge($b, true)) {
+                    $counts['badges']++;
+                }
+            }
+        }
+        if (!empty($snap['rules']) && is_array($snap['rules'])) {
+            foreach ($snap['rules'] as $r) {
+                if (!is_array($r)) {
+                    continue;
+                }
+                $k = trim((string)($r['key'] ?? $r['cle'] ?? ''));
+                if ($k !== '' && (array_key_exists('value', $r) || array_key_exists('valeur', $r))) {
+                    $v = array_key_exists('value', $r) ? $r['value'] : $r['valeur'];
+                    if (eq_catalog_save_rule($k, $v, (string)($r['category'] ?? 'gameplay'), (string)($r['description'] ?? ''), !array_key_exists('active', $r) || !empty($r['active']), true)) {
+                        $counts['rules']++;
+                    }
+                }
+            }
+        }
+        if (!empty($snap['siteConfig']) && is_array($snap['siteConfig'])) {
+            // Exclut toute clé sensible éventuelle
+            $safeSite = array_diff_key($snap['siteConfig'], array_flip(['pinHash', 'n8nAuthToken', 'apiKey', 'password']));
+            if ($safeSite && eq_catalog_save_site_config($safeSite)) {
+                $counts['siteConfig'] = count($safeSite);
+            }
+        }
+        eq_catalog_reset_cache();
+        eq_log_audit_event(
+            $adminEmail,
+            'snapshot_import',
+            "Restauration snapshot : {$counts['levels']} niv., {$counts['filieres']} fil., {$counts['subjects']} mat., {$counts['badges']} succès, {$counts['rules']} règles",
+            'catalog'
+        );
+        eq_json(['ok' => true, 'counts' => $counts, 'pushSafe' => eq_catalog_push_safe_stats()]);
+        break;
+    }
+
+    case 'list_events': {
+        if (!eq_table_exists('evenements_config')) {
+            eq_json(['ok' => true, 'items' => [], 'needsMigration' => true]);
+        }
+        $rows = eq_query('SELECT * FROM evenements_config ORDER BY date_debut DESC, id DESC LIMIT 100')->fetchAll();
+        $items = array_map(static function (array $r): array {
+            $fils = !empty($r['filieres_json']) ? json_decode((string)$r['filieres_json'], true) : [];
+            return [
+                'id'          => (int)$r['id'],
+                'titre'       => (string)$r['titre'],
+                'description' => (string)($r['description'] ?? ''),
+                'dateDebut'   => (string)$r['date_debut'],
+                'dateFin'     => (string)$r['date_fin'],
+                'xpMult'      => (float)$r['xp_mult'],
+                'coinsMult'   => (float)$r['coins_mult'],
+                'matiereId'   => $r['matiere_id'] !== null ? (string)$r['matiere_id'] : '',
+                'filieres'    => is_array($fils) ? array_values($fils) : [],
+                'actif'       => !empty($r['actif']),
+            ];
+        }, $rows);
+        eq_json(['ok' => true, 'items' => $items]);
+        break;
+    }
+
+    case 'save_event': {
+        if (!eq_table_exists('evenements_config')) {
+            eq_fail('Table evenements_config manquante. Lancez la migration SQL dans Système & SQL.', 400);
+        }
+        $ev = is_array($in['event'] ?? null) ? $in['event'] : $in;
+        $id = (int)($ev['id'] ?? 0);
+        $titre = eq_str_sub(trim((string)($ev['titre'] ?? '')), 0, 120);
+        $desc = eq_str_sub(trim((string)($ev['description'] ?? '')), 0, 255);
+        $debut = str_replace('T', ' ', trim((string)($ev['dateDebut'] ?? $ev['date_debut'] ?? '')));
+        $fin = str_replace('T', ' ', trim((string)($ev['dateFin'] ?? $ev['date_fin'] ?? '')));
+        if (strlen($debut) === 16) {
+            $debut .= ':00';
+        }
+        if (strlen($fin) === 16) {
+            $fin .= ':00';
+        }
+        if ($titre === '' || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $debut) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $fin)) {
+            eq_fail('Titre et dates de début/fin valides requis.', 400);
+        }
+        if (strtotime($fin) <= strtotime($debut)) {
+            eq_fail('La date de fin doit être postérieure à la date de début.', 400);
+        }
+        $xpMult = max(1.0, min(3.0, round((float)($ev['xpMult'] ?? $ev['xp_mult'] ?? 1.0), 2)));
+        $coinsMult = max(1.0, min(3.0, round((float)($ev['coinsMult'] ?? $ev['coins_mult'] ?? 1.0), 2)));
+        $matId = trim((string)($ev['matiereId'] ?? $ev['matiere_id'] ?? ''));
+        if ($matId !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,60}$/', $matId)) {
+            $matId = '';
+        }
+        $fils = is_array($ev['filieres'] ?? null) ? array_values(array_filter(array_map('strval', $ev['filieres']))) : [];
+        $actif = !array_key_exists('actif', $ev) || !empty($ev['actif']);
+        $now = eq_now();
+        if ($id > 0) {
+            eq_query(
+                'UPDATE evenements_config SET titre = ?, description = ?, date_debut = ?, date_fin = ?, xp_mult = ?, coins_mult = ?, matiere_id = ?, filieres_json = ?, actif = ?, modifie_par_admin = 1, modifie_le = ? WHERE id = ?',
+                [$titre, $desc ?: null, $debut, $fin, $xpMult, $coinsMult, $matId !== '' ? $matId : null, json_encode($fils, JSON_UNESCAPED_UNICODE), $actif ? 1 : 0, $now, $id]
+            );
+        } else {
+            eq_query(
+                'INSERT INTO evenements_config (titre, description, date_debut, date_fin, xp_mult, coins_mult, matiere_id, filieres_json, actif, modifie_par_admin, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+                [$titre, $desc ?: null, $debut, $fin, $xpMult, $coinsMult, $matId !== '' ? $matId : null, json_encode($fils, JSON_UNESCAPED_UNICODE), $actif ? 1 : 0, $now, $now]
+            );
+            $id = (int)eq_pdo()->lastInsertId();
+        }
+        eq_catalog_reset_cache();
+        eq_log_audit_event($adminEmail, 'event_saved', "Événement planifié : {$titre} (XP ×{$xpMult}, Pièces ×{$coinsMult})", 'evenements_config:' . $id);
+        eq_json(['ok' => true, 'id' => $id]);
+        break;
+    }
+
+    case 'delete_event': {
+        if (!eq_table_exists('evenements_config')) {
+            eq_fail('Table evenements_config absente.', 404);
+        }
+        $id = (int)($in['id'] ?? 0);
+        if ($id <= 0) {
+            eq_fail('Identifiant événement invalide.', 400);
+        }
+        eq_query('DELETE FROM evenements_config WHERE id = ?', [$id]);
+        eq_catalog_reset_cache();
+        eq_log_audit_event($adminEmail, 'event_deleted', 'Suppression événement #' . $id, 'evenements_config:' . $id);
+        eq_json(['ok' => true, 'id' => $id]);
+        break;
+    }
+
     default:
         eq_fail('Action inconnue.', 400);
 }

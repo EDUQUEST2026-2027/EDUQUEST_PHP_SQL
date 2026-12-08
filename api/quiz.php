@@ -105,6 +105,34 @@ switch ($action) {
         break;
     }
 
+    case 'report_question': {
+        if (!eq_db_ready() || !eq_table_exists('signalements_questions')) {
+            eq_fail('Le signalement est momentanément indisponible (migration SQL requise).', 503);
+        }
+        if (eq_counter_hit('eq_report:' . $rlId, 3600) > 15) {
+            eq_fail('Trop de signalements envoyés cette heure-ci. Réessayez plus tard.', 429);
+        }
+        $matiereId = eq_str_sub(trim((string)($in['matiereId'] ?? $in['matiere'] ?? '')), 0, 60);
+        $niveau = eq_str_sub(trim((string)($in['niveau'] ?? $in['level'] ?? '')), 0, 50);
+        $extrait = eq_str_sub(trim((string)($in['questionText'] ?? $in['enonce'] ?? '')), 0, 300);
+        $motif = trim((string)($in['motif'] ?? 'erreur_reponse'));
+        $allowedMotifs = ['erreur_reponse', 'faute', 'hors_programme', 'bug_affichage', 'autre'];
+        if (!in_array($motif, $allowedMotifs, true)) {
+            $motif = 'autre';
+        }
+        $commentaire = eq_str_sub(trim((string)($in['commentaire'] ?? '')), 0, 600);
+        $questionId = isset($in['questionId']) && (int)$in['questionId'] > 0 ? (int)$in['questionId'] : null;
+        if ($matiereId === '' || $extrait === '') {
+            eq_fail('Informations de question insuffisantes pour le signalement.', 400);
+        }
+        eq_query(
+            'INSERT INTO signalements_questions (question_id, matiere_id, niveau, question_extrait, motif, commentaire, joueur_id, statut, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$questionId, $matiereId, $niveau ?: null, $extrait, $motif, $commentaire ?: null, $user ? (int)$user['id'] : null, 'ouvert', eq_now()]
+        );
+        eq_json(['ok' => true, 'message' => 'Signalement enregistré. Merci pour ton aide !']);
+        break;
+    }
+
     default:
         eq_fail('Action inconnue.', 400);
 }

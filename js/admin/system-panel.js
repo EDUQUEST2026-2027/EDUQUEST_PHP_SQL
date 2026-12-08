@@ -160,6 +160,9 @@
         importOverwrite: false,
         importResult: null,
         generatedSql: '',
+        trashItems: [],
+        trashLoaded: false,
+        snapshotResult: null,
     };
 
     const PUSH_SAFE_LABELS = {
@@ -411,11 +414,106 @@
                         </table>
                     </div>`}
             </div>
+
+            <div class="adm-card" style="margin-top:16px;">
+                <div class="adm-toolbar">
+                    <h3 style="margin:0;">🗑️ Corbeille &amp; Restauration 1 clic (${state.trashItems.length})</h3>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-right" data-sys-act="load_trash" ${state.busyAction ? 'disabled' : ''}>↻ Actualiser la corbeille</button>
+                </div>
+                <p class="adm-hint">
+                    Les niveaux, filières, matières et succès supprimés dans l'admin sont archivés en suppression logique (<code>supprime = 1</code>) : restaurez-les ici en 1 clic sans passer par phpMyAdmin.
+                </p>
+                ${state.trashItems.length === 0
+                    ? '<div class="adm-note ok" style="margin-top:10px;">Aucun élément dans la corbeille.</div>'
+                    : `<div class="adm-table-wrap" style="margin-top:10px;">
+                        <table class="adm-table">
+                            <thead><tr><th>Type</th><th>ID</th><th>Nom</th><th>Modifié le</th><th>Actions</th></tr></thead>
+                            <tbody>
+                                ${state.trashItems.map(it => {
+                                    const typeLbl = { level: 'Niveau', filiere: 'Filière', subject: 'Matière', badge: 'Succès' }[it.type] || it.type;
+                                    return `<tr>
+                                        <td><span class="adm-badge">${api.esc(typeLbl)}</span></td>
+                                        <td><code>${api.esc(it.id)}</code></td>
+                                        <td><b>${api.esc(it.label)}</b></td>
+                                        <td>${api.esc(api.fmtDate(it.updatedAt))}</td>
+                                        <td style="white-space:nowrap;">
+                                            <button type="button" class="adm-ico-btn" data-trash-restore="${api.esc(it.type)}|${api.esc(it.id)}">♻️ Restaurer</button>
+                                            <button type="button" class="adm-ico-btn danger" data-trash-purge="${api.esc(it.type)}|${api.esc(it.id)}" title="Purger définitivement">🗑</button>
+                                        </td>
+                                    </tr>`;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>`}
+            </div>
+
+            <div class="adm-card" style="margin-top:16px;">
+                <div class="adm-toolbar">
+                    <h3 style="margin:0;">💾 Sauvegarde &amp; Restauration de la configuration (Snapshot JSON)</h3>
+                    <button type="button" class="adm-btn adm-btn-ok adm-right" data-sys-act="export_snapshot" ${state.busyAction ? 'disabled' : ''}>⬇ Télécharger un instantané JSON</button>
+                </div>
+                <p class="adm-hint">
+                    Exporte niveaux, filières, matières, succès, règles de jeu et réglages site dans un fichier JSON daté (les clés API, jetons n8n, mots de passe et codes PIN sont <b>strictement exclus</b>).
+                </p>
+                <div class="adm-toolbar" style="margin-top:10px;">
+                    <label class="adm-btn adm-btn-ghost" style="cursor:pointer;">
+                        📂 Importer un snapshot JSON…
+                        <input type="file" id="admSnapshotFile" accept=".json,application/json" style="display:none;">
+                    </label>
+                </div>
+                ${state.snapshotResult ? `<div class="adm-note ${state.snapshotResult.ok ? 'ok' : 'warn'}" style="margin-top:10px;">${api.esc(state.snapshotResult.message)}</div>` : ''}
+            </div>
         `;
 
         root.querySelectorAll('[data-sys-act]').forEach(btn => {
             btn.addEventListener('click', () => handleAction(btn.getAttribute('data-sys-act')));
         });
+        root.querySelectorAll('[data-trash-restore]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const [type, id] = String(btn.getAttribute('data-trash-restore') || '').split('|');
+                handleTrashAction('restore_item', type, id);
+            });
+        });
+        root.querySelectorAll('[data-trash-purge]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const [type, id] = String(btn.getAttribute('data-trash-purge') || '').split('|');
+                handleTrashAction('purge_item', type, id);
+            });
+        });
+        const snapFile = document.getElementById('admSnapshotFile');
+        if (snapFile) {
+            snapFile.addEventListener('change', () => {
+                const file = snapFile.files && snapFile.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = async () => {
+                    try {
+                        const parsed = JSON.parse(String(reader.result || ''));
+                        const snap = parsed && parsed.snapshot ? parsed.snapshot : parsed;
+                        if (!snap || typeof snap !== 'object') throw new Error('Format JSON invalide.');
+                        const summary = `${(snap.levels || []).length} niveau(x), ${(snap.filieres || []).length} filière(s), ${(snap.subjects || []).length} matière(s), ${(snap.badges || []).length} succès, ${(snap.rules || []).length} règle(s)`;
+                        if (!confirm(`Restaurer cet instantané (${summary}) dans MySQL ?`)) return;
+                        state.busyAction = 'import_snapshot';
+                        render();
+                        const res = await window.EduAdminApi.post('catalog.php', { action: 'import_snapshot', snapshot: snap });
+                        const c = res.counts || {};
+                        state.snapshotResult = {
+                            ok: true,
+                            message: `✓ Snapshot restauré : ${c.levels || 0} niveaux, ${c.filieres || 0} filières, ${c.subjects || 0} matières, ${c.badges || 0} succès, ${c.rules || 0} règles, ${c.siteConfig || 0} réglages site.`,
+                        };
+                        window.EduAdminApi.toast('Instantané restauré avec succès ✔', 'ok');
+                        await loadStatus();
+                    } catch (err) {
+                        state.snapshotResult = { ok: false, message: '⚠️ ' + ((err && err.message) || 'Import snapshot impossible.') };
+                        window.EduAdminApi.toast(state.snapshotResult.message, 'err');
+                    } finally {
+                        state.busyAction = '';
+                        render();
+                    }
+                };
+                reader.readAsText(file, 'utf-8');
+            });
+        }
 
         const kindSel = document.getElementById('admJsImpKind');
         if (kindSel) {
@@ -458,6 +556,13 @@
             const data = await window.EduAdminApi.post('catalog.php', { action: 'status' });
             state.status = data;
             state.loaded = true;
+            try {
+                const tr = await window.EduAdminApi.post('catalog.php', { action: 'list_trash' });
+                state.trashItems = Array.isArray(tr.items) ? tr.items : [];
+                state.trashLoaded = true;
+            } catch (_) {
+                state.trashItems = [];
+            }
         } catch (err) {
             state.error = (err && err.message) ? err.message : 'Impossible de contacter api/catalog.php.';
         } finally {
@@ -466,10 +571,48 @@
         }
     }
 
+    async function handleTrashAction(action, type, id) {
+        const api = window.EduAdminApi;
+        if (!type || !id) return;
+        if (action === 'purge_item' && !confirm(`Purger définitivement « ${id} » de la base SQL ? Cette action est irréversible.`)) {
+            return;
+        }
+        state.busyAction = action;
+        render();
+        try {
+            await api.post('catalog.php', { action, type, id });
+            api.toast(action === 'restore_item' ? `« ${id} » restauré ✔` : `« ${id} » purgé définitivement ✔`, 'ok');
+            await loadStatus();
+        } catch (err) {
+            api.toast((err && err.message) || 'Action corbeille impossible.', 'err');
+        } finally {
+            state.busyAction = '';
+            render();
+        }
+    }
+
     async function handleAction(act) {
         const api = window.EduAdminApi;
-        if (act === 'refresh') {
+        if (act === 'refresh' || act === 'load_trash') {
             await loadStatus();
+            return;
+        }
+        if (act === 'export_snapshot') {
+            state.busyAction = 'export_snapshot';
+            render();
+            try {
+                const res = await api.post('catalog.php', { action: 'export_snapshot' });
+                const d = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+                api.downloadText(`eduquest-snapshot-${d}.json`, JSON.stringify(res.snapshot, null, 2), 'application/json;charset=utf-8');
+                state.snapshotResult = { ok: true, message: '✓ Instantané JSON téléchargé (secrets exclus).' };
+                api.toast('Snapshot JSON téléchargé ✔', 'ok');
+            } catch (err) {
+                state.snapshotResult = { ok: false, message: '⚠️ ' + ((err && err.message) || 'Export impossible.') };
+                api.toast(state.snapshotResult.message, 'err');
+            } finally {
+                state.busyAction = '';
+                render();
+            }
             return;
         }
         if (act === 'migrate') {

@@ -69,15 +69,16 @@ function eq_auth_success(int $uid, string $event = 'login'): void
         eq_append_server_audit($email, 'login_ok', 'Connexion administrateur (serveur)');
     }
     eq_json([
-        'ok'          => true,
-        'csrf'        => $csrf,
-        'user'        => eq_public_user($user),
-        'username'    => $user ? $user['username'] : '',
-        'role'        => $role,
-        'pinRequired' => $pinRequired,
-        'state'       => eq_build_state($user),
-        'gate'        => eq_gate_public_config((bool)($user && eq_is_admin($user))),
-        'generatedAt' => eq_ms(),
+        'ok'                 => true,
+        'csrf'               => $csrf,
+        'user'               => eq_public_user($user),
+        'username'           => $user ? $user['username'] : '',
+        'role'               => $role,
+        'pinRequired'        => $pinRequired,
+        'mustChangePassword' => (bool)($user && !empty($user['doit_changer_mdp'])),
+        'state'              => eq_build_state($user),
+        'gate'               => eq_gate_public_config((bool)($user && eq_is_admin($user))),
+        'generatedAt'        => eq_ms(),
     ]);
 }
 
@@ -148,8 +149,10 @@ switch ($action) {
         // « mot de passe correct mais portail fermé »), sauf compte administrateur ou session testeur.
         $gateBlocksStudents = eq_gate_is_enabled() && !eq_gate_is_tester_unlocked();
 
+        $hasStatusCols = eq_column_exists('joueurs', 'statut');
+        $loginCols = $hasStatusCols ? 'id, role, statut, motif_suspension, password_hash' : 'id, role, password_hash';
         $row = $email !== ''
-            ? eq_query('SELECT id, role, password_hash FROM joueurs WHERE email = ?', [$email])->fetch()
+            ? eq_query("SELECT {$loginCols} FROM joueurs WHERE email = ?", [$email])->fetch()
             : false;
 
         $needsRehash = false;
@@ -191,6 +194,19 @@ switch ($action) {
             }
             usleep(300000);
             eq_fail('Email ou mot de passe incorrect.', 401);
+        }
+
+        if ($hasStatusCols && (($row['statut'] ?? 'actif') === 'suspendu')) {
+            eq_log_auth_event($isAdminRow ? 'login_admin' : 'login_eleve', false, [
+                'email'  => $email,
+                'role'   => (string)$row['role'],
+                'reason' => 'account_suspended',
+            ]);
+            $reason = trim((string)($row['motif_suspension'] ?? ''));
+            $msg = $reason !== ''
+                ? 'Ce compte est temporairement suspendu : ' . $reason
+                : 'Ce compte est temporairement suspendu. Contactez un administrateur.';
+            eq_fail($msg, 403, ['suspended' => true]);
         }
 
         // Mot de passe saisi en clair dans phpMyAdmin ou ancien algorithme → haché en bcrypt
@@ -343,7 +359,11 @@ switch ($action) {
             if (!$storedRow || !eq_check_password($currentPw, (string)$storedRow['password_hash'], $rehash)) {
                 eq_fail('Mot de passe actuel requis et valide pour modifier le mot de passe.', 401);
             }
-            eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$user['id']]);
+            if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
+                eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 0 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$user['id']]);
+            } else {
+                eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$user['id']]);
+            }
             // Invalide les autres sessions du compte (empreinte du hash) et renouvelle celle-ci
             session_regenerate_id(true);
             unset($_SESSION['pwfp']);

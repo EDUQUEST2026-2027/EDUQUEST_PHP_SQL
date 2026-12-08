@@ -361,6 +361,9 @@
         { id: 'filieres', icon: 'compass', label: 'Filières' },
         { id: 'subjects', icon: 'book', label: 'Matières & leçons' },
         { id: 'questions_sql', icon: 'clipboard', label: 'Banque SQL & n8n' },
+        { id: 'analytics', icon: 'chart', label: 'Suivi & Stats' },
+        { id: 'classes', icon: 'school', label: 'Classes & Groupes' },
+        { id: 'events', icon: 'sparkle', label: 'Événements' },
         { id: 'badges', icon: 'trophy', label: 'Succès' },
         { id: 'shop', icon: 'shop', label: 'Boutique' },
         { id: 'rewards', icon: 'gift', label: 'Récompenses & Quêtes' },
@@ -370,6 +373,17 @@
         { id: 'settings', icon: 'settings', label: 'Réglages' },
         { id: 'system_sql', icon: 'bolt', label: 'Système & SQL' },
     ];
+
+    const TEACHER_ALLOWED_TABS = new Set(['subjects', 'questions_sql', 'analytics', 'classes']);
+
+    function isTeacherOnly() {
+        const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
+        return Boolean(me && me.role === 'enseignant');
+    }
+
+    function getVisibleTabs() {
+        return isTeacherOnly() ? TABS.filter(t => TEACHER_ALLOWED_TABS.has(t.id)) : TABS;
+    }
 
     /* ============================== PORTAIL D'ACCÈS PRIVÉ (MODE TESTS) ============================== */
 
@@ -561,6 +575,11 @@
 
     function renderPanel() {
         const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
+        const visibleTabs = getVisibleTabs();
+        if (!visibleTabs.some(t => t.id === S.tab)) {
+            S.tab = visibleTabs[0] ? visibleTabs[0].id : 'subjects';
+        }
+        const teacherMode = isTeacherOnly();
         app.innerHTML = `
             <div class="adm-stats" id="admStats">
                 <div class="adm-stat"><b>…</b><span>Comptes</span></div>
@@ -570,15 +589,16 @@
                 <div class="adm-stat"><b>…</b><span>Boutique</span></div>
                 <div class="adm-stat"><b>…</b><span>Succès</span></div>
             </div>
-            <div id="admGateBarWrap">${renderSiteGateBar()}</div>
+            ${teacherMode ? '<div class="adm-note ok" style="margin-bottom:12px;">🎓 <b>Espace Enseignant</b> — Vous disposez des droits pédagogiques (Matières, Banque SQL, Suivi &amp; Stats, Classes).</div>' : `<div id="admGateBarWrap">${renderSiteGateBar()}</div>`}
             <div class="adm-tabs" role="tablist">
-                ${TABS.map(t => `
+                ${visibleTabs.map(t => `
                     <button type="button" role="tab" aria-selected="${S.tab === t.id ? 'true' : 'false'}" class="adm-tab${S.tab === t.id ? ' active' : ''}" onclick="ADM.tab('${t.id}')">${ico(t.icon, 16)} ${t.label}</button>`).join('')}
+                <button type="button" class="adm-tab" onclick="ADM.openStudentPreview()" title="Prévisualiser ce que voit un élève selon sa classe et sa filière">👁️ Vue élève</button>
                 <button type="button" class="adm-tab" style="margin-left:auto;" onclick="ADM.lockPanel()" title="Verrouiller immédiatement l'accès au panneau sans déconnecter le jeu">🔒 Verrouiller</button>
-                <button type="button" class="adm-tab adm-tab-logout" onclick="ADM.logout()" title="Déconnecter ${esc(me && me.username ? me.username : 'l\'administrateur')}">${ico('exit', 15)} Déconnexion</button>
+                <button type="button" class="adm-tab adm-tab-logout" onclick="ADM.logout()" title="Déconnecter ${esc(me && me.username ? me.username : 'l\'utilisateur')}">${ico('exit', 15)} Déconnexion</button>
             </div>
             <div id="admTab">${renderTab()}</div>
-            <div id="admModalWrap">${S.testModalQuestion ? renderTestModal() : ''}</div>
+            <div id="admModalWrap">${S.testModalQuestion ? renderTestModal() : ''}${S.studentPreview ? renderStudentPreviewModal() : ''}</div>
             <p class="adm-hint" style="margin-top:18px; text-align:center;">
                 Rechargez la page du jeu (F5) pour voir vos modifications appliquées.<br>
                 <a href="credits.php" target="_blank" rel="noopener noreferrer">Crédits &amp; Équipe</a> ·
@@ -588,9 +608,70 @@
         mountActiveExternalTab();
     }
 
+    function renderStudentPreviewModal() {
+        const levels = (typeof AdminStore !== 'undefined' && AdminStore.getLevels) ? AdminStore.getLevels() : [];
+        const niv = (S.studentPreview && S.studentPreview.niveau) || (levels[0] ? levels[0].id : '6eme');
+        const isFilUsed = typeof AdminStore !== 'undefined' && AdminStore.isFiliereApplicable && AdminStore.isFiliereApplicable(niv);
+        const filieres = (isFilUsed && AdminStore.getFilieresForNiveau) ? AdminStore.getFilieresForNiveau(niv) : [];
+        const fil = isFilUsed
+            ? (AdminStore.resolveFiliereForNiveau ? AdminStore.resolveFiliereForNiveau((S.studentPreview && S.studentPreview.filiere) || 'generale', niv) : 'generale')
+            : 'generale';
+        const allSubs = (typeof AdminStore !== 'undefined' && AdminStore.applyOverrides && AdminStore.getDefaultSubjects)
+            ? AdminStore.applyOverrides(AdminStore.getDefaultSubjects())
+            : [];
+        const visibleSubs = allSubs.filter(s => typeof AdminStore.isSubjectAllowedForNiveau === 'function'
+            ? AdminStore.isSubjectAllowedForNiveau(s, niv, fil)
+            : (s.enabled !== false));
+        const allBadges = (typeof AdminStore !== 'undefined' && AdminStore.getBadges) ? AdminStore.getBadges() : [];
+        const visibleBadges = allBadges.filter(b => typeof AdminStore.isBadgeRelevantFor === 'function'
+            ? AdminStore.isBadgeRelevantFor(b, niv, fil)
+            : true);
+
+        return `<div class="adm-modal-backdrop" onclick="if(event.target===this)ADM.closeStudentPreview()">
+            <div class="adm-modal-card" style="width:min(760px,100%);">
+                <div class="adm-modal-header">
+                    <h3 class="adm-modal-title" style="margin:0;">👁️ Prévisualisation « Vue Élève »</h3>
+                    <button type="button" class="adm-ico-btn" onclick="ADM.closeStudentPreview()">✕</button>
+                </div>
+                <div class="adm-grid-2" style="margin-bottom:14px;">
+                    <div class="adm-field"><label>Classe simulée</label>
+                        <select class="adm-select" onchange="ADM.updateStudentPreview(this.value, null)">
+                            ${levels.map(l => `<option value="${esc(l.id)}"${l.id === niv ? ' selected' : ''}>${esc(l.label || l.id)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="adm-field"><label>Filière simulée</label>
+                        ${isFilUsed ? `<select class="adm-select" onchange="ADM.updateStudentPreview(null, this.value)">
+                            ${filieres.map(f => `<option value="${esc(f.id)}"${f.id === fil ? ' selected' : ''}>${esc(f.shortLabel || f.label || f.id)}</option>`).join('')}
+                        </select>` : '<div class="adm-note" style="margin:0;">Collège — tronc commun sans filière</div>'}
+                    </div>
+                </div>
+                <div class="adm-stats" style="margin-bottom:12px;">
+                    <div class="adm-stat"><b>${visibleSubs.length}</b><span>Matières visibles</span></div>
+                    <div class="adm-stat"><b>${visibleBadges.length}</b><span>Succès visibles</span></div>
+                </div>
+                <h4 style="margin:10px 0 6px; color:var(--gold-soft);">Matières affichées sur le tableau de bord élève :</h4>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+                    ${visibleSubs.map(s => {
+                        const isSpec = isFilUsed && AdminStore.isSubjectSpecialtyForFiliere && AdminStore.isSubjectSpecialtyForFiliere(s, fil);
+                        return `<span class="adm-badge${isSpec ? ' adm-badge-ok' : ''}" style="${isSpec ? 'border:1px solid var(--gold); color:#ffd166;' : ''}">${isSpec ? '★ ' : ''}${esc(s.name)}</span>`;
+                    }).join('') || '<span class="adm-hint">Aucune matière active pour ce parcours.</span>'}
+                </div>
+                <div style="text-align:right;">
+                    <button type="button" class="adm-btn" onclick="ADM.closeStudentPreview()">Fermer l'aperçu</button>
+                </div>
+            </div>
+        </div>`;
+    }
+
     function mountActiveExternalTab() {
         if (S.tab === 'questions_sql' && window.EduAdminQuestionsPanel && typeof window.EduAdminQuestionsPanel.mount === 'function') {
             window.EduAdminQuestionsPanel.mount();
+        } else if (S.tab === 'analytics' && window.EduAdminAnalyticsPanel && typeof window.EduAdminAnalyticsPanel.mount === 'function') {
+            window.EduAdminAnalyticsPanel.mount();
+        } else if (S.tab === 'classes' && window.EduAdminClassesPanel && typeof window.EduAdminClassesPanel.mount === 'function') {
+            window.EduAdminClassesPanel.mount();
+        } else if (S.tab === 'events' && window.EduAdminEventsPanel && typeof window.EduAdminEventsPanel.mount === 'function') {
+            window.EduAdminEventsPanel.mount();
         } else if (S.tab === 'logs_security' && window.EduAdminLogsPanel && typeof window.EduAdminLogsPanel.mount === 'function') {
             window.EduAdminLogsPanel.mount();
         } else if (S.tab === 'system_sql' && window.EduAdminSystemPanel && typeof window.EduAdminSystemPanel.mount === 'function') {
@@ -599,10 +680,16 @@
     }
 
     function renderTab() {
+        if (isTeacherOnly() && !TEACHER_ALLOWED_TABS.has(S.tab)) {
+            return '<div class="adm-card"><div class="adm-note warn">Cet onglet est réservé aux administrateurs.</div></div>';
+        }
         if (S.tab === 'levels') return renderLevels();
         if (S.tab === 'filieres') return renderFilieres();
         if (S.tab === 'subjects') return renderSubjects();
         if (S.tab === 'questions_sql') return window.EduAdminQuestionsPanel ? window.EduAdminQuestionsPanel.renderShell() : '<div class="adm-note warn">Module Banque SQL indisponible.</div>';
+        if (S.tab === 'analytics') return window.EduAdminAnalyticsPanel ? window.EduAdminAnalyticsPanel.renderShell() : '<div class="adm-note warn">Module Suivi & Stats indisponible.</div>';
+        if (S.tab === 'classes') return window.EduAdminClassesPanel ? window.EduAdminClassesPanel.renderShell() : '<div class="adm-note warn">Module Classes & Groupes indisponible.</div>';
+        if (S.tab === 'events') return window.EduAdminEventsPanel ? window.EduAdminEventsPanel.renderShell() : '<div class="adm-note warn">Module Événements indisponible.</div>';
         if (S.tab === 'badges') return renderBadges();
         if (S.tab === 'shop') return renderShop();
         if (S.tab === 'rewards') return renderRewards();
@@ -2151,10 +2238,11 @@
             const curFil = filApplicable && typeof AdminStore.resolveFiliereForNiveau === 'function'
                 ? AdminStore.resolveFiliereForNiveau(m.filiere || 'generale', curNiv)
                 : (m.filiere || 'generale');
+            const isSuspended = m.statut === 'suspendu';
             return `
-                <tr>
+                <tr${isSuspended ? ' style="opacity:0.72;"' : ''}>
                     <td>
-                        <b>${esc(m.username)}</b> ${isMe ? '<span class="adm-badge adm-badge-you">vous</span>' : ''}
+                        <b>${esc(m.username)}</b> ${isMe ? '<span class="adm-badge adm-badge-you">vous</span>' : ''} ${isSuspended ? '<span class="adm-badge" style="background:rgba(239,68,68,0.2);color:#fca5a5;">⏸ Suspendu</span>' : ''}
                         <div style="font-size:0.78rem; color:var(--muted);">${esc(m.email)}</div>
                     </td>
                     <td>
@@ -2175,7 +2263,8 @@
                     <td>
                         <select class="adm-select adm-member-inline-select" ${isMe ? 'disabled title="Vous ne pouvez pas changer votre propre rôle"' : ''}
                             data-email="${esc(m.email)}" onchange="ADM.setRole(this.dataset.email, this.value)">
-                            <option value="eleve"${m.role !== 'admin' ? ' selected' : ''}>Élève</option>
+                            <option value="eleve"${m.role === 'eleve' || !m.role ? ' selected' : ''}>Élève</option>
+                            <option value="enseignant"${m.role === 'enseignant' ? ' selected' : ''}>Enseignant</option>
                             <option value="admin"${m.role === 'admin' ? ' selected' : ''}>Administrateur</option>
                         </select>
                     </td>
@@ -2184,6 +2273,8 @@
                             <button type="button" class="adm-ico-btn" title="Offrir +100 pièces & +50 XP" data-email="${esc(m.email)}" onclick="ADM.bonusMember(this.dataset.email)">${ico('gift', 14, 'gold')}</button>
                             <button type="button" class="adm-ico-btn" title="Changer le pseudo" data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.renameMember(this.dataset.email, this.dataset.name)">${ico('edit', 14)}</button>
                             <button type="button" class="adm-ico-btn" title="Réinitialiser le mot de passe" data-email="${esc(m.email)}" onclick="ADM.resetPass(this.dataset.email)">${ico('key', 14, 'cyan')}</button>
+                            <button type="button" class="adm-ico-btn" title="Générer un mot de passe temporaire (usage unique)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" onclick="ADM.issueTempPassword(this.dataset.email)">🎫</button>
+                            <button type="button" class="adm-ico-btn" title="${isSuspended ? 'Réactiver le compte' : 'Suspendre temporairement le compte'}" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-susp="${isSuspended ? '0' : '1'}" onclick="ADM.toggleSuspendMember(this.dataset.email, this.dataset.susp === '1')">${isSuspended ? '▶' : '⏸'}</button>
                             <button type="button" class="adm-ico-btn" title="Réinitialiser la progression" data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.resetMemberProgress(this.dataset.email, this.dataset.name)">${ico('refresh', 14)}</button>
                             <button type="button" class="adm-ico-btn danger" title="Supprimer le compte" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.deleteMember(this.dataset.email, this.dataset.name)">${ico('close', 14, 'danger')}</button>
                         </div>
@@ -2193,9 +2284,9 @@
 
         return `
             <div class="adm-card">
-                <h2>👥 Membres <small>${S.members.length} compte(s) — pilotage classe, filière &amp; progression</small></h2>
+                <h2>👥 Membres <small>${S.members.length} compte(s) — pilotage classe, filière, rôles &amp; suspension</small></h2>
                 <div class="adm-note">
-                    Les comptes permettent aux élèves de se connecter sur cet appareil (modale Se Connecter). Pilotez ici directement la <b>classe</b>, la <b>filière</b>, le <b>rôle</b>, les <b>récompenses</b> et la <b>progression</b> de chaque élève.
+                    Pilotez ici la <b>classe</b>, la <b>filière</b>, le <b>rôle</b> (Élève, Enseignant, Administrateur), la <b>suspension temporaire</b>, les <b>mots de passe temporaires</b> et le <b>passage d'année</b>.
                 </div>
                 <div class="adm-card" style="border-color:rgba(200,168,75,.35);">
                     <h3 style="font-family:'Cinzel',serif; font-size:14px; color:var(--gold-soft); margin-bottom:10px;">➕ Créer un compte</h3>
@@ -2204,13 +2295,22 @@
                             <div class="adm-field"><label>E-mail</label><input class="adm-input" id="admNewEmail" type="email" placeholder="eleve@ecole.fr"></div>
                             <div class="adm-field"><label>Pseudo</label><input class="adm-input" id="admNewPseudo" placeholder="Camille"></div>
                             <div class="adm-field"><label>Mot de passe (6 min.)</label><input class="adm-input" id="admNewPass" type="password"></div>
-                            <div class="adm-field" style="max-width:150px;"><label>Rôle</label>
+                            <div class="adm-field" style="max-width:170px;"><label>Rôle</label>
                                 <select class="adm-select" id="admNewRole">
                                     <option value="eleve">Élève</option>
+                                    <option value="enseignant">Enseignant</option>
                                     <option value="admin">Administrateur</option>
                                 </select></div>
                         </div>
                         <div><button type="button" class="adm-btn" onclick="ADM.addMember()">Créer le compte</button></div>
+                    </div>
+                </div>
+                <div class="adm-card" style="margin-top:12px;">
+                    <h3 style="font-family:'Cinzel',serif; font-size:14px; color:var(--cyan); margin-bottom:10px;">🎓 Passage de classe en fin d'année (par lot)</h3>
+                    <div class="adm-grid-3">
+                        <select class="adm-select" id="admPromoFrom">${levels.map(l => `<option value="${esc(l.id)}">Depuis : ${esc(l.label)}</option>`).join('')}</select>
+                        <select class="adm-select" id="admPromoTo">${levels.map((l, idx) => `<option value="${esc(l.id)}"${idx === 1 ? ' selected' : ''}>Vers : ${esc(l.label)}</option>`).join('')}</select>
+                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.promoteLevelBatch()">Promouvoir tous les élèves</button>
                     </div>
                 </div>
                 <div class="adm-table-wrap" style="margin-top:14px;">
@@ -2866,15 +2966,19 @@
                 setError('admLoginErr', (r.error || 'Connexion impossible.') + (st ? ` (${left} tentative(s) restante(s))` : ''));
                 return;
             }
-            const verified = DB.verifyAdminSession ? DB.verifyAdminSession() : { ok: Boolean(DB.getCurrentUser() && DB.getCurrentUser().role === 'admin') };
+            const loggedUser = DB.getCurrentUser ? DB.getCurrentUser() : null;
+            const isTeacherLogin = Boolean(loggedUser && loggedUser.role === 'enseignant');
+            const verified = isTeacherLogin
+                ? { ok: true }
+                : (DB.verifyAdminSession ? DB.verifyAdminSession() : { ok: Boolean(loggedUser && loggedUser.role === 'admin') });
             if (!verified.ok) {
                 await DB.logout();
                 const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
                 if (st && st.locked) { renderGate(); return; }
-                setError('admLoginErr', 'Ce compte n\'est pas administrateur (rôle « admin » requis).');
+                setError('admLoginErr', 'Ce compte n\'est ni administrateur ni enseignant.');
                 return;
             }
-            if (DB.getAdminSecurityConfig && DB.getAdminSecurityConfig().pinEnabled) {
+            if (!isTeacherLogin && DB.getAdminSecurityConfig && DB.getAdminSecurityConfig().pinEnabled) {
                 const pinCheck = await DB.verifyAdminPin(pin);
                 if (!pinCheck.ok) {
                     await DB.logout();
@@ -3853,13 +3957,30 @@
             }
         },
 
+        /* ----- Prévisualisation Vue Élève ----- */
+        openStudentPreview() {
+            const levels = (typeof AdminStore !== 'undefined' && AdminStore.getLevels) ? AdminStore.getLevels() : [];
+            S.studentPreview = { niveau: levels[0] ? levels[0].id : '6eme', filiere: 'generale' };
+            render();
+        },
+        updateStudentPreview(niv, fil) {
+            if (!S.studentPreview) S.studentPreview = { niveau: '6eme', filiere: 'generale' };
+            if (niv !== null) S.studentPreview.niveau = niv;
+            if (fil !== null) S.studentPreview.filiere = fil;
+            render();
+        },
+        closeStudentPreview() {
+            S.studentPreview = null;
+            render();
+        },
+
         /* ----- Membres ----- */
         async addMember() {
             const email = (document.getElementById('admNewEmail') || {}).value || '';
             const pseudo = (document.getElementById('admNewPseudo') || {}).value || '';
             const pass = (document.getElementById('admNewPass') || {}).value || '';
             const role = (document.getElementById('admNewRole') || {}).value || 'eleve';
-            if (role === 'admin' && DB.validateAdminPassword) {
+            if ((role === 'admin' || role === 'enseignant') && DB.validateAdminPassword) {
                 const pwCheck = DB.validateAdminPassword(pass);
                 if (!pwCheck.ok) { toast(pwCheck.error, 'err'); return; }
             }
@@ -3950,6 +4071,55 @@
             else {
                 if (DB.appendAdminAudit) DB.appendAdminAudit('password_reset', `Mot de passe réinitialisé pour ${email}`);
                 toast('Mot de passe réinitialisé ✔', 'ok');
+            }
+        },
+        async toggleSuspendMember(email, suspend) {
+            const api = window.EduAdminApi;
+            if (!api || !api.isSqlMode()) { toast('La suspension nécessite le mode SQL.', 'err'); return; }
+            let reason = '';
+            if (suspend) {
+                const r = prompt(`Motif de suspension temporaire pour ${email} (optionnel) :`, '');
+                if (r === null) return;
+                reason = r.trim();
+            }
+            try {
+                await api.post('members.php', { action: 'suspend', email, suspend, reason });
+                toast(suspend ? `Compte ${email} suspendu ✔` : `Compte ${email} réactivé ✔`, 'ok');
+                await refreshMembers();
+                renderTabContent();
+            } catch (err) {
+                toast((err && err.message) || 'Action impossible.', 'err');
+            }
+        },
+        async issueTempPassword(email) {
+            const api = window.EduAdminApi;
+            if (!api || !api.isSqlMode()) { toast('Nécessite le mode SQL.', 'err'); return; }
+            if (!confirm(`Générer un mot de passe temporaire à usage unique pour ${email} ?`)) return;
+            try {
+                const res = await api.post('members.php', { action: 'reset_temp_password', email });
+                prompt(`Mot de passe temporaire généré pour ${email} (copiez-le maintenant, il ne sera plus affiché) :`, res.tempPassword || '');
+                toast('Mot de passe temporaire généré ✔', 'ok');
+            } catch (err) {
+                toast((err && err.message) || 'Génération impossible.', 'err');
+            }
+        },
+        async promoteLevelBatch() {
+            const api = window.EduAdminApi;
+            if (!api || !api.isSqlMode()) { toast('Le passage d\'année nécessite le mode SQL.', 'err'); return; }
+            const fromNiveau = (document.getElementById('admPromoFrom') || {}).value || '';
+            const toNiveau = (document.getElementById('admPromoTo') || {}).value || '';
+            if (!fromNiveau || !toNiveau || fromNiveau === toNiveau) {
+                toast('Choisissez deux niveaux différents.', 'err');
+                return;
+            }
+            if (!confirm(`Passer TOUS les élèves de « ${fromNiveau} » vers « ${toNiveau} » ?`)) return;
+            try {
+                const res = await api.post('members.php', { action: 'promote_batch', fromNiveau, toNiveau });
+                toast(`${res.promoted || 0} élève(s) promu(s) vers ${toNiveau} ✔`, 'ok');
+                await refreshMembers();
+                renderTabContent();
+            } catch (err) {
+                toast((err && err.message) || 'Promotion impossible.', 'err');
             }
         },
         async deleteMember(email, username) {
@@ -5136,9 +5306,16 @@
 
         if (typeof DB !== 'undefined' && DB.useApi) {
             const curApiUser = DB.getCurrentUser();
-            if (!curApiUser || curApiUser.role !== 'admin') {
+            if (!curApiUser || (curApiUser.role !== 'admin' && curApiUser.role !== 'enseignant')) {
                 S.authed = false;
                 renderApiNotice();
+                return;
+            }
+            if (curApiUser.role === 'enseignant') {
+                S.authed = true;
+                S.hasAnyAdmin = true;
+                if (!TEACHER_ALLOWED_TABS.has(S.tab)) S.tab = 'analytics';
+                render();
                 return;
             }
         }

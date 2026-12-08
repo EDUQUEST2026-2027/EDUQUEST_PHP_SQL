@@ -65,7 +65,7 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
     <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
     <script src="js/quiz-engine.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/quiz-timer.js?v=<?= eq_e(EQ_VERSION) ?>"></script>

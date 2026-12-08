@@ -42,6 +42,10 @@
         genResult: null,
         importResult: null,
         importProgress: '',
+        reports: [],
+        reportsOpenCount: 0,
+        reportsFilter: 'ouvert',
+        fileImportResult: null,
     };
 
     function getApi() {
@@ -645,6 +649,62 @@
                     </div>
                 </div>
             </div>
+
+            <div class="adm-card" style="margin-top:16px;">
+                <div class="adm-toolbar">
+                    <h3 style="margin:0;">📂 Import / Export Tableur (CSV &amp; JSON)</h3>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-left:auto;">
+                        <button type="button" class="adm-btn adm-btn-ghost" data-q-act="export_csv" ${state.busy ? 'disabled' : ''}>⬇ Exporter CSV</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-q-act="export_json" ${state.busy ? 'disabled' : ''}>⬇ Exporter JSON</button>
+                        <label class="adm-btn adm-btn-ok" style="cursor:pointer;">
+                            ⬆ Importer CSV / JSON
+                            <input type="file" id="admQImportFile" accept=".csv,.json,text/csv,application/json" style="display:none;">
+                        </label>
+                    </div>
+                </div>
+                <p class="adm-hint">
+                    Format CSV accepté (séparateur <code>;</code>) : <code>matiere;level;filiere;type;enonce;options;reponse;explication;indice;chapitre;difficulte</code> (séparez les options QCM par <code> | </code>). Déduplication SHA-1 automatique.
+                </p>
+                ${state.fileImportResult ? `<div class="adm-note ${state.fileImportResult.ok ? 'ok' : 'warn'}" style="margin-top:8px;">${api.esc(state.fileImportResult.message)}</div>` : ''}
+            </div>
+
+            <div class="adm-card" style="margin-top:16px;">
+                <div class="adm-toolbar">
+                    <h3 style="margin:0;">🚩 Signalements élèves ${state.reportsOpenCount > 0 ? `<span class="adm-badge" style="background:rgba(239,68,68,0.22); color:#fca5a5; border:1px solid rgba(239,68,68,0.5);">${state.reportsOpenCount} ouvert(s)</span>` : ''}</h3>
+                    <div style="display:flex; gap:6px; margin-left:auto; flex-wrap:wrap;">
+                        <button type="button" class="adm-btn ${state.reportsFilter === 'ouvert' ? '' : 'adm-btn-ghost'}" data-q-act="reports_open">Ouverts</button>
+                        <button type="button" class="adm-btn ${state.reportsFilter === 'all' ? '' : 'adm-btn-ghost'}" data-q-act="reports_all">Tous</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-q-act="reports_refresh">↻</button>
+                    </div>
+                </div>
+                ${state.reports.length === 0
+                    ? '<div class="adm-note ok" style="margin-top:8px;">Aucun signalement pour ce filtre.</div>'
+                    : `<div class="adm-table-wrap" style="margin-top:10px;">
+                        <table class="adm-table">
+                            <thead><tr><th>Date</th><th>Matière / Niv.</th><th>Motif &amp; Extrait</th><th>Élève</th><th>Statut</th><th>Actions</th></tr></thead>
+                            <tbody>
+                                ${state.reports.map(r => `<tr>
+                                    <td><small>${api.esc(api.fmtDate(r.cree_le))}</small></td>
+                                    <td><b>${api.esc(r.matiere_id)}</b><br><small>${api.esc(r.niveau || '—')}${r.question_id ? ' · #' + api.esc(r.question_id) : ''}</small></td>
+                                    <td style="max-width:300px;">
+                                        <span class="adm-badge">${api.esc(r.motif)}</span>
+                                        <div style="margin-top:4px;">${api.esc(String(r.question_extrait || '').slice(0, 140))}</div>
+                                        ${r.commentaire ? `<small class="adm-hint">« ${api.esc(r.commentaire)} »</small>` : ''}
+                                    </td>
+                                    <td><small>${api.esc(r.joueur_nom || 'Invité')}</small></td>
+                                    <td><span class="adm-badge">${api.esc(r.statut)}</span></td>
+                                    <td style="white-space:nowrap;">
+                                        ${r.statut === 'ouvert' ? `
+                                            <button type="button" class="adm-ico-btn" data-rep-res="${api.esc(r.id)}|corrige|0" title="Marquer corrigé">✓</button>
+                                            ${r.question_id ? `<button type="button" class="adm-ico-btn danger" data-rep-res="${api.esc(r.id)}|corrige|1" title="Désactiver la question SQL et clore">⏸</button>` : ''}
+                                            <button type="button" class="adm-ico-btn" data-rep-res="${api.esc(r.id)}|ignore|0" title="Ignorer">✕</button>
+                                        ` : '<small class="adm-hint">Traité</small>'}
+                                    </td>
+                                </tr>`).join('')}
+                            </tbody>
+                        </table>
+                    </div>`}
+            </div>
         `;
 
         bindEvents(root);
@@ -695,6 +755,141 @@
             searchInput.addEventListener('keydown', ev => {
                 if (ev.key === 'Enter') handleAction('apply_filters');
             });
+        }
+
+        root.querySelectorAll('[data-rep-res]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const [idStr, decision, disableFlag] = String(btn.getAttribute('data-rep-res') || '').split('|');
+                resolveReport(parseInt(idStr, 10), decision, disableFlag === '1');
+            });
+        });
+
+        const impFile = document.getElementById('admQImportFile');
+        if (impFile) {
+            impFile.addEventListener('change', () => {
+                const file = impFile.files && impFile.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => handleFileImport(file.name, String(reader.result || ''));
+                reader.readAsText(file, 'utf-8');
+            });
+        }
+    }
+
+    function parseCsvLine(line, sep) {
+        const out = [];
+        let cur = '';
+        let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+                if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+                else inQ = !inQ;
+            } else if (ch === sep && !inQ) {
+                out.push(cur.trim());
+                cur = '';
+            } else {
+                cur += ch;
+            }
+        }
+        out.push(cur.trim());
+        return out;
+    }
+
+    async function handleFileImport(filename, rawText) {
+        const api = getApi();
+        let items = [];
+        try {
+            const trimmed = rawText.replace(/^\uFEFF/, '').trim();
+            if (filename.toLowerCase().endsWith('.json') || trimmed.startsWith('[') || trimmed.startsWith('{')) {
+                const parsed = JSON.parse(trimmed);
+                items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.items) ? parsed.items : []);
+            } else {
+                const lines = trimmed.split(/\r?\n/).filter(l => l.trim() !== '');
+                if (lines.length < 2) throw new Error('Le fichier CSV doit contenir un en-tête et au moins une ligne.');
+                const sep = lines[0].includes(';') ? ';' : ',';
+                const headers = parseCsvLine(lines[0], sep).map(h => h.toLowerCase());
+                for (let i = 1; i < lines.length; i++) {
+                    const cols = parseCsvLine(lines[i], sep);
+                    const obj = {};
+                    headers.forEach((h, idx) => { obj[h] = cols[idx] !== undefined ? cols[idx] : ''; });
+                    const type = obj.type || 'qcm';
+                    const opts = obj.options ? obj.options.split('|').map(s => s.trim()).filter(Boolean) : [];
+                    const repRaw = obj.reponse || obj.correct || '';
+                    const item = {
+                        matiere: obj.matiere || state.filters.matiere || '',
+                        level: obj.level || obj.niveau || state.filters.level || '6eme',
+                        filiere: obj.filiere || '',
+                        type,
+                        q: obj.enonce || obj.q || '',
+                        exp: obj.explication || obj.exp || '',
+                        hint: obj.indice || obj.hint || '',
+                        chapitre: obj.chapitre || '',
+                        difficulte: Number(obj.difficulte || 1) || 1,
+                    };
+                    if (type === 'qcm') {
+                        item.opts = opts;
+                        const idx = opts.findIndex(o => o.toLowerCase() === repRaw.toLowerCase());
+                        item.correct = idx >= 0 ? idx : (Number.isFinite(Number(repRaw)) ? Number(repRaw) : 0);
+                    } else if (type === 'vrai_faux') {
+                        item.correct = (repRaw.toLowerCase() === 'faux' || repRaw === '1' || repRaw.toLowerCase() === 'false') ? 1 : 0;
+                    } else {
+                        item.answer = repRaw;
+                        item.accepted = repRaw ? [repRaw] : [];
+                    }
+                    if (item.q) items.push(item);
+                }
+            }
+            if (!items.length) throw new Error('Aucune question exploitable détectée dans ce fichier.');
+            if (!confirm(`Importer ${items.length} question(s) depuis « ${filename} » vers MySQL (déduplication SHA-1 active) ?`)) return;
+            state.busy = 'import_file';
+            render();
+            const res = await api.post('questions.php', {
+                action: 'import_file',
+                items: items.slice(0, 300),
+                matiere: state.filters.matiere || '',
+                level: state.filters.level || '6eme',
+            });
+            state.fileImportResult = {
+                ok: true,
+                message: `✓ Import « ${filename} » : ${res.inserted || 0} ajoutée(s), ${res.duplicates || 0} doublon(s), ${res.rejected || 0} rejetée(s).`,
+            };
+            api.toast(state.fileImportResult.message, 'ok');
+            await loadList();
+            notifyGameBankRefresh();
+        } catch (err) {
+            state.fileImportResult = { ok: false, message: '⚠️ ' + ((err && err.message) || 'Import fichier impossible.') };
+            api.toast(state.fileImportResult.message, 'err');
+        } finally {
+            state.busy = '';
+            render();
+        }
+    }
+
+    async function loadReports() {
+        const api = getApi();
+        if (!api.isSqlMode()) return;
+        try {
+            const res = await api.post('questions.php', { action: 'list_reports', statut: state.reportsFilter });
+            state.reports = Array.isArray(res.items) ? res.items : [];
+            state.reportsOpenCount = Number(res.openCount || 0);
+        } catch (_) {
+            state.reports = [];
+        }
+    }
+
+    async function resolveReport(id, decision, disableQuestion) {
+        const api = getApi();
+        if (!id) return;
+        if (disableQuestion && !confirm('Désactiver cette question dans questions_bank et clore le signalement ?')) return;
+        try {
+            await api.post('questions.php', { action: 'resolve_report', id, decision, disableQuestion });
+            api.toast(disableQuestion ? 'Question désactivée et signalement clos ✔' : 'Signalement mis à jour ✔', 'ok');
+            await loadReports();
+            if (disableQuestion) await loadList();
+            render();
+        } catch (err) {
+            api.toast((err && err.message) || 'Action impossible.', 'err');
         }
     }
 
@@ -909,6 +1104,32 @@
             }
             return;
         }
+        if (act === 'export_csv' || act === 'export_json') {
+            state.busy = act;
+            render();
+            try {
+                const res = await api.post('questions.php', { action: act, filters: state.filters });
+                if (act === 'export_csv') {
+                    api.downloadText(res.filename || 'eduquest-questions.csv', res.csv || '', 'text/csv;charset=utf-8');
+                } else {
+                    api.downloadText(res.filename || 'eduquest-questions.json', JSON.stringify(res.items || [], null, 2), 'application/json;charset=utf-8');
+                }
+                api.toast(`Export terminé (${res.count || 0} question(s)) ✔`, 'ok');
+            } catch (err) {
+                api.toast((err && err.message) || 'Export impossible.', 'err');
+            } finally {
+                state.busy = '';
+                render();
+            }
+            return;
+        }
+        if (act === 'reports_open' || act === 'reports_all' || act === 'reports_refresh') {
+            if (act === 'reports_open') state.reportsFilter = 'ouvert';
+            if (act === 'reports_all') state.reportsFilter = 'all';
+            await loadReports();
+            render();
+            return;
+        }
         if (act === 'import_all_js') {
             if (typeof QuestionBank === 'undefined' && typeof window.ensureFallbackQuestionBank === 'function') {
                 api.toast('Chargement de la banque JS de secours…', 'info');
@@ -997,7 +1218,7 @@
         mount(forceRefresh) {
             render();
             if (!state.loaded || forceRefresh) {
-                loadList();
+                loadList().then(() => loadReports()).then(() => render());
             }
         },
     };

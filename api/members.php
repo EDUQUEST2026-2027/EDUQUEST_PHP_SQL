@@ -18,7 +18,15 @@ $in = eq_input();
 $action = (string)($in['action'] ?? '');
 $me = eq_current_user();
 
-const EQ_MEMBER_COLS = 'id, email, username, role, niveau, filiere, xp, coins, cree_le';
+function eq_member_select_cols(string $prefix = ''): string
+{
+    $p = $prefix !== '' ? ($prefix . '.') : '';
+    $base = "{$p}id, {$p}email, {$p}username, {$p}role, {$p}niveau, {$p}filiere, {$p}xp, {$p}coins, {$p}cree_le, {$p}derniere_cnx";
+    if (eq_column_exists('joueurs', 'statut')) {
+        $base .= ", {$p}statut, {$p}motif_suspension, {$p}doit_changer_mdp";
+    }
+    return $base;
+}
 
 /** Retourne le nombre total de comptes possédant le rôle `admin` en base. */
 function eq_admin_count(): int
@@ -29,7 +37,7 @@ function eq_admin_count(): int
 /** Retrouve un compte par e-mail (normalisé) ou répond immédiatement en HTTP 404. */
 function eq_find_member(string $email): array
 {
-    $row = eq_query('SELECT ' . EQ_MEMBER_COLS . ' FROM joueurs WHERE email = ?', [eq_normalize_email($email)])->fetch();
+    $row = eq_query('SELECT ' . eq_member_select_cols() . ' FROM joueurs WHERE email = ?', [eq_normalize_email($email)])->fetch();
     if (!$row) {
         eq_fail('Compte introuvable.', 404);
     }
@@ -47,22 +55,27 @@ function eq_require_admin_api(): void
 switch ($action) {
 
     case 'list': {
-        if (!eq_is_admin()) {
+        $isAdm = eq_is_admin();
+        $isTch = !$isAdm && eq_is_teacher();
+        if (!$isAdm && !$isTch) {
             // Ne divulgue pas le nombre exact d'administrateurs : indique seulement si un admin existe (0 ou 1)
             eq_json(['ok' => true, 'data' => [], 'adminCount' => eq_admin_count() > 0 ? 1 : 0]);
         }
-        // Requête unique avec LEFT JOIN sur `parametres.dash_badges` (élimine le problème N+1)
+        $whereSql = $isTch ? "WHERE j.role = 'eleve'" : '';
         $rows = eq_query(
-            "SELECT j.id, j.email, j.username, j.role, j.niveau, j.filiere, j.xp, j.coins, j.cree_le, p.valeur AS badges_raw
+            'SELECT ' . eq_member_select_cols('j') . ", p.valeur AS badges_raw
              FROM joueurs j
              LEFT JOIN parametres p ON p.joueur_id = j.id AND p.cle = 'dash_badges'
+             {$whereSql}
              ORDER BY j.cree_le, j.id"
         )->fetchAll();
         $data = array_map('eq_member_row', $rows);
-        $adminCount = 0;
-        foreach ($rows as $r) {
-            if (($r['role'] ?? '') === 'admin') {
-                $adminCount++;
+        $adminCount = $isAdm ? 0 : (eq_admin_count() > 0 ? 1 : 0);
+        if ($isAdm) {
+            foreach ($rows as $r) {
+                if (($r['role'] ?? '') === 'admin') {
+                    $adminCount++;
+                }
             }
         }
         eq_json(['ok' => true, 'data' => $data, 'adminCount' => $adminCount]);
@@ -71,11 +84,11 @@ switch ($action) {
 
     case 'create': {
         eq_require_admin_api();
-        $role = ($in['role'] ?? 'eleve') === 'admin' ? 'admin' : 'eleve';
+        $role = eq_normalize_role($in['role'] ?? 'eleve');
         $email = eq_normalize_email($in['email'] ?? '');
         $username = trim((string)($in['username'] ?? ''));
         $password = (string)($in['password'] ?? '');
-        if ($role === 'admin') {
+        if ($role === 'admin' || $role === 'enseignant') {
             $pwErr = eq_validate_admin_password($password);
             if ($pwErr !== null) {
                 eq_fail($pwErr);
@@ -97,8 +110,8 @@ switch ($action) {
         $uid = (int)$target['id'];
 
         $effectiveRole = array_key_exists('role', $patch)
-            ? ($patch['role'] === 'admin' ? 'admin' : 'eleve')
-            : $target['role'];
+            ? eq_normalize_role($patch['role'])
+            : eq_normalize_role($target['role'] ?? 'eleve');
 
         if (array_key_exists('role', $patch)) {
             if ($target['role'] === 'admin' && $effectiveRole !== 'admin' && eq_admin_count() <= 1) {
@@ -120,7 +133,7 @@ switch ($action) {
                 eq_fail('Le mot de passe doit contenir entre 6 et 128 caractères.');
             }
             // Vérifie la politique robuste sur le rôle EFFECTIF (bloque promotion + mot de passe faible)
-            if ($effectiveRole === 'admin') {
+            if ($effectiveRole === 'admin' || $effectiveRole === 'enseignant') {
                 $pwErr = eq_validate_admin_password($pw);
                 if ($pwErr !== null) {
                     eq_fail($pwErr);
@@ -233,6 +246,115 @@ switch ($action) {
             unset($_SESSION['uid'], $_SESSION['pin_ok'], $_SESSION['admin_last_active']);
         }
         eq_json(['ok' => true, 'self' => $self]);
+        break;
+    }
+
+    case 'suspend': {
+        eq_require_admin_api();
+        if (!eq_column_exists('joueurs', 'statut')) {
+            eq_fail('Exécutez d\'abord la migration SQL (Système & SQL → Migrer).', 400);
+        }
+        $target = eq_find_member((string)($in['email'] ?? ''));
+        $uid = (int)$target['id'];
+        $suspend = !empty($in['suspend']);
+        if ($suspend && $me && (int)$me['id'] === $uid) {
+            eq_fail('Vous ne pouvez pas suspendre votre propre compte.');
+        }
+        if ($suspend && ($target['role'] ?? '') === 'admin' && eq_admin_count() <= 1) {
+            eq_fail('Impossible de suspendre le dernier administrateur.');
+        }
+        $reason = $suspend ? eq_str_sub(trim((string)($in['reason'] ?? '')), 0, 250) : null;
+        $newStatus = $suspend ? 'suspendu' : 'actif';
+        eq_query('UPDATE joueurs SET statut = ?, motif_suspension = ? WHERE id = ?', [$newStatus, $reason ?: null, $uid]);
+        eq_append_server_audit(
+            $me ? $me['email'] : 'admin',
+            $suspend ? 'member_suspended' : 'member_reactivated',
+            ($suspend ? 'Suspension' : 'Réactivation') . ' de ' . $target['email'] . ($reason ? " ($reason)" : '')
+        );
+        eq_json(['ok' => true, 'stats' => eq_member_row(eq_find_member($target['email']))]);
+        break;
+    }
+
+    case 'reset_temp_password': {
+        eq_require_admin_api();
+        $target = eq_find_member((string)($in['email'] ?? ''));
+        $uid = (int)$target['id'];
+        if ($me && (int)$me['id'] === $uid) {
+            eq_fail('Modifiez votre propre mot de passe depuis votre profil.', 403);
+        }
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        $temp = 'Eq';
+        for ($i = 0; $i < 8; $i++) {
+            $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        $temp .= (string)random_int(10, 99);
+        if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
+            eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 1 WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
+        } else {
+            eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
+        }
+        eq_append_server_audit($me ? $me['email'] : 'admin', 'temp_password_issued', 'Mot de passe temporaire généré pour ' . $target['email']);
+        eq_json(['ok' => true, 'tempPassword' => $temp, 'email' => $target['email']]);
+        break;
+    }
+
+    case 'promote_batch': {
+        eq_require_capability('classes.manage');
+        $fromNiveau = trim((string)($in['fromNiveau'] ?? ''));
+        $toNiveau = trim((string)($in['toNiveau'] ?? ''));
+        $filiere = trim((string)($in['filiere'] ?? ''));
+        $classeId = (int)($in['classeId'] ?? 0);
+        if (!preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $toNiveau)) {
+            eq_fail('Niveau de destination invalide.');
+        }
+        if ($classeId <= 0 && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $fromNiveau)) {
+            eq_fail('Précisez un niveau source ou une classe.');
+        }
+        $where = ["j.role = 'eleve'"];
+        $params = [];
+        $join = '';
+        if ($classeId > 0 && eq_table_exists('classes_membres')) {
+            $join = ' JOIN classes_membres cm ON cm.joueur_id = j.id';
+            $where[] = 'cm.classe_id = ?';
+            $params[] = $classeId;
+            // Un enseignant ne peut promouvoir que ses propres classes
+            if (eq_is_teacher($me) && eq_table_exists('classes_groupes')) {
+                $owner = eq_query('SELECT prof_id FROM classes_groupes WHERE id = ?', [$classeId])->fetchColumn();
+                if ((int)$owner !== (int)$me['id']) {
+                    eq_fail('Vous ne pouvez promouvoir que vos propres classes.', 403);
+                }
+            }
+        } else {
+            if (!eq_is_admin($me)) {
+                eq_fail('Seul un administrateur peut promouvoir globalement un niveau entier.', 403);
+            }
+            $where[] = 'j.niveau = ?';
+            $params[] = $fromNiveau;
+        }
+        if ($filiere !== '' && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $filiere)) {
+            $where[] = 'j.filiere = ?';
+            $params[] = strtolower($filiere);
+        }
+        $ids = eq_query(
+            'SELECT j.id FROM joueurs j' . $join . ' WHERE ' . implode(' AND ', $where),
+            $params
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $promoted = 0;
+        foreach ($ids as $idVal) {
+            $uid = (int)$idVal;
+            eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$toNiveau, $uid]);
+            eq_sync_profil($uid);
+            $promoted++;
+        }
+        if ($classeId > 0 && eq_table_exists('classes_groupes')) {
+            eq_query('UPDATE classes_groupes SET niveau_defaut = ?, modifie_le = ? WHERE id = ?', [$toNiveau, eq_now(), $classeId]);
+        }
+        eq_append_server_audit(
+            $me ? $me['email'] : 'staff',
+            'promote_batch',
+            "Passage de classe ($promoted élève(s) → $toNiveau)" . ($classeId > 0 ? " [classe #$classeId]" : " [depuis $fromNiveau]")
+        );
+        eq_json(['ok' => true, 'promoted' => $promoted, 'toNiveau' => $toNiveau]);
         break;
     }
 

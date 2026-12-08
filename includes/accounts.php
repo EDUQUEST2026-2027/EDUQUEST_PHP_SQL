@@ -110,10 +110,13 @@ function eq_create_account(string $email, string $username, string $password, st
     if (eq_query('SELECT 1 FROM joueurs WHERE email = ?', [$email])->fetchColumn()) {
         return 'Cet e-mail est déjà utilisé.';
     }
+    $safeRole = function_exists('eq_normalize_role')
+        ? eq_normalize_role($role)
+        : ($role === 'admin' ? 'admin' : ($role === 'enseignant' ? 'enseignant' : 'eleve'));
     try {
         eq_query(
             'INSERT INTO joueurs (email, username, password_hash, role, cree_le) VALUES (?, ?, ?, ?, ?)',
-            [$email, $username, password_hash($password, PASSWORD_DEFAULT), $role === 'admin' ? 'admin' : 'eleve', eq_now()]
+            [$email, $username, password_hash($password, PASSWORD_DEFAULT), $safeRole, eq_now()]
         );
     } catch (PDOException $e) {
         // Inscriptions concurrentes : la contrainte UNIQUE(email) tranche → message 409 propre

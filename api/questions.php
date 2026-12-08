@@ -24,8 +24,8 @@ require __DIR__ . '/../includes/bootstrap.php';
 eq_api_init(524288);
 
 $admin = eq_current_user();
-if (!$admin || !eq_is_admin($admin)) {
-    eq_fail('Accès réservé aux administrateurs.', 403);
+if (!$admin || !eq_user_can('questions.manage', $admin)) {
+    eq_fail('Accès réservé aux administrateurs et enseignants.', 403);
 }
 $adminEmail = (string)$admin['email'];
 
@@ -388,6 +388,160 @@ switch ($action) {
             'duplicates' => $duplicates,
             'rejected'   => $rejected,
         ]);
+        break;
+    }
+
+    case 'export_csv': {
+        $filters = is_array($in['filters'] ?? null) ? $in['filters'] : $in;
+        $res = eq_bank_list_admin($filters, 1000, 0);
+        $safeCell = static function (string $v): string {
+            $s = str_replace(["\r\n", "\r", "\n"], ' ', $v);
+            if ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t"], true)) {
+                $s = "'" . $s;
+            }
+            return '"' . str_replace('"', '""', $s) . '"';
+        };
+        $lines = ["\xEF\xBB\xBF" . 'id;matiere;level;filiere;type;enonce;options;reponse;explication;indice;chapitre;difficulte;source;actif'];
+        foreach ($res['items'] as $q) {
+            $opts = is_array($q['options'] ?? null) ? implode(' | ', array_map('strval', $q['options'])) : '';
+            $rep = is_array($q['reponse'] ?? null) ? json_encode($q['reponse'], JSON_UNESCAPED_UNICODE) : (string)($q['reponse'] ?? '');
+            $lines[] = implode(';', [
+                (int)($q['id'] ?? 0),
+                $safeCell((string)($q['matiere'] ?? '')),
+                $safeCell((string)($q['level'] ?? '')),
+                $safeCell((string)($q['filiere'] ?? '')),
+                $safeCell((string)($q['type'] ?? 'qcm')),
+                $safeCell((string)($q['enonce'] ?? '')),
+                $safeCell($opts),
+                $safeCell($rep),
+                $safeCell((string)($q['explication'] ?? '')),
+                $safeCell((string)($q['indice'] ?? '')),
+                $safeCell((string)($q['chapitre'] ?? '')),
+                (int)($q['difficulte'] ?? 1),
+                $safeCell((string)($q['source'] ?? 'manual')),
+                !empty($q['actif']) ? '1' : '0',
+            ]);
+        }
+        eq_log_audit_event($adminEmail, 'questions_export_csv', 'Export CSV de ' . count($res['items']) . ' question(s)', 'questions_bank');
+        eq_json(['ok' => true, 'filename' => 'eduquest-questions-' . date('Ymd-His') . '.csv', 'csv' => implode("\r\n", $lines), 'count' => count($res['items'])]);
+        break;
+    }
+
+    case 'export_json': {
+        $filters = is_array($in['filters'] ?? null) ? $in['filters'] : $in;
+        $res = eq_bank_list_admin($filters, 1000, 0);
+        eq_log_audit_event($adminEmail, 'questions_export_json', 'Export JSON de ' . count($res['items']) . ' question(s)', 'questions_bank');
+        eq_json(['ok' => true, 'filename' => 'eduquest-questions-' . date('Ymd-His') . '.json', 'items' => $res['items'], 'count' => count($res['items'])]);
+        break;
+    }
+
+    case 'import_file': {
+        $rawItems = is_array($in['items'] ?? null) ? $in['items'] : [];
+        if (!$rawItems) {
+            eq_fail('Aucune question valide à importer.', 400);
+        }
+        $rawItems = array_slice($rawItems, 0, 300);
+        $defaultMat = trim((string)($in['matiere'] ?? ''));
+        $defaultLvl = trim((string)($in['level'] ?? '6eme'));
+        $defaultFil = trim((string)($in['filiere'] ?? ''));
+
+        $inserted = 0;
+        $duplicates = 0;
+        $rejected = 0;
+        $errors = [];
+
+        foreach ($rawItems as $idx => $item) {
+            if (!is_array($item)) {
+                $rejected++;
+                continue;
+            }
+            $row = eq_bank_lesson_to_row($item, [
+                'matiere'    => trim((string)($item['matiere'] ?? $item['subjectId'] ?? $defaultMat)),
+                'level'      => trim((string)($item['level'] ?? $item['niveau'] ?? $defaultLvl)),
+                'filiere'    => $item['filiere'] ?? ($defaultFil !== '' ? $defaultFil : null),
+                'chapitre'   => $item['chapitre'] ?? ($item['title'] ?? null),
+                'difficulte' => $item['difficulte'] ?? 1,
+                'source'     => 'import_file',
+                'ordre'      => (int)($item['ordre'] ?? 0),
+                'cree_par'   => $adminEmail,
+                'actif'      => 1,
+            ]);
+            if ($row === null) {
+                $rejected++;
+                if (count($errors) < 10) {
+                    $errors[] = 'Ligne ' . ($idx + 1) . ' invalide (matière, énoncé ou réponse manquante).';
+                }
+                continue;
+            }
+            $ins = eq_bank_insert_question($row, true);
+            if (!$ins['ok']) {
+                $rejected++;
+            } elseif ($ins['duplicate']) {
+                $duplicates++;
+            } else {
+                $inserted++;
+            }
+        }
+        eq_log_audit_event($adminEmail, 'questions_import_file', "Import fichier : {$inserted} ajoutée(s), {$duplicates} doublon(s), {$rejected} rejetée(s)", 'questions_bank');
+        eq_json(['ok' => true, 'inserted' => $inserted, 'duplicates' => $duplicates, 'rejected' => $rejected, 'errors' => $errors]);
+        break;
+    }
+
+    case 'list_reports': {
+        if (!eq_table_exists('signalements_questions')) {
+            eq_json(['ok' => true, 'items' => [], 'openCount' => 0, 'needsMigration' => true]);
+        }
+        $statut = trim((string)($in['statut'] ?? 'ouvert'));
+        $allowed = ['ouvert', 'corrige', 'ignore', 'all'];
+        if (!in_array($statut, $allowed, true)) {
+            $statut = 'ouvert';
+        }
+        $where = $statut === 'all' ? '' : 'WHERE s.statut = ?';
+        $params = $statut === 'all' ? [] : [$statut];
+        $rows = eq_query(
+            "SELECT s.*, j.username AS joueur_nom, j.email AS joueur_email
+             FROM signalements_questions s
+             LEFT JOIN joueurs j ON j.id = s.joueur_id
+             {$where}
+             ORDER BY s.cree_le DESC, s.id DESC
+             LIMIT 150",
+            $params
+        )->fetchAll();
+        $openCount = (int)eq_query("SELECT COUNT(*) FROM signalements_questions WHERE statut = 'ouvert'")->fetchColumn();
+        eq_json(['ok' => true, 'items' => $rows, 'openCount' => $openCount]);
+        break;
+    }
+
+    case 'resolve_report': {
+        if (!eq_table_exists('signalements_questions')) {
+            eq_fail('Table signalements_questions absente.', 404);
+        }
+        $rid = (int)($in['id'] ?? 0);
+        $decision = trim((string)($in['decision'] ?? 'corrige'));
+        $disableQuestion = !empty($in['disableQuestion']);
+        if ($rid <= 0 || !in_array($decision, ['corrige', 'ignore', 'ouvert'], true)) {
+            eq_fail('Paramètres de modération invalides.', 400);
+        }
+        $rep = eq_query('SELECT * FROM signalements_questions WHERE id = ?', [$rid])->fetch();
+        if (!$rep) {
+            eq_fail('Signalement introuvable.', 404);
+        }
+        eq_query(
+            'UPDATE signalements_questions SET statut = ?, traite_par = ?, traite_le = ? WHERE id = ?',
+            [$decision, $adminEmail, eq_now(), $rid]
+        );
+        $disabledQid = 0;
+        if ($disableQuestion && !empty($rep['question_id']) && eq_table_exists('questions_bank')) {
+            $disabledQid = (int)$rep['question_id'];
+            eq_query('UPDATE questions_bank SET actif = 0, modifie_le = ? WHERE id = ?', [eq_now(), $disabledQid]);
+        }
+        eq_log_audit_event(
+            $adminEmail,
+            'report_resolved',
+            "Signalement #{$rid} → {$decision}" . ($disabledQid > 0 ? " (question #{$disabledQid} désactivée)" : ''),
+            'signalements_questions:' . $rid
+        );
+        eq_json(['ok' => true, 'id' => $rid, 'statut' => $decision, 'disabledQuestionId' => $disabledQid]);
         break;
     }
 

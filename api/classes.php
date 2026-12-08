@@ -1,0 +1,247 @@
+<?php
+/**
+ * API/CLASSES.PHP — EDUQUEST v3.1.0 — Gestion des classes / groupes réels & codes d'invitation
+ *
+ * Requêtes : POST JSON + CSRF
+ *   - Élève connecté :
+ *       `{ action: 'my_classes' }`
+ *       `{ action: 'join', code: 'CIEL-4829' }`
+ *       `{ action: 'leave', classeId }`
+ *   - Personnel (`admin` ou `enseignant`, capacité `classes.manage`) :
+ *       `{ action: 'list' }`
+ *       `{ action: 'create', nom, niveauDefaut?, filiereDefaut? }`
+ *       `{ action: 'update', id, nom, niveauDefaut?, filiereDefaut?, actif? }`
+ *       `{ action: 'regen_code', id }`
+ *       `{ action: 'delete', id }`
+ *       `{ action: 'members', classeId }`
+ *       `{ action: 'remove_member', classeId, joueurId }`
+ *
+ * @package EduQuest\API
+ */
+
+declare(strict_types=1);
+
+require __DIR__ . '/../includes/bootstrap.php';
+
+eq_api_init();
+
+$user = eq_current_user();
+if (!$user) {
+    eq_fail('Connexion requise.', 401);
+}
+if (!eq_table_exists('classes_groupes') || !eq_table_exists('classes_membres')) {
+    eq_fail('Tables de classes absentes. Exécutez la migration SQL dans Système & SQL.', 503);
+}
+
+$in = eq_input();
+$action = (string)($in['action'] ?? '');
+
+/** Génère un code d'invitation lisible unique (ex. EQ-4K9M2). */
+function eq_generate_class_code(string $nom): string
+{
+    $prefix = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $nom) ?? '');
+    $prefix = substr($prefix, 0, 4) ?: 'CLS';
+    $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        $suffix = '';
+        for ($i = 0; $i < 4; $i++) {
+            $suffix .= $chars[random_int(0, strlen($chars) - 1)];
+        }
+        $code = $prefix . '-' . $suffix;
+        $exists = eq_query('SELECT 1 FROM classes_groupes WHERE code_invitation = ?', [$code])->fetchColumn();
+        if (!$exists) {
+            return $code;
+        }
+    }
+    return 'CLS-' . strtoupper(bin2hex(random_bytes(3)));
+}
+
+/** Vérifie qu'un membre du personnel a le droit d'administrer la classe donnée. */
+function eq_assert_class_access(array $staff, int $classeId): array
+{
+    $row = eq_query('SELECT * FROM classes_groupes WHERE id = ?', [$classeId])->fetch();
+    if (!$row) {
+        eq_fail('Classe introuvable.', 404);
+    }
+    if (!eq_is_admin($staff) && (int)($row['prof_id'] ?? 0) !== (int)$staff['id']) {
+        eq_fail('Accès refusé : cette classe appartient à un autre enseignant.', 403);
+    }
+    return $row;
+}
+
+switch ($action) {
+
+    case 'my_classes': {
+        $rows = eq_query(
+            'SELECT cg.id, cg.nom, cg.code_invitation, cg.niveau_defaut, cg.filiere_defaut, cm.rejoint_le
+             FROM classes_membres cm
+             JOIN classes_groupes cg ON cg.id = cm.classe_id
+             WHERE cm.joueur_id = ? AND cg.actif = 1
+             ORDER BY cg.nom ASC',
+            [(int)$user['id']]
+        )->fetchAll();
+        eq_json(['ok' => true, 'classes' => $rows]);
+        break;
+    }
+
+    case 'join': {
+        $code = strtoupper(trim((string)($in['code'] ?? '')));
+        if ($code === '' || strlen($code) > 24) {
+            eq_fail('Code d\'invitation invalide.', 400);
+        }
+        if (eq_counter_hit('eq_cls_join:' . (int)$user['id'], 900) > 15) {
+            eq_fail('Trop de tentatives. Réessayez dans quelques minutes.', 429);
+        }
+        $cls = eq_query('SELECT * FROM classes_groupes WHERE code_invitation = ? AND actif = 1', [$code])->fetch();
+        if (!$cls) {
+            eq_fail('Aucune classe active ne correspond à ce code.', 404);
+        }
+        eq_query(
+            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
+            [(int)$cls['id'], (int)$user['id'], eq_now()]
+        );
+        // Aligne optionnellement la classe/filière de l'élève si la classe a des valeurs par défaut
+        if (!empty($cls['niveau_defaut'])) {
+            eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [(string)$cls['niveau_defaut'], (int)$user['id']]);
+        }
+        if (!empty($cls['filiere_defaut'])) {
+            eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [(string)$cls['filiere_defaut'], (int)$user['id']]);
+        }
+        eq_sync_profil((int)$user['id']);
+        eq_json([
+            'ok'     => true,
+            'classe' => [
+                'id'      => (int)$cls['id'],
+                'nom'     => (string)$cls['nom'],
+                'niveau'  => $cls['niveau_defaut'],
+                'filiere' => $cls['filiere_defaut'],
+            ],
+        ]);
+        break;
+    }
+
+    case 'leave': {
+        $classeId = (int)($in['classeId'] ?? 0);
+        if ($classeId <= 0) {
+            eq_fail('Classe invalide.', 400);
+        }
+        eq_query('DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?', [$classeId, (int)$user['id']]);
+        eq_json(['ok' => true]);
+        break;
+    }
+
+    case 'list': {
+        $staff = eq_require_capability('classes.manage');
+        $where = eq_is_admin($staff) ? '' : 'WHERE cg.prof_id = ?';
+        $params = eq_is_admin($staff) ? [] : [(int)$staff['id']];
+        $rows = eq_query(
+            "SELECT cg.*, j.username AS prof_nom, j.email AS prof_email,
+                    COUNT(cm.id) AS nb_eleves
+             FROM classes_groupes cg
+             LEFT JOIN joueurs j ON j.id = cg.prof_id
+             LEFT JOIN classes_membres cm ON cm.classe_id = cg.id
+             {$where}
+             GROUP BY cg.id, j.username, j.email
+             ORDER BY cg.nom ASC",
+            $params
+        )->fetchAll();
+        eq_json(['ok' => true, 'items' => $rows]);
+        break;
+    }
+
+    case 'create': {
+        $staff = eq_require_capability('classes.manage');
+        $nom = eq_str_sub(trim((string)($in['nom'] ?? '')), 0, 100);
+        if ($nom === '') {
+            eq_fail('Nom de classe requis.', 400);
+        }
+        $niv = trim((string)($in['niveauDefaut'] ?? ''));
+        if ($niv !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niv)) {
+            $niv = '';
+        }
+        $fil = strtolower(trim((string)($in['filiereDefaut'] ?? '')));
+        if ($fil !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $fil)) {
+            $fil = '';
+        }
+        $code = eq_generate_class_code($nom);
+        $now = eq_now();
+        eq_query(
+            'INSERT INTO classes_groupes (nom, code_invitation, niveau_defaut, filiere_defaut, prof_id, actif, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+            [$nom, $code, $niv ?: null, $fil ?: null, (int)$staff['id'], $now, $now]
+        );
+        $id = (int)eq_pdo()->lastInsertId();
+        eq_log_audit_event((string)$staff['email'], 'class_created', "Création classe « {$nom} » (code {$code})", 'classes_groupes:' . $id);
+        eq_json(['ok' => true, 'id' => $id, 'code' => $code]);
+        break;
+    }
+
+    case 'update': {
+        $staff = eq_require_capability('classes.manage');
+        $id = (int)($in['id'] ?? 0);
+        eq_assert_class_access($staff, $id);
+        $nom = eq_str_sub(trim((string)($in['nom'] ?? '')), 0, 100);
+        if ($nom === '') {
+            eq_fail('Nom de classe requis.', 400);
+        }
+        $niv = trim((string)($in['niveauDefaut'] ?? ''));
+        $fil = strtolower(trim((string)($in['filiereDefaut'] ?? '')));
+        $actif = !array_key_exists('actif', $in) || !empty($in['actif']);
+        eq_query(
+            'UPDATE classes_groupes SET nom = ?, niveau_defaut = ?, filiere_defaut = ?, actif = ?, modifie_le = ? WHERE id = ?',
+            [$nom, $niv ?: null, $fil ?: null, $actif ? 1 : 0, eq_now(), $id]
+        );
+        eq_log_audit_event((string)$staff['email'], 'class_updated', "Mise à jour classe #{$id} ({$nom})", 'classes_groupes:' . $id);
+        eq_json(['ok' => true, 'id' => $id]);
+        break;
+    }
+
+    case 'regen_code': {
+        $staff = eq_require_capability('classes.manage');
+        $id = (int)($in['id'] ?? 0);
+        $cls = eq_assert_class_access($staff, $id);
+        $code = eq_generate_class_code((string)$cls['nom']);
+        eq_query('UPDATE classes_groupes SET code_invitation = ?, modifie_le = ? WHERE id = ?', [$code, eq_now(), $id]);
+        eq_log_audit_event((string)$staff['email'], 'class_regen_code', "Nouveau code pour classe #{$id} : {$code}", 'classes_groupes:' . $id);
+        eq_json(['ok' => true, 'code' => $code]);
+        break;
+    }
+
+    case 'delete': {
+        $staff = eq_require_capability('classes.manage');
+        $id = (int)($in['id'] ?? 0);
+        $cls = eq_assert_class_access($staff, $id);
+        eq_query('DELETE FROM classes_groupes WHERE id = ?', [$id]);
+        eq_log_audit_event((string)$staff['email'], 'class_deleted', 'Suppression classe « ' . $cls['nom'] . ' »', 'classes_groupes:' . $id);
+        eq_json(['ok' => true, 'id' => $id]);
+        break;
+    }
+
+    case 'members': {
+        $staff = eq_require_capability('classes.manage');
+        $classeId = (int)($in['classeId'] ?? 0);
+        eq_assert_class_access($staff, $classeId);
+        $rows = eq_query(
+            'SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.derniere_cnx, cm.rejoint_le
+             FROM classes_membres cm
+             JOIN joueurs j ON j.id = cm.joueur_id
+             WHERE cm.classe_id = ?
+             ORDER BY j.username ASC',
+            [$classeId]
+        )->fetchAll();
+        eq_json(['ok' => true, 'members' => $rows]);
+        break;
+    }
+
+    case 'remove_member': {
+        $staff = eq_require_capability('classes.manage');
+        $classeId = (int)($in['classeId'] ?? 0);
+        $joueurId = (int)($in['joueurId'] ?? 0);
+        eq_assert_class_access($staff, $classeId);
+        eq_query('DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?', [$classeId, $joueurId]);
+        eq_json(['ok' => true]);
+        break;
+    }
+
+    default:
+        eq_fail('Action inconnue.', 400);
+}

@@ -222,6 +222,11 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
     // 2. Colonnes additives sur les tables pré-existantes (migration douce v1.x / v2.x → v3.0.0)
     //    Sans clause `AFTER` afin qu'aucune colonne historique manquante ne bloque les suivantes.
     $columnMigrations = [
+        'joueurs' => [
+            'statut'           => "ADD COLUMN `statut` VARCHAR(20) NOT NULL DEFAULT 'actif'",
+            'motif_suspension' => 'ADD COLUMN `motif_suspension` VARCHAR(255) DEFAULT NULL',
+            'doit_changer_mdp' => 'ADD COLUMN `doit_changer_mdp` TINYINT(1) NOT NULL DEFAULT 0',
+        ],
         'configuration_site' => [
             'description'       => 'ADD COLUMN `description` VARCHAR(255) DEFAULT NULL',
             'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',

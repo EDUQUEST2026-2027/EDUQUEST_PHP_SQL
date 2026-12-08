@@ -321,6 +321,39 @@ function applySiteBranding() {
     if (exitTitleEl && cfg.exitTitle) exitTitleEl.textContent = cfg.exitTitle;
     const exitSubEl = document.querySelector('#exitPage .exit-subtitle');
     if (exitSubEl && cfg.exitSubtitle) exitSubEl.textContent = cfg.exitSubtitle;
+
+    // Bandeau événement temporaire planifié (si actif côté SQL)
+    const activeEvs = (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.catalog && Array.isArray(window.EDUQUEST_SERVER.catalog.activeEvents))
+        ? window.EDUQUEST_SERVER.catalog.activeEvents
+        : [];
+    const annEl = document.getElementById('siteAnnouncement');
+    if (annEl && activeEvs.length > 0 && (!cfg.announcement || !String(cfg.announcement).trim())) {
+        const ev = activeEvs[0];
+        const parts = [`🎉 ${ev.titre}`];
+        if (ev.xpMult > 1) parts.push(`XP ×${ev.xpMult}`);
+        if (ev.coinsMult > 1) parts.push(`Pièces ×${ev.coinsMult}`);
+        if (ev.description) parts.push(ev.description);
+        annEl.textContent = parts.join(' · ');
+        annEl.hidden = false;
+    }
+}
+
+/** Retourne les multiplicateurs actifs (XP & Pièces) issus des événements planifiés pour une matière. */
+function getActiveEventMultipliers(subjectId) {
+    const activeEvs = (typeof window !== 'undefined' && window.EDUQUEST_SERVER && window.EDUQUEST_SERVER.catalog && Array.isArray(window.EDUQUEST_SERVER.catalog.activeEvents))
+        ? window.EDUQUEST_SERVER.catalog.activeEvents
+        : [];
+    let xpMult = 1;
+    let coinsMult = 1;
+    const sub = String(subjectId || '').toLowerCase();
+    for (let i = 0; i < activeEvs.length; i++) {
+        const ev = activeEvs[i];
+        if (!ev) continue;
+        if (ev.matiereId && String(ev.matiereId).toLowerCase() !== sub) continue;
+        xpMult = Math.max(xpMult, Math.min(3, Number(ev.xpMult) || 1));
+        coinsMult = Math.max(coinsMult, Math.min(3, Number(ev.coinsMult) || 1));
+    }
+    return { xpMult, coinsMult };
 }
 
 /**
@@ -987,27 +1020,31 @@ function initAccueil() {
     const confirmCancel = document.getElementById('confirmQuitCancel');
     const adminLink = document.getElementById('adminPanelLink');
 
-    // Afficher le bouton d'administration UNIQUEMENT si un compte administrateur est connecté
+    // Afficher le bouton d'administration UNIQUEMENT si un compte administrateur ou enseignant est connecté
     function syncAdminLinkVisibility() {
         if (!adminLink) return;
         const user = (typeof DB !== 'undefined' && typeof DB.getCurrentUser === 'function')
             ? DB.getCurrentUser()
             : null;
-        const isAdmin = Boolean(user && user.role === 'admin');
-        adminLink.hidden = !isAdmin;
+        const isStaff = Boolean(user && (user.role === 'admin' || user.role === 'enseignant'));
+        adminLink.hidden = !isStaff;
+        const lbl = document.getElementById('adminPanelLinkLabel');
+        if (lbl && isStaff) {
+            lbl.textContent = user.role === 'enseignant' ? 'Espace Enseignant' : 'Administration';
+        }
     }
     window._syncAdminLinkVisibility = syncAdminLinkVisibility;
     syncAdminLinkVisibility();
     window.addEventListener('storage', syncAdminLinkVisibility);
 
-    // Raccourci clavier discret (Ctrl+Shift+A) sur l'accueil : actif uniquement pour un administrateur connecté
+    // Raccourci clavier discret (Ctrl+Shift+A) sur l'accueil : actif uniquement pour un administrateur ou enseignant connecté
     if (document.getElementById('mainPage')) {
         document.addEventListener('keydown', (e) => {
             if (e.ctrlKey && e.shiftKey && String(e.key || '').toLowerCase() === 'a') {
                 const user = (typeof DB !== 'undefined' && typeof DB.getCurrentUser === 'function')
                     ? DB.getCurrentUser()
                     : null;
-                if (!user || user.role !== 'admin') return;
+                if (!user || (user.role !== 'admin' && user.role !== 'enseignant')) return;
                 e.preventDefault();
                 window.location.href = 'admin.php';
             }
@@ -1248,6 +1285,30 @@ function initConnexion() {
                 showNotification('Erreur lors de l\'inscription.', 'error');
             } finally {
                 registerBtn.disabled = false;
+            }
+        });
+    }
+
+    /* --- Rejoindre une classe réelle via code d'invitation --- */
+    const joinClassBtn = document.getElementById('joinClassBtn');
+    if (joinClassBtn) {
+        joinClassBtn.addEventListener('click', async () => {
+            const inp = document.getElementById('joinClassCode');
+            const code = String((inp && inp.value) || '').trim().toUpperCase();
+            if (!code) { showNotification('Saisis le code donné par ton enseignant.', 'error'); return; }
+            if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
+                showNotification('Fonction disponible uniquement en mode connecté SQL.', 'error');
+                return;
+            }
+            joinClassBtn.disabled = true;
+            try {
+                const res = await window.EduSync.postApi('classes.php', { action: 'join', code });
+                showNotification('Classe rejointe : ' + ((res.classe && res.classe.nom) || code) + ' !');
+                if (inp) inp.value = '';
+            } catch (err) {
+                showNotification((err && err.message) || 'Code de classe invalide.', 'error');
+            } finally {
+                joinClassBtn.disabled = false;
             }
         });
     }
@@ -3636,8 +3697,9 @@ function initMap() {
                 siteXpMultiplier: siteCfg ? siteCfg.xpMultiplier : 1,
                 siteCoinMultiplier: siteCfg ? siteCfg.coinMultiplier : 1,
             });
-            xpGained = gains.xp;
-            coinsGained = gains.coins;
+            const evMultMap = getActiveEventMultipliers(typeof matiereActuelle !== 'undefined' ? matiereActuelle : '');
+            xpGained = Math.round(gains.xp * evMultMap.xpMult);
+            coinsGained = Math.round(gains.coins * evMultMap.coinsMult);
             scoreGained = gains.score;
             const currentScore = parseInt(getOption('dash_total_score') || '0', 10);
             saveOption('dash_total_score', String(currentScore + scoreGained));
@@ -6779,6 +6841,9 @@ function initDashboard() {
             ? `Séquence ${lesson.sequenceIndex} · ${lesson.sequenceTitle}`
             : (lesson ? lesson.title : '');
         overlay.dataset.quizKey = quizKey || '';
+        const reportBtnHtml = (lesson && lesson.q)
+            ? `<button type="button" class="dash-quiz-report-btn" onclick="window._dashReportQuestion()" title="Signaler une erreur sur cette question">🚩 Signaler un problème</button>`
+            : '';
         overlay.innerHTML = `<div class="dash-modal">
             <div class="dash-eyebrow">${escapeHtml(subject ? subject.name : '')} · ${escapeHtml(seqEyebrow)}</div>
             ${metaStripHtml}
@@ -6789,6 +6854,7 @@ function initDashboard() {
             <div class="dash-quiz-body">${lesson ? QuizEngine.renderBody(lesson) : ''}</div>
             <div class="dash-modal-feedback-slot">${feedback}</div>
             <div class="dash-modal-actions-slot">${actions}</div>
+            ${reportBtnHtml}
         </div>`;
 
         const body = overlay.querySelector('.dash-quiz-body');
@@ -7067,6 +7133,39 @@ function initDashboard() {
         await loadDashQuestion(state.quiz);
     };
 
+    window._dashReportQuestion = async function () {
+        if (!state.quiz || !state.quiz.lesson) return;
+        if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
+            showNotification('Le signalement nécessite une connexion au serveur SQL.', 'error');
+            return;
+        }
+        const motifChoice = prompt(
+            'Quel problème as-tu repéré ?\n1 = Erreur de réponse\n2 = Faute d\'orthographe\n3 = Hors programme\n4 = Bug d\'affichage\n(Saisis un chiffre 1 à 4 ou décris directement)',
+            '1'
+        );
+        if (motifChoice === null) return;
+        const motifMap = { '1': 'erreur_reponse', '2': 'faute', '3': 'hors_programme', '4': 'bug_affichage' };
+        const trimmed = String(motifChoice).trim();
+        const motif = motifMap[trimmed] || 'autre';
+        const commentaire = motifMap[trimmed]
+            ? (prompt('Précision facultative (tu peux laisser vide) :', '') || '')
+            : trimmed;
+        try {
+            await window.EduSync.postApi('quiz.php', {
+                action: 'report_question',
+                questionId: state.quiz.questionId || (state.quiz.lesson && state.quiz.lesson.bankId) || null,
+                matiereId: state.quiz.subjectId || '',
+                niveau: currentNiveau(),
+                questionText: String(state.quiz.lesson.q || '').slice(0, 300),
+                motif,
+                commentaire: String(commentaire || '').slice(0, 600),
+            });
+            showNotification('Merci ! Ton signalement a été transmis aux enseignants.');
+        } catch (err) {
+            showNotification((err && err.message) || 'Impossible d\'envoyer le signalement.', 'error');
+        }
+    };
+
     window._dashCloseQuiz = function () {
         if (state.quiz && state.quiz.answered && state.quiz.isCorrect && !state.quiz._committed) {
             window._dashFinishQuiz();
@@ -7175,8 +7274,9 @@ function initDashboard() {
                 siteXpMultiplier: siteCfg ? siteCfg.xpMultiplier : 1,
                 siteCoinMultiplier: siteCfg ? siteCfg.coinMultiplier : 1,
             });
-            xpGained = gains.xp;
-            coinsGained = gains.coins;
+            const evMultDash = getActiveEventMultipliers(subjectId);
+            xpGained = Math.round(gains.xp * evMultDash.xpMult);
+            coinsGained = Math.round(gains.coins * evMultDash.coinsMult);
             scoreGained = gains.score;
             nextTotalScore += scoreGained;
             saveOption('dash_total_score', String(nextTotalScore));

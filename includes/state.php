@@ -577,9 +577,17 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
     $coins = isset($opts->dash_coins) ? max(0, min(EQ_MAX_COINS_TOTAL, (int)$opts->dash_coins)) : $oldCoins;
 
     if (!$isAdmin) {
-        // Garde-fou anti-triche XP / pièces : bloque les injections arbitraires (ex. +999999 en console)
-        $maxXpDelta = $isGuestMigration ? 25000 : EQ_MAX_XP_DELTA_PER_SYNC;
-        $maxCoinsDelta = $isGuestMigration ? 10000 : EQ_MAX_COINS_DELTA_PER_SYNC;
+        // Garde-fou anti-triche XP / pièces : bloque les injections arbitraires tout en tenant compte des événements actifs
+        $evXpMult = 1.0;
+        $evCoinsMult = 1.0;
+        if (function_exists('eq_catalog_get_active_events')) {
+            foreach (eq_catalog_get_active_events() as $ev) {
+                $evXpMult = max($evXpMult, (float)($ev['xpMult'] ?? 1.0));
+                $evCoinsMult = max($evCoinsMult, (float)($ev['coinsMult'] ?? 1.0));
+            }
+        }
+        $maxXpDelta = $isGuestMigration ? 25000 : (int)ceil(EQ_MAX_XP_DELTA_PER_SYNC * $evXpMult);
+        $maxCoinsDelta = $isGuestMigration ? 10000 : (int)ceil(EQ_MAX_COINS_DELTA_PER_SYNC * $evCoinsMult);
         if ($xp - $oldXp > $maxXpDelta || $xp < 0) {
             error_log("[EDUQUEST anti-cheat] XP suspect refusé pour joueur #$uid ($oldXp -> $xp)");
             $xp = $oldXp;
@@ -1193,15 +1201,20 @@ function eq_member_row(array $j): array
         : eq_query("SELECT valeur FROM parametres WHERE joueur_id = ? AND cle = 'dash_badges'", [(int)$j['id']])->fetchColumn();
     $list = $badges ? json_decode((string)$badges, true) : [];
     return [
-        'email'       => $j['email'],
-        'username'    => $j['username'],
-        'role'        => $j['role'] === 'admin' ? 'admin' : 'eleve',
-        'created'     => $j['cree_le'] ? date('c', strtotime((string)$j['cree_le'])) : null,
-        'niveau'      => $j['niveau'] ?: '6eme',
-        'filiere'     => $j['filiere'] ?: 'generale',
-        'xp'          => (int)$j['xp'],
-        'coins'       => (int)$j['coins'],
-        'badgesCount' => is_array($list) ? count($list) : 0,
+        'id'                 => (int)($j['id'] ?? 0),
+        'email'              => $j['email'],
+        'username'           => $j['username'],
+        'role'               => function_exists('eq_normalize_role') ? eq_normalize_role($j['role'] ?? 'eleve') : ($j['role'] === 'admin' ? 'admin' : 'eleve'),
+        'statut'             => (string)($j['statut'] ?? 'actif'),
+        'motifSuspension'    => $j['motif_suspension'] ?? null,
+        'mustChangePassword' => !empty($j['doit_changer_mdp']),
+        'created'            => $j['cree_le'] ? date('c', strtotime((string)$j['cree_le'])) : null,
+        'lastLogin'          => !empty($j['derniere_cnx']) ? date('c', strtotime((string)$j['derniere_cnx'])) : null,
+        'niveau'             => $j['niveau'] ?: '6eme',
+        'filiere'            => $j['filiere'] ?: 'generale',
+        'xp'                 => (int)$j['xp'],
+        'coins'              => (int)$j['coins'],
+        'badgesCount'        => is_array($list) ? count($list) : 0,
     ];
 }
 

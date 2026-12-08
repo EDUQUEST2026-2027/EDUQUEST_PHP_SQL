@@ -9,7 +9,8 @@ require __DIR__ . '/includes/bootstrap.php';
 ?>
 <?php
 $eqIndexUser = eq_current_user();
-$eqIsAdminLoggedIn = (bool)($eqIndexUser && eq_is_admin($eqIndexUser));
+$eqIsStaffLoggedIn = (bool)($eqIndexUser && (eq_is_admin($eqIndexUser) || eq_is_teacher($eqIndexUser)));
+$eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseignant' : 'Administration';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -115,12 +116,12 @@ $eqIsAdminLoggedIn = (bool)($eqIndexUser && eq_is_admin($eqIndexUser));
                 onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
     </footer>
 
-    <!-- Accès sécurisé au panneau d'administration (uniquement si connecté en administrateur) -->
-    <a class="admin-panel-link" id="adminPanelLink" href="admin.php"<?= $eqIsAdminLoggedIn ? '' : ' hidden' ?>
-        title="Panneau d'administration sécurisé : réservé aux administrateurs"><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <!-- Accès sécurisé au panneau d'administration (uniquement si connecté en administrateur ou enseignant) -->
+    <a class="admin-panel-link" id="adminPanelLink" href="admin.php"<?= $eqIsStaffLoggedIn ? '' : ' hidden' ?>
+        title="Panneau d'administration sécurisé : réservé aux administrateurs et enseignants"><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18" />
             <path d="M9.5 12l1.8 1.8 3.5-3.8" />
-        </svg> Administration</a>
+        </svg> <span id="adminPanelLinkLabel"><?= eq_e($eqStaffLabel) ?></span></a>
 
     <!-- MODALS -->
     <div id="modalOptions" class="modal-overlay" hidden>
@@ -435,6 +436,10 @@ $eqIsAdminLoggedIn = (bool)($eqIndexUser && eq_is_admin($eqIndexUser));
 
             <div class="user-info-panel" id="userInfo" style="display:none;">
                 <p class="user-info-text" id="userNameDisplay">Joueur</p>
+                <div id="joinClassBox" style="display:flex; gap:6px; margin:10px 0 12px; flex-wrap:wrap;">
+                    <input type="text" id="joinClassCode" class="login-input" placeholder="Code classe (ex. CIEL-4829)" maxlength="24" style="flex:1; min-width:150px; margin:0; text-transform:uppercase;">
+                    <button type="button" class="option-button" id="joinClassBtn" style="padding:8px 14px; min-height:42px;">🏫 Rejoindre</button>
+                </div>
                 <button type="button" class="option-button danger" id="logoutBtn"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14" />
                         <path d="M15 16l4-4-4-4M19 12H9" />
@@ -523,7 +528,7 @@ $eqIsAdminLoggedIn = (bool)($eqIndexUser && eq_is_admin($eqIndexUser));
     <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="<?= eq_asset('js/app.js') ?>"></script>
     <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>

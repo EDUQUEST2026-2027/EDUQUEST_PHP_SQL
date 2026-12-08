@@ -27,16 +27,20 @@ CREATE TABLE IF NOT EXISTS joueurs (
     email         VARCHAR(191)  NOT NULL UNIQUE,
     username      VARCHAR(100)  NOT NULL,
     password_hash VARCHAR(255)  NOT NULL,
-    role          VARCHAR(20)   NOT NULL DEFAULT 'eleve', -- 'eleve' ou 'admin'
-    niveau        VARCHAR(50)   DEFAULT NULL,             -- classe : 6eme … terminale, bts1, bts2
-    filiere       VARCHAR(50)   DEFAULT NULL,             -- filière : generale, stmg, bts_ciel…
-    xp            INT           NOT NULL DEFAULT 0,
-    coins         INT           NOT NULL DEFAULT 30,
-    streak        INT           NOT NULL DEFAULT 0,
-    max_streak    INT           NOT NULL DEFAULT 0,
-    cree_le       DATETIME      DEFAULT CURRENT_TIMESTAMP,
-    derniere_cnx  DATETIME      DEFAULT NULL,
-    INDEX idx_joueurs_role (role)
+    role             VARCHAR(20)   NOT NULL DEFAULT 'eleve', -- 'eleve', 'enseignant' ou 'admin'
+    statut           VARCHAR(20)   NOT NULL DEFAULT 'actif', -- 'actif' ou 'suspendu'
+    motif_suspension VARCHAR(255)  DEFAULT NULL,
+    doit_changer_mdp TINYINT(1)    NOT NULL DEFAULT 0,
+    niveau           VARCHAR(50)   DEFAULT NULL,             -- classe : 6eme … terminale, bts1, bts2
+    filiere          VARCHAR(50)   DEFAULT NULL,             -- filière : generale, stmg, bts_ciel…
+    xp               INT           NOT NULL DEFAULT 0,
+    coins            INT           NOT NULL DEFAULT 30,
+    streak           INT           NOT NULL DEFAULT 0,
+    max_streak       INT           NOT NULL DEFAULT 0,
+    cree_le          DATETIME      DEFAULT CURRENT_TIMESTAMP,
+    derniere_cnx     DATETIME      DEFAULT NULL,
+    INDEX idx_joueurs_role (role),
+    INDEX idx_joueurs_statut (statut)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -357,6 +361,78 @@ CREATE TABLE IF NOT EXISTS kv_counters (
     `value`    INT NOT NULL DEFAULT 0,
     expires_at INT NOT NULL,
     INDEX idx_kv_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A19. signalements_questions : file de modération des erreurs signalées par les élèves
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS signalements_questions (
+    id               BIGINT AUTO_INCREMENT PRIMARY KEY,
+    question_id      INT          DEFAULT NULL,
+    matiere_id       VARCHAR(60)  NOT NULL,
+    niveau           VARCHAR(50)  DEFAULT NULL,
+    question_extrait VARCHAR(300) NOT NULL,
+    motif            VARCHAR(40)  NOT NULL DEFAULT 'erreur_reponse',
+    commentaire      TEXT         DEFAULT NULL,
+    joueur_id        INT          DEFAULT NULL,
+    statut           VARCHAR(20)  NOT NULL DEFAULT 'ouvert', -- 'ouvert', 'corrige', 'ignore'
+    traite_par       VARCHAR(191) DEFAULT NULL,
+    cree_le          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    traite_le        DATETIME     DEFAULT NULL,
+    INDEX idx_sig_statut (statut, cree_le),
+    INDEX idx_sig_question (question_id),
+    INDEX idx_sig_matiere (matiere_id, niveau)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A20. classes_groupes : classes / groupes réels avec code d'invitation
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS classes_groupes (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    nom             VARCHAR(100) NOT NULL,
+    code_invitation VARCHAR(24)  NOT NULL UNIQUE,
+    niveau_defaut   VARCHAR(50)  DEFAULT NULL,
+    filiere_defaut  VARCHAR(50)  DEFAULT NULL,
+    prof_id         INT          DEFAULT NULL,
+    actif           TINYINT(1)   NOT NULL DEFAULT 1,
+    cree_le         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modifie_le      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_classes_prof (prof_id),
+    INDEX idx_classes_actif (actif)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21. classes_membres : appartenance d'un élève à une classe / groupe réel
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS classes_membres (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    classe_id   INT      NOT NULL,
+    joueur_id   INT      NOT NULL,
+    rejoint_le  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (classe_id) REFERENCES classes_groupes(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_classe_joueur (classe_id, joueur_id),
+    INDEX idx_cm_joueur (joueur_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A22. evenements_config : événements temporaires planifiés (bonus XP / pièces)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS evenements_config (
+    id                INT AUTO_INCREMENT PRIMARY KEY,
+    titre             VARCHAR(120)  NOT NULL,
+    description       VARCHAR(255)  DEFAULT NULL,
+    date_debut        DATETIME      NOT NULL,
+    date_fin          DATETIME      NOT NULL,
+    xp_mult           DECIMAL(3,2)  NOT NULL DEFAULT 1.00,
+    coins_mult        DECIMAL(3,2)  NOT NULL DEFAULT 1.00,
+    matiere_id        VARCHAR(60)   DEFAULT NULL,
+    filieres_json     TEXT          DEFAULT NULL,
+    actif             TINYINT(1)    NOT NULL DEFAULT 1,
+    modifie_par_admin TINYINT(1)    NOT NULL DEFAULT 1,
+    cree_le           DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modifie_le        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_evt_dates (actif, date_debut, date_fin)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =============================================================================
