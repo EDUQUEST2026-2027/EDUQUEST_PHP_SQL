@@ -38,9 +38,21 @@ try {
             @ini_set('session.use_only_cookies', '1');
             @ini_set('session.cookie_httponly', '1');
             session_name('EDUQUESTSID');
-            // Mêmes paramètres de cookie durcis que includes/bootstrap.php
-            $secureCookie = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
-                || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
+            // Mêmes paramètres de cookie durcis que includes/bootstrap.php (HTTPS + proxy hébergeur)
+            $isHttps = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+            if (!$isHttps) {
+                $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+                $fromProxy = filter_var($remote, FILTER_VALIDATE_IP) !== false
+                    && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+                if ($fromProxy) {
+                    $isHttps = strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+                        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on';
+                }
+            }
+            $secureCookie = $isHttps || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
+            if ($secureCookie) {
+                @ini_set('session.cookie_secure', '1');
+            }
             session_set_cookie_params([
                 'lifetime' => 0,
                 'path'     => '/',
@@ -50,10 +62,15 @@ try {
             ]);
             @session_start(['read_and_close' => true]);
         }
-        if (!empty($_SESSION['uid'])) {
-            $role = eq_query('SELECT role FROM joueurs WHERE id = ?', [(int)$_SESSION['uid']])->fetchColumn();
-            if ($role === 'admin') {
-                $allowedVisitor = true;
+        if (!empty($_SESSION['uid']) && !empty($_SESSION['pwfp']) && is_string($_SESSION['pwfp'])) {
+            $hasStatusCols = eq_column_exists('joueurs', 'statut');
+            $cols = $hasStatusCols ? 'role, statut, password_hash' : 'role, password_hash';
+            $uRow = eq_query("SELECT {$cols} FROM joueurs WHERE id = ? LIMIT 1", [(int)$_SESSION['uid']])->fetch();
+            if ($uRow && (!$hasStatusCols || ($uRow['statut'] ?? 'actif') !== 'suspendu')) {
+                $expectedFp = substr(hash('sha256', 'eq-pwfp|' . (string)$uRow['password_hash']), 0, 32);
+                if (hash_equals($expectedFp, (string)$_SESSION['pwfp']) && strtolower(trim((string)$uRow['role'])) === 'admin') {
+                    $allowedVisitor = true;
+                }
             }
         }
         if (

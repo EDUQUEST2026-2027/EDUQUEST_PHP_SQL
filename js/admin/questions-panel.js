@@ -25,6 +25,7 @@
         { id: 'n8n', label: 'n8n' },
         { id: 'ai', label: 'IA externe' },
         { id: 'import_js', label: 'Import secours JS' },
+        { id: 'import_file', label: 'Import fichier' },
     ];
 
     const state = {
@@ -139,7 +140,7 @@
             draft.optionsText = opts.join('\n');
             draft.correctIndex = Number.isInteger(lesson.correct) ? lesson.correct : 0;
         } else if (type === 'vrai_faux') {
-            const isFalse = lesson.correct === false || lesson.correct === 1 || String(row.bonne_reponse || '').toLowerCase() === 'faux';
+            const isFalse = lesson.correct === false || lesson.correct === 0 || String(row.bonne_reponse || '').toLowerCase() === 'faux';
             draft.vfAnswer = isFalse ? '1' : '0';
         } else if (type === 'reponse_courte') {
             const acc = Array.isArray(lesson.accepted) ? lesson.accepted : [];
@@ -393,7 +394,7 @@
                             <label>Filière (optionnel)</label>
                             <select class="adm-select" id="admQFiliere">
                                 <option value="">Toutes filières</option>
-                                ${filieres.map(f => `<option value="${api.esc(f.id)}"${f.id === d.filiere ? ' selected' : ''}>${api.esc(f.name || f.id)}</option>`).join('')}
+                                ${filieres.map(f => `<option value="${api.esc(f.id)}"${f.id === d.filiere ? ' selected' : ''}>${api.esc(f.label || f.name || f.id)}</option>`).join('')}
                             </select>
                         </div>
                     </div>
@@ -500,7 +501,7 @@
                         <label>Filière (optionnel)</label>
                         <select class="adm-select" id="admGenFiliere">
                             <option value="">Tronc commun / Toutes</option>
-                            ${filieres.map(fi => `<option value="${api.esc(fi.id)}">${api.esc(fi.name || fi.id)}</option>`).join('')}
+                            ${filieres.map(fi => `<option value="${api.esc(fi.id)}">${api.esc(fi.label || fi.name || fi.id)}</option>`).join('')}
                         </select>
                     </div>
                 </div>
@@ -513,9 +514,9 @@
                         <label>Difficulté &amp; Quantité (1 à 20)</label>
                         <div style="display:flex; gap:6px;">
                             <select class="adm-select" id="admGenTier">
-                                <option value="consolidation">Consolidation</option>
+                                <option value="remediation">Remédiation (Consolidation)</option>
                                 <option value="standard" selected>Standard</option>
-                                <option value="defi">Défi +</option>
+                                <option value="approfondissement">Approfondissement (Défi +)</option>
                             </select>
                             <input class="adm-input" type="number" id="admGenCount" min="1" max="20" value="5" style="width:82px;">
                         </div>
@@ -832,7 +833,7 @@
                         const idx = opts.findIndex(o => o.toLowerCase() === repRaw.toLowerCase());
                         item.correct = idx >= 0 ? idx : (Number.isFinite(Number(repRaw)) ? Number(repRaw) : 0);
                     } else if (type === 'vrai_faux') {
-                        item.correct = (repRaw.toLowerCase() === 'faux' || repRaw === '1' || repRaw.toLowerCase() === 'false') ? 1 : 0;
+                        item.correct = (repRaw.toLowerCase() === 'vrai' || repRaw === '1' || repRaw.toLowerCase() === 'true') ? 1 : 0;
                     } else {
                         item.answer = repRaw;
                         item.accepted = repRaw ? [repRaw] : [];

@@ -1358,6 +1358,18 @@ function initConnexion() {
             joinClassBtn.disabled = true;
             try {
                 const res = await window.EduSync.postApi('classes.php', { action: 'join', code });
+                if (res && res.classe) {
+                    if (res.classe.niveau && typeof DB !== 'undefined' && typeof DB.setNiveau === 'function') {
+                        DB.setNiveau(res.classe.niveau);
+                    }
+                    if (res.classe.filiere && typeof DB !== 'undefined' && typeof DB.setFiliere === 'function') {
+                        const niv = (res.classe.niveau || (DB.getNiveau && DB.getNiveau()) || '2nde');
+                        const normFil = (typeof AdminStore !== 'undefined' && typeof AdminStore.normalizeFiliereId === 'function')
+                            ? AdminStore.normalizeFiliereId(res.classe.filiere, niv)
+                            : res.classe.filiere;
+                        DB.setFiliere(normFil);
+                    }
+                }
                 showNotification('Classe rejointe : ' + ((res.classe && res.classe.nom) || code) + ' !');
                 if (inp) inp.value = '';
             } catch (err) {
@@ -2812,7 +2824,7 @@ function isSafeAvatarImgSrc(src) {
     if (/^data:/i.test(clean)) {
         return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(clean);
     }
-    return /^(\/?Image\/|https?:\/\/)/i.test(clean) || /^media\.php\?id=\d+$/i.test(clean);
+    return /^(\/?Image\/|https?:\/\/)/i.test(clean) || /^media\.php\?id=[1-9]\d*$/i.test(clean);
 }
 
 function initMap() {
@@ -7223,7 +7235,7 @@ function initDashboard() {
         try {
             await window.EduSync.postApi('quiz.php', {
                 action: 'report_question',
-                questionId: state.quiz.questionId || (state.quiz.lesson && state.quiz.lesson.bankId) || null,
+                questionId: (state.quiz.lesson && state.quiz.lesson.bankId) || state.quiz.bankId || (Number.isInteger(state.quiz.questionId) ? state.quiz.questionId : null),
                 matiereId: state.quiz.subjectId || '',
                 niveau: currentNiveau(),
                 questionText: String(state.quiz.lesson.q || '').slice(0, 300),

@@ -393,45 +393,108 @@ switch ($action) {
 
     case 'export_csv': {
         $filters = is_array($in['filters'] ?? null) ? $in['filters'] : $in;
-        $res = eq_bank_list_admin($filters, 1000, 0);
-        $safeCell = static function (string $v): string {
-            $s = str_replace(["\r\n", "\r", "\n"], ' ', $v);
-            if ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t"], true)) {
-                $s = "'" . $s;
+        $allItems = [];
+        for ($off = 0; $off < 1000; $off += 200) {
+            $batch = eq_bank_list_admin($filters, 200, $off);
+            $batchItems = is_array($batch['items'] ?? null) ? $batch['items'] : [];
+            if (!$batchItems) {
+                break;
             }
-            return '"' . str_replace('"', '""', $s) . '"';
-        };
+            array_push($allItems, ...$batchItems);
+            if (count($batchItems) < 200 || count($allItems) >= (int)($batch['total'] ?? 0)) {
+                break;
+            }
+        }
         $lines = ["\xEF\xBB\xBF" . 'id;matiere;level;filiere;type;enonce;options;reponse;explication;indice;chapitre;difficulte;source;actif'];
-        foreach ($res['items'] as $q) {
-            $opts = is_array($q['options'] ?? null) ? implode(' | ', array_map('strval', $q['options'])) : '';
-            $rep = is_array($q['reponse'] ?? null) ? json_encode($q['reponse'], JSON_UNESCAPED_UNICODE) : (string)($q['reponse'] ?? '');
+        foreach ($allItems as $q) {
+            $lesson = is_array($q['lesson'] ?? null) ? $q['lesson'] : null;
+            $qType = (string)($lesson['type'] ?? $q['type'] ?? 'qcm');
+            $opts = '';
+            $rep = '';
+            if ($lesson !== null) {
+                if ($qType === 'qcm') {
+                    $optsArr = is_array($lesson['opts'] ?? null) ? $lesson['opts'] : [];
+                    $opts = implode(' | ', array_map('strval', $optsArr));
+                    $cIdx = isset($lesson['correct']) ? (int)$lesson['correct'] : -1;
+                    $rep = ($cIdx >= 0 && isset($optsArr[$cIdx]))
+                        ? (string)$optsArr[$cIdx]
+                        : (string)($q['bonne_reponse'] ?? '');
+                } elseif ($qType === 'vrai_faux') {
+                    $rep = !empty($lesson['correct']) ? 'vrai' : 'faux';
+                } elseif ($qType === 'reponse_courte') {
+                    $acc = is_array($lesson['accepted'] ?? null) ? $lesson['accepted'] : [];
+                    $rep = implode(' | ', array_map('strval', $acc));
+                } elseif ($qType === 'texte_a_trous') {
+                    $dist = is_array($lesson['distractors'] ?? null) ? $lesson['distractors'] : [];
+                    $opts = implode(' | ', array_map('strval', $dist));
+                    $blanks = is_array($lesson['blanks'] ?? null) ? $lesson['blanks'] : [];
+                    $rep = (string)json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                } elseif ($qType === 'texte_a_choix') {
+                    $choices = is_array($lesson['choices'] ?? null) ? $lesson['choices'] : [];
+                    $blanks = is_array($lesson['blanks'] ?? null) ? $lesson['blanks'] : [];
+                    $opts = (string)json_encode($choices, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    $rep = (string)json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                } elseif ($qType === 'drag_and_drop') {
+                    $items = is_array($lesson['items'] ?? null) ? $lesson['items'] : [];
+                    $pairs = is_array($lesson['pairs'] ?? null) ? $lesson['pairs'] : [];
+                    $opts = implode(' | ', array_map('strval', $items));
+                    $rep = (string)json_encode($pairs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                }
+            } else {
+                $decodedOpts = eq_bank_json($q['options'] ?? null);
+                if (is_array($decodedOpts)) {
+                    $allScalar = !empty($decodedOpts) && count(array_filter($decodedOpts, 'is_scalar')) === count($decodedOpts);
+                    $opts = $allScalar
+                        ? implode(' | ', array_map('strval', $decodedOpts))
+                        : (string)json_encode($decodedOpts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                } else {
+                    $opts = (string)($q['options'] ?? '');
+                }
+                $decodedAcc = eq_bank_json($q['reponses_acceptees'] ?? null);
+                if (is_array($decodedAcc) && $decodedAcc) {
+                    $rep = implode(' | ', array_map('strval', array_filter($decodedAcc, 'is_scalar')));
+                } else {
+                    $rep = (string)($q['bonne_reponse'] ?? '');
+                }
+            }
             $lines[] = implode(';', [
                 (int)($q['id'] ?? 0),
-                $safeCell((string)($q['matiere'] ?? '')),
-                $safeCell((string)($q['level'] ?? '')),
-                $safeCell((string)($q['filiere'] ?? '')),
-                $safeCell((string)($q['type'] ?? 'qcm')),
-                $safeCell((string)($q['enonce'] ?? '')),
-                $safeCell($opts),
-                $safeCell($rep),
-                $safeCell((string)($q['explication'] ?? '')),
-                $safeCell((string)($q['indice'] ?? '')),
-                $safeCell((string)($q['chapitre'] ?? '')),
+                eq_csv_cell((string)($q['matiere'] ?? '')),
+                eq_csv_cell((string)($q['level'] ?? '')),
+                eq_csv_cell((string)($q['filiere'] ?? '')),
+                eq_csv_cell((string)($q['type'] ?? 'qcm')),
+                eq_csv_cell((string)($q['enonce'] ?? '')),
+                eq_csv_cell($opts),
+                eq_csv_cell($rep),
+                eq_csv_cell((string)($q['explication'] ?? '')),
+                eq_csv_cell((string)($q['indice'] ?? '')),
+                eq_csv_cell((string)($q['chapitre'] ?? '')),
                 (int)($q['difficulte'] ?? 1),
-                $safeCell((string)($q['source'] ?? 'manual')),
+                eq_csv_cell((string)($q['source'] ?? 'manual')),
                 !empty($q['actif']) ? '1' : '0',
             ]);
         }
-        eq_log_audit_event($adminEmail, 'questions_export_csv', 'Export CSV de ' . count($res['items']) . ' question(s)', 'questions_bank');
-        eq_json(['ok' => true, 'filename' => 'eduquest-questions-' . date('Ymd-His') . '.csv', 'csv' => implode("\r\n", $lines), 'count' => count($res['items'])]);
+        eq_log_audit_event($adminEmail, 'questions_export_csv', 'Export CSV de ' . count($allItems) . ' question(s)', 'questions_bank');
+        eq_json(['ok' => true, 'filename' => 'eduquest-questions-' . date('Ymd-His') . '.csv', 'csv' => implode("\r\n", $lines), 'count' => count($allItems)]);
         break;
     }
 
     case 'export_json': {
         $filters = is_array($in['filters'] ?? null) ? $in['filters'] : $in;
-        $res = eq_bank_list_admin($filters, 1000, 0);
-        eq_log_audit_event($adminEmail, 'questions_export_json', 'Export JSON de ' . count($res['items']) . ' question(s)', 'questions_bank');
-        eq_json(['ok' => true, 'filename' => 'eduquest-questions-' . date('Ymd-His') . '.json', 'items' => $res['items'], 'count' => count($res['items'])]);
+        $allItems = [];
+        for ($off = 0; $off < 1000; $off += 200) {
+            $batch = eq_bank_list_admin($filters, 200, $off);
+            $batchItems = is_array($batch['items'] ?? null) ? $batch['items'] : [];
+            if (!$batchItems) {
+                break;
+            }
+            array_push($allItems, ...$batchItems);
+            if (count($batchItems) < 200 || count($allItems) >= (int)($batch['total'] ?? 0)) {
+                break;
+            }
+        }
+        eq_log_audit_event($adminEmail, 'questions_export_json', 'Export JSON de ' . count($allItems) . ' question(s)', 'questions_bank');
+        eq_json(['ok' => true, 'filename' => 'eduquest-questions-' . date('Ymd-His') . '.json', 'items' => $allItems, 'count' => count($allItems)]);
         break;
     }
 

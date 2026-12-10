@@ -170,8 +170,10 @@ describe('Options sur place (zéro redirection accueil) & Thèmes Boutique → O
         assert.equal(astral.cost, 0);
         assert.ok(cyber.cost > 0);
 
-        // Vérifie que credits.php et la photo de Clément Amisse sont bien précachés
-        assert.ok(swJs.includes("'credits.php'"), 'credits.php doit être précaché dans service-worker.js');
-        assert.ok(swJs.includes("'Image/team/clement-amisse.jpg'"), 'Image/team/clement-amisse.jpg doit être précaché dans service-worker.js');
+        // Vérifie la stratégie hybride v3.0.1+ : médias statiques mis en cache à la volée (MEDIA_CACHE_NAME)
+        // et exclusion stricte des pages PHP dynamiques / réponses privées du Cache Storage
+        assert.ok(swJs.includes('MEDIA_CACHE_NAME'), 'service-worker.js doit définir MEDIA_CACHE_NAME pour les médias statiques');
+        assert.ok(swJs.includes('isDynamicPhpPage'), 'service-worker.js doit exclure les pages PHP dynamiques du Cache Storage');
+        assert.ok(swJs.includes('isCacheableResponse'), 'service-worker.js doit filtrer les réponses no-store/private');
     });
 });

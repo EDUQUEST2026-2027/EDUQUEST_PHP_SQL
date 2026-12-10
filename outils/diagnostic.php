@@ -28,7 +28,7 @@ echo "\n=== EDUQUEST — diagnostic de la base de données ===\n\n";
 
 /* 1. PHP */
 echo "1. PHP\n";
-ligne(version_compare(PHP_VERSION, '8.0.0', '>='), 'Version PHP ' . PHP_VERSION, 'PHP 8.0 minimum requis');
+ligne(version_compare(PHP_VERSION, '8.1.0', '>='), 'Version PHP ' . PHP_VERSION, 'PHP 8.1 minimum requis');
 ligne(extension_loaded('pdo_mysql'), 'Extension pdo_mysql', 'Extension absente : activez pdo_mysql');
 ligne(extension_loaded('mbstring'), 'Extension mbstring', 'Extension absente : activez mbstring');
 

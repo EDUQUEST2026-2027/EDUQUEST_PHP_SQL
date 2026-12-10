@@ -146,7 +146,7 @@ function eq_n8n_auth_headers(array $provider, array $aiConfig = []): array
             $token = trim((string)$aiConfig['n8nAuthToken']);
         }
     }
-    if ($token === '' || $token === '__SERVER_SECRET__') {
+    if ($token === '' || $token === '__SERVER_SECRET__' || $token === '***') {
         return [];
     }
     // Empêche toute injection d'en-tête HTTP
@@ -242,10 +242,30 @@ function eq_n8n_http_post(string $url, array $payload, array $headers = [], int 
         ];
     }
 
+    // Repli sans cURL : connexion épinglée sur l'IP déjà validée (anti DNS rebinding) avec SNI / peer_name + Host
+    $ips = $resolved['ips'];
+    usort($ips, static fn(string $a, string $b): int => (int)str_contains($a, ':') <=> (int)str_contains($b, ':'));
+    $pinnedIp = $ips[0] ?? '';
+    if ($pinnedIp === '' || !eq_n8n_is_public_ip($pinnedIp)) {
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'Résolution IP refusée (extension cURL requise).'];
+    }
+    $parts = parse_url($url);
+    $pathAndQuery = (string)($parts['path'] ?? '/');
+    if ($pathAndQuery === '') {
+        $pathAndQuery = '/';
+    }
+    if (isset($parts['query']) && $parts['query'] !== '') {
+        $pathAndQuery .= '?' . $parts['query'];
+    }
+    $pinnedHost = str_contains($pinnedIp, ':') ? '[' . $pinnedIp . ']' : $pinnedIp;
+    $pinnedUrl = 'https://' . $pinnedHost . ':' . $resolved['port'] . $pathAndQuery;
+    $hostHeader = $resolved['host'] . ($resolved['port'] !== 443 ? ':' . $resolved['port'] : '');
+    $streamHeaders = array_merge(['Host: ' . $hostHeader], $allHeaders);
+
     $ctx = stream_context_create([
         'http' => [
             'method'          => 'POST',
-            'header'          => implode("\r\n", $allHeaders),
+            'header'          => implode("\r\n", $streamHeaders),
             'content'         => $body,
             'timeout'         => $timeoutSec,
             'follow_location' => 0,
@@ -254,11 +274,23 @@ function eq_n8n_http_post(string $url, array $payload, array $headers = [], int 
         'ssl' => [
             'verify_peer'      => true,
             'verify_peer_name' => true,
+            'peer_name'        => $resolved['host'],
+            'SNI_enabled'      => true,
         ],
     ]);
-    $resp = @file_get_contents($url, false, $ctx, 0, EQ_N8N_MAX_RESPONSE_BYTES);
-    if (!is_string($resp) || $resp === '') {
-        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'Aucune réponse du serveur distant.'];
+    $http_response_header = [];
+    $resp = @file_get_contents($pinnedUrl, false, $ctx, 0, EQ_N8N_MAX_RESPONSE_BYTES);
+    $statusCode = 0;
+    if (isset($http_response_header[0]) && preg_match('/^HTTP\/\S+\s+(\d{3})/i', (string)$http_response_header[0], $hm)) {
+        $statusCode = (int)$hm[1];
+    }
+    if (!is_string($resp) || $resp === '' || $statusCode < 200 || $statusCode >= 300) {
+        return [
+            'ok'     => false,
+            'status' => $statusCode,
+            'data'   => null,
+            'error'  => $statusCode > 0 ? ("HTTP $statusCode reçu du serveur distant.") : 'Aucune réponse du serveur distant.',
+        ];
     }
     $decoded = json_decode($resp, true);
     if (!is_array($decoded)) {
@@ -266,7 +298,7 @@ function eq_n8n_http_post(string $url, array $payload, array $headers = [], int 
     }
     return [
         'ok'     => is_array($decoded),
-        'status' => 200,
+        'status' => $statusCode,
         'data'   => is_array($decoded) ? $decoded : null,
         'error'  => is_array($decoded) ? null : 'Réponse JSON invalide.',
     ];
@@ -545,8 +577,9 @@ function eq_n8n_invoke_provider(array $provider, array $ctx, int $timeoutMs, arr
 
     if ($type === 'openai_compatible') {
         $headers = [];
-        if (!empty($provider['apiKey'])) {
-            $headers[] = 'Authorization: Bearer ' . str_replace(["\r", "\n"], '', trim((string)$provider['apiKey']));
+        $apiKey = trim((string)($provider['apiKey'] ?? ''));
+        if ($apiKey !== '' && $apiKey !== '__SERVER_SECRET__' && $apiKey !== '***') {
+            $headers[] = 'Authorization: Bearer ' . str_replace(["\r", "\n"], '', $apiKey);
         }
         $resp = eq_n8n_http_post((string)$provider['endpoint'], [
             'model'           => (string)($provider['model'] ?? 'gpt-4o-mini'),
@@ -575,8 +608,9 @@ function eq_n8n_invoke_provider(array $provider, array $ctx, int $timeoutMs, arr
 
     if ($type === 'gemini') {
         $headers = [];
-        if (!empty($provider['apiKey'])) {
-            $headers[] = 'x-goog-api-key: ' . str_replace(["\r", "\n"], '', trim((string)$provider['apiKey']));
+        $apiKey = trim((string)($provider['apiKey'] ?? ''));
+        if ($apiKey !== '' && $apiKey !== '__SERVER_SECRET__' && $apiKey !== '***') {
+            $headers[] = 'x-goog-api-key: ' . str_replace(["\r", "\n"], '', $apiKey);
         }
         $resp = eq_n8n_http_post((string)$provider['endpoint'], [
             'system_instruction' => ['parts' => [['text' => $system]]],

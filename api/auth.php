@@ -466,6 +466,11 @@ switch ($action) {
                 if ($pwErr !== null) {
                     eq_fail($pwErr);
                 }
+            } elseif ($user['role'] === 'enseignant') {
+                $pwErr = eq_validate_admin_password($pw);
+                if ($pwErr !== null) {
+                    eq_fail($pwErr);
+                }
             }
             // SÉCURITÉ : mot de passe actuel exigé pour TOUS les rôles (une session volée ou laissée
             // ouverte ne permet plus de prendre définitivement le contrôle du compte).

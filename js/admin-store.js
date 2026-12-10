@@ -602,10 +602,12 @@ const AdminStore = (() => {
     function _safeMediaUrl(val) {
         const s = typeof val === 'string' ? val.trim() : '';
         if (!s) return '';
-        if (/^(javascript|vbscript|file):/i.test(s) || s.startsWith('//')) return '';
+        if (/^(javascript|vbscript|file|blob|filesystem):/i.test(s) || s.startsWith('//')) return '';
         if (/^data:/i.test(s)) {
             return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(s) ? s : '';
         }
+        if (s.includes('..') && !/^https?:\/\//i.test(s)) return '';
+        if (/^media\.php/i.test(s) && !/^media\.php\?id=[1-9]\d*$/i.test(s)) return '';
         return s;
     }
 
@@ -1246,7 +1248,7 @@ const AdminStore = (() => {
         if (!clean) return 'generale';
         if (clean === 'ciel') {
             const n = String(niveauId || '').toLowerCase();
-            return (n === 'bts1' || n === 'bts2') ? 'bts_ciel' : 'bac_pro_ciel';
+            return n.includes('bts') ? 'bts_ciel' : 'bac_pro_ciel';
         }
         return clean;
     }

@@ -4,13 +4,32 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [3.1.1] — 2026-12-10
+
+### Audit complet PHP, SQL, Sécurité & Alignement Front/Docs
+- **Sécurité API, sessions & médias (`includes/bootstrap.php`, `media.php`, `api/*.php`, `includes/n8n-client.php`, `api/upload.php`) :**
+  - `eq_api_init()` vérifie désormais le jeton CSRF avant d'évaluer `eq_is_admin()` ou de relever le plafond de lecture `php://input` (évitant toute mutation de session sur requête non authentifiée), et `eq_input()` rejette en HTTP 400 tout corps `application/json` malformé.
+  - Application dès l'ouverture de session de la durée configurée (`eq_session_lifetime_seconds()`), parité du payload de repli `eq_head_bridge()` (`gate`, `adminPanelUnlocked`), et alignement de la politique mot de passe (`eq_validate_admin_password`) pour le rôle `enseignant` sur `api/auth.php`.
+  - Neutralisation CSV unifiée (`eq_csv_cell()`) appliquée dans `api/questions.php`, `api/analytics.php` et `api/logs.php` (y compris après espaces/sauts de ligne initiaux, `|` et `%`), et correction de l'export `questions_bank`.
+  - Durcissement de `media.php` (vérification `statut`, empreinte `pwfp` et détection HTTPS derrière reverse proxy), de `api/upload.php` (concordance MIME via `getimagesizefromstring()`), et de `includes/n8n-client.php` (épinglage IP / échec fermé si `curl` absent + filtrage du masque `'***'` étendu aux `providers` dans `includes/catalog.php`).
+- **Fiabilité SQL (MariaDB strict / `ONLY_FULL_GROUP_BY`) & Anti-triche (`api/classes.php`, `api/analytics.php`, `api/members.php`, `includes/state.php`, `outils/migrate.php`, `outils/diagnostic.php`) :**
+  - Remplacement du `GROUP BY` non strict dans `api/classes.php` (`list`) par une sous-requête corrélée, validation `niv`/`fil` dans `update`, et synchronisation de `parametres` lors des changements de classe/filière.
+  - Cloisonnement strict de `hardQuestions` dans `api/analytics.php` selon le périmètre enseignant/classe/filtres, contrôle `eq_gate_is_allowed()` pour les enseignants et garde-fou `promote_batch` dans `api/members.php`.
+  - Fermeture du contournement de progression `N-1` (`stars === 0`) et affinement des contrôles boutique dans `includes/state.php`, utilisation de `eq_starting_coins()` dans `eq_reset_progress()`, et préservation des objets JSON vides `{}` dans `api/catalog.php` (`eq_get_global_object()` / `eq_normalize_admin_data_objects()`).
+  - Correction `mb_strtolower(..., 'UTF-8')` du recalcul `question_hash` dans `outils/migrate.php`, relèvement du seuil PHP `8.1.0` dans `outils/diagnostic.php`, et soft-delete des succès personnalisés supprimés dans `includes/catalog.php`.
+- **Contrats Front-end, Catalogue & Tests (`js/admin/questions-panel.js`, `index.php`, `tests/*.test.js`) :**
+  - Correction de l'inversion Vrai/Faux à l'import CSV et dans `rowToDraft()`, ajout de la source `import_file` (avec `includes/questions.php`), alignement des paliers `remediation`/`approfondissement` et des libellés filières (`fi.label`).
+  - Mise à jour de `index.php`, `dashboard.php` et `admin.php` pour refléter les **19 filières** (`bac_pro_ciel` et `bts_ciel` explicites) et ajout de `tests/php-sql-audit.test.js` (23 suites de tests au total).
+
+---
+
 ## [3.1.0] — 2026-12-08
 
 ### Sessions persistantes, Sécurité & Gestionnaires de mots de passe
-- **Sessions jeu persistantes (`sessions_persistantes`, `includes/bootstrap.php`, `api/auth.php`, `api/session.php`, `js/server-sync.js`) :**
-  - Maintien de la connexion jeu pendant **30 jours glissants** (réglable de 1 à 365 j via `sessionDurationDays`) pour les élèves, enseignants et administrateurs via cookie `EDUQUESTSID` étendu + jeton HttpOnly persistant `EDUQUEST_REM` stocké haché en base (`sessions_persistantes`).
+- **Sessions jeu persistantes (`includes/bootstrap.php`, `api/auth.php`, `api/session.php`, `js/server-sync.js`) :**
+  - Maintien de la connexion jeu pendant **30 jours glissants** (réglable de 1 à 365 j via `sessionDurationDays`) pour les élèves, enseignants et administrateurs via cookie `EDUQUESTSID` étendu + jeton persistant HttpOnly sans état `EDUQUEST_REM` signé par HMAC-SHA256 (`remember_secret` dans `configuration_globale`).
   - Reprise silencieuse après veille prolongée / purge `/tmp` (récupération automatique HTTP 419 CSRF via `api/session.php` et mise à jour horaire de `joueurs.derniere_cnx`).
-  - Révocation immédiate des jetons persistants lors d'une déconnexion, d'un changement/reset de mot de passe ou d'une suspension.
+  - Révocation immédiate des sessions et cookies persistants lors d'une déconnexion, d'un changement/reset de mot de passe (`pwfp`) ou d'une suspension (`statut`).
 - **Verrouillage isolé du panneau d'administration :**
   - L'expiration d'inactivité (15 min par défaut, réglable librement `1–240 min` dans **Réglages → Sécurité** avec synchro SQL immédiate) verrouille **uniquement** l'accès au panneau admin (`admin_panel_ok`, `pin_ok`) sans jamais déconnecter l'administrateur du jeu.
   - Nouvelles actions `unlock_admin` (rouvre `admin.php` sans déconnecter du jeu en cas d'échec) et `ping_admin` (aligne le minuteur serveur sur l'activité réelle).
@@ -19,8 +38,8 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
   - Isolation (`data-lpignore` / `data-1p-ignore` / `data-bwignore`) des champs non-connexion dans `admin.php` (clés API, n8n, création membre, PIN).
 
 ### Gestion pédagogique avancée, RBAC & Console Admin repensée
-- **Schéma SQL étendu (`sql/schema.sql`, `creation_tables.txt`, `outils/migrate.php`) :** **25 tables + 4 vues** avec ajout de `sessions_persistantes`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config`, et colonnes `joueurs.statut`, `motif_suspension`, `doit_changer_mdp`.
-- **Console Admin modernisée (`js/admin.js`, `css/admin.css`, 7 modules `js/admin/*.js`) :**
+- **Schéma SQL étendu (`sql/schema.sql`, `outils/migrate.php`) :** **23 tables, 0 vue** avec ajout de `succes_config`, `regles_jeu_config`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config`, et colonnes `joueurs.statut`, `motif_suspension`, `doit_changer_mdp`.
+- **Console Admin modernisée (`js/admin.js`, `css/admin.css`, 8 modules `js/admin/*.js`) :**
   - Navigation latérale groupée en 5 domaines (16 rubriques) avec recherche instantanée, tiroir responsive tablette/mobile, fil d'Ariane et page d'accueil récapitulative (`home`).
   - **Éditeur complet de progression & suivi des comptes (`api/members.php` `get_game_data` / `save_game_data`) :** modification par onglets de la classe, filière, XP, pièces, score, série/combo, progression 0–100 et étoiles par matière (écritures SQL groupées multi-lignes), paliers adaptatifs, succès, boosters, boutique, quêtes et classes — **sans accès ni modification des données personnelles**.
   - **Pilotage intégral des paramètres :** exposition et branchement PHP/JS de tous les réglages (durée de session, mode Invité, verrou classe/filière élève, signalement questions, code classe, boosters en quiz, explications après réponse, Série/Combo, seuil urgent chrono, longueur min. mdp, essais max connexion, plafonds anti-triche, pièces de départ, XP/niveau, plafond combo, bonus Sablier, nombre/récompenses quêtes).
@@ -32,13 +51,13 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 ## [3.0.0] — 2026-12-03
 
 ### Architecture SQL-First, Mode Secours JS & Persistance Push-Safe
-- **Schéma SQL canonique (`sql/schema.sql` + miroir `creation_tables.txt`) :** 18 tables et 4 vues, incluant les tables structurées `niveaux_config`, `filieres_config`, `matieres_config`, `configuration_site`, `configuration_ia`, `logs_connexion`, `logs_audit` et l'enrichissement de `questions_bank` (`filiere`, `source`, `hash_contenu`, `ordre`, `cree_par`).
+- **Schéma SQL canonique (`sql/schema.sql`) :** 18 tables initiales (étendues ensuite à **23 tables, 0 vue**), incluant les tables structurées `niveaux_config`, `filieres_config`, `matieres_config`, `configuration_site`, `configuration_ia`, `logs_connexion`, `logs_audit` et l'enrichissement de `questions_bank` (`filiere`, `source`, `question_hash`, `ordre`, `cree_par`).
 - **Protection anti-écrasement (`modifie_par_admin = 1`, `supprime = 1`) & migrations additives (`outils/migrate.php`) :** toute modification ou suppression réalisée sur `admin.php` survit aux futurs `git push` et déploiements AlwaysData (`.github/workflows/deploy.yml` exécute `outils/migrate.php` automatiquement).
 - **Priorité stricte SQL #1 (`includes/catalog.php`, `includes/state.php`, `js/server-sync.js`, `js/admin-store.js`, `js/app.js`) :** quand MySQL répond (`dbMode === 'sql'`), catalogue, réglages et questions SQL priment sur le navigateur et les fichiers JS, qui basculent en **mode secours uniquement** si SQL est indisponible. Option **Mode 100 % SQL** (`sqlOnlyQuestions`) ajoutée pour les questions.
 
 ### Migration complète Make.com → n8n & Auto-persistance des questions
 - **Client serveur `includes/n8n-client.php` & proxy `api/ai.php` :** remplacement complet de Make par **n8n** (`n8n_webhook`, en-tête secret configurable `n8nAuthHeader` / `n8nAuthToken`, défaut `X-N8N-Token`, génération unitaire et par lots 1–20, anti-SSRF strict, alias silencieux de rétrocompatibilité pour d'anciennes entrées `make_webhook`).
-- **Lien questions SQL ↔ n8n (`includes/questions.php`, `api/questions.php`, `api/quiz.php`) :** auto-enregistrement dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`), génération en lot n8n → SQL, import depuis la banque JS de secours → SQL et route `api/quiz.php { action: 'list' }`.
+- **Lien questions SQL ↔ n8n (`includes/questions.php`, `api/questions.php`, `api/quiz.php`) :** auto-enregistrement dans `questions_bank` avec déduplication SHA-1 (`question_hash`), génération en lot n8n → SQL, import depuis la banque JS de secours → SQL et route `api/quiz.php { action: 'list' }`.
 
 ### Sécurité, Journaux Anti-Brute-Force & Panneau Admin Modulaire
 - **Journaux complets (`includes/security-log.php`, `api/logs.php`, `api/auth.php`, `api/gate.php`) :** journalisation de toutes les tentatives (succès et échecs : élève, admin, PIN, inscription, portail privé, HTTP 429) dans `logs_connexion` (repli `storage/logs/auth-fallback.log`), audit admin dans `logs_audit`, détection d'IPs/e-mails suspects, déblocage 1 clic, purge et export CSV neutralisé contre l'injection de formules.
@@ -103,7 +122,7 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ## [2.0.0] — 2026-11-25
 
-- Migration complète vers **PHP 8 + MySQL** (`includes/`, `api/auth.php`, `api/members.php`, `api/sync.php`, `api/upload.php`, `media.php`, `js/server-sync.js`, `creation_tables.txt`, `outils/diagnostic.php`, déploiement CI/CD AlwaysData).
+- Migration complète vers **PHP 8 + MySQL** (`includes/`, `api/auth.php`, `api/members.php`, `api/sync.php`, `api/upload.php`, `media.php`, `js/server-sync.js`, `sql/schema.sql`, `outils/diagnostic.php`, déploiement CI/CD AlwaysData).
 - Intégration des tables n8n (`questions_bank`, `profils`, `questions_historique`, `kv_counters`).
 
 ---

@@ -166,13 +166,14 @@ switch ($action) {
         if (!eq_catalog_save_site_config($cfg)) {
             eq_fail('Impossible de sauvegarder la configuration du site.', 500);
         }
-        // Maintient la cohérence avec le blob admin_data.siteConfig
-        $adminData = eq_get_global_json('admin_data');
-        if (is_array($adminData)) {
-            $adminData['siteConfig'] = array_merge(
-                is_array($adminData['siteConfig'] ?? null) ? $adminData['siteConfig'] : [],
-                $cfg
-            );
+        // Maintient la cohérence avec le blob admin_data.siteConfig (préserve stdClass `{}`)
+        $adminData = eq_get_global_object('admin_data');
+        if ($adminData instanceof stdClass) {
+            $adminData = eq_normalize_admin_data_objects($adminData);
+            $curSite = (isset($adminData->siteConfig) && $adminData->siteConfig instanceof stdClass)
+                ? get_object_vars($adminData->siteConfig)
+                : [];
+            $adminData->siteConfig = (object)array_merge($curSite, $cfg);
             $encoded = json_encode($adminData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (is_string($encoded)) {
                 eq_set_global('admin_data', $encoded);
@@ -190,10 +191,14 @@ switch ($action) {
         }
 
         // Restaure les secrets réels conservés côté serveur lorsque le client renvoie EQ_SECRET_MASK
-        $existingAdmin = eq_get_global_json('admin_data');
-        $existingAi = (is_array($existingAdmin) && isset($existingAdmin['aiConfig']) && is_array($existingAdmin['aiConfig']))
-            ? $existingAdmin['aiConfig']
-            : [];
+        $existingAdminObj = eq_get_global_object('admin_data');
+        $existingAi = [];
+        if ($existingAdminObj instanceof stdClass && isset($existingAdminObj->aiConfig) && $existingAdminObj->aiConfig instanceof stdClass) {
+            $decodedAi = json_decode((string)json_encode($existingAdminObj->aiConfig), true);
+            if (is_array($decodedAi)) {
+                $existingAi = $decodedAi;
+            }
+        }
 
         // SÉCURITÉ : un secret stocké n'est conservé que si sa destination (URL + en-tête) est inchangée.
         $oldN8nBinding = eq_secret_binding(
@@ -240,9 +245,10 @@ switch ($action) {
         }
 
         $mergedAi = array_merge($existingAi, $cfg);
-        $nextAdmin = is_array($existingAdmin) ? $existingAdmin : [];
-        $nextAdmin['aiConfig'] = $mergedAi;
-        $encoded = json_encode($nextAdmin, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $nextAdminObj = ($existingAdminObj instanceof stdClass) ? $existingAdminObj : new stdClass();
+        $nextAdminObj->aiConfig = (object)$mergedAi;
+        $nextAdminObj = eq_normalize_admin_data_objects($nextAdminObj);
+        $encoded = json_encode($nextAdminObj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (is_string($encoded)) {
             eq_set_global('admin_data', $encoded);
         }

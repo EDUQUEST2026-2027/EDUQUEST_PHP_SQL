@@ -394,6 +394,8 @@ test.describe('Assets, PWA Service Worker & HTML — Cohérence v1.30.0 (100 % S
         const swContent = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
         assert.equal(swContent.includes('.webp'), false, 'service-worker.js ne doit plus référencer de fichiers .webp');
         assert.equal(swContent.includes('js/core/icons.js'), true, 'js/core/icons.js doit être pré-caché');
+        assert.equal(swContent.includes('MEDIA_CACHE_NAME'), true, 'service-worker.js doit définir MEDIA_CACHE_NAME pour le cache runtime des médias SVG');
+        assert.equal(swContent.includes('caches.open(MEDIA_CACHE_NAME)'), true, 'service-worker.js doit mettre en cache à la volée les SVG dans MEDIA_CACHE_NAME');
         assert.equal(swContent.includes('Image/logo.svg'), true, 'Image/logo.svg doit être pré-caché');
 
         const logoPath = path.join(ROOT, 'Image', 'logo.svg');
@@ -419,7 +421,6 @@ test.describe('Assets, PWA Service Worker & HTML — Cohérence v1.30.0 (100 % S
             assert.equal(fs.existsSync(fullPath), true, `Fichier manquant : Image/ile/${file}`);
             const stat = fs.statSync(fullPath);
             assert.ok(stat.size >= 500, `Fichier icône vide ou corrompu : Image/ile/${file} (${stat.size} octets)`);
-            assert.equal(swContent.includes(`Image/ile/${file}`), true, `Non pré-caché dans service-worker.js : ${file}`);
             const raw = fs.readFileSync(fullPath, 'utf8');
             const noComments = raw.replace(/<!--[\s\S]*?-->/g, '');
             const openSvgCount = (noComments.match(/<svg\b/g) || []).length;
@@ -440,7 +441,6 @@ test.describe('Assets, PWA Service Worker & HTML — Cohérence v1.30.0 (100 % S
             const fullPath = path.join(charsDir, file);
             const stat = fs.statSync(fullPath);
             assert.ok(stat.size >= 500, `Avatar vide ou corrompu : Image/personnages/${file} (${stat.size} octets)`);
-            assert.equal(swContent.includes(`Image/personnages/${file}`), true, `Avatar non pré-caché : ${file}`);
             const raw = fs.readFileSync(fullPath, 'utf8');
             const noComments = raw.replace(/<!--[\s\S]*?-->/g, '');
             const openSvgCount = (noComments.match(/<svg\b/g) || []).length;

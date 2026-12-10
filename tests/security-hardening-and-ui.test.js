@@ -100,10 +100,10 @@ function loadQuestionBank() {
 test('.htaccess bloque les fichiers sensibles, archives et dossiers internes', () => {
     const htaccess = read('.htaccess');
     assert.match(htaccess, /Options\s+-Indexes/i);
-    assert.match(htaccess, /includes\|outils\|tests\|docs\|node_modules/i);
+    assert.match(htaccess, /includes\|outils\|sql\|storage\|tests\|docs\|node_modules/i);
     assert.match(htaccess, /creation_tables\\\.txt/i);
     assert.match(htaccess, /backup-avant-php\\\.zip/i);
-    assert.match(htaccess, /sql\|zip/i);
+    assert.match(htaccess, /sql\|sqlite\|db\|zip/i);
     assert.match(htaccess, /X-Content-Type-Options/i);
     assert.match(htaccess, /X-Frame-Options/i);
 });
@@ -197,8 +197,9 @@ test('Service Worker ne met jamais en cache les réponses no-store/private ni le
     assert.match(sw, /no-store/);
     assert.match(sw, /private/);
     assert.match(sw, /isDynamicPhpPage|\\\.php\$/i);
-    assert.match(sw, /'credits\.php'/);
-    assert.match(sw, /'Image\/team\/clement-amisse\.jpg'/);
+    assert.match(sw, /MEDIA_CACHE_NAME/);
+    assert.match(sw, /isCacheableResponse\(response,\s*reqUrl\.pathname\)/);
+    assert.doesNotMatch(sw, /'credits\.php'/);
 });
 
 test('AiProvider en mode serveur PHP valide les réponses sur api/quiz.php et api/ai.php (fail-closed)', async () => {
@@ -391,7 +392,7 @@ test('Règles CSS anti-débordement pour les titres longs présentes sur toutes 
     assert.match(styleCss, /\.dash-hud-title-badge[\s\S]*?max-width:\s*min\(260px,\s*100%\)/);
     assert.match(styleCss, /\.dash-shop-title-preview[\s\S]*?max-width:\s*100%/);
     assert.match(styleCss, /\.dash-user-greeting-text[\s\S]*?text-overflow:\s*ellipsis/);
-    assert.match(styleCss, /@media \(max-width: 1100px\) and \(min-width: 769px\)/);
+    assert.match(styleCss, /@media \(max-width: 1280px\) and \(min-width: 681px\)/);
 
     assert.match(questsCss, /\.quest-title[\s\S]*?overflow-wrap:\s*break-word/);
     assert.match(adminCss, /\.adm-subject-item \.name[\s\S]*?overflow-wrap:\s*break-word/);

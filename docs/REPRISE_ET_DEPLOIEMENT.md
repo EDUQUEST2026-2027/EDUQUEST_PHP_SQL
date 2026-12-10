@@ -1,4 +1,4 @@
-# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.0.0
+# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.1
 
 Ce guide est destiné à **toute personne externe** (développeur, enseignant, administrateur système ou repreneur) qui récupère le dépôt EDUQUEST pour l'installer, le déployer sur un serveur, le maintenir ou le faire évoluer en toute autonomie.
 
@@ -6,7 +6,7 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 
 ## 1. Vue rapide en 2 minutes
 
-- **Stack technique :** PHP **8.0+** (testé en 8.2), MySQL **8** / MariaDB **10.4+**, HTML5 / CSS3 / Vanilla JS ES6+ (**0 framework, 0 build step, 0 dépendance npm/Composer**).
+- **Stack technique :** PHP **≥ 8.1** (testé en 8.2.12), MySQL **8.0+** / MariaDB **10.4+** (mode strict `ONLY_FULL_GROUP_BY`), HTML5 / CSS3 / Vanilla JS ES6+ (**0 framework, 0 build step, 0 dépendance npm/Composer**).
 - **Mode de fonctionnement (v3.0.0) :**
   - **SQL Prioritaire (`🟢 SQL Prioritaire`) :** toutes les données (comptes, catalogue scolaire, `questions_bank`, réglages site & n8n, logs `logs_connexion` / `logs_audit`, médias) vivent en MySQL et sont modifiables depuis `admin.php` sans toucher au code ; chaque modification admin est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push`.
   - **Mode Secours JS (`🟠 Mode Secours JS`) :** repli automatique transparent via PWA (`service-worker.js`) et fichiers JS statiques uniquement si MySQL est indisponible.
@@ -18,13 +18,13 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 
 | Composant | Requis | Recommandé (Production) |
 |---|---|---|
-| **PHP** | ≥ 8.0 (`pdo_mysql`, `mbstring`) | 8.2+ avec `pdo_mysql`, `mbstring`, `fileinfo`, `gd`, `curl`, `zlib`, `intl` |
-| **Base de données** | MySQL 8 / MariaDB 10.4+ (`utf8mb4`) | Sauvegarde quotidienne automatique (`mysqldump`) |
+| **PHP** | ≥ 8.1 (`pdo_mysql`, `mbstring`) | 8.2+ avec `pdo_mysql`, `mbstring`, `fileinfo`, `gd`, `curl`, `zlib`, `intl` |
+| **Base de données** | MySQL 8.0+ / MariaDB 10.4+ (`utf8mb4`, mode strict) | Sauvegarde quotidienne automatique (`mysqldump`) |
 | **Serveur Web** | Apache 2.4 (`mod_rewrite`, `mod_headers`) | Apache 2.4 avec `mod_brotli` / `mod_deflate` + `mod_expires` + **HTTPS (TLS 1.2/1.3)** |
 | **Node.js (dev/CI uniquement)** | ≥ 18 (tests unitaires uniquement) | Non nécessaire sur le serveur de production |
 
 > 💡 Sur **Apache**, le fichier [`.htaccess`](../.htaccess) à la racine applique déjà : blocage des fichiers internes, en-têtes de sécurité, compression Brotli/GZIP (~80 % de réduction sur JS/CSS/SVG) et cache navigateur long pour les assets statiques.
-> Sur **Nginx**, traduisez les règles de `.htaccess` (blocage de `includes/`, `outils/`, `tests/`, `docs/`, fichiers cachés `/.`, `creation_tables.txt`, `package.json`, `test.html`, compression `gzip on`, cache statique et passage des `.php` à PHP-FPM).
+> Sur **Nginx**, traduisez les règles de `.htaccess` (blocage de `includes/`, `outils/`, `sql/`, `storage/`, `tests/`, `docs/`, `node_modules/`, fichiers cachés `/.`, `package.json`, compression `gzip on`, cache statique et passage des `.php` à PHP-FPM).
 
 ---
 
@@ -40,7 +40,7 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 ### Option B — Déploiement manuel (FTP / SSH / Serveur dédié)
 1. Copier les fichiers du projet sur le serveur **en excluant** les fichiers dev non nécessaires en prod : `.git/`, `.github/`, `.vscode/`, `tests/`, `docs/`, `package.json` *(note : même s'ils restent présents, `.htaccess`, `sql/.htaccess` et `storage/.htaccess` interdisent tout accès HTTP)*.
 2. Créer `includes/config.local.php` à partir de [`includes/config.local.example.php`](../includes/config.local.example.php) avec vos identifiants MySQL et `debug => false` (permissions `chmod 600` recommandées).
-3. Importer [`sql/schema.sql`](../sql/schema.sql) (ou [`creation_tables.txt`](../creation_tables.txt)) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **18 tables** et **4 vues** sans écraser les données existantes.
+3. Importer [`sql/schema.sql`](../sql/schema.sql) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **23 tables** (0 vue) sans écraser les données existantes.
 4. Créer le **premier compte administrateur** (une seule fois en SQL) :
    ```sql
    INSERT INTO joueurs (email, username, password_hash, role)
@@ -61,14 +61,14 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 - [ ] **`debug => false`** dans `includes/config.local.php` / `config.local.json` (`display_errors` désactivé).
 - [ ] **Premier admin connecté** (mot de passe migré en bcrypt) + **Code PIN administrateur activé** dans `admin.php` → onglet *Sécurité*.
 - [ ] **Mentions légales complétées** : dans `admin.php` → onglet *Crédits*, renseigner éditeur, contact DPO et site ; compléter la ligne « Hébergement » dans `legal.php`.
-- [ ] **Test d'accès bloqués** : vérifier que `https://votre-domaine.fr/includes/config.php`, `/sql/schema.sql`, `/storage/logs/auth-fallback.log`, `/outils/diagnostic.php`, `/creation_tables.txt` et `/.git/HEAD` retournent **HTTP 403**.
-- [ ] **Vérification SQL & n8n** : ouvrir `admin.php → Système & SQL` (vérifier `🟢 SQL Prioritaire` et 18/18 tables), configurer le webhook **n8n** dans *Réglages → Pool Multi-IA*, tester la génération vers SQL dans *Banque SQL & n8n*, et contrôler les journaux dans *Logs & Sécurité*.
+- [ ] **Test d'accès bloqués** : vérifier que `https://votre-domaine.fr/includes/config.php`, `/sql/schema.sql`, `/storage/logs/auth-fallback.log`, `/outils/diagnostic.php`, `/package.json` et `/.git/HEAD` retournent **HTTP 403** (ou **404**).
+- [ ] **Vérification SQL & n8n** : ouvrir `admin.php → Système & SQL` (vérifier `🟢 SQL Prioritaire` et 23/23 tables), configurer le webhook **n8n** dans *Réglages → Pool Multi-IA*, tester la génération vers SQL dans *Banque SQL & n8n*, et contrôler les journaux dans *Logs & Sécurité*.
 
 ---
 
 ## 5. Espace disque & Optimisation de la bande passante
 
-Le nettoyage de `v2.1.2` a supprimé **~902 Ko** d'archives, outils redondants, doublons de polices et commentaires SVG (`backup-avant-php.zip`, `.DS_Store`, `PressStart2P-*`, doublons `.ttf` de `Silkscreen`, ancien `test.html` remplacé par les 160 tests Node.js, et minification XML des 71 SVG).
+Le nettoyage du dépôt a retiré les anciennes archives, doublons de polices et `creation_tables.txt`, et minifié les SVG (`Image/ile/`, `Image/personnages/`).
 
 ### Répartition actuelle du poids du projet
 - **`Musique/` (~33,8 Mo — 6 pistes MP3)** : représente > 90 % du volume disque. Sur mobile et en mode *Économie de données*, `AudioManager` utilise `preload="none"` pour ne rien télécharger avant lecture effective.
@@ -112,13 +112,16 @@ mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --ro
 
 ### Commandes de contrôle avant chaque mise à jour
 ```bash
-# 1. Contrôle syntaxique des 23 modules JS + Service Worker
-npm run check
+# 1. Contrôle syntaxique complet (JS + JSON + tous les 34 fichiers PHP si `php` est dans le PATH)
+node tests/check-project.js
 
-# 2. Contrôle syntaxique de tous les 31 fichiers PHP
+# 2. Exécution des 23 suites de tests Node.js (Windows PowerShell : npm.cmd test)
+npm test
+
+# 3. Contrôle syntaxique explicite des 34 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
 find . -name "*.php" -exec php -l {} \;
 
-# 3. Migration push-safe + vérification de la connexion et des 18 tables sur AlwaysData
+# 4. Migration push-safe + vérification de la connexion et des 23 tables sur AlwaysData
 php outils/migrate.php
 php outils/diagnostic.php
 ```
@@ -135,5 +138,5 @@ php outils/diagnostic.php
 - [SECURITE.md](SECURITE.md) — Modèle de menace, anti-triche, anti-SSRF, CSP, upload GD & audit
 - [API_PERSISTENCE.md](API_PERSISTENCE.md) — Clés `localStorage`, schéma `AdminStore` et synchro
 - [ANALYSE_TECHNIQUE.md](ANALYSE_TECHNIQUE.md) — Analyse détaillée des algorithmes, métriques et pistes d'évolution
-- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 17 suites de tests et ajout de contenus
+- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 23 suites de tests et ajout de contenus
 - [CHANGELOG.md](../CHANGELOG.md) — Historique complet des versions

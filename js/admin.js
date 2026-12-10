@@ -35,11 +35,14 @@
     const isSafeImgUrl = (raw) => {
         const s = typeof raw === 'string' ? raw.trim() : '';
         if (!s) return false;
-        if (/^(javascript|vbscript|file):/i.test(s) || s.startsWith('//')) return false;
+        if (/^(javascript|vbscript|file|blob|filesystem):/i.test(s) || s.startsWith('//')) return false;
         if (/^data:/i.test(s)) {
             return /^data:image\/(png|webp|jpeg|jpg|gif);base64,[a-z0-9+/=\s]+$/i.test(s);
         }
-        return s.startsWith('https://') || s.startsWith('http://') || s.startsWith('Image/') || s.startsWith('/Image/')
+        if (s.startsWith('Image/') || s.startsWith('/Image/')) {
+            return !s.includes('..');
+        }
+        return s.startsWith('https://') || s.startsWith('http://')
             || /^[a-z0-9_-]+\.(png|webp|svg|jpg|jpeg)$/i.test(s)
             || /^media\.php\?id=[1-9]\d*$/i.test(s); // image stockée en base (api/upload.php)
     };
@@ -432,7 +435,7 @@
         return fallback;
     }
 
-    async function callGateApi(payload) {
+    async function callGateApi(payload, _retried = false) {
         if (!hasServerGate()) {
             return { ok: false, error: 'Le portail d\'accès privé nécessite le mode serveur PHP / MySQL.' };
         }
@@ -448,6 +451,18 @@
                 body: JSON.stringify(Object.assign({}, payload, { csrf })),
             });
             const data = await res.json().catch(() => null);
+            if (res.status === 419 && !_retried && typeof window.EduSync.refreshSession === 'function') {
+                const ref = await window.EduSync.refreshSession();
+                if (ref && ref.ok) {
+                    return callGateApi(payload, true);
+                }
+            }
+            if (data && typeof data.csrf === 'string' && data.csrf.trim() && typeof window.EduSync.setCsrf === 'function') {
+                window.EduSync.setCsrf(data.csrf.trim());
+            }
+            if (data && typeof data.adminPanelUnlocked === 'boolean' && typeof window.EduSync.setAdminPanelUnlocked === 'function') {
+                window.EduSync.setAdminPanelUnlocked(data.adminPanelUnlocked);
+            }
             if (!res.ok || !data || !data.ok) {
                 return { ok: false, error: (data && data.error) ? data.error : 'Erreur serveur lors de la mise à jour du portail.' };
             }
@@ -1298,8 +1313,8 @@
                 <div class="adm-q-card">
                     <div class="adm-q-head">
                         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                            <span class="adm-badge" style="background:rgba(200,168,75,0.2); color:var(--gold-soft); font-weight:700;">Niv. ${q.levelNumber || (idx + 1)}</span>
-                            ${q.sequenceIndex ? `<span class="adm-badge" style="background:rgba(139,92,246,0.2); color:#c4b5fd;">Séq. ${q.sequenceIndex} · ${q.lessonOrder || 1}/${q.sequenceTotal || 1}</span>` : ''}
+                            <span class="adm-badge" style="background:rgba(200,168,75,0.2); color:var(--gold-soft); font-weight:700;">Niv. ${esc(q.levelNumber || (idx + 1))}</span>
+                            ${q.sequenceIndex ? `<span class="adm-badge" style="background:rgba(139,92,246,0.2); color:#c4b5fd;">Séq. ${esc(q.sequenceIndex)} · ${esc(q.lessonOrder || 1)}/${esc(q.sequenceTotal || 1)}</span>` : ''}
                             <span class="adm-badge adm-badge-type">${esc(typeLabel(type))}</span>
                             <span class="adm-badge" style="background:rgba(200,168,75,0.14); color:var(--gold-soft);">${diffStars(q.difficulty || 1)}</span>
                             <span class="adm-hint" style="font-size:0.75rem;">${nextTxt}</span>
@@ -2815,7 +2830,7 @@
                         </div>
                         <div class="adm-ai-pool" id="admLocalPersonasList">
                             ${localPersonas.map((p, idx) => `
-                                <div class="adm-ai-provider-card ${p.enabled === false ? 'is-disabled' : ''}" style="border-left: 3px solid ${esc(p.color || '#4cc9f0')};">
+                                <div class="adm-ai-provider-card ${p.enabled === false ? 'is-disabled' : ''}" style="border-left: 3px solid ${safeHex(p.color, '#4cc9f0')};">
                                     <div class="adm-ai-provider-head">
                                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                             <span>${esc(p.icon || '🤖')}</span>
@@ -5322,16 +5337,29 @@
 
                     // Niveau 1 : POST multipart/form-data (CSRF en en-tête + champ FormData)
                     try {
-                        const form = new FormData();
-                        form.append('csrf', window.EduSync.csrf);
-                        form.append('image', optimized.blob, optimized.filename);
-                        const res = await fetch(window.EduSync.apiBase + 'upload.php', {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: { 'X-CSRF-Token': window.EduSync.csrf },
-                            body: form,
-                        });
-                        const data = await res.json().catch(() => null);
+                        const sendMultipart = async () => {
+                            const form = new FormData();
+                            form.append('csrf', window.EduSync.csrf);
+                            form.append('image', optimized.blob, optimized.filename);
+                            const res = await fetch(window.EduSync.apiBase + 'upload.php', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'X-CSRF-Token': window.EduSync.csrf },
+                                body: form,
+                            });
+                            const data = await res.json().catch(() => null);
+                            return { res, data };
+                        };
+                        let { res, data } = await sendMultipart();
+                        if (res.status === 419 && typeof window.EduSync.refreshSession === 'function') {
+                            const ref = await window.EduSync.refreshSession();
+                            if (ref && ref.ok) {
+                                ({ res, data } = await sendMultipart());
+                            }
+                        }
+                        if (data && typeof data.csrf === 'string' && data.csrf.trim() && typeof window.EduSync.setCsrf === 'function') {
+                            window.EduSync.setCsrf(data.csrf.trim());
+                        }
                         if (res.status === 401 || res.status === 403 || res.status === 419) {
                             authError = (data && data.error) || 'Session administrateur expirée : reconnectez-vous.';
                         } else if (res.ok && data && data.ok && isSafeImgUrl(data.url)) {
@@ -5346,20 +5374,33 @@
                     // Niveau 2 : Repli JSON base64 vers api/upload.php (si multipart bloqué par l'hébergeur)
                     if (!uploadedUrl && !authError && isSafeImgUrl(optimized.dataUrl)) {
                         try {
-                            const res2 = await fetch(window.EduSync.apiBase + 'upload.php', {
-                                method: 'POST',
-                                credentials: 'same-origin',
-                                headers: {
-                                    'Content-Type': 'application/json',
-                                    'X-CSRF-Token': window.EduSync.csrf,
-                                },
-                                body: JSON.stringify({
-                                    csrf: window.EduSync.csrf,
-                                    imageDataUrl: optimized.dataUrl,
-                                    filename: optimized.filename,
-                                }),
-                            });
-                            const data2 = await res2.json().catch(() => null);
+                            const sendJsonUpload = async () => {
+                                const res2 = await fetch(window.EduSync.apiBase + 'upload.php', {
+                                    method: 'POST',
+                                    credentials: 'same-origin',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-CSRF-Token': window.EduSync.csrf,
+                                    },
+                                    body: JSON.stringify({
+                                        csrf: window.EduSync.csrf,
+                                        imageDataUrl: optimized.dataUrl,
+                                        filename: optimized.filename,
+                                    }),
+                                });
+                                const data2 = await res2.json().catch(() => null);
+                                return { res2, data2 };
+                            };
+                            let { res2, data2 } = await sendJsonUpload();
+                            if (res2.status === 419 && typeof window.EduSync.refreshSession === 'function') {
+                                const ref2 = await window.EduSync.refreshSession();
+                                if (ref2 && ref2.ok) {
+                                    ({ res2, data2 } = await sendJsonUpload());
+                                }
+                            }
+                            if (data2 && typeof data2.csrf === 'string' && data2.csrf.trim() && typeof window.EduSync.setCsrf === 'function') {
+                                window.EduSync.setCsrf(data2.csrf.trim());
+                            }
                             if (res2.status === 401 || res2.status === 403 || res2.status === 419) {
                                 authError = (data2 && data2.error) || 'Session administrateur expirée : reconnectez-vous.';
                             } else if (res2.ok && data2 && data2.ok && isSafeImgUrl(data2.url)) {

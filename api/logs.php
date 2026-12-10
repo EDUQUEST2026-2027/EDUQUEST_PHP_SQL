@@ -29,27 +29,6 @@ $adminEmail = (string)$admin['email'];
 $in = eq_input();
 $action = (string)($in['action'] ?? '');
 
-/**
- * Formate une cellule CSV (RFC 4180) en neutralisant l'injection de formules tableur (=, +, -, @).
- *
- * @param mixed $value Valeur brute
- * @return string Cellule CSV sécurisée
- */
-function eq_csv_escape_cell($value): string
-{
-    $str = is_scalar($value) ? (string)$value : '';
-    $str = str_replace(["\r\n", "\r"], "\n", $str);
-    // Neutralise aussi les formules précédées d'espaces / retours ligne et les préfixes | % (DDE LibreOffice)
-    $trimmed = ltrim($str, " \t\n");
-    if ($str !== '' && (
-        in_array($str[0], ['=', '+', '-', '@', "\t", "\n", '|', '%'], true)
-        || ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', '|', '%'], true))
-    )) {
-        $str = "'" . $str;
-    }
-    return '"' . str_replace('"', '""', $str) . '"';
-}
-
 switch ($action) {
 
     case 'list_auth': {
@@ -127,16 +106,16 @@ switch ($action) {
             $lines[] = implode(';', ['id', 'date', 'evenement', 'succes', 'email', 'role', 'ip', 'raison', 'compteur_fenetre', 'user_agent']);
             foreach ($rows as $r) {
                 $lines[] = implode(';', [
-                    eq_csv_escape_cell($r['id'] ?? ''),
-                    eq_csv_escape_cell($r['cree_le'] ?? ''),
-                    eq_csv_escape_cell($r['evenement'] ?? ''),
-                    eq_csv_escape_cell(!empty($r['succes']) ? 'OK' : 'ECHEC'),
-                    eq_csv_escape_cell($r['email_tente'] ?? $r['email_cible'] ?? ''),
-                    eq_csv_escape_cell($r['role_cible'] ?? ''),
-                    eq_csv_escape_cell($r['ip'] ?? ''),
-                    eq_csv_escape_cell($r['raison'] ?? ''),
-                    eq_csv_escape_cell($r['compteur_fenetre'] ?? 0),
-                    eq_csv_escape_cell($r['user_agent'] ?? ''),
+                    eq_csv_cell($r['id'] ?? ''),
+                    eq_csv_cell($r['cree_le'] ?? ''),
+                    eq_csv_cell($r['evenement'] ?? ''),
+                    eq_csv_cell(!empty($r['succes']) ? 'OK' : 'ECHEC'),
+                    eq_csv_cell($r['email_tente'] ?? $r['email_cible'] ?? ''),
+                    eq_csv_cell($r['role_cible'] ?? ''),
+                    eq_csv_cell($r['ip'] ?? ''),
+                    eq_csv_cell($r['raison'] ?? ''),
+                    eq_csv_cell($r['compteur_fenetre'] ?? 0),
+                    eq_csv_cell($r['user_agent'] ?? ''),
                 ]);
             }
         } else {
@@ -144,13 +123,13 @@ switch ($action) {
             $lines[] = implode(';', ['id', 'date', 'acteur', 'action', 'cible', 'detail', 'ip']);
             foreach ($rows as $r) {
                 $lines[] = implode(';', [
-                    eq_csv_escape_cell($r['id'] ?? ''),
-                    eq_csv_escape_cell($r['cree_le'] ?? ''),
-                    eq_csv_escape_cell($r['acteur'] ?? ''),
-                    eq_csv_escape_cell($r['action'] ?? ''),
-                    eq_csv_escape_cell($r['cible'] ?? ''),
-                    eq_csv_escape_cell($r['detail'] ?? ''),
-                    eq_csv_escape_cell($r['ip'] ?? ''),
+                    eq_csv_cell($r['id'] ?? ''),
+                    eq_csv_cell($r['cree_le'] ?? ''),
+                    eq_csv_cell($r['acteur'] ?? ''),
+                    eq_csv_cell($r['action'] ?? ''),
+                    eq_csv_cell($r['cible'] ?? ''),
+                    eq_csv_cell($r['detail'] ?? ''),
+                    eq_csv_cell($r['ip'] ?? ''),
                 ]);
             }
         }

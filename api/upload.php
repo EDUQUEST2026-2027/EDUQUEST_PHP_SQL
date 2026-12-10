@@ -52,7 +52,7 @@ function eq_normalize_image_mime(string $mime): string
     return $m;
 }
 
-$rawBytes = null;
+$rawBytes = '';
 $rawName = 'image.jpg';
 
 $file = $_FILES['image'] ?? null;
@@ -79,7 +79,7 @@ if (is_array($file) && isset($file['error']) && !is_array($file['error'])) {
     if ($dataUrl === '' || !preg_match('/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,([a-z0-9+\/=\s]+)$/i', $dataUrl, $m)) {
         eq_fail('Aucune image valide reçue.');
     }
-    $decoded = base64_decode(preg_replace('/\s+/', '', $m[1]) ?? '', true);
+    $decoded = base64_decode((string)(preg_replace('/\s+/', '', $m[1]) ?? ''), true);
     if (!is_string($decoded) || $decoded === '' || strlen($decoded) > EQ_UPLOAD_MAX) {
         eq_fail('Image invalide ou trop lourde (2 Mo maximum).');
     }
@@ -87,7 +87,7 @@ if (is_array($file) && isset($file['error']) && !is_array($file['error'])) {
     $rawName = isset($in['filename']) && is_string($in['filename']) ? $in['filename'] : 'avatar.jpg';
 }
 
-// 1. Type réel et dimensions lus dans l'en-tête binaire
+// 1. Type réel et dimensions lus dans l'en-tête binaire + vérification Fileinfo sur les octets bruts
 $info = @getimagesizefromstring($rawBytes);
 if ($info === false || !isset(EQ_UPLOAD_TYPES[$info[2]])) {
     eq_fail('Format non autorisé : PNG, JPEG, GIF ou WebP uniquement.');
@@ -98,48 +98,64 @@ if ($width < 1 || $height < 1 || $width > EQ_UPLOAD_MAX_DIM || $height > EQ_UPLO
     eq_fail('Dimensions d\'image invalides (max 4096×4096 px).');
 }
 $mime = EQ_UPLOAD_TYPES[$info[2]];
+$infoMime = eq_normalize_image_mime((string)($info['mime'] ?? ''));
 
-// 2. Ré-encodage propre via GD si disponible (nettoie EXIF et éventuels polyglots)
+if (!class_exists('finfo')) {
+    eq_fail('Extension PHP fileinfo requise pour valider les images.', 500);
+}
+$finfo = new finfo(FILEINFO_MIME_TYPE);
+$rawDetectedRaw = $finfo->buffer($rawBytes);
+$rawDetected = is_string($rawDetectedRaw) ? eq_normalize_image_mime($rawDetectedRaw) : '';
+if ($infoMime !== $mime || $rawDetected !== $mime) {
+    eq_fail('Le contenu du fichier ne correspond pas à une image valide.');
+}
+
+// 2. Ré-encodage propre via GD si disponible (nettoie EXIF et éventuels polyglots ; échoue fermé si corrompue)
 $data = null;
 $reencodedByGd = false;
 if (extension_loaded('gd') && function_exists('imagecreatefromstring')) {
     // Conserve les GIF animés intacts (GD imagecreatefromstring aplatirait l'animation)
     if ($info[2] !== IMAGETYPE_GIF) {
         $img = @imagecreatefromstring($rawBytes);
-        if ($img) {
+        if (!$img) {
+            eq_fail('Image corrompue ou illisible.');
+        }
+        $canEncode = ($info[2] === IMAGETYPE_PNG && function_exists('imagepng'))
+            || ($info[2] === IMAGETYPE_JPEG && function_exists('imagejpeg'))
+            || ($info[2] === IMAGETYPE_WEBP && function_exists('imagewebp'));
+        if ($canEncode) {
             ob_start();
             $encoded = false;
-            if ($info[2] === IMAGETYPE_PNG && function_exists('imagepng')) {
+            if ($info[2] === IMAGETYPE_PNG) {
                 imagealphablending($img, false);
                 imagesavealpha($img, true);
                 $encoded = imagepng($img, null, 6);
-            } elseif ($info[2] === IMAGETYPE_JPEG && function_exists('imagejpeg')) {
+            } elseif ($info[2] === IMAGETYPE_JPEG) {
                 $encoded = imagejpeg($img, null, 88);
-            } elseif ($info[2] === IMAGETYPE_WEBP && function_exists('imagewebp')) {
+            } elseif ($info[2] === IMAGETYPE_WEBP) {
                 $encoded = imagewebp($img, null, 88);
             }
             $buf = ob_get_clean();
-            if (PHP_VERSION_ID < 80000 && function_exists('imagedestroy')) {
-                imagedestroy($img);
-            }
             unset($img);
-            if ($encoded && is_string($buf) && strlen($buf) > 0 && strlen($buf) <= EQ_UPLOAD_MAX) {
-                $data = $buf;
-                $reencodedByGd = true;
+            if (!$encoded || !is_string($buf) || strlen($buf) === 0) {
+                eq_fail('Impossible de ré-encoder cette image.');
             }
+            if (strlen($buf) > EQ_UPLOAD_MAX) {
+                eq_fail('Image trop lourde (2 Mo maximum).');
+            }
+            $data = $buf;
+            $reencodedByGd = true;
+        } else {
+            unset($img);
         }
     }
 }
 
-// 3. Double vérification via Fileinfo (avec normalisation des alias MIME) — obligatoire
-if (!class_exists('finfo')) {
-    eq_fail('Extension PHP fileinfo requise pour valider les images.', 500);
-}
-{
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $detectedRaw = $finfo->buffer($data ?? $rawBytes);
+// 3. Double vérification Fileinfo après ré-encodage éventuel
+if ($reencodedByGd && $data !== null) {
+    $detectedRaw = $finfo->buffer($data);
     $detected = is_string($detectedRaw) ? eq_normalize_image_mime($detectedRaw) : '';
-    $acceptable = ($detected === $mime) || ($reencodedByGd && $detected === 'application/octet-stream');
+    $acceptable = ($detected === $mime) || ($detected === 'application/octet-stream');
     if (!$acceptable) {
         eq_fail('Le contenu du fichier ne correspond pas à une image valide.');
     }
@@ -152,7 +168,7 @@ if (strlen($data) === 0 || strlen($data) > EQ_UPLOAD_MAX) {
     eq_fail('Image invalide ou trop lourde (2 Mo maximum).');
 }
 
-$name = eq_str_sub(preg_replace('/[^\w.\- ]+/u', '_', $rawName) ?? 'image.jpg', 0, 255);
+$name = eq_str_sub((string)(preg_replace('/[^\w.\- ]+/u', '_', $rawName) ?? 'image.jpg'), 0, 255);
 if ($name === '') {
     $name = 'image.jpg';
 }
@@ -220,5 +236,5 @@ if ($mediaId <= 0) {
 }
 
 // L'audit s'exécute APRÈS capture de $mediaId pour ne jamais écraser LAST_INSERT_ID()
-eq_append_server_audit($user ? $user['email'] : 'admin', 'media_upload', 'Image envoyée #' . $mediaId . ' : ' . $name);
+eq_append_server_audit($user ? (string)$user['email'] : 'admin', 'media_upload', 'Image envoyée #' . $mediaId . ' : ' . $name);
 eq_json(['ok' => true, 'id' => $mediaId, 'url' => 'media.php?id=' . $mediaId]);

@@ -1,8 +1,8 @@
-# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v3.1.0 — PHP 8 & MySQL Prioritaire + n8n)
+# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v3.1 — PHP ≥ 8.1 & MySQL Prioritaire + n8n)
 
-Application web française open source d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa **classe** (`6e → Terminale`, `BTS 1 & 2`) et, dès le lycée, sa **filière** parmi **18 voies officielles filtrées par niveau** (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), explore **43 îles du savoir** conformes aux programmes officiels (dont **Allemand** de la 6e au BTS 2), répond à **6 formats de quiz interactifs**, suit sa **synthèse de niveau & compétences (radar à 5 piliers)**, accomplit des missions quotidiennes, gagne de l'XP, des pièces et **79 succès**, et personnalise son avatar dans une boutique de **98 articles** (100 % icônes & illustrations **SVG** sur thème unifié *Astral & Or*).
+Application web française open source d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa **classe** (`6e → Terminale`, `BTS 1 & 2`) et, dès le lycée, sa **filière** parmi **19 voies officielles filtrées par niveau** (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), explore **43 îles du savoir** conformes aux programmes officiels (dont **Allemand** de la 6e au BTS 2), répond à **6 formats de quiz interactifs**, suit sa **synthèse de niveau & compétences (radar à 5 piliers)**, accomplit des missions quotidiennes, gagne de l'XP, des pièces et **79 succès**, et personnalise son avatar dans une boutique de **98 articles** (100 % icônes & illustrations **SVG** sur thème unifié *Astral & Or*).
 
-**Version 3.1.0 : architecture SQL-First (MySQL prioritaire, JS en mode secours uniquement), sessions persistantes 30 jours + verrouillage isolé du panneau admin, RBAC Enseignant, classes réelles, suivi pédagogique, événements planifiés, IA 100 % n8n et pilotage intégral depuis le panneau admin.** Les comptes, sessions persistantes (`sessions_persistantes`), classes, signalements, événements, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), progression, quêtes, inventaire et médias sont stockés dans **MySQL** (**25 tables + 4 vues**, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
+**Version 3.1 : architecture SQL-First (MySQL/MariaDB prioritaire, JS en mode secours uniquement), sessions persistantes 30 jours sans table dédiée (`EDUQUESTSID` + cookie HMAC `EDUQUEST_REM`) + verrouillage isolé du panneau admin, RBAC Enseignant, classes réelles, suivi pédagogique, événements planifiés, IA 100 % n8n et pilotage intégral depuis le panneau admin.** Les comptes, classes, signalements, événements, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), progression, quêtes, inventaire et médias sont stockés dans **MySQL / MariaDB** (**23 tables, 0 vue**, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
 
 ---
 
@@ -12,12 +12,12 @@ Application web française open source d'apprentissage et de révision sous form
 |---|---|
 | [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) | **Guide de reprise externe & mise en production** : prérequis serveur, déploiement AlwaysData/manuel, checklist pré-prod, optimisation disque/musiques et carte de maintenance |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.1, modules UMD, 8 modules admin et flux de quiz |
-| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP 8, schéma SQL (25 tables + 4 vues dans `sql/schema.sql`), 13 routes API, contrat n8n, AlwaysData & XAMPP |
+| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP ≥ 8.1, schéma SQL (23 tables, 0 vue dans `sql/schema.sql`), 13 routes API, contrat n8n, AlwaysData & XAMPP |
 | [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, sessions persistantes vs verrou admin, RBAC, `logs_connexion`, proxy n8n anti-SSRF, CSRF, CSP/HSTS & PIN |
 | [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Priorité SQL sur `localStorage`, reprise silencieuse 419, protection push-safe (`modifie_par_admin`/`supprime`) & `AdminStore` |
 | [docs/ANALYSE_TECHNIQUE.md](docs/ANALYSE_TECHNIQUE.md) | Analyse technique complète du dépôt : métriques, algorithmes (SkillsSummary, AdaptiveEngine, QuestionBank), responsive & QA |
 | [docs/GUIDE_CONTRIBUTION.md](docs/GUIDE_CONTRIBUTION.md) | Installation locale (VS Code + XAMPP), tests, ajout de questions/matières, standards PHPDoc/JSDoc |
-| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.1.0` |
+| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.1.1` |
 
 ---
 
@@ -37,7 +37,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 2. **Push sur `main`** : [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) déploie le code en SSH, génère `includes/config.local.json` (`umask 077`, ignoré par git), exécute la migration additive push-safe **`php outils/migrate.php`** (qui n'écrase jamais vos modifications admin) puis **`php outils/diagnostic.php`**.
 3. **Import initial (si base vide)** : exécuter [`sql/schema.sql`](sql/schema.sql) dans phpMyAdmin, ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`.
 4. **Configurer n8n** : dans `admin.php → Réglages → Pool Multi-IA`, renseigner l'URL du webhook **n8n** (génération / validation), l'en-tête secret (défaut `X-N8N-Token`) et le jeton partagé. Tester en 1 clic puis générer des lots de questions directement vers SQL depuis `admin.php → Banque SQL & n8n`.
-4. **Créer le premier administrateur** (une seule fois dans phpMyAdmin — aucun écran public de création d'admin) :
+5. **Créer le premier administrateur** (une seule fois dans phpMyAdmin — aucun écran public de création d'admin) :
    ```sql
    INSERT INTO joueurs (email, username, password_hash, role)
    VALUES ('vous@exemple.fr', 'Admin', 'MotDePasseProvisoire1', 'admin');
@@ -46,27 +46,27 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 
 ---
 
-## ✨ Fonctionnalités clés (`v3.0.0`)
+## ✨ Fonctionnalités clés (`v3.1`)
 
 - **🗄️ Architecture SQL-First, Mode Secours JS & Persistance Push-Safe :**
   - Quand MySQL répond (`🟢 SQL Prioritaire`), niveaux, filières, matières, questions, paramètres site et configuration n8n proviennent directement de SQL. Les fichiers JS ne servent qu'en **mode secours** si la BDD est hors-ligne.
   - Les modifications faites sur `admin.php` sont marquées `modifie_par_admin = 1` ou `supprime = 1` : les futurs `git push` et migrations `outils/migrate.php` préservent intégralement les réglages admin.
 - **🤖 Connecteur IA 100 % n8n & Auto-persistance SQL (`includes/n8n-client.php`, `api/ai.php`, `api/questions.php`) :**
   - Webhook POST JSON vers **n8n** sécurisé par en-tête secret configurable (`X-N8N-Token` par défaut) et protection anti-SSRF côté serveur (OpenAI-compatible & Gemini également supportés).
-  - Auto-enregistrement des questions générées (en quiz live ou par lots de 1 à 20 en admin) dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`) + mode optionnel **100 % SQL** (`sqlOnlyQuestions`).
+  - Auto-enregistrement des questions générées (en quiz live ou par lots de 1 à 20 en admin) dans `questions_bank` avec déduplication SHA-1 (`question_hash`) + mode optionnel **100 % SQL** (`sqlOnlyQuestions`).
 - **🛡️ Console Admin Modulaire (16 rubriques groupées, 8 modules `js/admin/*.js`) & RBAC (`admin` / `enseignant`) :**
   - Navigation latérale par domaines avec recherche instantanée, page d'accueil récapitulative, aperçu Vue Élève, **Suivi & Stats** (`api/analytics.php`), **Classes & Groupes** avec codes d'invitation (`api/classes.php`), **Événements planifiés**, **Banque SQL & n8n** (CRUD, import/export CSV/JSON, file de signalements élèves), **Logs & Sécurité**, **Système & SQL** (santé 23 tables, corbeille/restauration, snapshot JSON), **éditeur complet de progression & suivi des comptes** (hors données personnelles) et pilotage de tous les paramètres de jeu, d'économie, de sessions et de sécurité.
 
 - **📊 Synthèse de niveau & Bilan des compétences (`js/core/skills-summary.js`) :**
   - Onglet dédié dans le tableau de bord calculant en temps réel le **rang global** (6 paliers d'*Apprenti Explorateur* à *Maître du Savoir*), la **maîtrise globale (`/100 %`)**, les **KPIs clés** et un **diagramme radar SVG à 5 piliers** (*Progression*, *Précision*, *Régularité*, *Polyvalence*, *Maîtrise*).
   - Identification automatique des **points forts** (Top 3), des **axes de progrès prioritaires** (Top 3), d'un **conseil personnalisé actionnable**, du statut de chaque matière (*À découvrir / À consolider / En progrès / Maîtrisé / Expert*) et d'un **rapport texte copiable**.
-- **🧭 18 Filières officielles strictement filtrées par niveau & 9 Classes (`6e → BTS 2`) :**
+- **🧭 19 Filières officielles strictement filtrées par niveau & 9 Classes (`6e → BTS 2`) :**
   - **Collège (6e → 3e) :** tronc commun sans filière (Maths, Français, Histoire, Géographie, EMC, Anglais, **Allemand dès la 6e**, Espagnol dès la 5e, SVT, Physique, Chimie, Technologie, Arts & Musique).
-  - **2nde (6 voies) :** Voie Générale, STHR, S2TMD, CIEL, Bac Pro MELEC, Bac Pro ASSP.
-  - **1ère & Terminale (15 voies) :** Voie Générale, Spécialité NSI, HLP / LLCE, Maths & Sciences, STMG, STI2D, ST2S, STL, STD2A, STHR, STAV, S2TMD, CIEL, Bac Pro MELEC, Bac Pro ASSP.
-  - **BTS 1 & BTS 2 (4 voies) :** CIEL, BTS SIO (SLAM / SISR), BTS MCO, BTS CG.
+  - **2nde (6 voies) :** Voie Générale, STHR, S2TMD, Bac Pro CIEL, Bac Pro MELEC, Bac Pro ASSP.
+  - **1ère & Terminale (15 voies) :** Voie Générale, Spécialité NSI, HLP / LLCE, Maths & Sciences, STMG, STI2D, ST2S, STL, STD2A, STHR, STAV, S2TMD, Bac Pro CIEL, Bac Pro MELEC, Bac Pro ASSP.
+  - **BTS 1 & BTS 2 (4 voies) :** BTS CIEL, BTS SIO (SLAM / SISR), BTS MCO, BTS CG.
 - **🏝️ 43 Îles illustrées 100 % SVG (100 niveaux chacune) :** banques socles + générateurs procéduraux déterministes jusqu'à 100 niveaux + lecture de la table SQL `questions_bank` (n8n).
-- **📝 6 Types de questions & Indice pédagogique :** QCM (options mélangées), Vrai/Faux (grille 2 colonnes responsive), Réponse courte (tolérance Levenshtein UTF-8), Texte à trous (`___`/`[___]`), Texte à choix déroulant (`<select>`) et Association réversible.
+- **📝 6 Types de questions & Indice pédagogique :** `qcm` (options mélangées), `vrai_faux` (grille 2 colonnes responsive), `reponse_courte` (tolérance Levenshtein UTF-8), `texte_a_trous` (`___`/`[___]`), `texte_a_choix` (menu déroulant `<select>`) et `drag_and_drop` (association réversible).
 - **🛍️ Boutique (98 articles), 27 Avatars SVG, 16 Thèmes débloqués dans Options & 5 Boosters actifs :**
   - 24 Auras, 27 Personnages SVG, 26 Titres, 16 Thèmes visuels CSS (`default` offert + 15 déblocables via Boutique) et 5 Potions (`boost-xp`, `boost-shield`, `boost-coins`, `boost-time` +15 s, `boost-combo`).
 - **🏆 79 Succès filtrés par filière & Missions quotidiennes déterministes :** PRNG Mulberry32 + Fisher-Yates, renouvellement à minuit, séparation claire **Série de victoires** vs **Énergie Combo (`x1.0 → x2.5`)**.
@@ -86,21 +86,21 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 ├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt
 ├── .htaccess, package.json, README.md, CHANGELOG.md
 ├── .vscode/   → settings.json, tasks.json, launch.json, extensions.json
-├── sql/       → schema.sql (23 tables actives), .htaccess
+├── sql/       → schema.sql (23 tables, 0 vue), .htaccess
 ├── storage/   → logs/ (repli auth-fallback.log), .htaccess
-├── includes/  → config.php, db.php, accounts.php, bootstrap.php, state.php, questions.php, catalog.php, n8n-client.php, security-log.php
-├── api/       → auth.php, members.php, sync.php, quiz.php, ai.php, upload.php, gate.php, questions.php, catalog.php, logs.php
+├── includes/  → config.php, config.local.example.php, db.php, accounts.php, bootstrap.php, state.php, questions.php, catalog.php, n8n-client.php, security-log.php, gate.php
+├── api/       → auth.php, members.php, sync.php, quiz.php, ai.php, upload.php, gate.php, questions.php, catalog.php, logs.php, analytics.php, classes.php, session.php
 ├── outils/    → dev-router.php, diagnostic.php, migrate.php
 ├── css/       → global.css, style.css, quests.css, admin.css
 ├── js/        → server-sync.js, app.js, db.js, quiz-engine.js, question-bank.js, admin.js, admin-store.js, ai-provider.js, cookies.js
-│   ├── admin/    → system-panel.js (EduAdminApi), questions-panel.js, logs-panel.js
+│   ├── admin/    → analytics-panel.js, classes-panel.js, events-panel.js, js-sql-importer.js, logs-panel.js, member-data-modal.js, questions-panel.js, system-panel.js
 │   ├── core/     → icons.js, curriculum.js, question-expander.js, audio-manager.js, quiz-timer.js, adaptive-engine.js, game-rules.js, quiz-session.js, skills-summary.js
 │   └── features/ → daily-quests.js
 ├── Image/     → logo.svg, ile/ (43 SVG), personnages/ (27 SVG), team/ (photos créateurs)
 ├── fonts/     → Silkscreen (.woff2, 17 Ko — doublons .ttf et polices inutilisées supprimés)
 ├── Musique/   → music1.mp3 … music6.mp3
 ├── docs/      → REPRISE_ET_DEPLOIEMENT.md, ARCHITECTURE.md, BACKEND_PHP_MYSQL.md, SECURITE.md, API_PERSISTENCE.md, ANALYSE_TECHNIQUE.md, GUIDE_CONTRIBUTION.md
-└── tests/     → 17 suites de tests unitaires et non-régression (160 tests) + test-helper.js
+└── tests/     → 23 suites *.test.js + check-project.js + test-helper.js
 ```
 
 ---
@@ -108,17 +108,20 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 ## 🧪 Validation & Tests Automatisés
 
 ```bash
-# Exécuter les 17 suites de tests unitaires & non-régression (160 tests, 0 dépendance npm)
-npm test
+# Exécuter toutes les suites de tests unitaires & non-régression (0 dépendance npm)
+npm test   # (ou node --test tests/*.test.js ; sous PowerShell : npm.cmd test)
 
-# Contrôle statique de syntaxe des 23 modules JS + Service Worker
-npm run check
+# Contrôle statique global (JS + JSON + PHP si `php` est dans le PATH)
+node tests/check-project.js
+
+# Chaîner contrôle statique + tests
+npm run check:all
 
 # Migration SQL idempotente push-safe (CLI) & diagnostic serveur
 php outils/migrate.php
 php outils/diagnostic.php
 
-# Vérifier la syntaxe des 31 fichiers PHP (XAMPP / CLI)
+# Vérifier la syntaxe des 34 fichiers PHP (PHP >= 8.1 requis)
 php -l index.php   # ou boucle PowerShell / tâche VS Code « PHP : Vérifier la syntaxe (php -l) »
 ```
 

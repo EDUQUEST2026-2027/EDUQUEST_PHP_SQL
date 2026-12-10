@@ -242,6 +242,9 @@ test('AdminStore - Matières personnalisées et surcharges', async (t) => {
         const styleCss = fs.readFileSync(path.join(rootDir, 'css', 'style.css'), 'utf8');
         const swJs = fs.readFileSync(path.join(rootDir, 'service-worker.js'), 'utf8');
 
+        assert.ok(swJs.includes('MEDIA_CACHE_NAME'), 'service-worker.js doit définir MEDIA_CACHE_NAME pour le cache runtime des avatars SVG');
+        assert.ok(swJs.includes('caches.open(MEDIA_CACHE_NAME)'), 'service-worker.js doit mettre en cache à la volée les SVG dans MEDIA_CACHE_NAME');
+
         AdminStore.resetShopItems();
         const avatars = AdminStore.getShopItems().filter(it => it.category === 'avatar');
         assert.equal(avatars.length, 27, 'Les 27 avatars attendus (10 classiques + 17 SVG) doivent être présents');
@@ -253,7 +256,6 @@ test('AdminStore - Matières personnalisées et surcharges', async (t) => {
             assert.ok(av.img && av.img.startsWith('Image/personnages/'), `Chemin image invalide pour ${av.id}`);
             assert.ok(fs.existsSync(path.join(rootDir, av.img)), `Fichier image manquant sur disque : ${av.img}`);
             assert.ok(styleCss.includes(`.character.skin-${av.id}`), `Règle CSS manquante pour .character.skin-${av.id}`);
-            assert.ok(swJs.includes(`'${av.img}'`), `Asset manquant dans PRECACHE_URLS du service-worker : ${av.img}`);
         }
 
         // Vérifie que David Martinez est bien isolé dans sa propre classe et ne fuite pas sur .character de base

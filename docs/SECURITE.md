@@ -30,8 +30,8 @@ Chaque synchronisation joueur non-administrateur est contrôlée avant écriture
 | Portée utilisateur | `eq_scope($user['email'])` | Impossible d'écrire une clé appartenant à un autre compte |
 | Liste blanche des options | `EQ_ALLOWED_OPTION_KEYS` (30 clés) | Empêche le flooding de la table `parametres` (128 Ko max / 32 Ko par valeur) |
 | Plafond XP & pièces | `EQ_MAX_XP_TOTAL = 5 000 000`, `maxXpDeltaPerSync` (défaut `2 500`, réglable) et `maxCoinsDeltaPerSync` (défaut `1 500`, réglable) ajustés aux événements & multiplicateurs | Bloque les injections arbitraires depuis la console DevTools sans bloquer les bonus légitimes |
-| Intégrité Boutique | `EQ_FREE_STARTER_ITEMS` (`aurore`, `robot`, `david-martinez`, `default`) + articles à coût `0` | Refuse tout ajout d'article payant sans baisse de pièces ou > 5 articles d'un coup |
-| Continuité & monotonie progression | `EQ_MAX_LEVEL = 100`, `EQ_MAX_LEVEL_JUMP_PER_SYNC = 5`, niveau `N-1` validé avant `N`, `max(old, new)` sur les étoiles | Empêche le saut direct au niveau 100 et la falsification d'étoiles |
+| Intégrité Boutique | `EQ_FREE_STARTER_ITEMS` (`aurore`, `robot`, `david-martinez`, `default`) + vérification serveur du coût | Contrôle la cohérence des achats payants (solde, articles gratuits, plafond par synchro) |
+| Continuité & monotonie progression | `EQ_MAX_LEVEL = 100`, `EQ_MAX_LEVEL_JUMP_PER_SYNC = 5`, niveau `N-1` validé (`stars > 0`) avant tout déblocage de `N` (même à `stars = 0`), `max(old, new)` sur les étoiles | Empêche le saut direct au niveau 100, le déblocage non mérité et la falsification d'étoiles |
 | Stock de boosters | `EQ_MAX_BOOSTER_STACK = 99`, `EQ_MAX_BOOSTER_GAIN_PER_SYNC = 10` | Empêche la génération infinie de potions |
 | Série de victoires | `EQ_MAX_STREAK_JUMP_PER_SYNC = 5` | Empêche la falsification du classement de séries |
 | Clés protégées | `attempts`, `parametres`, `progression` | Un élève ne peut pas les effacer (`null`) via `api/sync.php` |
@@ -42,18 +42,18 @@ Toute tentative suspecte est journalisée côté serveur via `error_log('[EDUQUE
 
 ## 3. Authentification, sessions, CSRF et panneau d'administration
 
-> **Découplage Session Jeu vs Panneau Admin (v3.1) :** la session jeu (`$_SESSION['uid']`, cookie `EDUQUESTSID` + jeton persistant HttpOnly `EDUQUEST_REM` stocké haché SHA-256 dans `sessions_persistantes`, durée réglable `1–365 j`, défaut 30 j) maintient joueurs, enseignants et admins connectés au jeu. **Seul le déverrouillage du panneau admin** (`$_SESSION['admin_panel_ok']`, `pin_ok`) expire après inactivité (`1–240 min`, défaut 15 min), sans jamais fermer la session jeu. L'éditeur `save_game_data` exclut strictement toute donnée personnelle (`email`, `username`, `password_hash`). Les formulaires de connexion/inscription respectent les standards `<form>`, `name` et `autocomplete` pour les gestionnaires de mots de passe.
+> **Découplage Session Jeu vs Panneau Admin (v3.1) :** la session jeu (`$_SESSION['uid']`, cookie `EDUQUESTSID` + jeton persistant HttpOnly sans état `EDUQUEST_REM` signé par HMAC-SHA256 via `remember_secret` dans `configuration_globale`, durée réglable `1–365 j`, défaut 30 j) maintient joueurs, enseignants et admins connectés au jeu. **Seul le déverrouillage du panneau admin** (`$_SESSION['admin_panel_ok']`, `pin_ok`) expire après inactivité (`1–240 min`, défaut 15 min), sans jamais fermer la session jeu. Tout changement de mot de passe (`pwfp`) ou suspension (`statut = 'suspendu'`) invalide immédiatement toutes les sessions et cookies `EDUQUEST_REM`. L'éditeur `save_game_data` exclut strictement toute donnée personnelle (`email`, `username`, `password_hash`). Les formulaires de connexion/inscription respectent les standards `<form>`, `name` et `autocomplete` pour les gestionnaires de mots de passe.
 
 | Mécanisme | Implémentation | Fichiers |
 |---|---|---|
 | **Hachage des mots de passe (serveur)** | `password_hash(..., PASSWORD_DEFAULT)` (bcrypt) + rehachage auto ; un mot de passe provisoire saisi à la main pour le 1er admin dans phpMyAdmin n'est accepté qu'une seule fois avant conversion bcrypt | `includes/accounts.php`, `api/auth.php` |
 | **Hachage local (mode hors-ligne)** | PBKDF2-SHA256 salé (100 000 itérations, `pbkdf2_<salt>_<hex>`) avec migration transparente des anciens formats | `js/db.js` |
 | **Anti-énumération** | `eq_dummy_password_verify()` + latence constante (`usleep(300000)`) + message d'erreur générique | `includes/accounts.php`, `api/auth.php` |
-| **Session PHP durcie** | Cookie `EDUQUESTSID`, `HttpOnly`, `SameSite=Lax`, `Secure` automatique sous HTTPS/reverse proxy, `use_strict_mode=1`, `session_regenerate_id(true)` à chaque login/logout | `includes/bootstrap.php`, `api/auth.php` |
-| **Protection CSRF** | Jeton aléatoire 256 bits (`random_bytes(32)`), vérifié par `hash_equals` via `X-CSRF-Token` ou champ `csrf`, tourné (`eq_rotate_csrf()`) à chaque connexion/déconnexion | `includes/bootstrap.php`, `js/server-sync.js` |
-| **Politique mot de passe admin** | 8 à 128 caractères, au moins une lettre et un chiffre, liste noire des mots de passe triviaux (`eq_validate_admin_password`) — appliquée à la création, à la modification et à la promotion d'un membre | `includes/bootstrap.php`, `api/members.php`, `api/auth.php` |
-| **Code PIN & inactivité admin** | Double authentification optionnelle vérifiée côté serveur (`api/auth.php?action=verify_pin`), délai d'inactivité (1–120 min, défaut 15 min) vérifié côté serveur (`eq_is_admin`) **et** verrouillage d'onglet `sessionStorage` côté client ; le hash PIN n'est jamais renvoyé (`pinHash: 'server'`) | `includes/bootstrap.php`, `includes/state.php`, `api/auth.php`, `js/db.js` |
-| **Journaux connexions & anti-brute-force** | Toute tentative d'authentification (succès **et** échec : `login_eleve`, `login_admin`, `register`, `logout`, `pin_admin`, `gate_unlock`, `rate_limit` 429) est enregistrée dans la table SQL `logs_connexion` (sans jamais stocker de mot de passe ou PIN), avec repli fichier `storage/logs/auth-fallback.log`. Détection automatique des IPs et e-mails suspects (`eq_bruteforce_summary`), déblocage 1 clic, purge et export CSV sécurisé (neutralisation `=+-@\t`) via `api/logs.php` | `includes/security-log.php`, `api/auth.php`, `api/gate.php`, `api/logs.php`, `js/admin/logs-panel.js` |
+| **Session PHP durcie** | Cookie `EDUQUESTSID`, `HttpOnly`, `SameSite=Lax`, `Secure` automatique sous HTTPS/reverse proxy (`eq_is_https()`), `use_strict_mode=1`, durée alignée sur `eq_session_lifetime_seconds()`, `session_regenerate_id(true)` à chaque login/logout | `includes/bootstrap.php`, `api/auth.php` |
+| **Protection CSRF** | Jeton aléatoire 256 bits (`random_bytes(32)`), vérifié par `hash_equals` via `X-CSRF-Token` ou champ `csrf` **avant** toute vérification `eq_is_admin()` ou lecture complète de payload dans `eq_api_init()`, tourné (`eq_rotate_csrf()`) à chaque connexion/déconnexion ; corps `application/json` malformé rejeté en HTTP 400 | `includes/bootstrap.php`, `js/server-sync.js` |
+| **Politique mot de passe staff** | 8 à 128 caractères, au moins une lettre et un chiffre, liste noire des mots de passe triviaux (`eq_validate_admin_password`) — appliquée aux comptes `admin` et `enseignant` (création, mise à jour, profil, promotion) | `includes/bootstrap.php`, `api/members.php`, `api/auth.php` |
+| **Code PIN & inactivité admin** | Double authentification optionnelle vérifiée côté serveur (`api/auth.php?action=verify_pin`), délai d'inactivité (1–240 min, défaut 15 min) vérifié côté serveur (`eq_is_admin`) **et** verrouillage d'onglet `sessionStorage` côté client ; le hash PIN n'est jamais renvoyé (`pinHash: 'server'`) | `includes/bootstrap.php`, `includes/state.php`, `api/auth.php`, `js/db.js` |
+| **Journaux connexions & anti-brute-force** | Toute tentative d'authentification (succès **et** échec : `login_eleve`, `login_admin`, `register`, `logout`, `pin_admin`, `gate_unlock`, `rate_limit` 429) est enregistrée dans la table SQL `logs_connexion` (sans jamais stocker de mot de passe ou PIN), avec repli fichier `storage/logs/auth-fallback.log`. Détection automatique des IPs et e-mails suspects (`eq_bruteforce_summary`), déblocage 1 clic, purge et export CSV neutralisé par `eq_csv_cell()` (`=+-@\t\n\|%`, même après espaces initiaux) dans `api/logs.php`, `api/questions.php` et `api/analytics.php` | `includes/security-log.php`, `includes/bootstrap.php`, `api/auth.php`, `api/gate.php`, `api/logs.php`, `js/admin/logs-panel.js` |
 | **Journal d'audit admin** | Toute action sensible (`login_ok`, `login_fail`, `pin_*`, `password_reset`, `member_*`, `question_*`, `catalog_*`, `db_migrate`, `bruteforce_unblock`, `logs_purge`, `media_upload`) est persistée dans `logs_audit` (SQL) + miroir `configuration_globale.admin_audit` | `includes/security-log.php`, `includes/state.php`, `api/*.php` |
 | **Protection du dernier admin** | Impossible de supprimer ou rétrograder le dernier compte `admin`, ni de rétrograder son propre compte | `api/members.php` |
 
@@ -73,19 +73,20 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
 | `api/quiz.php` | 60 corrections / utilisateur ou IP | 60 s | `429` |
 | `api/ai.php` | 30 requêtes / utilisateur ou IP (hors admin) | 60 s | `429` |
 | `api/gate.php` → `unlock` | 10 tentatives / IP | 15 min | `429` |
-| `api/questions.php`, `api/catalog.php`, `api/logs.php` | Réservés aux administrateurs authentifiés + PIN (`eq_is_admin`) | — | `403` |
+| `api/questions.php`, `api/catalog.php`, `api/logs.php`, `api/analytics.php` | Réservés aux administrateurs authentifiés + PIN (`eq_is_admin`) ou capacités RBAC enseignant (`eq_require_capability`) | — | `403` |
 
-**Bornes de taille des requêtes (`eq_input`) :** `512 Ko` pour un utilisateur standard (`EQ_MAX_API_BYTES_USER`), `4 Mo` pour un administrateur (`EQ_MAX_API_BYTES_ADMIN`), réponse `413 Payload Too Large` en cas de dépassement.
+**Bornes de taille des requêtes (`eq_input`) :** `512 Ko` pour un utilisateur standard (`EQ_MAX_API_BYTES_USER`), `4 Mo` pour un administrateur validé après CSRF (`EQ_MAX_API_BYTES_ADMIN`), réponse `413 Payload Too Large` en cas de dépassement.
 
 ---
 
 ## 5. Sécurité du Proxy Multi-IA & Connecteur n8n (`includes/n8n-client.php`, `api/ai.php`)
 
-- **Isolation des secrets :** le jeton secret **n8n** (`n8nAuthToken` / `authToken`, envoyé dans l'en-tête configurable `n8nAuthHeader`, défaut `X-N8N-Token`), les clés OpenAI / Mistral / Groq / Gemini et les URL de webhooks n8n restent côté serveur (`configuration_ia` + `configuration_globale.admin_data`). `eq_sanitize_admin_data_for_client()` remplace les secrets par `__SERVER_SECRET__` pour l'administrateur et les supprime totalement pour les autres utilisateurs.
+- **Isolation des secrets :** le jeton secret **n8n** (`n8nAuthToken` / `authToken`, envoyé dans l'en-tête configurable `n8nAuthHeader`, défaut `X-N8N-Token`), les clés OpenAI / Mistral / Groq / Gemini et les URL de webhooks n8n restent côté serveur (`configuration_ia` + `configuration_globale.admin_data`). `eq_sanitize_admin_data_for_client()` remplace les secrets par `__SERVER_SECRET__` pour l'administrateur et les supprime totalement pour les autres utilisateurs (les masques `'__SERVER_SECRET__'` et `'***'` ne sont jamais réémis vers l'extérieur).
 - **Anti-SSRF (`eq_n8n_validate_url`) :**
   - Schéma **`https://`** obligatoire en production (`CURLPROTO_HTTPS`).
   - Blocage explicite de `localhost`, `*.local`, `*.internal`.
   - Validation des IP littérales et résolution DNS préalable avec rejet de toute plage privée ou réservée (`FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE`, bloquant notamment `127.0.0.0/8`, `10.0.0.0/8`, `169.254.169.254`).
+  - Épinglage de l'IP résolue via `CURLOPT_RESOLVE` (et connexion sur IP épinglée / échec fermé si `curl` est absent) pour prévenir le DNS rebinding.
   - Redirections HTTP désactivées (`CURLOPT_FOLLOWLOCATION => false`, `follow_location => 0`) pour prévenir tout contournement SSRF par redirection `302`.
   - Vérification TLS complète (`CURLOPT_SSL_VERIFYPEER => true`, `CURLOPT_SSL_VERIFYHOST => 2`).
 
@@ -95,9 +96,9 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
 
 1. Réservé aux administrateurs (`eq_is_admin()`) + jeton CSRF.
 2. Taille limitée à **2 Mo** (`EQ_UPLOAD_MAX`), dimensions validées entre **1×1** et **4096×4096 px**.
-3. Double contrôle du type MIME binaire : `getimagesize()` **et** `finfo(FILEINFO_MIME_TYPE)` (liste blanche stricte : PNG, JPEG, GIF, WebP ; pas de SVG uploadé arbitraire).
-4. **Ré-encodage GD** (si extension `gd` chargée) pour les PNG/JPEG/WebP : supprime les métadonnées EXIF et neutralise les fichiers polyglots.
-5. **Service isolé (`media.php`) :** en-têtes `Content-Security-Policy: default-src 'none'; sandbox`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin` et `Referrer-Policy: no-referrer`.
+3. Double contrôle du type MIME binaire : `finfo(FILEINFO_MIME_TYPE)` **et** `getimagesizefromstring()` (liste blanche stricte : PNG, JPEG, GIF, WebP ; pas de SVG uploadé arbitraire).
+4. **Ré-encodage GD** (si extension `gd` chargée) pour les PNG/JPEG/WebP : supprime les métadonnées EXIF, rejette tout fichier corrompu/polyglot et neutralise les charges utiles.
+5. **Service isolé (`media.php`) :** vérifie le portail `site_gate` (y compris `statut !== 'suspendu'`, empreinte `pwfp` et HTTPS proxy-aware), et sert l'image avec `Content-Security-Policy: default-src 'none'; sandbox`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin` et `Referrer-Policy: no-referrer`.
 
 ---
 
@@ -109,15 +110,16 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
   - `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, `Strict-Transport-Security` (HSTS 1 an sous HTTPS) et suppression de `X-Powered-By`.
 - **SQL :** 100 % requêtes préparées natives (`PDO::ATTR_EMULATE_PREPARES => false`) et validation regex des identifiants dynamiques (`eq_sql_ident`).
 - **XSS :** encodage `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` sur `window.EDUQUEST_SERVER`, échappement HTML systématique (`eq_e`, `QuizEngine.esc`, `AdminStore.esc`, `escapeHTML`) et validation des schémas URL (`safeWebUrl`, `safeAvatarUrl`).
-- **Accès disque :** `.htaccess` (production Apache), `sql/.htaccess`, `storage/.htaccess` **et** `outils/dev-router.php` (développement `php -S`) bloquent les fichiers cachés (`.git`, `.env`), `includes/`, `sql/`, `storage/`, `outils/`, `tests/`, `docs/`, `creation_tables.txt`, `package.json`, et toutes les archives/dumps.
-- **XSS dans le panneau admin modulaire :** tous les rendus dynamiques dans `js/admin/system-panel.js`, `js/admin/questions-panel.js` et `js/admin/logs-panel.js` passent systématiquement par `EduAdminApi.esc()`.
-- **PWA (`service-worker.js`) :** pré-cachage avec `credentials: 'omit'`, exclusion absolue de `/api/`, `/media.php`, des pages `.php` dynamiques et de toute réponse `Cache-Control: no-store` ou `private` (aucun jeton CSRF ni état joueur n'entre dans Cache Storage).
+- **Accès disque :** `.htaccess` (production Apache), `sql/.htaccess`, `storage/.htaccess`, `includes/.htaccess`, `outils/.htaccess`, `tests/.htaccess` **et** `outils/dev-router.php` (développement `php -S`) bloquent les fichiers cachés (`.git`, `.env`), `includes/`, `sql/`, `storage/`, `outils/`, `tests/`, `docs/`, `node_modules/`, `package.json` et toutes les archives/dumps.
+- **XSS dans le panneau admin modulaire :** tous les rendus dynamiques dans les 8 modules `js/admin/*.js` passent systématiquement par `EduAdminApi.esc()` / `esc()`.
+- **PWA (`service-worker.js`) :** pré-cachage minimal des 19 URLs cœur (`CORE_PRECACHE_URLS`) avec `credentials: 'omit'`, Cache-First runtime (`MEDIA_CACHE_NAME`) pour les médias SVG, et exclusion absolue de `/api/`, `/media.php`, des pages `.php` dynamiques et de toute réponse `Cache-Control: no-store` ou `private` (aucun jeton CSRF ni état joueur n'entre dans Cache Storage).
 
 ---
 
 ## 8. Couverture par tests automatisés de sécurité
 
-Les garde-fous ci-dessus sont vérifiés en continu par trois suites dédiées :
+Les garde-fous ci-dessus sont vérifiés en continu par les suites dédiées (`23` suites `tests/*.test.js` au total) :
 - `tests/security-hardening-and-ui.test.js` : CSP, anti-triche serveur, `api/quiz.php`, `api/ai.php` anti-SSRF, `api/upload.php`, `service-worker.js`, échappement XSS et anti-débordement UI.
 - `tests/security-options-themes.test.js` : PBKDF2-SHA256, politique mot de passe admin, `verifyAdminSession`, verrouillage d'onglet `sessionStorage`, anti-force brute, PIN et journal d'audit.
+- `tests/security-audit-2026.test.js` & `tests/php-sql-audit.test.js` : neutralisation CSV `eq_csv_cell()`, `eq_save_progress()`, `eq_input()`, `api/classes.php` strict-mode, `api/analytics.php` cloisonnement enseignant, `media.php` et contrats JS-PHP.
 - `tests/audit-fixes.test.js` : alignement `EQ_FREE_STARTER_ITEMS`, CSP `worker-src`/`manifest-src`, `robots.txt` et non-régressions de sécurité/UX.

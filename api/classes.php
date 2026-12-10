@@ -104,11 +104,28 @@ switch ($action) {
             [(int)$cls['id'], (int)$user['id'], eq_now()]
         );
         // Aligne optionnellement la classe/filière de l'élève si la classe a des valeurs par défaut
+        $nowJoin = eq_now();
         if (!empty($cls['niveau_defaut'])) {
-            eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [(string)$cls['niveau_defaut'], (int)$user['id']]);
+            $nivDef = (string)$cls['niveau_defaut'];
+            eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, (int)$user['id']]);
+            eq_upsert('parametres', [
+                'joueur_id'   => (int)$user['id'],
+                'cle'         => 'niveau_actuel',
+                'valeur'      => $nivDef,
+                'type_valeur' => 'string',
+                'modifie_le'  => $nowJoin,
+            ], ['joueur_id', 'cle']);
         }
         if (!empty($cls['filiere_defaut'])) {
-            eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [(string)$cls['filiere_defaut'], (int)$user['id']]);
+            $filDef = (string)$cls['filiere_defaut'];
+            eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [$filDef, (int)$user['id']]);
+            eq_upsert('parametres', [
+                'joueur_id'   => (int)$user['id'],
+                'cle'         => 'filiere_actuelle',
+                'valeur'      => $filDef,
+                'type_valeur' => 'string',
+                'modifie_le'  => $nowJoin,
+            ], ['joueur_id', 'cle']);
         }
         eq_sync_profil((int)$user['id']);
         eq_json([
@@ -139,12 +156,10 @@ switch ($action) {
         $params = eq_is_admin($staff) ? [] : [(int)$staff['id']];
         $rows = eq_query(
             "SELECT cg.*, j.username AS prof_nom, j.email AS prof_email,
-                    COUNT(cm.id) AS nb_eleves
+                    (SELECT COUNT(*) FROM classes_membres cm WHERE cm.classe_id = cg.id) AS nb_eleves
              FROM classes_groupes cg
              LEFT JOIN joueurs j ON j.id = cg.prof_id
-             LEFT JOIN classes_membres cm ON cm.classe_id = cg.id
              {$where}
-             GROUP BY cg.id, j.username, j.email
              ORDER BY cg.nom ASC",
             $params
         )->fetchAll();
@@ -187,7 +202,13 @@ switch ($action) {
             eq_fail('Nom de classe requis.', 400);
         }
         $niv = trim((string)($in['niveauDefaut'] ?? ''));
+        if ($niv !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niv)) {
+            $niv = '';
+        }
         $fil = strtolower(trim((string)($in['filiereDefaut'] ?? '')));
+        if ($fil !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $fil)) {
+            $fil = '';
+        }
         $actif = !array_key_exists('actif', $in) || !empty($in['actif']);
         eq_query(
             'UPDATE classes_groupes SET nom = ?, niveau_defaut = ?, filiere_defaut = ?, actif = ?, modifie_le = ? WHERE id = ?',

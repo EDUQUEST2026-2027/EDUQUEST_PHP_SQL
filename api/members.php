@@ -253,6 +253,9 @@ switch ($action) {
             // Ne divulgue pas le nombre exact d'administrateurs : indique seulement si un admin existe (0 ou 1)
             eq_json(['ok' => true, 'data' => [], 'adminCount' => eq_admin_count() > 0 ? 1 : 0]);
         }
+        if ($isTch && !eq_gate_is_allowed($me)) {
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+        }
         $whereSql = $isTch ? "WHERE j.role = 'eleve'" : '';
         $rows = eq_query(
             'SELECT ' . eq_member_select_cols('j') . ", p.valeur AS badges_raw
@@ -364,16 +367,31 @@ switch ($action) {
 
         $pdo->beginTransaction();
         try {
+            $nowUpd = eq_now();
             if (!empty($patch['niveau']) && is_string($patch['niveau'])) {
                 $niv = eq_str_sub(trim($patch['niveau']), 0, 50);
                 if (preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niv)) {
                     eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$niv, $uid]);
+                    eq_upsert('parametres', [
+                        'joueur_id'   => $uid,
+                        'cle'         => 'niveau_actuel',
+                        'valeur'      => $niv,
+                        'type_valeur' => 'string',
+                        'modifie_le'  => $nowUpd,
+                    ], ['joueur_id', 'cle']);
                 }
             }
             if (!empty($patch['filiere']) && is_string($patch['filiere'])) {
                 $fil = eq_str_sub(strtolower(trim($patch['filiere'])), 0, 50);
                 if (preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $fil)) {
                     eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [$fil, $uid]);
+                    eq_upsert('parametres', [
+                        'joueur_id'   => $uid,
+                        'cle'         => 'filiere_actuelle',
+                        'valeur'      => $fil,
+                        'type_valeur' => 'string',
+                        'modifie_le'  => $nowUpd,
+                    ], ['joueur_id', 'cle']);
                 }
             }
             if (!empty($patch['resetProgress'])) {
@@ -789,6 +807,9 @@ switch ($action) {
 
     case 'promote_batch': {
         eq_require_capability('classes.manage');
+        if (!eq_is_admin($me) && !eq_gate_is_allowed($me)) {
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+        }
         $fromNiveau = trim((string)($in['fromNiveau'] ?? ''));
         $toNiveau = trim((string)($in['toNiveau'] ?? ''));
         $filiere = trim((string)($in['filiere'] ?? ''));
@@ -802,17 +823,21 @@ switch ($action) {
         $where = ["j.role = 'eleve'"];
         $params = [];
         $join = '';
-        if ($classeId > 0 && eq_table_exists('classes_membres')) {
+        if ($classeId > 0) {
+            if (!eq_table_exists('classes_membres') || !eq_table_exists('classes_groupes')) {
+                eq_fail('Tables de classes absentes. Exécutez la migration SQL dans Système & SQL.', 503);
+            }
+            $clsRow = eq_query('SELECT id, prof_id FROM classes_groupes WHERE id = ?', [$classeId])->fetch();
+            if (!$clsRow) {
+                eq_fail('Classe introuvable.', 404);
+            }
+            // Un enseignant ne peut promouvoir que ses propres classes
+            if (eq_is_teacher($me) && (int)($clsRow['prof_id'] ?? 0) !== (int)$me['id']) {
+                eq_fail('Vous ne pouvez promouvoir que vos propres classes.', 403);
+            }
             $join = ' JOIN classes_membres cm ON cm.joueur_id = j.id';
             $where[] = 'cm.classe_id = ?';
             $params[] = $classeId;
-            // Un enseignant ne peut promouvoir que ses propres classes
-            if (eq_is_teacher($me) && eq_table_exists('classes_groupes')) {
-                $owner = eq_query('SELECT prof_id FROM classes_groupes WHERE id = ?', [$classeId])->fetchColumn();
-                if ((int)$owner !== (int)$me['id']) {
-                    eq_fail('Vous ne pouvez promouvoir que vos propres classes.', 403);
-                }
-            }
         } else {
             if (!eq_is_admin($me)) {
                 eq_fail('Seul un administrateur peut promouvoir globalement un niveau entier.', 403);
@@ -829,14 +854,22 @@ switch ($action) {
             $params
         )->fetchAll(PDO::FETCH_COLUMN);
         $promoted = 0;
+        $nowProm = eq_now();
         foreach ($ids as $idVal) {
             $uid = (int)$idVal;
             eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$toNiveau, $uid]);
+            eq_upsert('parametres', [
+                'joueur_id'   => $uid,
+                'cle'         => 'niveau_actuel',
+                'valeur'      => $toNiveau,
+                'type_valeur' => 'string',
+                'modifie_le'  => $nowProm,
+            ], ['joueur_id', 'cle']);
             eq_sync_profil($uid);
             $promoted++;
         }
-        if ($classeId > 0 && eq_table_exists('classes_groupes')) {
-            eq_query('UPDATE classes_groupes SET niveau_defaut = ?, modifie_le = ? WHERE id = ?', [$toNiveau, eq_now(), $classeId]);
+        if ($classeId > 0) {
+            eq_query('UPDATE classes_groupes SET niveau_defaut = ?, modifie_le = ? WHERE id = ?', [$toNiveau, $nowProm, $classeId]);
         }
         eq_append_server_audit(
             $me ? $me['email'] : 'staff',

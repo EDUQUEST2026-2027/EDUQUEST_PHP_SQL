@@ -560,7 +560,7 @@ function eq_bank_lesson_to_row(array $lesson, array $meta = []): ?array
     $filiere = ($filiereRaw !== '' && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $filiereRaw)) ? eq_bank_norm($filiereRaw) : null;
     $chapitre = eq_str_sub(trim((string)($meta['chapitre'] ?? $sanitized['chapter'] ?? $sanitized['title'] ?? '')), 0, 150);
     $sourceRaw = trim((string)($meta['source'] ?? 'manual'));
-    $source = in_array($sourceRaw, ['manual', 'n8n', 'ai', 'import_js'], true) ? $sourceRaw : 'manual';
+    $source = in_array($sourceRaw, ['manual', 'n8n', 'ai', 'import_js', 'import_file'], true) ? $sourceRaw : 'manual';
 
     return [
         'matiere'            => $matiere,

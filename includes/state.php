@@ -137,6 +137,17 @@ function eq_get_global_json(string $cle)
     return $raw === null ? null : json_decode($raw, true);
 }
 
+/** Décode en objet stdClass la valeur JSON stockée dans `configuration_globale` (ou null si absente ou non-objet). */
+function eq_get_global_object(string $cle): ?stdClass
+{
+    $raw = eq_get_global_raw($cle);
+    if ($raw === null) {
+        return null;
+    }
+    $decoded = json_decode($raw, false);
+    return ($decoded instanceof stdClass) ? $decoded : null;
+}
+
 /** Enregistre ou supprime (si $valeur === null) une entrée dans `configuration_globale` et met à jour le cache mémoire. */
 function eq_set_global(string $cle, ?string $valeur): void
 {
@@ -453,6 +464,63 @@ function eq_build_state(?array $user, string $scope = 'full'): array
    ÉCRITURE : applique une modification envoyée par le navigateur
    --------------------------------------------------------------------------- */
 
+/** Table des prix des articles de boutique (catalogue par défaut + surcharges/ajouts admin). */
+function eq_shop_item_costs(): array
+{
+    static $defaultCosts = [
+        // Halos & auras
+        'aurore' => 0, 'or' => 60, 'ametiste' => 90, 'rose' => 130, 'braise' => 170,
+        'neon' => 250, 'magma' => 300, 'nebuleuse' => 350, 'supernova' => 450, 'dragon-aura' => 600,
+        'halo-cyber-grid' => 280, 'halo-sante' => 220, 'aura-solaire' => 140, 'aura-glacier' => 160,
+        'aura-emeraude' => 190, 'aura-rubis' => 210, 'aura-saphir' => 230, 'aura-sakura' => 240,
+        'aura-plasma' => 270, 'aura-obsidian' => 320, 'aura-prisme' => 380, 'aura-phoenix' => 420,
+        'aura-galaxie' => 500, 'aura-celeste' => 750,
+        // Avatars
+        'robot' => 0, 'david-martinez' => 0, 'fall-guys' => 150, 'hope-fortnite' => 200,
+        'kasane-teto' => 250, 'helldiver' => 300, 'space-marine' => 350, 'doom-guy' => 400,
+        'einstein' => 150, 'marie-curie' => 150, 'christophe-colomb' => 200, 'lovelace' => 250,
+        'pythagore' => 300, 'davinci' => 350, 'hugo' => 350, 'astronaute' => 400, 'mage' => 500,
+        'nikola-tesla' => 220, 'pasteur' => 220, 'rosalind-franklin' => 240, 'galilee' => 240,
+        'alan-turing' => 260, 'hypatie' => 260, 'cleopatre' => 280, 'samourai-cyber' => 360,
+        'alchimiste-etoile' => 420, 'chevalier-astral' => 550,
+        // Titres
+        'titre-apprenti' => 50, 'titre-chrono' => 120, 'titre-explorateur' => 200, 'titre-erudit' => 500,
+        'titre-cyber' => 160, 'titre-codeur' => 160, 'titre-stratege' => 160, 'titre-ingenieur' => 160,
+        'titre-soignant' => 160, 'titre-geopolitique' => 160, 'titre-labo' => 160, 'titre-designer' => 160,
+        'titre-chef' => 160, 'titre-agronome' => 160, 'titre-scene' => 160, 'titre-humaniste' => 160,
+        'titre-scientifique' => 160, 'titre-dev-sio' => 180, 'titre-manager-mco' => 180,
+        'titre-expert-cg' => 180, 'titre-elec-melec' => 180, 'titre-accompagnant' => 180,
+        'titre-sans-faute' => 250, 'titre-stratege-combo' => 300, 'titre-polyvalent' => 450,
+        'titre-legende' => 650,
+        // Thèmes
+        'default' => 0, 'theme-cyber' => 180, 'theme-galaxie' => 220, 'theme-or' => 300,
+        'theme-emeraude' => 200, 'theme-matrix' => 240, 'theme-ocean' => 200, 'theme-aurore' => 210,
+        'theme-foret' => 210, 'theme-volcan' => 230, 'theme-sakura' => 240, 'theme-amethyste' => 250,
+        'theme-rubis' => 250, 'theme-parchemin' => 260, 'theme-retro' => 280, 'theme-celeste' => 360,
+        // Boosters
+        'boost-xp' => 75, 'boost-shield' => 100, 'boost-coins' => 80, 'boost-time' => 65, 'boost-combo' => 95,
+    ];
+    $costs = $defaultCosts;
+    $admin = eq_get_global_json('admin_data');
+    if (is_array($admin) && isset($admin['shop']) && is_array($admin['shop'])) {
+        if (isset($admin['shop']['overrides']) && is_array($admin['shop']['overrides'])) {
+            foreach ($admin['shop']['overrides'] as $id => $item) {
+                if (is_string($id) && is_array($item) && array_key_exists('cost', $item) && is_numeric($item['cost'])) {
+                    $costs[$id] = max(0, (int)$item['cost']);
+                }
+            }
+        }
+        if (isset($admin['shop']['customs']) && is_array($admin['shop']['customs'])) {
+            foreach ($admin['shop']['customs'] as $item) {
+                if (is_array($item) && !empty($item['id']) && array_key_exists('cost', $item) && is_numeric($item['cost'])) {
+                    $costs[(string)$item['id']] = max(0, (int)$item['cost']);
+                }
+            }
+        }
+    }
+    return $costs;
+}
+
 /** Liste des identifiants d'articles gratuits (offerts d'origine ou coût 0 en admin). */
 function eq_free_shop_item_ids(): array
 {
@@ -499,11 +567,24 @@ function eq_apply_change(array $user, string $key, ?string $value, bool $isGuest
     }
     if ($key === 'eduquest_niveau_' . $s || $key === 'eduquest_filiere_' . $s) {
         $col = $key === 'eduquest_niveau_' . $s ? 'niveau' : 'filiere';
+        $optKey = $col === 'niveau' ? 'niveau_actuel' : 'filiere_actuelle';
         $clean = $value === null ? null : eq_str_sub(trim($value), 0, 50);
         if ($clean !== null && $clean !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $clean)) {
             return false;
         }
-        eq_query("UPDATE joueurs SET `$col` = ? WHERE id = ?", [$clean === '' ? null : $clean, $uid]);
+        $dbVal = $clean === '' ? null : $clean;
+        eq_query("UPDATE joueurs SET `$col` = ? WHERE id = ?", [$dbVal, $uid]);
+        if ($dbVal === null) {
+            eq_query('DELETE FROM parametres WHERE joueur_id = ? AND cle = ?', [$uid, $optKey]);
+        } else {
+            eq_upsert('parametres', [
+                'joueur_id'   => $uid,
+                'cle'         => $optKey,
+                'valeur'      => $dbVal,
+                'type_valeur' => 'string',
+                'modifie_le'  => eq_now(),
+            ], ['joueur_id', 'cle']);
+        }
         eq_sync_profil($uid);
         return true;
     }
@@ -562,7 +643,7 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
     // Lecture de l'état courant en base pour contrôle anti-triche et mise à jour différentielle de l'inventaire
     $currentPlayer = eq_query('SELECT xp, coins FROM joueurs WHERE id = ?', [$uid])->fetch();
     $oldXp = $currentPlayer ? (int)$currentPlayer['xp'] : 0;
-    $oldCoins = $currentPlayer ? (int)$currentPlayer['coins'] : 30;
+    $oldCoins = $currentPlayer ? (int)$currentPlayer['coins'] : (function_exists('eq_starting_coins') ? eq_starting_coins() : 30);
     $existingArticleRows = eq_query(
         "SELECT item_id, equipe FROM inventaire WHERE joueur_id = ? AND categorie = 'article'",
         [$uid]
@@ -575,11 +656,14 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
 
     $xp = isset($opts->dash_xp) ? max(0, min(EQ_MAX_XP_TOTAL, (int)$opts->dash_xp)) : $oldXp;
     $coins = isset($opts->dash_coins) ? max(0, min(EQ_MAX_COINS_TOTAL, (int)$opts->dash_coins)) : $oldCoins;
+    $evXpMult = 1.0;
+    $evCoinsMult = 1.0;
+    $siteXpMult = 1.0;
+    $siteCoinsMult = 1.0;
+    $maxCoinsDelta = $isGuestMigration ? 10000 : EQ_MAX_COINS_DELTA_PER_SYNC;
 
     if (!$isAdmin) {
         // Garde-fou anti-triche XP / pièces : bloque les injections arbitraires tout en tenant compte des événements actifs
-        $evXpMult = 1.0;
-        $evCoinsMult = 1.0;
         if (function_exists('eq_catalog_get_active_events')) {
             foreach (eq_catalog_get_active_events() as $ev) {
                 $evXpMult = max($evXpMult, (float)($ev['xpMult'] ?? 1.0));
@@ -627,11 +711,31 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
                         $newlyAddedPaid[] = $id;
                     }
                 }
-                // Si un élève ajoute des articles payants SANS baisse de pièces (ou > 5 d'un coup), on refuse l'ajout
-                // (en migration invité unique à l'inscription, on autorise jusqu'à 20 articles acquis hors-ligne)
-                $shopSuspicious = $isGuestMigration
-                    ? (count($newlyAddedPaid) > 20)
-                    : (count($newlyAddedPaid) > 0 && ($coins >= $oldCoins || count($newlyAddedPaid) > 5));
+                if ($isGuestMigration) {
+                    $shopSuspicious = (count($newlyAddedPaid) > 20);
+                } elseif (count($newlyAddedPaid) > 5) {
+                    $shopSuspicious = true;
+                } elseif (count($newlyAddedPaid) > 0) {
+                    $itemCosts = eq_shop_item_costs();
+                    $totalCost = 0;
+                    foreach ($newlyAddedPaid as $pid) {
+                        $totalCost += $itemCosts[$pid] ?? 50;
+                    }
+                    $adminData = eq_get_global_json('admin_data');
+                    $rewards = (is_array($adminData) && isset($adminData['rewards']) && is_array($adminData['rewards'])) ? $adminData['rewards'] : [];
+                    $xpBase = max(1, (int)($rewards['xpBase'] ?? 15));
+                    $coinsBase = max(0, (int)($rewards['coinsBase'] ?? 10));
+                    $dailyChest = min(5000, max(0, (int)($rewards['dailyChestCoins'] ?? 50)));
+                    $xpGain = max(0, $xp - $oldXp);
+                    $coinsPerXp = max(2.0, ($coinsBase / $xpBase) * 3.0) * $siteCoinsMult * $evCoinsMult;
+                    $maxEarnedThisSync = $xpGain > 0
+                        ? min($maxCoinsDelta, $dailyChest + (int)ceil($xpGain * $coinsPerXp))
+                        : $dailyChest;
+                    $maxEndingCoins = $oldCoins + $maxEarnedThisSync - $totalCost;
+                    $shopSuspicious = ($coins > $maxEndingCoins);
+                } else {
+                    $shopSuspicious = false;
+                }
                 if ($shopSuspicious) {
                     error_log("[EDUQUEST anti-cheat] Déblocage boutique suspect refusé pour joueur #$uid (" . implode(',', $newlyAddedPaid) . ')');
                     $ids = array_values(array_diff($ids, $newlyAddedPaid));
@@ -675,13 +779,14 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
     }
 
     if ($keptKeys) {
-        $placeholders = implode(', ', array_fill(0, count($keptKeys), '?'));
+        $deleteExclude = array_values(array_unique(array_merge($keptKeys, ['niveau_actuel', 'filiere_actuelle'])));
+        $placeholders = implode(', ', array_fill(0, count($deleteExclude), '?'));
         eq_query(
             "DELETE FROM parametres WHERE joueur_id = ? AND cle NOT IN ($placeholders)",
-            array_merge([$uid], $keptKeys)
+            array_merge([$uid], $deleteExclude)
         );
     } else {
-        eq_query('DELETE FROM parametres WHERE joueur_id = ?', [$uid]);
+        eq_query("DELETE FROM parametres WHERE joueur_id = ? AND cle NOT IN ('niveau_actuel', 'filiere_actuelle')", [$uid]);
     }
 
     // Colonnes lisibles dans joueurs (classement, panneau admin)
@@ -789,7 +894,7 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
         $unlocked = !empty($lvl['unlocked']) || $stars > 0;
         if ($unlocked) {
             // Vérifie la continuité : pour débloquer ou gagner des étoiles au niveau N>1, le niveau N-1 doit être réussi
-            if (!$isAdmin && $n > 1 && ($stars > 0 || $isGuestMigration)) {
+            if (!$isAdmin && $n > 1) {
                 $prevStars = isset($wanted[$n - 1])
                     ? $wanted[$n - 1]['stars']
                     : (isset($existing[$n - 1]) ? (int)$existing[$n - 1]['etoiles'] : 0);
@@ -1225,12 +1330,13 @@ function eq_member_row(array $j): array
 /** Remise à zéro de la progression d'un joueur (le compte et ses options sont conservés). */
 function eq_reset_progress(int $uid): void
 {
+    $startCoins = function_exists('eq_starting_coins') ? eq_starting_coins() : 30;
     eq_query('DELETE FROM progression WHERE joueur_id = ?', [$uid]);
     eq_query('DELETE FROM quetes_journalieres WHERE joueur_id = ?', [$uid]);
     eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND categorie = 'booster'", [$uid]);
     eq_query('DELETE FROM donnees_joueur WHERE joueur_id = ?', [$uid]);
-    foreach (['dash_xp' => '0', 'dash_coins' => '30', 'dash_badges' => '[]', 'dash_progress' => '{}', 'dash_total_score' => '0'] as $cle => $v) {
+    foreach (['dash_xp' => '0', 'dash_coins' => (string)$startCoins, 'dash_badges' => '[]', 'dash_progress' => '{}', 'dash_total_score' => '0'] as $cle => $v) {
         eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => $cle, 'valeur' => $v, 'type_valeur' => 'string', 'modifie_le' => eq_now()], ['joueur_id', 'cle']);
     }
-    eq_query('UPDATE joueurs SET xp = 0, coins = 30, streak = 0, max_streak = 0 WHERE id = ?', [$uid]);
+    eq_query('UPDATE joueurs SET xp = 0, coins = ?, streak = 0, max_streak = 0 WHERE id = ?', [$startCoins, $uid]);
 }

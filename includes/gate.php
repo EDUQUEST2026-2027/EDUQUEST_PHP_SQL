@@ -163,7 +163,7 @@ function eq_gate_is_allowed(?array $user = null): bool
         return true;
     }
     $user = $user ?? eq_current_user();
-    if ($user && ($user['role'] ?? '') === 'admin') {
+    if ($user && ($user['role'] ?? '') === 'admin' && ($user['statut'] ?? 'actif') !== 'suspendu') {
         return true;
     }
     return eq_gate_is_tester_unlocked($cfg);

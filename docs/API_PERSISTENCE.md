@@ -1,8 +1,8 @@
-# Guide de Persistance & Schéma des Données — EDUQUEST v3.1.0
+# Guide de Persistance & Schéma des Données — EDUQUEST v3.1
 
 EDUQUEST applique le principe **SQL-First (Priorité #1)** avec **Mode Secours JS** uniquement en cas d'indisponibilité de la base :
 
-1. **Mode SQL Prioritaire (`dbMode === 'sql'`) :** les **25 tables MySQL** constituent la source de vérité unique (comptes, sessions persistantes `sessions_persistantes`, classes `classes_groupes`/`classes_membres`, signalements `signalements_questions`, événements `evenements_config`, catalogue scolaire `niveaux_config`/`filieres_config`/`matieres_config`, banque `questions_bank`, réglages `configuration_site`/`configuration_ia`, journaux `logs_connexion`/`logs_audit`). Au chargement, `js/server-sync.js` impose le catalogue et les réglages SQL en écrasant tout `localStorage` global périmé, et récupère silencieusement un jeton CSRF frais via `GET api/session.php` en cas de réponse HTTP 419 après veille prolongée. Les modifications admin portent `modifie_par_admin = 1` ou `supprime = 1` pour résister aux futurs `git push`.
+1. **Mode SQL Prioritaire (`dbMode === 'sql'`) :** les **23 tables MySQL/MariaDB** constituent la source de vérité unique (comptes, classes `classes_groupes`/`classes_membres`, signalements `signalements_questions`, événements `evenements_config`, catalogue scolaire `niveaux_config`/`filieres_config`/`matieres_config`, succès `succes_config`, règles `regles_jeu_config`, banque `questions_bank`, réglages `configuration_site`/`configuration_ia`/`configuration_globale`, journaux `logs_connexion`/`logs_audit`). La persistance de session 30 jours repose sur `EDUQUESTSID` + le cookie HMAC-SHA256 `EDUQUEST_REM` (clé `remember_secret` dans `configuration_globale`, sans table `sessions_persistantes`). Au chargement, `js/server-sync.js` impose le catalogue et les réglages SQL en écrasant tout `localStorage` global périmé, et récupère silencieusement un jeton CSRF frais via `GET api/session.php` en cas de réponse HTTP 419 après veille prolongée. Les modifications admin portent `modifie_par_admin = 1` ou `supprime = 1` pour résister aux futurs `git push`.
 2. **Mode Secours JS (`dbMode === 'fallback'`) :** si MySQL est inaccessible, l'application bascule automatiquement sur les fichiers JS statiques (`js/core/curriculum.js`, `js/question-bank.js`, `js/admin-store.js`) et le `localStorage` cloisonné par compte.
 
 ---
@@ -16,8 +16,8 @@ Toutes les clés applicatives sont préfixées par `eduquest_`. Le suffixe `<sco
 | Clé | Type | Description & Correspondance SQL |
 |---|---|---|
 | `eduquest_opts_<scope>` *(invité : `eduquest_options`)* | `Object` | Préférences UI/audio (30 clés autorisées : audio, chrono, particules, animations, éco-énergie, apparence, `dash_xp`, `dash_coins`, `dash_total_score`, `dash_badges`, `dash_progress`, `dash_ownedSkins`, `dash_equipped*`, `dash_quests_collapsed`, `mobile_bottom_nav_hidden`) → tables `parametres`, `joueurs` et miroir `inventaire` |
-| `eduquest_niveau_<scope>` *(invité : `eduquest_niveau`)* | `String` | Classe active (`6eme` → `terminale`, `bts1`, `bts2`) → `joueurs.niveau` + `profils` |
-| `eduquest_filiere_<scope>` *(invité : `eduquest_filiere`)* | `String` | Filière lycée/BTS active parmi les 18 voies officielles cohérentes avec la classe → `joueurs.filiere` + `profils` |
+| `eduquest_niveau_<scope>` *(invité : `eduquest_niveau`)* | `String` | Classe active (`6eme` → `terminale`, `bts1`, `bts2`) → `joueurs.niveau` + `parametres.niveau_actuel` *(+ `profils` si présente)* |
+| `eduquest_filiere_<scope>` *(invité : `eduquest_filiere`)* | `String` | Filière lycée/BTS active parmi les **19 voies officielles** cohérentes avec la classe (`bac_pro_ciel` et `bts_ciel` distincts) → `joueurs.filiere` + `parametres.filiere_actuelle` *(+ `profils` si présente)* |
 | `eduquest_prog_<scope>_<matiere>_<niveau>` | `Object` | Progression détaillée par matière et par classe (`{ levels: { "1": { unlocked: true, stars: 3 }, ... } }`) → table `progression` |
 | `eduquest_quests_<scope>` *(invité : `eduquest_daily_quests`)* | `Object` | État des 3 missions quotidiennes et coffre bonus du jour → table `quetes_journalieres` |
 | `eduquest_boosters_<scope>` | `Object` | Stock des 5 potions consommables (`boost-xp`, `boost-shield`, `boost-coins`, `boost-time`, `boost-combo`) → table `inventaire` (`categorie='booster'`) |
@@ -118,7 +118,7 @@ Toutes les clés applicatives sont préfixées par `eduquest_`. Le suffixe `<sco
 }
 ```
 
-> En mode serveur PHP, `eq_sanitize_admin_data_for_client()` masque systématiquement `aiConfig.n8nAuthToken`, `aiConfig.providers[].authToken` et `aiConfig.providers[].apiKey` en `__SERVER_SECRET__` pour l'administrateur (restaurés à la sauvegarde) et supprime toutes les clés API et URLs de webhooks pour les élèves/visiteurs. Les anciennes entrées `make_webhook` sont silencieusement normalisées en `n8n_webhook`.
+> En mode serveur PHP, `eq_sanitize_admin_data_for_client()` masque systématiquement `aiConfig.n8nAuthToken`, `aiConfig.providers[].authToken` et `aiConfig.providers[].apiKey` en `__SERVER_SECRET__` pour l'administrateur (restaurés à la sauvegarde) et supprime toutes les clés API et URLs de webhooks pour les élèves/visiteurs. Côté serveur, `api/catalog.php` utilise `eq_get_global_object()` et `eq_normalize_admin_data_objects()` afin que les objets vides (`subjects.overrides`, `shop.overrides`, `badges.overrides`, `credits`) restent `{}` en JSON et ne soient jamais convertis en `[]`. Les anciennes entrées `make_webhook` sont silencieusement normalisées en `n8n_webhook`.
 
 ---
 
@@ -135,7 +135,7 @@ Toutes les clés applicatives sont préfixées par `eduquest_`. Le suffixe `<sco
    - Chaque clé du lot `changes` est appliquée dans sa propre transaction PDO par `eq_apply_change()`.
    - Toute clé hors portée, hors liste blanche ou violant un garde-fou anti-triche (voir [SECURITE.md](SECURITE.md)) est renvoyée dans `ignored[]` sans bloquer les autres clés légitimes.
 4. **Réinitialisation cohérente :**
-   - Côté serveur (`eq_reset_progress()`) comme côté local (`DB.updateLocalMemberData({ resetProgress: true })`), la réinitialisation purge progression, quêtes, boosters, historique et remet `dash_xp='0'`, `dash_coins='30'`, `dash_badges='[]'`, `dash_progress='{}'`, `dash_total_score='0'`.
+   - Côté serveur (`eq_reset_progress()`) comme côté local (`DB.updateLocalMemberData({ resetProgress: true })`), la réinitialisation purge progression, quêtes, boosters, historique et remet `dash_xp='0'`, `dash_coins` à la valeur configurée (`eq_starting_coins()`, `30` par défaut), `dash_badges='[]'`, `dash_progress='{}'`, `dash_total_score='0'`.
 
 ---
 

@@ -1,6 +1,6 @@
-# Analyse Technique Complète du Dépôt — EDUQUEST v2.1.2
+# Analyse Technique Complète du Dépôt — EDUQUEST v3.1
 
-Ce rapport synthétise l'analyse structurelle, algorithmique, sécuritaire et ergonomique de l'ensemble du dépôt EDUQUEST après durcissement de sécurité, ajout de la synthèse de niveau & compétences et passe qualité multi-appareils.
+Ce rapport synthétise l'analyse structurelle, algorithmique, sécuritaire et ergonomique de l'ensemble du dépôt EDUQUEST après durcissement de sécurité, passage SQL-First et audit PHP/SQL complet.
 
 ---
 
@@ -8,14 +8,14 @@ Ce rapport synthétise l'analyse structurelle, algorithmique, sécuritaire et er
 
 | Catégorie | Volume | Détail |
 |---|---|---|
-| **Pages PHP publiques & admin** | **6 fichiers** | `index.php`, `dashboard.php`, `map.php`, `admin.php`, `credits.php`, `legal.php` |
-| **Backend PHP (`includes/`, `api/`, `media.php`, `outils/`)** | **16 fichiers** | 7 bibliothèques `includes/`, 6 routes `api/`, 1 routeur `media.php`, 2 utilitaires `outils/` (**22 fichiers PHP au total**) |
-| **Modules JavaScript applicatifs** | **18 fichiers** | 7 modules `js/core/`, 1 module `js/features/`, 9 modules `js/`, 1 `service-worker.js` |
-| **Feuilles de styles CSS** | **4 fichiers** | `global.css` (1 200 L), `style.css` (7 000+ L), `quests.css` (520 L), `admin.css` (830 L) |
-| **Base de données MySQL** | **12 tables + 3 vues** | Schéma idempotent dans `creation_tables.txt` + compatibilité avec 6 tables n8n optionnelles |
-| **Assets vectoriels & médias** | **77+ ressources** | `Image/logo.svg`, 43 îles SVG + 27 avatars SVG (minifiés XML : 249 Ko), polices WOFF2 (17 Ko), 6 pistes MP3 |
-| **Tests automatisés** | **17 suites · 160 tests** | Exécution native `node:test` en ~2 s, 0 dépendance npm |
-| **Documentation** | **10 documents** | `README.md`, `CHANGELOG.md`, `llms.txt` + 7 guides dans `docs/` (dont `REPRISE_ET_DEPLOIEMENT.md`) |
+| **Pages PHP & routeur média** | **7 fichiers** | `index.php`, `dashboard.php`, `map.php`, `admin.php`, `credits.php`, `legal.php`, `media.php` |
+| **Backend PHP (`includes/`, `api/`, `outils/`)** | **27 fichiers** | 10 modules `includes/` + `config.local.example.php` (11), 13 routes `api/`, 3 utilitaires `outils/` (**34 fichiers PHP au total**, PHP ≥ 8.1) |
+| **Modules JavaScript applicatifs** | **28 fichiers** | 9 modules `js/`, 8 modules `js/admin/`, 9 modules `js/core/`, 1 module `js/features/`, 1 `service-worker.js` |
+| **Feuilles de styles CSS** | **4 fichiers** | `global.css`, `style.css`, `quests.css`, `admin.css` |
+| **Base de données MySQL/MariaDB** | **23 tables, 0 vue** | Schéma idempotent dans [`sql/schema.sql`](../sql/schema.sql) (compatible MariaDB 10.4+ / MySQL 8.0+ strict `ONLY_FULL_GROUP_BY`) |
+| **Assets vectoriels & médias** | **77+ ressources** | `Image/logo.svg`, 43 îles SVG + 27 avatars SVG, polices WOFF2 (`Silkscreen`), 6 pistes MP3 |
+| **Tests automatisés** | **23 suites `*.test.js`** | Exécution native `node:test` (`npm test`) + `tests/check-project.js` + `tests/test-helper.js`, 0 dépendance npm |
+| **Documentation** | **10 documents** | `README.md`, `CHANGELOG.md`, `llms.txt` + 7 guides dans `docs/` |
 
 ---
 
@@ -63,7 +63,7 @@ Tous les moteurs métier (`icons.js`, `game-rules.js`, `quiz-session.js`, `quiz-
 - **Protection contre les titres longs :** `overflow-wrap: break-word` / `min-width: 0` / `flex-wrap: wrap` généralisés sur les cartes, onglets, boutons de menu, en-têtes admin/légaux et modales.
 - **Matrice responsive vérifiée (`320px → 1440px+`) :**
   - Desktop (`≥ 1024px`) : grilles multi-colonnes, modales centrées, radar + synthèse côte à côte.
-  - Tablette (`769px–900px`) : retour à la ligne sécurisé de `.dash-tabs`.
+  - Tablette (`681px–1280px`) : mise en page tablette dédiée et retour à la ligne sécurisé de `.dash-tabs`.
   - Mobile standard (`≤ 768px`) : barre de navigation inférieure repliable, tableaux défilants horizontalement, grille Vrai/Faux 2 colonnes (`.dash-vf-row`).
   - Très petits écrans (`≤ 420px`, testé jusqu'à `320px`) : en-tête `.map-header` compacté (`34px` + wrap), barre basse 7 onglets ajustée, radar pleine largeur et KPIs sans débordement.
 - **Accessibilité :** `role="dialog"`, `aria-modal`, `aria-live`, navigation clavier (`Tab`/`Espace`/`Entrée`), respect de `prefers-reduced-motion`, option *Animations esthétiques* et *Mode Économie d'énergie*.
@@ -73,12 +73,12 @@ Tous les moteurs métier (`icons.js`, `game-rules.js`, `quiz-session.js`, `quiz-
 ## 5. Synthèse de l'état de santé & axes d'évolution futurs
 
 ### Points forts actuels
-- **Zéro dette de dépendance :** aucune vulnérabilité transitive npm/Composer, exécution instantanée sur PHP 8 + MySQL standard.
-- **Sécurité cohérente de bout en bout :** correction serveur, proxy IA anti-SSRF, anti-triche SQL, CSP stricte, GD re-encoding, rate-limiting et tests dédiés.
-- **Testabilité élevée :** 156 tests couvrant la logique métier, la sécurité, la cohérence pédagogique (43 matières × 18 filières × 9 classes) et les correctifs UI/CSS.
+- **Zéro dette de dépendance :** aucune vulnérabilité transitive npm/Composer, exécution instantanée sur PHP ≥ 8.1 + MySQL/MariaDB standard.
+- **Sécurité cohérente de bout en bout :** correction serveur, proxy IA anti-SSRF, anti-triche SQL, CSP stricte, double validation MIME + ré-encodage GD, rate-limiting, neutralisation CSV `eq_csv_cell()` et sessions persistantes HMAC sans table dédiée.
+- **Testabilité élevée :** **23 suites** de tests couvrant la logique métier, la sécurité, l'audit PHP/SQL, la cohérence pédagogique (43 matières × 19 filières × 9 classes) et les correctifs UI/CSS.
 
 ### Pistes d'évolution recommandées (futures versions)
-1. **Découpage modulaire de `js/app.js` (~7 000 L) et `js/admin.js` (~4 200 L) :** extraire des sous-modules dédiés (`js/views/dashboard-view.js`, `js/views/map-view.js`, `js/views/options-modal.js`, `js/admin/tabs/*.js`) tout en conservant le chargement sans bundler.
-2. **Migrations SQL versionnées :** ajouter une table `schema_migrations` si de futures évolutions nécessitent des `ALTER TABLE` incrémentaux.
-3. **Tests E2E navigateur automatisés (Playwright / Chrome DevTools) :** compléter les 156 tests Node.js et les contrôles PHP CLI par une matrice de captures visuelles automatisées sur `360px`, `768px` et `1440px`.
-4. **Suppression des scripts inline (`'unsafe-inline'`) dans la CSP :** déplacer les rares handlers `onclick` résiduels vers des `addEventListener` pour passer à une CSP `script-src 'self'` stricte sans `'unsafe-inline'`.
+1. **Découpage modulaire de `js/app.js` et `js/admin.js` :** extraire des sous-modules dédiés (`js/views/*.js`) tout en conservant le chargement sans bundler.
+2. **Migrations SQL versionnées :** ajouter une table `schema_migrations` si de futures évolutions nécessitent des `ALTER TABLE` incrémentaux au-delà de `outils/migrate.php`.
+3. **Tests E2E navigateur automatisés (Playwright / Chrome DevTools) :** compléter les 23 suites Node.js et les contrôles PHP CLI par une matrice de captures visuelles automatisées sur `360px`, `768px` et `1440px`.
+4. **Suppression des scripts inline (`'unsafe-inline'`) dans la CSP :** déplacer les handlers inline résiduels vers des `addEventListener` pour passer à une CSP `script-src 'self'` stricte sans `'unsafe-inline'`.

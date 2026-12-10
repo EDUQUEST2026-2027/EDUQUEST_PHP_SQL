@@ -149,10 +149,14 @@ switch ($action) {
                             ROUND(100 * SUM(CASE WHEN h.correct = 1 THEN 1 ELSE 0 END) / COUNT(h.id), 1) AS taux_reussite
                      FROM questions_historique h
                      JOIN questions_bank q ON q.id = h.question_id
+                     JOIN joueurs j ON j.id = h.user_id
+                     {$join}
+                     WHERE {$whereSql}
                      GROUP BY q.id, q.matiere, q.level, q.enonce
                      HAVING COUNT(h.id) >= 2
                      ORDER BY taux_reussite ASC, tentatives DESC
-                     LIMIT 12"
+                     LIMIT 12",
+                    $params
                 )->fetchAll();
             } catch (Throwable $e) {
                 $hardQuestions = [];
@@ -206,26 +210,19 @@ switch ($action) {
              ORDER BY j.username ASC",
             $params
         )->fetchAll();
-        $safe = static function (string $v): string {
-            $s = str_replace(["\r\n", "\r", "\n"], ' ', $v);
-            if ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t"], true)) {
-                $s = "'" . $s;
-            }
-            return '"' . str_replace('"', '""', $s) . '"';
-        };
         $lines = ["\xEF\xBB\xBF" . 'pseudo;email;niveau;filiere;xp;pieces;serie;niveaux_reussis;total_etoiles;derniere_connexion'];
         foreach ($rows as $r) {
             $lines[] = implode(';', [
-                $safe((string)$r['username']),
-                $safe((string)$r['email']),
-                $safe((string)($r['niveau'] ?? '')),
-                $safe((string)($r['filiere'] ?? '')),
+                eq_csv_cell((string)$r['username']),
+                eq_csv_cell((string)$r['email']),
+                eq_csv_cell((string)($r['niveau'] ?? '')),
+                eq_csv_cell((string)($r['filiere'] ?? '')),
                 (int)$r['xp'],
                 (int)$r['coins'],
                 (int)$r['streak'],
                 (int)$r['niveaux_reussis'],
                 (int)$r['total_etoiles'],
-                $safe((string)($r['derniere_cnx'] ?? '')),
+                eq_csv_cell((string)($r['derniere_cnx'] ?? '')),
             ]);
         }
         eq_log_audit_event($staffEmail, 'analytics_export_csv', 'Export CSV suivi pédagogique (' . count($rows) . ' élèves)', 'analytics');

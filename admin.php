@@ -3,7 +3,7 @@
    ADMIN.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL prioritaire / mode secours JS)
    Console d'administration sécurisée : authentification admin + PIN optionnel +
    verrouillage d'inactivité + journaux connexions/brute-force & audit ; gestion
-   des membres, 9 niveaux, 18 filières, 43 matières, banque SQL & générateur n8n,
+   des membres, 9 niveaux, 19 filières, 43 matières, banque SQL & générateur n8n,
    boutique (98), 79 succès, quêtes, Multi-IA/n8n, médias et diagnostic SQL.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';

@@ -81,7 +81,7 @@ const DB = (() => {
      * @returns {Promise<{ok: boolean, data: any, error: string|null}>} Résultat normalisé.
      */
     async function serverRequest(file, body = {}, _retried = false) {
-        const csrf = (typeof window !== 'undefined' && window.EduSync) ? window.EduSync.csrf : SERVER.csrf;
+        const csrf = String((typeof window !== 'undefined' && window.EduSync) ? window.EduSync.csrf : (SERVER.csrf || ''));
         try {
             const res = await fetch(SERVER.apiBase + file, {
                 method: 'POST',
@@ -99,7 +99,7 @@ const DB = (() => {
             }
             // Rotation CSRF côté serveur (connexion, PIN admin, déconnexion…) : on applique
             // systématiquement le nouveau jeton renvoyé, sinon les requêtes suivantes échoueraient (419).
-            if (res.ok && data && typeof data.csrf === 'string' && data.csrf
+            if (data && typeof data.csrf === 'string' && data.csrf
                 && typeof window !== 'undefined' && window.EduSync && typeof window.EduSync.setCsrf === 'function') {
                 window.EduSync.setCsrf(data.csrf);
             }

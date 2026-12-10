@@ -32,7 +32,7 @@ test.describe('Portail d\'accès privé (mode tests) — Backend PHP & sécurit�
         const boot = read('includes/bootstrap.php');
         assert.ok(boot.includes("require_once __DIR__ . '/gate.php';"), 'bootstrap.php doit charger includes/gate.php');
         assert.ok(boot.includes('eq_gate_enforce();'), 'bootstrap.php doit appeler eq_gate_enforce()');
-        assert.ok(boot.includes("'gate'        => eq_gate_public_config("), 'eq_head_bridge doit exposer eq_gate_public_config');
+        assert.match(boot, /'gate'\s*=>.*eq_gate_public_config\(/, 'eq_head_bridge doit exposer eq_gate_public_config');
     });
 
     test('includes/gate.php exempte admin.php, répond en 503 noindex et ne divulgue jamais codeHash', () => {

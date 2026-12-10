@@ -1,7 +1,7 @@
 <?php
 /* =============================================================================
    INDEX.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL SQL-First / secours PWA)
-   Page d'accueil : menu principal, modale Options unifiée (classe, 18 filières,
+   Page d'accueil : menu principal, modale Options unifiée (classe, 19 filières,
    audio, thèmes boutique), connexion / inscription et confirmation Quitter.
    Le bootstrap initialise la session sécurisée, la CSP et le pont SQL.
    ============================================================================= */
@@ -16,7 +16,7 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
 <html lang="fr">
 <!--
   INDEX.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
-  Page d'accueil : navigation principale, modales Options (classe, 18 filières, apparence), Connexion & Quitter.
+  Page d'accueil : navigation principale, modales Options (classe, 19 filières, apparence), Connexion & Quitter.
 -->
 
 <head>
@@ -25,14 +25,14 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EDUQUEST — Le jeu de révision Collège, Lycée &amp; BTS</title>
     <meta name="description"
-        content="Apprends en t'amusant : 43 matières du programme officiel dont l'Allemand (Collège, Lycée & BTS, 18 filières), 100 niveaux, quiz variés, XP, 79 succès et 27 avatars. 100 % gratuit, sans publicité.">
+        content="Apprends en t'amusant : 43 matières du programme officiel dont l'Allemand (Collège, Lycée & BTS, 19 filières), 100 niveaux, quiz variés, XP, 79 succès et 27 avatars. 100 % gratuit, sans publicité.">
     <meta name="theme-color" content="#0d1330">
     <meta name="robots" content="index, follow">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="EDUQUEST">
     <meta property="og:title" content="EDUQUEST — Le jeu de révision Collège, Lycée & BTS">
     <meta property="og:description"
-        content="Gravis les 43 îles du savoir (18 filières) : 100 niveaux par matière, XP, 79 succès et boutique de 98 articles. Gratuit et sans publicité.">
+        content="Gravis les 43 îles du savoir (19 filières) : 100 niveaux par matière, XP, 79 succès et boutique de 98 articles. Gratuit et sans publicité.">
     <meta property="og:image" content="Image/logo.svg">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
@@ -301,7 +301,8 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
                         <option value="nsi_spe">💻 Spécialité NSI &amp; Numérique</option>
                         <option value="stmg">📊 STMG (Management, Droit-Éco, Mercatique)</option>
                         <option value="sti2d">⚙️ STI2D (I2D, SIN, Électronique)</option>
-                        <option value="ciel">🛡️ CIEL (Cybersécurité, Réseaux, Électronique)</option>
+                        <option value="bac_pro_ciel">🛡️ Bac Pro CIEL (Cyber, Réseaux &amp; Élec.)</option>
+                        <option value="bts_ciel">🛡️ BTS CIEL (Cyber, Réseaux &amp; Électronique)</option>
                         <option value="st2s">🩺 ST2S (Santé &amp; Social — STSS)</option>
                         <option value="stl">🧫 STL (Sciences &amp; Tech. de Laboratoire)</option>
                         <option value="std2a">🎨 STD2A (Design &amp; Arts Appliqués)</option>

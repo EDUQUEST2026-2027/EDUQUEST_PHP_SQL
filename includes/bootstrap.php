@@ -120,17 +120,25 @@ function eq_str_sub(string $s, int $start, ?int $length = null): string
 
 if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
     $secure = eq_is_https();
+    $cookieLife = EQ_SESSION_LIFETIME;
+    try {
+        if (function_exists('eq_session_lifetime_seconds') && eq_db_ready()) {
+            $cookieLife = eq_session_lifetime_seconds();
+        }
+    } catch (Throwable $e) {
+        $cookieLife = EQ_SESSION_LIFETIME;
+    }
     @ini_set('session.use_strict_mode', '1');
     @ini_set('session.use_only_cookies', '1');
     @ini_set('session.cookie_httponly', '1');
-    @ini_set('session.gc_maxlifetime', (string)EQ_SESSION_LIFETIME);
-    @ini_set('session.cookie_lifetime', (string)EQ_SESSION_LIFETIME);
+    @ini_set('session.gc_maxlifetime', (string)$cookieLife);
+    @ini_set('session.cookie_lifetime', (string)$cookieLife);
     if ($secure) {
         @ini_set('session.cookie_secure', '1');
     }
     session_name('EDUQUESTSID');
     session_set_cookie_params([
-        'lifetime' => EQ_SESSION_LIFETIME,
+        'lifetime' => $cookieLife,
         'path'     => '/',
         'secure'   => $secure,
         'httponly' => true,
@@ -142,7 +150,7 @@ if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
         $lastRef = (int)($_SESSION['sid_refreshed_at'] ?? 0);
         if ((time() - $lastRef) >= 3600) {
             $_SESSION['sid_refreshed_at'] = time();
-            $life = function_exists('eq_session_lifetime_seconds') ? eq_session_lifetime_seconds() : EQ_SESSION_LIFETIME;
+            $life = $cookieLife;
             setcookie(session_name(), session_id(), [
                 'expires'  => time() + $life,
                 'path'     => '/',
@@ -276,9 +284,13 @@ function eq_session_lifetime_seconds(): int
     }
     $days = 30;
     if (eq_db_ready() && function_exists('eq_site_config')) {
-        $raw = eq_site_config('sessionDurationDays', 30);
-        if (is_numeric($raw)) {
-            $days = min(365, max(1, (int)$raw));
+        try {
+            $raw = eq_site_config('sessionDurationDays', 30);
+            if (is_numeric($raw)) {
+                $days = min(365, max(1, (int)$raw));
+            }
+        } catch (Throwable $e) {
+            $days = 30;
         }
     }
     $cached = $days * 86400;
@@ -314,9 +326,9 @@ function eq_remember_secret(): string
         $raw = eq_get_global_raw('remember_secret');
         if (is_string($raw) && preg_match('/^[a-f0-9]{64}$/', $raw) === 1) {
             $stored = $raw;
-        } elseif (function_exists('eq_set_global_raw')) {
+        } elseif (function_exists('eq_set_global')) {
             $stored = bin2hex(random_bytes(32));
-            eq_set_global_raw('remember_secret', $stored);
+            eq_set_global('remember_secret', $stored);
         }
     } catch (Throwable $e) {
         error_log('[EDUQUEST] Clé remember_secret indisponible : ' . $e->getMessage());
@@ -619,7 +631,9 @@ function eq_is_admin(?array $user = null): bool
     $now = time();
     if (empty($_SESSION['admin_last_active']) || ($now - (int)$_SESSION['admin_last_active']) > $timeout) {
         // Verrouille UNIQUEMENT le panneau d'administration : la session jeu ($_SESSION['uid']) reste intacte.
-        unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
+        if (!empty($GLOBALS['eq_csrf_verified']) || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
+        }
         return false;
     }
     if (eq_admin_pin_enabled()) {
@@ -627,7 +641,9 @@ function eq_is_admin(?array $user = null): bool
             return false;
         }
         if (!isset($_SESSION['pin_ver']) || !hash_equals((string)$_SESSION['pin_ver'], eq_admin_pin_version())) {
-            unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver']);
+            if (!empty($GLOBALS['eq_csrf_verified']) || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+                unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver']);
+            }
             return false;
         }
     }
@@ -714,7 +730,7 @@ function eq_require_capability(string $capability): array
  * @param mixed $data   Charge utile sérialisable en JSON
  * @param int   $status Code de statut HTTP (200 par défaut)
  */
-function eq_json($data, int $status = 200): void
+function eq_json($data, int $status = 200): never
 {
     http_response_code($status);
     eq_send_security_headers(true);
@@ -732,9 +748,28 @@ function eq_json($data, int $status = 200): void
  * @param int    $status  Code HTTP d'erreur (400 par défaut)
  * @param array  $extra   Champs complémentaires optionnels (ex. ['loggedOut' => true])
  */
-function eq_fail(string $message, int $status = 400, array $extra = []): void
+function eq_fail(string $message, int $status = 400, array $extra = []): never
 {
     eq_json(['ok' => false, 'error' => $message] + $extra, $status);
+}
+
+/**
+ * Formate une cellule CSV (RFC 4180) en neutralisant l'injection de formules tableur
+ * (=, +, -, @, tabulation, saut de ligne, |, %), y compris après espaces/retours initiaux.
+ */
+function eq_csv_cell(mixed $value): string
+{
+    $s = (is_scalar($value) || $value instanceof Stringable) ? (string)$value : '';
+    $s = str_replace(["\r\n", "\r"], "\n", $s);
+    $triggers = ['=', '+', '-', '@', "\t", "\n", '|', '%'];
+    $trimmed = ltrim($s, " \t\n\0\x0B");
+    if ($s !== '' && (
+        in_array($s[0], $triggers, true)
+        || ($trimmed !== '' && in_array($trimmed[0], $triggers, true))
+    )) {
+        $s = "'" . $s;
+    }
+    return '"' . str_replace('"', '""', $s) . '"';
 }
 
 /** Corps JSON de la requête (tableau associatif), borné en taille pour éviter les DoS mémoire. */
@@ -757,6 +792,10 @@ function eq_input(?int $maxBytes = null): array
             eq_fail('Requête trop volumineuse.', 413);
         }
         $decoded = $raw !== '' ? json_decode($raw, true) : null;
+        $contentType = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? ''));
+        if (str_contains($contentType, 'application/json') && $raw !== '' && json_last_error() !== JSON_ERROR_NONE) {
+            eq_fail('Corps JSON invalide.', 400);
+        }
         $input = is_array($decoded) ? $decoded : $_POST;
     } elseif ($rawLen !== null && $rawLen > $limit) {
         eq_fail('Requête trop volumineuse.', 413);
@@ -769,7 +808,11 @@ function eq_require_csrf(?int $maxBytes = null): void
 {
     $sent = $_SERVER['HTTP_X_CSRF_TOKEN']
         ?? $_SERVER['REDIRECT_HTTP_X_CSRF_TOKEN']
-        ?? ($_POST['csrf'] ?? (eq_input($maxBytes)['csrf'] ?? ''));
+        ?? ($_POST['csrf'] ?? null);
+    if ($sent === null) {
+        $csrfLimit = $maxBytes !== null ? min($maxBytes, EQ_MAX_API_BYTES_USER) : EQ_MAX_API_BYTES_USER;
+        $sent = eq_input($csrfLimit)['csrf'] ?? '';
+    }
     if (!is_string($sent) || $sent === '' || empty($_SESSION['csrf']) || !hash_equals((string)$_SESSION['csrf'], $sent)) {
         eq_fail('Session expirée : rechargez la page.', 419);
     }
@@ -822,14 +865,18 @@ function eq_api_init(?int $maxBytes = null): void
     if (!eq_db_ready()) {
         eq_fail('Base de données indisponible ou tables non créées (voir sql/schema.sql).', 503);
     }
-    // Dimensionnement sans effet de bord (ne rafraîchit pas le minuteur admin avant le contrôle CSRF) ;
-    // le plafond admin n'est accordé qu'à un admin pleinement validé (PIN + inactivité).
-    $limit = $maxBytes ?? ((eq_has_admin_role() && eq_is_admin()) ? EQ_MAX_API_BYTES_ADMIN : EQ_MAX_API_BYTES_USER);
-    if ($maxBytes !== null && $maxBytes > EQ_MAX_API_BYTES_USER && !(eq_has_admin_role() && eq_is_admin())) {
+    // 1. Contrôle CSRF AVANT tout appel à eq_is_admin() ou mutation de $_SESSION
+    //    (en-tête/POST sans lecture illimitée de php://input, sinon lecture bornée à EQ_MAX_API_BYTES_USER).
+    eq_require_csrf($maxBytes !== null ? min($maxBytes, EQ_MAX_API_BYTES_USER) : EQ_MAX_API_BYTES_USER);
+    // 2. Le plafond admin n'est accordé qu'à un admin pleinement validé (PIN + inactivité) après CSRF.
+    $isValidatedAdmin = eq_has_admin_role() && eq_is_admin();
+    $limit = $maxBytes ?? ($isValidatedAdmin ? EQ_MAX_API_BYTES_ADMIN : EQ_MAX_API_BYTES_USER);
+    if ($maxBytes !== null && $maxBytes > EQ_MAX_API_BYTES_USER && !$isValidatedAdmin) {
         $limit = EQ_MAX_API_BYTES_USER; // les routes « grand format » (upload) restent bornées pour les non-admins
     }
     $GLOBALS['eq_api_max_bytes'] = $limit;
-    eq_require_csrf($limit);
+    // 3. Contrôle de taille (413) et validité JSON (400) sous le plafond résolu.
+    eq_input($limit);
 }
 
 /** Horodatage serveur en millisecondes (sert à détecter une page en cache périmée). */
@@ -868,17 +915,19 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
     }
     if (!eq_db_ready()) {
         $fallbackJson = json_encode([
-            'dbMode'       => 'fallback',
-            'apiBase'      => '',
-            'csrf'         => '',
-            'user'         => null,
-            'state'        => new stdClass(),
-            'catalog'      => null,
-            'partialState' => ($scope !== 'full'),
-            'generatedAt'  => eq_ms(),
-            'version'      => EQ_VERSION,
-            'hasServerAi'  => false,
-            'questions'    => [],
+            'dbMode'             => 'fallback',
+            'apiBase'            => '',
+            'csrf'               => '',
+            'user'               => null,
+            'adminPanelUnlocked' => false,
+            'state'              => new stdClass(),
+            'catalog'            => null,
+            'partialState'       => ($scope !== 'full'),
+            'generatedAt'        => eq_ms(),
+            'version'            => EQ_VERSION,
+            'hasServerAi'        => false,
+            'gate'               => null,
+            'questions'          => [],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         $verJs = json_encode('?v=' . EQ_VERSION, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         echo '<script>window.EDUQUEST_SERVER = ' . $fallbackJson

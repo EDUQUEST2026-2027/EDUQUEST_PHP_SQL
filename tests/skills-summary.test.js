@@ -216,7 +216,7 @@ test('Configuration espace de travail PHP (.vscode + dev-router) valide et compl
     assert.ok(Array.isArray(tasks.tasks) && tasks.tasks.some(t => t.command && t.command.includes('php.exe')));
     assert.ok(Array.isArray(launch.configurations) && launch.configurations.some(c => c.url && c.url.includes('127.0.0.1:8000')));
     assert.match(router, /PHP_SAPI !== 'cli-server'/);
-    assert.match(router, /includes\|outils\|tests\|docs/);
+    assert.match(router, /includes\|outils\|sql\|storage\|tests\|docs\|node_modules/);
 });
 
 test('Intégration dashboard.php, app.js et service-worker.js pour la vue Bilan & Compétences', () => {
@@ -225,7 +225,9 @@ test('Intégration dashboard.php, app.js et service-worker.js pour la vue Bilan 
     const swJs = read('service-worker.js');
 
     assert.match(dashPhp, /js\/core\/skills-summary\.js/);
-    assert.match(swJs, /'js\/core\/skills-summary\.js'/);
+    assert.match(swJs, /isAppCodeRequest/);
+    assert.match(swJs, /\\\.\(php\|html\|js\|css\|webmanifest\)\$/i);
+    assert.match(swJs, /CACHE_NAME/);
     assert.match(appJs, /function renderSkills\(/);
     assert.match(appJs, /window\._dashGoSkills\s*=/);
 });

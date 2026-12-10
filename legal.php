@@ -275,7 +275,7 @@ require __DIR__ . '/includes/bootstrap.php';
 
         <p class="adm-hint" style="text-align:center; margin-top:6px;">
             EDUQUEST v<?= eq_e(EQ_VERSION) ?> — Application éducative PHP/MySQL &amp; hors-ligne.<br>
-            Contenus pédagogiques conformes aux programmes scolaires officiels (Collège 6e → 3e, Lycée 2de → Terminale &amp; BTS 1/2 — 18 filières, 43 matières dont Allemand).
+            Contenus pédagogiques conformes aux programmes scolaires officiels (Collège 6e → 3e, Lycée 2de → Terminale &amp; BTS 1/2 — 19 filières, 43 matières dont Allemand).
         </p>
     </main>
 

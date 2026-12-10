@@ -30,6 +30,9 @@ if (
 if (!function_exists('eq_pdo')) {
     require_once dirname(__DIR__) . '/includes/db.php';
 }
+if (!function_exists('eq_normalize_admin_data_objects')) {
+    require_once dirname(__DIR__) . '/includes/state.php';
+}
 
 /**
  * Découpe un fichier SQL en instructions individuelles (ignore les commentaires `--`).
@@ -384,9 +387,10 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $rows = $pdo->query('SELECT id, matiere, level, enonce FROM questions_bank WHERE question_hash IS NULL LIMIT 5000')->fetchAll(PDO::FETCH_ASSOC);
         if ($rows) {
             $upd = $pdo->prepare('UPDATE questions_bank SET question_hash = ? WHERE id = ?');
+            $toLower = static fn(string $s): string => function_exists('mb_strtolower') ? mb_strtolower($s, 'UTF-8') : strtolower($s);
             foreach ($rows as $r) {
-                $normEnonce = strtolower(trim((string)preg_replace('/\s+/u', ' ', (string)$r['enonce'])));
-                $hash = sha1(strtolower(trim((string)$r['matiere'])) . '|' . strtolower(trim((string)$r['level'])) . '|' . $normEnonce);
+                $normEnonce = $toLower((string)preg_replace('/\s+/u', ' ', trim((string)$r['enonce'])));
+                $hash = sha1($toLower(trim((string)$r['matiere'])) . '|' . $toLower(trim((string)$r['level'])) . '|' . $normEnonce);
                 try {
                     $upd->execute([$hash, (int)$r['id']]);
                     $report['stats']['hashesBackfilled']++;
@@ -408,34 +412,40 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         if ($row && !empty($row['valeur'])) {
             $data = json_decode((string)$row['valeur'], false);
             $changed = false;
-            if ($data instanceof stdClass && isset($data->aiConfig) && $data->aiConfig instanceof stdClass) {
-                if (isset($data->aiConfig->providers) && is_array($data->aiConfig->providers)) {
-                    foreach ($data->aiConfig->providers as $p) {
-                        if (!($p instanceof stdClass)) {
-                            continue;
-                        }
-                        if (($p->type ?? '') === 'make_webhook') {
-                            $p->type = 'n8n_webhook';
-                            $changed = true;
-                            $report['stats']['makeMigrated']++;
-                        }
-                        if (($p->id ?? '') === 'make-legacy') {
-                            $p->id = 'n8n-default';
-                            $changed = true;
-                        }
-                        if (($p->name ?? '') === 'Agent IA Make') {
-                            $p->name = 'Workflow IA n8n';
-                            $changed = true;
+            if ($data instanceof stdClass) {
+                $beforeNorm = (string)json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                $data = eq_normalize_admin_data_objects($data);
+                if (isset($data->aiConfig) && $data->aiConfig instanceof stdClass) {
+                    if (isset($data->aiConfig->providers) && is_array($data->aiConfig->providers)) {
+                        foreach ($data->aiConfig->providers as $p) {
+                            if (!($p instanceof stdClass)) {
+                                continue;
+                            }
+                            if (($p->type ?? '') === 'make_webhook') {
+                                $p->type = 'n8n_webhook';
+                                $changed = true;
+                                $report['stats']['makeMigrated']++;
+                            }
+                            if (($p->id ?? '') === 'make-legacy') {
+                                $p->id = 'n8n-default';
+                                $changed = true;
+                            }
+                            if (($p->name ?? '') === 'Agent IA Make') {
+                                $p->name = 'Workflow IA n8n';
+                                $changed = true;
+                            }
                         }
                     }
                 }
-            }
-            if ($changed) {
                 $encoded = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-                if (is_string($encoded)) {
+                if (is_string($encoded) && ($changed || $encoded !== $beforeNorm)) {
                     $st = $pdo->prepare("UPDATE configuration_globale SET valeur = ?, modifie_le = ? WHERE cle = 'admin_data'");
                     $st->execute([$encoded, eq_now()]);
-                    $log('Configuration IA migrée Make → n8n (' . $report['stats']['makeMigrated'] . ' fournisseur(s))');
+                    if ($changed) {
+                        $log('Configuration IA migrée Make → n8n (' . $report['stats']['makeMigrated'] . ' fournisseur(s))');
+                    } else {
+                        $log('Structure JSON admin_data normalisée (objets stdClass `{}`)');
+                    }
                 }
             }
         }

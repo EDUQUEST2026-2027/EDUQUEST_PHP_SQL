@@ -342,7 +342,7 @@ function eq_catalog_get_ai_config(bool $includeSecrets = false, bool $maskForAdm
             $merged['providers'] = $sqlProviders;
         }
 
-        // Normalisation silencieuse make_webhook → n8n_webhook
+        // Normalisation silencieuse make_webhook → n8n_webhook et filtrage du masque '***' SQL
         if (isset($merged['providers']) && is_array($merged['providers'])) {
             foreach ($merged['providers'] as &$p) {
                 if (!is_array($p)) {
@@ -353,6 +353,12 @@ function eq_catalog_get_ai_config(bool $includeSecrets = false, bool $maskForAdm
                 }
                 if (($p['id'] ?? '') === 'make-legacy') {
                     $p['id'] = 'n8n-default';
+                }
+                if (($p['apiKey'] ?? '') === '***') {
+                    $p['apiKey'] = '';
+                }
+                if (($p['authToken'] ?? '') === '***') {
+                    $p['authToken'] = '';
                 }
             }
             unset($p);
@@ -412,7 +418,8 @@ function eq_catalog_save_level(array $lvl): bool
         return false;
     }
     $band = ($lvl['band'] ?? 'college') === 'lycee' ? 'lycee' : 'college';
-    $cycle = in_array((string)($lvl['cycle'] ?? $band), ['college', 'lycee', 'bts'], true) ? (string)$lvl['cycle'] : $band;
+    $cycleRaw = (string)($lvl['cycle'] ?? $band);
+    $cycle = in_array($cycleRaw, ['college', 'lycee', 'bts'], true) ? $cycleRaw : $band;
     eq_upsert('niveaux_config', [
         'id'                => $id,
         'label'             => $label,
@@ -1213,13 +1220,33 @@ function eq_catalog_sync_from_admin_data(array $adminData): void
                 }
             }
             if (isset($adminData['badges']['customs']) && is_array($adminData['badges']['customs'])) {
+                $presentCustomBadgeIds = [];
                 foreach ($adminData['badges']['customs'] as $idx => $cb) {
                     if (!is_array($cb) || empty($cb['id'])) {
                         continue;
                     }
                     $cb['isCustom'] = true;
                     $cb['order'] = 200 + (int)$idx;
-                    eq_catalog_save_badge($cb, true);
+                    if (eq_catalog_save_badge($cb, true)) {
+                        $cleanBid = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)$cb['id'])) ?? '';
+                        if ($cleanBid !== '') {
+                            $presentCustomBadgeIds[] = $cleanBid;
+                        }
+                    }
+                }
+                // Supprime logiquement tout succès personnalisé retiré par l'admin
+                $nowBadges = eq_now();
+                if ($presentCustomBadgeIds) {
+                    $ph = implode(', ', array_fill(0, count($presentCustomBadgeIds), '?'));
+                    eq_query(
+                        "UPDATE succes_config SET supprime = 1, actif = 0, modifie_par_admin = 1, modifie_le = ? WHERE est_custom = 1 AND id NOT IN ($ph)",
+                        array_merge([$nowBadges], $presentCustomBadgeIds)
+                    );
+                } else {
+                    eq_query(
+                        'UPDATE succes_config SET supprime = 1, actif = 0, modifie_par_admin = 1, modifie_le = ? WHERE est_custom = 1',
+                        [$nowBadges]
+                    );
                 }
             }
         }

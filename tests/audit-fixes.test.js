@@ -142,8 +142,14 @@ test.describe('Cohérence PHP / JS & correctifs fonctionnels', () => {
         assert.match(appJs, /root\.style\.removeProperty\('--c-gold'\);\s*applyShopThemeColor\(\);/);
         assert.match(appJs, /carteSubject\s*=\s*refreshedSubject;/);
         assert.match(appJs, /DB\.saveProgress\(subjectObj\.name,\s*curNiv/);
-        assert.match(appJs, /\['loginEmail',\s*'loginPassword'\]/);
-        assert.match(appJs, /\['regEmail',\s*'regUsername',\s*'regPassword',\s*'regConfirm'\]/);
+        assert.match(appJs, /panelLogin\.addEventListener\('submit',\s*handleClassicLogin\)/);
+        assert.match(appJs, /getElementById\('loginEmail'\)/);
+        assert.match(appJs, /getElementById\('loginPassword'\)/);
+        assert.match(appJs, /panelRegister\.addEventListener\('submit',\s*handleRegisterSubmit\)/);
+        assert.match(appJs, /getElementById\('regEmail'\)/);
+        assert.match(appJs, /getElementById\('regUsername'\)/);
+        assert.match(appJs, /getElementById\('regPassword'\)/);
+        assert.match(appJs, /getElementById\('regConfirm'\)/);
     });
 
     test('index.php contient #optionsNiveauHint et AudioManager synchronise aussi la coupure du son', () => {
@@ -306,7 +312,11 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         assert.ok(!htaccess.includes('max-age=604800'), '.htaccess ne doit plus imposer un cache disque de 7 jours sur CSS/JS');
         assert.ok(htaccess.includes('max-age=0, must-revalidate'), '.htaccess doit revalider CSS/JS immédiatement');
         for (const page of ['index.php', 'dashboard.php', 'map.php', 'admin.php', 'credits.php', 'legal.php']) {
-            assert.ok(read(page).includes('?v=<?= eq_e(EQ_VERSION) ?>'), `${page} doit versionner ses CSS/JS avec EQ_VERSION`);
+            const pageHtml = read(page);
+            assert.ok(
+                pageHtml.includes('?v=<?= eq_e(EQ_VERSION) ?>') || pageHtml.includes('eq_asset('),
+                `${page} doit versionner ses CSS/JS avec EQ_VERSION ou eq_asset()`
+            );
         }
 
         // 5. Service Worker force cache: 'no-cache' sur le code applicatif
