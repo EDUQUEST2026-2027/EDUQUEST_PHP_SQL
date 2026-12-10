@@ -119,19 +119,19 @@
                     </select>
                 </div>
                 <div class="adm-grid-3" style="margin-top:8px;">
-                    <input class="adm-input" id="admLogIp" value="${api.esc(state.authFilters.ip)}" placeholder="Filtrer par IP…">
-                    <input class="adm-input" id="admLogEmail" value="${api.esc(state.authFilters.email)}" placeholder="Filtrer par e-mail…">
+                    <input type="search" class="adm-input" id="admLogIp" name="edu_log_ip_filter" value="${api.esc(state.authFilters.ip)}" placeholder="Filtrer par IP…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
+                    <input type="search" class="adm-input" id="admLogEmail" name="edu_log_account_filter" value="${api.esc(state.authFilters.email)}" placeholder="Filtrer par e-mail…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
                     <div style="display:flex; gap:6px;">
-                        <input class="adm-input" id="admLogQ" value="${api.esc(state.authFilters.q)}" placeholder="Recherche libre (raison, UA…)">
+                        <input type="search" class="adm-input" id="admLogQ" name="edu_log_q_filter" value="${api.esc(state.authFilters.q)}" placeholder="Recherche libre (raison, UA…)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
                         <button type="button" class="adm-btn" data-log-act="apply_filters">🔎</button>
                     </div>
                 </div>`
             : `
                 <div class="adm-grid-3" style="margin-top:10px;">
-                    <input class="adm-input" id="admAudActeur" value="${api.esc(state.auditFilters.acteur)}" placeholder="Filtrer par admin (e-mail)…">
-                    <input class="adm-input" id="admAudAction" value="${api.esc(state.auditFilters.action)}" placeholder="Code action (ex: question_create)…">
+                    <input type="search" class="adm-input" id="admAudActeur" name="edu_aud_actor_filter" value="${api.esc(state.auditFilters.acteur)}" placeholder="Filtrer par admin (e-mail)…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
+                    <input type="search" class="adm-input" id="admAudAction" name="edu_aud_action_filter" value="${api.esc(state.auditFilters.action)}" placeholder="Code action (ex: question_create)…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
                     <div style="display:flex; gap:6px;">
-                        <input class="adm-input" id="admAudQ" value="${api.esc(state.auditFilters.q)}" placeholder="Recherche détail / cible…">
+                        <input type="search" class="adm-input" id="admAudQ" name="edu_aud_q_filter" value="${api.esc(state.auditFilters.q)}" placeholder="Recherche détail / cible…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
                         <button type="button" class="adm-btn" data-log-act="apply_filters">🔎</button>
                     </div>
                 </div>`;

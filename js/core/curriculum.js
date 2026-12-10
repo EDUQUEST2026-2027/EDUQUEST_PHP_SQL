@@ -5,7 +5,7 @@
    RÔLE ARCHITECTURAL :
    Centralise l'intégralité du référentiel pédagogique officiel d'EDUQUEST afin
    d'éliminer toute duplication ou dérive entre `admin-store.js`, `app.js`,
-   `question-bank.js`, `admin.js` et le schéma SQL (`creation_tables.txt`) :
+   `question-bank.js`, `admin.js` et le schéma SQL (`sql/schema.sql`) :
      - 9 niveaux scolaires (`LEVELS` : 6ème → 3ème, 2nde → Terminale, BTS 1 & 2)
      - 19 filières officielles (`FILIERES` : Voie Générale, Technologique,
        Bac Pro dont `bac_pro_ciel`, et Post-Bac BTS dont `bts_ciel`) avec

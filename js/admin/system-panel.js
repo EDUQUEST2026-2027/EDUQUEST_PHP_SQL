@@ -2,7 +2,7 @@
    JS/ADMIN/SYSTEM-PANEL.JS — EDUQUEST v3.0.0
    Helper API admin factorisé (EduAdminApi) + onglet « Système & SQL » :
    - État SQL prioritaire vs Mode Secours JS en temps réel
-   - Santé MySQL (latence, version, 18 tables attendues, tables manquantes)
+   - Santé MySQL (latence, version, 23 tables canoniques, tables manquantes)
    - Compteurs de protection push-safe (modifie_par_admin / supprime)
    - Migration SQL idempotente en 1 clic (outils/migrate.php)
    - Test de connexion IA / n8n en direct (api/ai.php)
@@ -247,7 +247,7 @@
                     <div class="adm-stat"><b>${st ? api.esc(st.version || '3.0.0') : '…'}</b><span>Version</span></div>
                     <div class="adm-stat"><b>${db && db.latencyMs != null ? (db.latencyMs + ' ms') : '—'}</b><span>Latence SQL</span></div>
                     <div class="adm-stat"><b>${db && db.serverVersion ? api.esc(String(db.serverVersion).split('-')[0]) : '—'}</b><span>MySQL / MariaDB</span></div>
-                    <div class="adm-stat"><b>${tableNames.length - missing.length}/${tableNames.length || 20}</b><span>Tables SQL</span></div>
+                    <div class="adm-stat"><b>${tableNames.length - missing.length}/${tableNames.length || 23}</b><span>Tables SQL</span></div>
                     <div class="adm-stat"><b>${st && st.aiConfigured ? 'Actif' : 'Local'}</b><span>Connecteur n8n/IA</span></div>
                 </div>
 
@@ -387,7 +387,7 @@
             </div>
 
             <div class="adm-card">
-                <h2>🗄️ Inventaire des ${tableNames.length || 20} tables MySQL</h2>
+                <h2>🗄️ Inventaire des ${tableNames.length || 23} tables MySQL</h2>
                 ${tableNames.length === 0
                     ? '<div class="adm-note">Aucune donnée SQL chargée. Cliquez sur « Actualiser le diagnostic ».</div>'
                     : `<div class="adm-table-wrap">

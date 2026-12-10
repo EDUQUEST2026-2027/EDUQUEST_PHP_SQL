@@ -4,7 +4,7 @@
    Script CLI d'audit qualité automatisé (Priorité 1 & Priorité 2) :
    1. Intégrité du référentiel pédagogique (`Curriculum.validateCurriculum()`).
    2. Parité stricte entre `js/core/curriculum.js`, `js/admin-store.js` et
-      `creation_tables.txt` (`matieres_config`).
+      `sql/schema.sql` (`matieres_config`).
    3. Qualité complète de la banque de questions sur les 43 matières × classes
       autorisées × 50 niveaux :
       - 0 leçon invalide (`AdminStore.validateLesson`)
@@ -51,8 +51,8 @@ if (!curRes.ok) {
 curRes.warnings.forEach(w => warnings.push('[Curriculum] ' + w));
 console.log('[1/3] Référentiel Curriculum :', curRes.ok ? 'OK' : 'ECHEC', curRes.stats);
 
-// 2. Parité stricte avec creation_tables.txt (matieres_config)
-const sqlSrc = fs.readFileSync(path.join(ROOT, 'creation_tables.txt'), 'utf8');
+// 2. Parité stricte avec sql/schema.sql (matieres_config)
+const sqlSrc = fs.readFileSync(path.join(ROOT, 'sql', 'schema.sql'), 'utf8');
 const sqlRowRe = /^\s*\('([a-z0-9_]+)',\s*'((?:[^']|'')*)',\s*'([^']*)',\s*'([^']*)',\s*'(\[[^\]]*\])',\s*'(\[[^\]]*\])'/gm;
 const sqlSubjects = new Map();
 let m;
@@ -71,7 +71,7 @@ if (sqlSubjects.size !== Curriculum.SUBJECTS.length) {
 for (const s of Curriculum.SUBJECTS) {
     const row = sqlSubjects.get(s.id);
     if (!row) {
-        errors.push(`[SQL] Matière manquante dans creation_tables.txt : ${s.id}`);
+        errors.push(`[SQL] Matière manquante dans sql/schema.sql : ${s.id}`);
         continue;
     }
     if (row.band !== s.band) {
@@ -85,9 +85,9 @@ for (const s of Curriculum.SUBJECTS) {
     }
 }
 if (!/CREATE TABLE IF NOT EXISTS questions_bank/i.test(sqlSrc)) {
-    errors.push('[SQL] Table questions_bank absente de creation_tables.txt');
+    errors.push('[SQL] Table questions_bank absente de sql/schema.sql');
 }
-console.log('[2/3] Parité SQL creation_tables.txt :', sqlSubjects.size, 'matières vérifiées.');
+console.log('[2/3] Parité SQL sql/schema.sql :', sqlSubjects.size, 'matières vérifiées.');
 
 // 3. Audit qualité de la banque de questions (43 matières × classes autorisées × 300 questions)
 const TARGET_PER_PAIR = 300;

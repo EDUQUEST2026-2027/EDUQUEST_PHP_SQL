@@ -344,9 +344,6 @@ switch ($action) {
         }
         if (!empty($patch['password'])) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash((string)$patch['password'], PASSWORD_DEFAULT), $uid]);
-            if (eq_table_exists('sessions_persistantes')) {
-                eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
-            }
             eq_append_server_audit($me ? $me['email'] : 'admin', 'password_reset', 'Mot de passe réinitialisé pour ' . $target['email']);
         }
         if (array_key_exists('role', $patch)) {
@@ -758,9 +755,6 @@ switch ($action) {
         $reason = $suspend ? eq_str_sub(trim((string)($in['reason'] ?? '')), 0, 250) : null;
         $newStatus = $suspend ? 'suspendu' : 'actif';
         eq_query('UPDATE joueurs SET statut = ?, motif_suspension = ? WHERE id = ?', [$newStatus, $reason ?: null, $uid]);
-        if ($suspend && eq_table_exists('sessions_persistantes')) {
-            eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
-        }
         eq_append_server_audit(
             $me ? $me['email'] : 'admin',
             $suspend ? 'member_suspended' : 'member_reactivated',
@@ -787,9 +781,6 @@ switch ($action) {
             eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 1 WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
         } else {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
-        }
-        if (eq_table_exists('sessions_persistantes')) {
-            eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
         }
         eq_append_server_audit($me ? $me['email'] : 'admin', 'temp_password_issued', 'Mot de passe temporaire généré pour ' . $target['email']);
         eq_json(['ok' => true, 'tempPassword' => $temp, 'email' => $target['email']]);

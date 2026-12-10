@@ -25,7 +25,7 @@ Application web française open source d'apprentissage et de révision sous form
 
 ### A. En local (VS Code + XAMPP / WAMP / MAMP)
 L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, `tasks.json`, `launch.json`, `extensions.json`) :
-1. Démarrer MySQL (tâche VS Code **`MySQL : Démarrer XAMPP MySQL`** ou panneau XAMPP), créer une base `eduquest` dans phpMyAdmin puis exécuter [`sql/schema.sql`](sql/schema.sql) (ou son miroir [`creation_tables.txt`](creation_tables.txt)), ou lancer `php outils/migrate.php`.
+1. Démarrer MySQL (tâche VS Code **`MySQL : Démarrer XAMPP MySQL`** ou panneau XAMPP), créer une base `eduquest` dans phpMyAdmin puis exécuter [`sql/schema.sql`](sql/schema.sql), ou lancer `php outils/migrate.php`.
 2. Copier `includes/config.local.example.php` en `includes/config.local.php` et renseigner vos identifiants MySQL (ou garder les valeurs par défaut XAMPP `127.0.0.1` / `root` / mot de passe vide).
 3. Lancer le serveur PHP local sécurisé avec **`Ctrl+Shift+B`** (`PHP : Démarrer le serveur local` → `php -S 127.0.0.1:8000 outils/dev-router.php`) ou via **F5** (*EDUQUEST : Ouvrir le site PHP*).
 4. Vérifier la liaison base de données en ligne de commande : `php outils/diagnostic.php`.
@@ -35,7 +35,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 ### B. En production (GitHub → AlwaysData)
 1. **Secrets GitHub** (*Settings → Secrets and variables → Actions*) : `ALWAYSDATA_HOST`, `ALWAYSDATA_USER`, `ALWAYSDATA_SSH_KEY`, `DEPLOY_PATH`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (`DB_PORT` facultatif).
 2. **Push sur `main`** : [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) déploie le code en SSH, génère `includes/config.local.json` (`umask 077`, ignoré par git), exécute la migration additive push-safe **`php outils/migrate.php`** (qui n'écrase jamais vos modifications admin) puis **`php outils/diagnostic.php`**.
-3. **Import initial (si base vide)** : exécuter [`sql/schema.sql`](sql/schema.sql) (ou [`creation_tables.txt`](creation_tables.txt)) dans phpMyAdmin, ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`.
+3. **Import initial (si base vide)** : exécuter [`sql/schema.sql`](sql/schema.sql) dans phpMyAdmin, ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`.
 4. **Configurer n8n** : dans `admin.php → Réglages → Pool Multi-IA`, renseigner l'URL du webhook **n8n** (génération / validation), l'en-tête secret (défaut `X-N8N-Token`) et le jeton partagé. Tester en 1 clic puis générer des lots de questions directement vers SQL depuis `admin.php → Banque SQL & n8n`.
 4. **Créer le premier administrateur** (une seule fois dans phpMyAdmin — aucun écran public de création d'admin) :
    ```sql
@@ -55,7 +55,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
   - Webhook POST JSON vers **n8n** sécurisé par en-tête secret configurable (`X-N8N-Token` par défaut) et protection anti-SSRF côté serveur (OpenAI-compatible & Gemini également supportés).
   - Auto-enregistrement des questions générées (en quiz live ou par lots de 1 à 20 en admin) dans `questions_bank` avec déduplication SHA-1 (`hash_contenu`) + mode optionnel **100 % SQL** (`sqlOnlyQuestions`).
 - **🛡️ Console Admin Modulaire (16 rubriques groupées, 8 modules `js/admin/*.js`) & RBAC (`admin` / `enseignant`) :**
-  - Navigation latérale par domaines avec recherche instantanée, page d'accueil récapitulative, aperçu Vue Élève, **Suivi & Stats** (`api/analytics.php`), **Classes & Groupes** avec codes d'invitation (`api/classes.php`), **Événements planifiés**, **Banque SQL & n8n** (CRUD, import/export CSV/JSON, file de signalements élèves), **Logs & Sécurité**, **Système & SQL** (santé 25 tables, corbeille/restauration, snapshot JSON), **éditeur complet de progression & suivi des comptes** (hors données personnelles) et pilotage de tous les paramètres de jeu, d'économie, de sessions et de sécurité.
+  - Navigation latérale par domaines avec recherche instantanée, page d'accueil récapitulative, aperçu Vue Élève, **Suivi & Stats** (`api/analytics.php`), **Classes & Groupes** avec codes d'invitation (`api/classes.php`), **Événements planifiés**, **Banque SQL & n8n** (CRUD, import/export CSV/JSON, file de signalements élèves), **Logs & Sécurité**, **Système & SQL** (santé 23 tables, corbeille/restauration, snapshot JSON), **éditeur complet de progression & suivi des comptes** (hors données personnelles) et pilotage de tous les paramètres de jeu, d'économie, de sessions et de sécurité.
 
 - **📊 Synthèse de niveau & Bilan des compétences (`js/core/skills-summary.js`) :**
   - Onglet dédié dans le tableau de bord calculant en temps réel le **rang global** (6 paliers d'*Apprenti Explorateur* à *Maître du Savoir*), la **maîtrise globale (`/100 %`)**, les **KPIs clés** et un **diagramme radar SVG à 5 piliers** (*Progression*, *Précision*, *Régularité*, *Polyvalence*, *Maîtrise*).
@@ -83,10 +83,10 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 
 ```text
 ├── index.php, dashboard.php, map.php, credits.php, admin.php, legal.php, media.php
-├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt, creation_tables.txt
+├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt
 ├── .htaccess, package.json, README.md, CHANGELOG.md
 ├── .vscode/   → settings.json, tasks.json, launch.json, extensions.json
-├── sql/       → schema.sql (18 tables, 4 vues), .htaccess
+├── sql/       → schema.sql (23 tables actives), .htaccess
 ├── storage/   → logs/ (repli auth-fallback.log), .htaccess
 ├── includes/  → config.php, db.php, accounts.php, bootstrap.php, state.php, questions.php, catalog.php, n8n-client.php, security-log.php
 ├── api/       → auth.php, members.php, sync.php, quiz.php, ai.php, upload.php, gate.php, questions.php, catalog.php, logs.php

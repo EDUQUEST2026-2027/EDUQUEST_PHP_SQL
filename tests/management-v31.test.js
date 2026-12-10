@@ -6,14 +6,16 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-test('Schéma SQL & migrations push-safe v3.1 : nouvelles tables et colonnes additives', () => {
+test('Schéma SQL & migrations push-safe v3.1 : tables canoniques et colonnes additives', () => {
     const schema = read('sql/schema.sql');
-    const mirror = read('creation_tables.txt');
     const migrate = read('outils/migrate.php');
 
-    assert.equal(schema, mirror, 'creation_tables.txt doit rester synchronisé avec sql/schema.sql');
+    assert.equal(fs.existsSync(path.join(ROOT, 'creation_tables.txt')), false, 'Le doublon creation_tables.txt doit rester supprimé (sql/schema.sql est la source unique)');
     for (const tbl of ['signalements_questions', 'classes_groupes', 'classes_membres', 'evenements_config']) {
         assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${tbl}`), `Table ${tbl} manquante dans sql/schema.sql`);
+    }
+    for (const deadTbl of ['sessions_persistantes', 'lecons_manuelles']) {
+        assert.doesNotMatch(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${deadTbl}`), `Table obsolète ${deadTbl} ne doit plus exister dans sql/schema.sql`);
     }
     for (const col of ['statut', 'motif_suspension', 'doit_changer_mdp']) {
         assert.match(schema, new RegExp(`\\b${col}\\b`), `Colonne joueurs.${col} manquante dans sql/schema.sql`);
@@ -107,10 +109,14 @@ test('Sessions persistantes (30j jeu) & verrouillage panneau admin uniquement (i
     const dbJs = read('js/db.js');
     const adminJs = read('js/admin.js');
 
-    // Table SQL dédiée + session PHP 30 jours + cookie HttpOnly persistant
-    assert.match(schema, /CREATE TABLE IF NOT EXISTS sessions_persistantes/);
+    // Cookie HttpOnly signé HMAC-SHA256 stateless (aucune table sessions_persistantes) + session PHP 30 jours
+    assert.doesNotMatch(schema, /CREATE TABLE IF NOT EXISTS sessions_persistantes/);
+    assert.match(schema, /'remember_secret'/);
     assert.match(boot, /const EQ_SESSION_LIFETIME = 2592000;/);
     assert.match(boot, /const EQ_REMEMBER_COOKIE = 'EDUQUEST_REM';/);
+    assert.match(boot, /function eq_remember_secret/);
+    assert.match(boot, /hash_hmac\('sha256'/);
+    assert.match(boot, /hash_equals\(/);
     assert.match(boot, /function eq_issue_remember_cookie/);
     assert.match(boot, /function eq_try_restore_remember_session/);
     assert.match(boot, /function eq_clear_remember_cookie/);

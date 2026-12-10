@@ -6,7 +6,7 @@
        php outils/diagnostic.php
    Exécution restreinte au mode CLI (`PHP_SAPI === 'cli'`, 404 depuis le web).
    Vérifie : version PHP + extensions, fichiers de configuration, connexion PDO,
-   présence des 18 tables SQL-first du site, dossier storage/logs et compte admin.
+   présence des 23 tables SQL-first canoniques, dossier storage/logs et compte admin.
    Le mot de passe MySQL n'est jamais affiché en clair.
    ============================================================================= */
 
@@ -110,24 +110,23 @@ if ($pdo) {
         'niveaux_config',
         'filieres_config',
         'matieres_config',
-        'lecons_manuelles',
         'medias',
         'questions_bank',
+        'succes_config',
+        'regles_jeu_config',
         'logs_connexion',
         'logs_audit',
         'kv_counters',
+        'signalements_questions',
+        'classes_groupes',
+        'classes_membres',
+        'evenements_config',
     ];
-    $n8nOptional = ['profils', 'questions_historique', 'session_logs', 'kv_cache'];
     $missingSite = array_diff($site, $present);
-    $missingN8n = array_diff($n8nOptional, $present);
     ligne(
         !$missingSite,
         'Tables SQL-first du site (' . (count($site) - count($missingSite)) . '/' . count($site) . ')',
         'Manquantes : ' . implode(', ', $missingSite) . ' → lancez `php outils/migrate.php` ou importez sql/schema.sql'
-    );
-    ligne(
-        true,
-        'Tables externes n8n optionnelles (' . (count($n8nOptional) - count($missingN8n)) . '/' . count($n8nOptional) . ')'
     );
     ligne(is_file($root . '/sql/schema.sql'), 'Schéma canonique sql/schema.sql présent', 'Fichier sql/schema.sql manquant');
     ligne(is_dir($root . '/storage/logs') && is_writable($root . '/storage/logs'), 'Répertoire storage/logs accessible en écriture', 'Créez storage/logs avec droits d\'écriture PHP');
@@ -137,7 +136,7 @@ if ($pdo) {
     if (in_array('joueurs', $present, true)) {
         try {
             $admins = (int)$pdo->query("SELECT COUNT(*) FROM joueurs WHERE role = 'admin'")->fetchColumn();
-            ligne($admins > 0, 'Comptes administrateurs : ' . $admins, 'Aucun admin : requête en commentaire à la fin de creation_tables.txt');
+            ligne($admins > 0, 'Comptes administrateurs : ' . $admins, 'Aucun admin : requête en commentaire à la fin de sql/schema.sql');
         } catch (Throwable $e) {
             ligne(false, 'Lecture de la table joueurs', $e->getMessage());
             $ok = false;

@@ -1,16 +1,17 @@
 -- =============================================================================
--- SQL/SCHEMA.SQL — EDUQUEST v3.0.0 : Schéma SQL complet (18 tables, 4 vues)
+-- SQL/SCHEMA.SQL — EDUQUEST v3.1.0 : Schéma SQL canonique (23 tables actives)
 -- =============================================================================
 -- Architecture SQL-Prioritaire & Persistance Push-Safe (AlwaysData / XAMPP)
 --
 -- UTILISATION (phpMyAdmin AlwaysData, CLI MySQL ou outils/migrate.php) :
 --   1. Sélectionner la base cible dans phpMyAdmin (ou via `mysql -u ... < sql/schema.sql`).
 --   2. Exécuter l'intégralité du fichier : 100 % idempotent (IF NOT EXISTS,
---      CREATE OR REPLACE VIEW, INSERT IGNORE). Ne détruit JAMAIS les données
---      existantes ni les modifications effectuées depuis le panneau admin.
+--      INSERT IGNORE). Ne détruit JAMAIS les données existantes ni les
+--      modifications effectuées depuis le panneau admin.
 --   3. Créer ensuite le premier compte administrateur (requête en bas de fichier).
 --
--- Note : `creation_tables.txt` à la racine est maintenu synchronisé à l'identique.
+-- Source unique de vérité du schéma MySQL (le doublon historique
+-- `creation_tables.txt` a été retiré lors du ménage).
 -- =============================================================================
 
 SET NAMES utf8mb4;
@@ -122,8 +123,9 @@ CREATE TABLE IF NOT EXISTS donnees_joueur (
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- A7. configuration_globale : blobs de pilotage admin (JSON)
---     cle = 'admin_data' | 'admin_security' | 'admin_audit' | 'site_gate' | 'sql_seed_state'
+-- A7. configuration_globale : blobs de pilotage admin & clés serveur (JSON/secret)
+--     cle = 'admin_data' | 'admin_security' | 'admin_audit' | 'site_gate'
+--           | 'sql_seed_state' | 'remember_secret' (clé HMAC-SHA256 serveur)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS configuration_globale (
     cle        VARCHAR(50) PRIMARY KEY,
@@ -211,24 +213,7 @@ CREATE TABLE IF NOT EXISTS matieres_config (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
--- A13. lecons_manuelles : leçons structurées saisies par l'enseignant (historique)
--- -----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS lecons_manuelles (
-    id              INT AUTO_INCREMENT PRIMARY KEY,
-    matiere_id      VARCHAR(50)  NOT NULL,
-    niveau_scolaire VARCHAR(50)  DEFAULT NULL,
-    ordre           INT          NOT NULL DEFAULT 1,
-    type            VARCHAR(50)  NOT NULL DEFAULT 'qcm',
-    titre           VARCHAR(255) NOT NULL,
-    contenu_json    MEDIUMTEXT   NOT NULL,
-    cree_le         DATETIME     DEFAULT CURRENT_TIMESTAMP,
-    modifie_le      DATETIME     DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (matiere_id) REFERENCES matieres_config(id) ON DELETE CASCADE,
-    INDEX idx_lecons_matiere (matiere_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- -----------------------------------------------------------------------------
--- A14. medias : images envoyées depuis le panneau admin (photos des crédits…)
+-- A13. medias : images envoyées depuis le panneau admin (photos des crédits…)
 --      Servies par media.php?id=<id> ; PNG, JPEG, GIF ou WebP, 2 Mo maximum.
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS medias (
@@ -364,24 +349,6 @@ CREATE TABLE IF NOT EXISTS kv_counters (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
--- A18b. sessions_persistantes : jetons « Rester connecté » (30 jours glissants)
---       Maintient la session jeu (élèves, enseignants, admins) sans débloquer le
---       panneau d'administration (qui reste soumis à son délai d'inactivité).
--- -----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS sessions_persistantes (
-    selector   VARCHAR(32)  PRIMARY KEY,
-    joueur_id  INT          NOT NULL,
-    token_hash CHAR(64)     NOT NULL,
-    pwfp       CHAR(32)     NOT NULL,
-    expire_le  DATETIME     NOT NULL,
-    cree_le    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    modifie_le DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
-    INDEX idx_sp_joueur (joueur_id),
-    INDEX idx_sp_expire (expire_le)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- -----------------------------------------------------------------------------
 -- A19. signalements_questions : file de modération des erreurs signalées par les élèves
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS signalements_questions (
@@ -454,45 +421,7 @@ CREATE TABLE IF NOT EXISTS evenements_config (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =============================================================================
--- 4. VUES ANALYTIQUES & SÉCURITÉ
--- =============================================================================
-
-CREATE OR REPLACE VIEW v_progression_joueur AS
-SELECT j.id AS joueur_id, j.username, j.email, p.matiere, p.niveau, p.niveau_num,
-       p.etoiles, p.debloque, p.termine_le
-FROM progression p
-JOIN joueurs j ON j.id = p.joueur_id;
-
-CREATE OR REPLACE VIEW v_resume_joueur AS
-SELECT j.id AS joueur_id, j.username, p.matiere, p.niveau,
-       COUNT(p.id) AS niveaux_total, SUM(p.etoiles) AS etoiles_total, SUM(p.debloque) AS niveaux_debloques
-FROM progression p
-JOIN joueurs j ON j.id = p.joueur_id
-GROUP BY j.id, j.username, p.matiere, p.niveau;
-
-CREATE OR REPLACE VIEW v_classement_general AS
-SELECT j.id AS joueur_id, j.username, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak,
-       COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
-       COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS total_parfaits
-FROM joueurs j
-LEFT JOIN progression p ON p.joueur_id = j.id
-WHERE j.role = 'eleve'
-GROUP BY j.id, j.username, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak;
-
-CREATE OR REPLACE VIEW v_bruteforce_24h AS
-SELECT ip,
-       COUNT(*) AS total_echecs,
-       COUNT(DISTINCT email_tente) AS emails_cibles,
-       MAX(cree_le) AS dernier_echec
-FROM logs_connexion
-WHERE succes = 0
-  AND cree_le >= (NOW() - INTERVAL 24 HOUR)
-GROUP BY ip
-HAVING COUNT(*) >= 3
-ORDER BY total_echecs DESC;
-
--- =============================================================================
--- 5. DONNÉES D'AMORÇAGE PUSH-SAFE (INSERT IGNORE : jamais d'écrasement)
+-- 4. DONNÉES D'AMORÇAGE PUSH-SAFE (INSERT IGNORE : jamais d'écrasement)
 -- =============================================================================
 
 INSERT IGNORE INTO configuration_site (cle, valeur, description) VALUES

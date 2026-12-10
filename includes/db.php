@@ -220,7 +220,6 @@ function eq_db_health(): array
         'niveaux_config',
         'filieres_config',
         'matieres_config',
-        'lecons_manuelles',
         'medias',
         'questions_bank',
         'succes_config',
@@ -228,6 +227,10 @@ function eq_db_health(): array
         'logs_connexion',
         'logs_audit',
         'kv_counters',
+        'signalements_questions',
+        'classes_groupes',
+        'classes_membres',
+        'evenements_config',
     ];
     $t0 = microtime(true);
     try {

@@ -206,7 +206,7 @@ try {
             $mediaId = $insertMedia();
         } catch (Throwable $e2) {
             error_log('[EDUQUEST upload auto-create] ' . $e2->getMessage());
-            eq_fail('Impossible d\'enregistrer l\'image en base (vérifiez creation_tables.txt).', 500);
+            eq_fail('Impossible d\'enregistrer l\'image en base (vérifiez sql/schema.sql).', 500);
         }
     } else {
         error_log('[EDUQUEST upload] ' . $e->getMessage());

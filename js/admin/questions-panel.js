@@ -588,7 +588,7 @@
                         <option value="0"${f.actif === '0' ? ' selected' : ''}>Désactivées uniquement</option>
                     </select>
                     <div style="display:flex; gap:6px;">
-                        <input class="adm-input" id="admQFiltSearch" value="${api.esc(f.q)}" placeholder="Rechercher énoncé / chapitre…">
+                        <input type="search" class="adm-input" id="admQFiltSearch" name="edu_q_filter" value="${api.esc(f.q)}" placeholder="Rechercher énoncé / chapitre…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="search" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
                         <button type="button" class="adm-btn" data-q-act="apply_filters">🔎</button>
                     </div>
                 </div>

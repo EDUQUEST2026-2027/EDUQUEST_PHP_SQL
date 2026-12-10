@@ -327,7 +327,7 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         }
     }
 
-    // 4. Vues analytiques et brute-force (CREATE OR REPLACE VIEW)
+    // 4. Nettoyage sûr des artefacts SQL obsolètes (vues inutilisées & tables remplacées)
     foreach ($viewStmts as $stmt) {
         try {
             $pdo->exec($stmt);
@@ -335,7 +335,35 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             $warn('Vue ignorée : ' . $e->getMessage());
         }
     }
-    $log('Vues analytiques synchronisées (' . count($viewStmts) . ')');
+    $legacyViews = ['v_progression_joueur', 'v_resume_joueur', 'v_classement_general', 'v_bruteforce_24h'];
+    foreach ($legacyViews as $v) {
+        try {
+            $pdo->exec('DROP VIEW IF EXISTS ' . eq_sql_ident($v));
+        } catch (Throwable $e) {
+            // Best-effort
+        }
+    }
+    // sessions_persistantes : remplacée par cookie HttpOnly signé HMAC-SHA256 stateless
+    if (isset($existingTables['sessions_persistantes'])) {
+        try {
+            $pdo->exec('DROP TABLE IF EXISTS `sessions_persistantes`');
+            $log('Table obsolète supprimée : sessions_persistantes (remplacée par cookie HMAC)');
+        } catch (Throwable $e) {
+            $warn('Suppression sessions_persistantes ignorée : ' . $e->getMessage());
+        }
+    }
+    // lecons_manuelles : table historique inutilisée — supprimée uniquement si vide (zéro perte)
+    if (isset($existingTables['lecons_manuelles'])) {
+        try {
+            $cnt = (int)$pdo->query('SELECT COUNT(*) FROM `lecons_manuelles`')->fetchColumn();
+            if ($cnt === 0) {
+                $pdo->exec('DROP TABLE IF EXISTS `lecons_manuelles`');
+                $log('Table morte vide supprimée : lecons_manuelles');
+            }
+        } catch (Throwable $e) {
+            $warn('Vérification lecons_manuelles ignorée : ' . $e->getMessage());
+        }
+    }
 
     // 5. Amorçage push-safe (INSERT IGNORE uniquement : ne touche jamais aux lignes existantes)
     foreach ($seedStmts as $stmt) {

@@ -2,8 +2,8 @@
 /**
  * API/ANALYTICS.PHP — EDUQUEST v3.1.0 — Suivi pédagogique & Statistiques (Admin & Enseignants)
  *
- * Exploite les vues SQL (`v_resume_joueur`, `v_classement_general`) et tables
- * (`joueurs`, `progression`, `questions_historique`, `classes_membres`).
+ * Exploite directement les tables SQL canoniques (`joueurs`, `progression`,
+ * `questions_bank`, `classes_groupes`, `classes_membres`).
  *
  * Requêtes : POST JSON + CSRF
  *   - `{ action: 'summary', niveau?, filiere?, classeId?, days? }`

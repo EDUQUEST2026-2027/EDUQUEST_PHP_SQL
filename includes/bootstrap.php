@@ -291,42 +291,42 @@ function eq_password_fingerprint(string $passwordHash): string
     return substr(hash('sha256', 'eq-pwfp|' . $passwordHash), 0, 32);
 }
 
-/** S'assure que la table `sessions_persistantes` existe (auto-création push-safe). */
-function eq_ensure_remember_table(): bool
+/**
+ * Retourne la clé secrète HMAC-SHA256 dédiée aux cookies persistants `EDUQUEST_REM`.
+ * Auto-générée une seule fois (256 bits) dans `configuration_globale` (`remember_secret`),
+ * jamais exposée au client, et combinée à la configuration DB en poivre.
+ * Permet des sessions persistantes sans table SQL supplémentaire.
+ */
+function eq_remember_secret(): string
 {
-    static $ready = null;
-    if ($ready !== null) {
-        return $ready;
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
     }
-    if (!eq_db_ready()) {
-        $ready = false;
-        return false;
+    if (!eq_db_ready() || !function_exists('eq_get_global_raw')) {
+        return '';
     }
-    if (eq_table_exists('sessions_persistantes')) {
-        $ready = true;
-        return true;
-    }
+    $cfg = eq_config();
+    $pepper = (string)($cfg['host'] ?? '') . '|' . (string)($cfg['database'] ?? '') . '|'
+        . (string)($cfg['username'] ?? '') . '|' . (string)($cfg['password'] ?? '');
+    $stored = '';
     try {
-        eq_pdo()->exec(
-            'CREATE TABLE IF NOT EXISTS sessions_persistantes ('
-            . 'selector VARCHAR(32) PRIMARY KEY, '
-            . 'joueur_id INT NOT NULL, '
-            . 'token_hash CHAR(64) NOT NULL, '
-            . 'pwfp CHAR(32) NOT NULL, '
-            . 'expire_le DATETIME NOT NULL, '
-            . 'cree_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, '
-            . 'modifie_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, '
-            . 'FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE, '
-            . 'INDEX idx_sp_joueur (joueur_id), '
-            . 'INDEX idx_sp_expire (expire_le)'
-            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-        );
-        $ready = true;
+        $raw = eq_get_global_raw('remember_secret');
+        if (is_string($raw) && preg_match('/^[a-f0-9]{64}$/', $raw) === 1) {
+            $stored = $raw;
+        } elseif (function_exists('eq_set_global_raw')) {
+            $stored = bin2hex(random_bytes(32));
+            eq_set_global_raw('remember_secret', $stored);
+        }
     } catch (Throwable $e) {
-        error_log('[EDUQUEST] Création sessions_persistantes impossible : ' . $e->getMessage());
-        $ready = false;
+        error_log('[EDUQUEST] Clé remember_secret indisponible : ' . $e->getMessage());
+        return '';
     }
-    return $ready;
+    if ($stored === '') {
+        return '';
+    }
+    $cached = hash_hmac('sha256', 'eq-rem-v2|' . $stored, $pepper);
+    return $cached;
 }
 
 /** Envoie ou efface le cookie persistant `EDUQUEST_REM` (HttpOnly, SameSite=Lax). */
@@ -345,89 +345,50 @@ function eq_set_remember_cookie_header(string $value, int $expires): void
 }
 
 /**
- * Émet un jeton persistant en base (30 jours glissants) + cookie HttpOnly `EDUQUEST_REM`
- * afin que joueurs, enseignants et admins restent connectés au jeu même après fermeture
- * du navigateur, mise en veille tablette ou purge `/tmp` des sessions PHP.
+ * Émet un cookie persistant HttpOnly `EDUQUEST_REM` signé par HMAC-SHA256 (sans table SQL).
+ * Lié à l'empreinte du hash de mot de passe (`pwfp`) : tout changement de mot de passe,
+ * suspension ou suppression du compte invalide immédiatement tous les appareils.
  */
 function eq_issue_remember_cookie(int $uid, string $passwordHash): void
 {
-    if ($uid <= 0 || !eq_ensure_remember_table()) {
+    if ($uid <= 0 || !eq_db_ready()) {
         return;
     }
     try {
-        // Remplace l'ancien jeton de cet appareil s'il existe
-        $existingRaw = (string)($_COOKIE[EQ_REMEMBER_COOKIE] ?? '');
-        if ($existingRaw !== '' && str_contains($existingRaw, ':')) {
-            $oldSel = explode(':', $existingRaw, 2)[0];
-            if (preg_match('/^[a-f0-9]{16,32}$/', $oldSel) === 1) {
-                eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$oldSel]);
-            }
+        $secret = eq_remember_secret();
+        if ($secret === '') {
+            return;
         }
-        $selector = bin2hex(random_bytes(12));   // 24 car. hex
-        $validator = bin2hex(random_bytes(32));  // 64 car. hex
-        $tokenHash = hash('sha256', $validator);
         $pwfp = eq_password_fingerprint($passwordHash);
-        $now = eq_now();
         $expTs = time() + eq_session_lifetime_seconds();
-        $expSql = date('Y-m-d H:i:s', $expTs);
-
-        eq_query(
-            'INSERT INTO sessions_persistantes (selector, joueur_id, token_hash, pwfp, expire_le, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [$selector, $uid, $tokenHash, $pwfp, $expSql, $now, $now]
-        );
-        // Garde au maximum 8 appareils actifs par compte + ménage des jetons expirés
-        $rows = eq_query(
-            'SELECT selector FROM sessions_persistantes WHERE joueur_id = ? ORDER BY modifie_le DESC',
-            [$uid]
-        )->fetchAll(PDO::FETCH_COLUMN);
-        if (is_array($rows) && count($rows) > 8) {
-            $drop = array_slice($rows, 8);
-            $ph = implode(',', array_fill(0, count($drop), '?'));
-            eq_query("DELETE FROM sessions_persistantes WHERE selector IN ($ph)", $drop);
-        }
-        if (random_int(1, 25) === 1) {
-            eq_query('DELETE FROM sessions_persistantes WHERE expire_le < ?', [$now]);
-        }
-
-        $cookieVal = $selector . ':' . $validator;
+        $sig = hash_hmac('sha256', "v2|{$uid}|{$expTs}|{$pwfp}", $secret);
+        $cookieVal = "v2:{$uid}:{$expTs}:{$sig}";
         $_COOKIE[EQ_REMEMBER_COOKIE] = $cookieVal;
         eq_set_remember_cookie_header($cookieVal, $expTs);
     } catch (Throwable $e) {
-        error_log('[EDUQUEST] Émission jeton persistant échouée : ' . $e->getMessage());
+        error_log('[EDUQUEST] Émission cookie persistant échouée : ' . $e->getMessage());
     }
 }
 
 /**
- * Révoque le jeton persistant courant (ou tous les appareils d'un compte si `$allDevices = true`).
+ * Efface le cookie persistant `EDUQUEST_REM` de l'appareil courant.
+ * Note : la révocation multi-appareils lors d'un changement de mot de passe, d'une suspension
+ * ou d'une suppression de compte est automatique via la vérification `pwfp`/`statut` sur `joueurs`.
  */
 function eq_clear_remember_cookie(?int $uid = null, bool $allDevices = false): void
 {
-    $raw = (string)($_COOKIE[EQ_REMEMBER_COOKIE] ?? '');
-    if (eq_db_ready() && eq_table_exists('sessions_persistantes')) {
-        try {
-            if ($allDevices && $uid !== null && $uid > 0) {
-                eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [$uid]);
-            } elseif ($raw !== '' && str_contains($raw, ':')) {
-                $sel = explode(':', $raw, 2)[0];
-                if (preg_match('/^[a-f0-9]{16,32}$/', $sel) === 1) {
-                    eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$sel]);
-                }
-            }
-        } catch (Throwable $e) {
-            // Nettoyage best-effort
-        }
-    }
     unset($_COOKIE[EQ_REMEMBER_COOKIE]);
     eq_set_remember_cookie_header('', time() - 3600);
 }
 
 /**
  * Restaure silencieusement la session jeu (`$_SESSION['uid']` + `$_SESSION['pwfp']`)
- * depuis le cookie HttpOnly `EDUQUEST_REM` si la session PHP a expiré sur le serveur.
+ * depuis le cookie HttpOnly signé `EDUQUEST_REM` si la session PHP a expiré sur le serveur.
  *
  * SÉCURITÉ :
+ * - Vérification HMAC-SHA256 en temps constant (`hash_equals`) sans table SQL dédiée.
  * - Ne restaure JAMAIS `admin_panel_ok` ni `pin_ok` (le panneau admin reste verrouillé).
- * - Refuse tout compte suspendu ou dont le mot de passe a changé (`pwfp`).
+ * - Refuse tout compte inexistant, suspendu ou dont le mot de passe a changé (`pwfp`).
  */
 function eq_try_restore_remember_session(): bool
 {
@@ -435,70 +396,59 @@ function eq_try_restore_remember_session(): bool
         return false;
     }
     $raw = (string)($_COOKIE[EQ_REMEMBER_COOKIE] ?? '');
-    if ($raw === '' || !str_contains($raw, ':')) {
+    if ($raw === '') {
         return false;
     }
-    [$selector, $validator] = explode(':', $raw, 2);
-    if (preg_match('/^[a-f0-9]{16,32}$/', $selector) !== 1 || preg_match('/^[a-f0-9]{32,128}$/', $validator) !== 1) {
+    if (preg_match('/^v2:([1-9][0-9]{0,10}):([1-9][0-9]{8,12}):([a-f0-9]{64})$/', $raw, $m) !== 1) {
         eq_clear_remember_cookie();
         return false;
     }
-    if (!eq_table_exists('sessions_persistantes')) {
+    $uid = (int)$m[1];
+    $expTs = (int)$m[2];
+    $sig = $m[3];
+    $nowTs = time();
+    if ($expTs <= $nowTs) {
+        eq_clear_remember_cookie();
         return false;
     }
     try {
+        $secret = eq_remember_secret();
+        if ($secret === '') {
+            return false;
+        }
         $hasStatusCols = eq_column_exists('joueurs', 'statut');
-        $statusSel = $hasStatusCols ? 'j.statut' : "'actif' AS statut";
+        $statusSel = $hasStatusCols ? 'statut' : "'actif' AS statut";
         $row = eq_query(
-            "SELECT s.selector, s.joueur_id, s.token_hash, s.pwfp, s.expire_le, s.modifie_le, j.password_hash, {$statusSel} "
-            . 'FROM sessions_persistantes s '
-            . 'JOIN joueurs j ON j.id = s.joueur_id '
-            . 'WHERE s.selector = ? LIMIT 1',
-            [$selector]
+            "SELECT id, password_hash, {$statusSel} FROM joueurs WHERE id = ? LIMIT 1",
+            [$uid]
         )->fetch();
-        if (!$row) {
+        if (!$row || ($row['statut'] ?? 'actif') === 'suspendu') {
             eq_clear_remember_cookie();
             return false;
         }
-        $nowTs = time();
-        $expTs = strtotime((string)$row['expire_le']) ?: 0;
-        if ($expTs <= $nowTs) {
-            eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$selector]);
-            eq_clear_remember_cookie();
-            return false;
-        }
-        if (($row['statut'] ?? 'actif') === 'suspendu') {
-            eq_query('DELETE FROM sessions_persistantes WHERE joueur_id = ?', [(int)$row['joueur_id']]);
-            eq_clear_remember_cookie();
-            return false;
-        }
-        $calcHash = hash('sha256', $validator);
         $curFp = eq_password_fingerprint((string)$row['password_hash']);
-        if (!hash_equals((string)$row['token_hash'], $calcHash) || !hash_equals((string)$row['pwfp'], $curFp)) {
-            eq_query('DELETE FROM sessions_persistantes WHERE selector = ?', [$selector]);
+        $expected = hash_hmac('sha256', "v2|{$uid}|{$expTs}|{$curFp}", $secret);
+        if (!hash_equals($expected, $sig)) {
             eq_clear_remember_cookie();
             return false;
         }
 
         // Restauration de la session JEU uniquement (jamais admin_panel_ok ni pin_ok)
-        $_SESSION['uid'] = (int)$row['joueur_id'];
+        $_SESSION['uid'] = $uid;
         $_SESSION['pwfp'] = $curFp;
         $_SESSION['sid_refreshed_at'] = $nowTs;
         unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
 
-        // Prolongation glissante selon sessionDurationDays (au plus une écriture par heure)
+        // Prolongation glissante selon sessionDurationDays (au plus une fois par heure)
         $life = eq_session_lifetime_seconds();
-        $modTs = strtotime((string)($row['modifie_le'] ?? '')) ?: 0;
-        if (($nowTs - $modTs) >= 3600) {
+        if (($expTs - $nowTs) <= ($life - 3600)) {
             $newExpTs = $nowTs + $life;
-            $nowSql = eq_now();
-            eq_query(
-                'UPDATE sessions_persistantes SET expire_le = ?, modifie_le = ? WHERE selector = ?',
-                [date('Y-m-d H:i:s', $newExpTs), $nowSql, $selector]
-            );
+            $newSig = hash_hmac('sha256', "v2|{$uid}|{$newExpTs}|{$curFp}", $secret);
+            $newCookieVal = "v2:{$uid}:{$newExpTs}:{$newSig}";
+            $_COOKIE[EQ_REMEMBER_COOKIE] = $newCookieVal;
+            eq_set_remember_cookie_header($newCookieVal, $newExpTs);
             // Met à jour derniere_cnx pour que le suivi pédagogique (Analytics) voie le joueur actif
-            eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [$nowSql, (int)$row['joueur_id']]);
-            eq_set_remember_cookie_header($raw, $newExpTs);
+            eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
         }
         if (PHP_SAPI !== 'cli' && !headers_sent() && session_status() === PHP_SESSION_ACTIVE) {
             setcookie(session_name(), session_id(), [
@@ -511,7 +461,7 @@ function eq_try_restore_remember_session(): bool
         }
         return true;
     } catch (Throwable $e) {
-        error_log('[EDUQUEST] Restauration jeton persistant échouée : ' . $e->getMessage());
+        error_log('[EDUQUEST] Restauration cookie persistant échouée : ' . $e->getMessage());
         return false;
     }
 }
@@ -870,7 +820,7 @@ function eq_api_init(?int $maxBytes = null): void
     }
     eq_require_same_origin();
     if (!eq_db_ready()) {
-        eq_fail('Base de données indisponible ou tables non créées (voir creation_tables.txt).', 503);
+        eq_fail('Base de données indisponible ou tables non créées (voir sql/schema.sql).', 503);
     }
     // Dimensionnement sans effet de bord (ne rafraîchit pas le minuteur admin avant le contrôle CSRF) ;
     // le plafond admin n'est accordé qu'à un admin pleinement validé (PIN + inactivité).

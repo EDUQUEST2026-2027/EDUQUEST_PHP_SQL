@@ -6,7 +6,9 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check js/core/icons.js js/core/audio-manager.js js/core/quiz-timer.js js/core/adaptive-engine.js js/core/game-rules.js js/core/quiz-session.js js/core/skills-summary.js js/features/daily-quests.js js/server-sync.js js/db.js js/admin-store.js js/admin/system-panel.js js/admin/questions-panel.js js/admin/logs-panel.js js/admin.js js/ai-provider.js js/cookies.js js/question-bank.js js/quiz-engine.js js/app.js service-worker.js",
+    "check": "node tests/check-project.js",
+    "check:js": "node tests/check-project.js --js-only",
+    "check:php": "node tests/check-project.js --php-only",
     "check:all": "npm run check && npm test"
   }
 }

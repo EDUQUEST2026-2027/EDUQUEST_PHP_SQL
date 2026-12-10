@@ -5,7 +5,7 @@
    MODULES & FICHIERS TESTÉS :
    - includes/gate.php, includes/bootstrap.php
    - api/gate.php, api/auth.php, media.php
-   - js/admin.js, css/admin.css, creation_tables.txt
+   - js/admin.js, css/admin.css, sql/schema.sql
 
    CAS COUVERTS :
    1. Enclenchement côté serveur dans bootstrap.php + exemption stricte d'admin.php.
@@ -88,10 +88,10 @@ test.describe('Portail d\'accès privé (mode tests) — Backend PHP & sécurit�
         assert.ok(media.includes("'private, no-store'"), 'media.php ne doit pas mettre en cache public quand le portail est actif');
     });
 
-    test('creation_tables.txt documente site_gate et siteGateEnabled sans nécessiter de migration SQL', () => {
-        const sql = read('creation_tables.txt');
-        assert.ok(sql.includes("'site_gate'"), 'creation_tables.txt doit mentionner site_gate dans configuration_globale');
-        assert.ok(sql.includes("'siteGateEnabled'"), 'creation_tables.txt doit initialiser siteGateEnabled dans configuration_site');
+    test('sql/schema.sql documente site_gate et siteGateEnabled sans nécessiter de migration SQL', () => {
+        const sql = read('sql/schema.sql');
+        assert.ok(sql.includes("'site_gate'"), 'sql/schema.sql doit mentionner site_gate dans configuration_globale');
+        assert.ok(sql.includes("'siteGateEnabled'"), 'sql/schema.sql doit initialiser siteGateEnabled dans configuration_site');
     });
 });
 

@@ -566,7 +566,7 @@
                                 Code d'accès testeur (${g.hasCode ? '<span style="color:#6bca82;">Code configuré ✔</span>' : '<span style="color:#fcd34d;">Aucun code défini</span>'})
                             </label>
                             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                <input class="adm-input" type="password" id="admGateCode" name="gate_code" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (8+ car.)'}" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" style="flex:1; min-width:160px;">
+                                <input class="adm-input" type="password" id="admGateCode" name="edu_gate_code" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (8+ car.)'}" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" style="flex:1; min-width:160px;">
                                 <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.toggleSiteGateCodeVis()" title="Afficher ou masquer le code">👁️</button>
                                 <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.generateSiteGateCode()" title="Générer un code aléatoire facile à partager">🎲 Générer</button>
                             </div>
@@ -671,6 +671,18 @@
         return groupsHtml || '<div class="adm-hint" style="padding:10px 8px;">Aucune rubrique ne correspond à votre recherche.</div>';
     }
 
+    function centerActiveSidebarItem() {
+        const nav = document.getElementById('admSidebarNav');
+        if (!nav || nav.clientHeight <= 0) return;
+        const active = nav.querySelector('.adm-nav-item.active');
+        if (!active) return;
+        const navRect = nav.getBoundingClientRect();
+        const itemRect = active.getBoundingClientRect();
+        const delta = (itemRect.top - navRect.top) - (nav.clientHeight / 2) + (active.offsetHeight / 2);
+        const maxScroll = Math.max(0, nav.scrollHeight - nav.clientHeight);
+        nav.scrollTop = Math.max(0, Math.min(maxScroll, nav.scrollTop + delta));
+    }
+
     function renderPanel() {
         const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
         const visibleTabs = getVisibleTabs();
@@ -695,9 +707,15 @@
                         <button type="button" class="adm-ico-btn adm-sidebar-close" onclick="ADM.toggleNav(false)" aria-label="Fermer le menu">✕</button>
                     </div>
 
-                    <div class="adm-sidebar-search">
-                        <input type="search" id="admNavSearch" class="adm-input" value="${esc(S.navSearch || '')}"
-                            placeholder="🔍 Chercher une rubrique…" oninput="ADM.setNavSearch(this.value)" aria-label="Filtrer les rubriques">
+                    <div class="adm-sidebar-search" role="search">
+                        <input type="search" id="admNavSearch" name="edu_nav_filter" class="adm-input" role="searchbox"
+                            value="${esc(S.navSearch || '')}"
+                            placeholder="🔍 Chercher une rubrique…"
+                            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                            inputmode="search" enterkeyhint="search"
+                            data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other"
+                            readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')"
+                            oninput="ADM.setNavSearch(this.value)" aria-label="Filtrer les rubriques">
                     </div>
 
                     <nav class="adm-sidebar-nav adm-tabs" role="tablist" id="admSidebarNav">
@@ -754,6 +772,10 @@
                 </div>
             </div>
             <div id="admModalWrap">${S.testModalQuestion ? renderTestModal() : ''}${S.studentPreview ? renderStudentPreviewModal() : ''}${S.memberDataModal ? renderMemberGameDataModal() : ''}</div>`;
+        centerActiveSidebarItem();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(centerActiveSidebarItem);
+        }
         refreshStats();
         mountActiveExternalTab();
     }
@@ -1087,7 +1109,7 @@
                             </div>
                             <div class="adm-field" style="flex:1; min-width:180px;">
                                 <label for="admSubjectSearch">Filtrer la liste</label>
-                                <input class="adm-input" id="admSubjectSearch" value="${esc(S.subjectSearch || '')}" placeholder="🔍 ex: CIEL, maths, cyber…" oninput="ADM.setSubjectSearch(this.value)">
+                                <input type="search" class="adm-input" id="admSubjectSearch" name="edu_subject_filter" value="${esc(S.subjectSearch || '')}" placeholder="🔍 ex: CIEL, maths, cyber…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="search" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.setSubjectSearch(this.value)">
                             </div>
                         </div>
                         <details class="adm-collapsible"${S.newSubjectOpen ? ' open' : ''} ontoggle="ADM.toggleNewSubject(this.open)">
@@ -2230,7 +2252,7 @@
                     <h2 style="margin:0;">🎁 Gestion des Récompenses & de l'Économie</h2>
                     <div class="adm-right" style="display:flex; gap:8px; flex-wrap:wrap;">
                         <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.importBuiltInToSql('rules')">🚀 Importer règles JS → SQL</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.setTab('system')">🧩 Convertisseur JS → SQL</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('system_sql')">🧩 Convertisseur JS → SQL</button>
                     </div>
                 </div>
                 <p class="adm-hint">Réglez la générosité des gains en XP, en pièces et les bonus accordés aux élèves pour chaque action de jeu.</p>
@@ -3176,11 +3198,20 @@
             S.navOpen = typeof open === 'boolean' ? open : !S.navOpen;
             const shell = document.querySelector('.adm-shell');
             if (shell) shell.classList.toggle('is-nav-open', S.navOpen);
+            if (S.navOpen) {
+                centerActiveSidebarItem();
+                if (typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(centerActiveSidebarItem);
+                }
+            }
         },
         setNavSearch(val) {
             S.navSearch = String(val || '');
             const nav = document.getElementById('admSidebarNav');
-            if (nav) nav.innerHTML = renderSidebarNav(getVisibleTabs());
+            if (nav) {
+                nav.innerHTML = renderSidebarNav(getVisibleTabs());
+                if (!S.navSearch.trim()) centerActiveSidebarItem();
+            }
         },
         switchGate() {
             if (S.hasAnyAdmin) {
@@ -5666,6 +5697,10 @@
         if (barWrap) barWrap.innerHTML = renderSiteGateBar();
         const modalWrap = document.getElementById('admModalWrap');
         if (modalWrap) modalWrap.innerHTML = (S.testModalQuestion ? renderTestModal() : '') + (S.studentPreview ? renderStudentPreviewModal() : '') + (S.memberDataModal ? renderMemberGameDataModal() : '');
+        centerActiveSidebarItem();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(centerActiveSidebarItem);
+        }
         refreshStats();
         mountActiveExternalTab();
     }

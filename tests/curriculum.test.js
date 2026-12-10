@@ -83,8 +83,8 @@ test.describe('Priorité 1 — Référentiel pédagogique unifié (Curriculum)',
         assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'maths' }, 'bts1', 'bts_cg'), true);
     });
 
-    test('Parité stricte entre Curriculum.SUBJECTS et creation_tables.txt (matieres_config)', () => {
-        const sql = fs.readFileSync(path.join(ROOT, 'creation_tables.txt'), 'utf8');
+    test('Parité stricte entre Curriculum.SUBJECTS et sql/schema.sql (matieres_config)', () => {
+        const sql = fs.readFileSync(path.join(ROOT, 'sql', 'schema.sql'), 'utf8');
         const re = /^\s*\('([a-z0-9_]+)',\s*'((?:[^']|'')*)',\s*'([^']*)',\s*'([^']*)',\s*'(\[[^\]]*\])',\s*'(\[[^\]]*\])'/gm;
         const found = new Map();
         let m;
@@ -94,7 +94,7 @@ test.describe('Priorité 1 — Référentiel pédagogique unifié (Curriculum)',
         assert.equal(found.size, Curriculum.SUBJECTS.length);
         for (const s of Curriculum.SUBJECTS) {
             const row = found.get(s.id);
-            assert.ok(row, `${s.id} manquant dans creation_tables.txt`);
+            assert.ok(row, `${s.id} manquant dans sql/schema.sql`);
             assert.equal(row.band, s.band);
             assert.deepEqual([...row.classes].sort(), [...s.allowedNiveaux].sort());
             assert.deepEqual([...row.filieres].sort(), [...s.allowedFilieres].sort());

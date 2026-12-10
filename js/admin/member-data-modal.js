@@ -134,7 +134,7 @@
                     <select class="adm-select" style="width:auto;" onchange="ADM.mdSwitchInspectNiveau(this.value)">
                         ${levels.map(l => `<option value="${esc(l.id)}"${inspectNiv === l.id ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}
                     </select>
-                    <input class="adm-input" id="admMdSubSearch" style="max-width:220px;" value="${esc(m.subSearch || '')}" placeholder="🔍 Filtrer une matière…" oninput="ADM.mdSearch('subSearch', this.value, 'admMdSubSearch')">
+                    <input type="search" class="adm-input" id="admMdSubSearch" name="edu_md_sub_filter" style="max-width:220px;" value="${esc(m.subSearch || '')}" placeholder="🔍 Filtrer une matière…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.mdSearch('subSearch', this.value, 'admMdSubSearch')">
                     <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdBulkProgress(0, 3)">Tout à 0</button>
                     <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdBulkProgress(100, 3)">Tout à 100 (3★)</button>
                 </div>
@@ -171,7 +171,7 @@
             bodyHtml = `
                 <div class="adm-toolbar" style="margin-bottom:10px;">
                     <span class="adm-badge adm-badge-ok">🏆 ${badgesSet.size} / ${allBadges.length} débloqués</span>
-                    <input class="adm-input" id="admMdBadgeSearch" style="max-width:240px;" value="${esc(m.badgeSearch || '')}" placeholder="🔍 Chercher un succès…" oninput="ADM.mdSearch('badgeSearch', this.value, 'admMdBadgeSearch')">
+                    <input type="search" class="adm-input" id="admMdBadgeSearch" name="edu_md_badge_filter" style="max-width:240px;" value="${esc(m.badgeSearch || '')}" placeholder="🔍 Chercher un succès…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.mdSearch('badgeSearch', this.value, 'admMdBadgeSearch')">
                     <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllBadges(true)">Tout débloquer</button>
                     <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllBadges(false)">Tout verrouiller</button>
                 </div>
@@ -216,7 +216,7 @@
                 </div>
                 <div class="adm-toolbar" style="margin-bottom:8px;">
                     <span class="adm-badge adm-badge-ok">🛍️ ${skinsSet.size} article(s) possédé(s)</span>
-                    <input class="adm-input" id="admMdShopSearch" style="max-width:220px;" value="${esc(m.shopSearch || '')}" placeholder="🔍 Chercher un article…" oninput="ADM.mdSearch('shopSearch', this.value, 'admMdShopSearch')">
+                    <input type="search" class="adm-input" id="admMdShopSearch" name="edu_md_shop_filter" style="max-width:220px;" value="${esc(m.shopSearch || '')}" placeholder="🔍 Chercher un article…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.mdSearch('shopSearch', this.value, 'admMdShopSearch')">
                     <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllSkins(true)">Tout offrir</button>
                     <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllSkins(false)">Offerts de base seul.</button>
                 </div>
