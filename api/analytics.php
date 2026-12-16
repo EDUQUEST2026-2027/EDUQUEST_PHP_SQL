@@ -50,6 +50,14 @@ if ($classeId > 0 && eq_table_exists('classes_membres')) {
     $join = ' JOIN classes_membres cm ON cm.joueur_id = j.id';
     $where[] = 'cm.classe_id = ?';
     $params[] = $classeId;
+} elseif (eq_is_teacher($staff)) {
+    // Cloisonnement strict : sans filtre de classe, un enseignant ne voit QUE les élèves de ses propres classes
+    if (eq_table_exists('classes_groupes') && eq_table_exists('classes_membres')) {
+        $where[] = 'EXISTS (SELECT 1 FROM classes_membres cm_own JOIN classes_groupes cg_own ON cg_own.id = cm_own.classe_id WHERE cm_own.joueur_id = j.id AND cg_own.prof_id = ?)';
+        $params[] = (int)$staff['id'];
+    } else {
+        $where[] = '1 = 0';
+    }
 }
 if ($niveau !== '') {
     $where[] = 'j.niveau = ?';

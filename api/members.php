@@ -256,13 +256,23 @@ switch ($action) {
         if ($isTch && !eq_gate_is_allowed($me)) {
             eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
         }
-        $whereSql = $isTch ? "WHERE j.role = 'eleve'" : '';
+        $whereSql = '';
+        $listParams = [];
+        if ($isTch) {
+            if (eq_table_exists('classes_groupes') && eq_table_exists('classes_membres')) {
+                $whereSql = "WHERE j.role = 'eleve' AND EXISTS (SELECT 1 FROM classes_membres cm JOIN classes_groupes cg ON cg.id = cm.classe_id WHERE cm.joueur_id = j.id AND cg.prof_id = ?)";
+                $listParams[] = (int)$me['id'];
+            } else {
+                $whereSql = 'WHERE 1 = 0';
+            }
+        }
         $rows = eq_query(
             'SELECT ' . eq_member_select_cols('j') . ", p.valeur AS badges_raw
              FROM joueurs j
              LEFT JOIN parametres p ON p.joueur_id = j.id AND p.cle = 'dash_badges'
              {$whereSql}
-             ORDER BY j.cree_le, j.id"
+             ORDER BY j.cree_le, j.id",
+            $listParams
         )->fetchAll();
         $data = array_map('eq_member_row', $rows);
         $adminCount = $isAdm ? 0 : (eq_admin_count() > 0 ? 1 : 0);

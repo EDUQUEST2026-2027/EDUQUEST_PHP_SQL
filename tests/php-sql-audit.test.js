@@ -229,7 +229,7 @@ test.describe('Audit statique PHP & SQL (php -l et parité schéma)', () => {
         }
     });
 
-    test('sql/schema.sql définit exactement 23 tables, 0 vue, et les requêtes PHP correspondent au schéma', () => {
+    test('sql/schema.sql définit exactement 29 tables, 0 vue, et les requêtes PHP correspondent au schéma', () => {
         const sql = read('sql/schema.sql');
         assert.equal((sql.match(/CREATE\s+(?:OR\s+REPLACE\s+)?VIEW/gi) || []).length, 0, 'Aucune vue SQL ne doit exister');
 
@@ -246,7 +246,7 @@ test.describe('Audit statique PHP & SQL (php -l et parité schéma)', () => {
             }
             schemaTables[m[1].toLowerCase()] = cols;
         }
-        assert.equal(Object.keys(schemaTables).length, 23, 'sql/schema.sql doit définir exactement 23 tables');
+        assert.equal(Object.keys(schemaTables).length, 29, 'sql/schema.sql doit définir exactement 29 tables');
 
         const optionalN8n = new Set(['profils', 'questions_historique']);
         const systemTables = new Set(['information_schema', 'tables', 'columns', 'dual']);
@@ -549,9 +549,9 @@ test.describe('Intégration MariaDB 10.4.32 strict mode (ONLY_FULL_GROUP_BY) & e
         }
     });
 
-    test('Schéma strict : 23 tables et comptes initiaux conformes', () => {
+    test('Schéma strict : 29 tables et comptes initiaux conformes', () => {
         assert.deepEqual(seeded.counts, {
-            tables: 23,
+            tables: 29,
             configuration_ia: 11,
             configuration_site: 7,
             filieres_config: 19,

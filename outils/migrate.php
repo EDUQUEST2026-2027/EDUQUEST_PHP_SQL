@@ -292,6 +292,12 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',
             'modifie_le'        => 'ADD COLUMN `modifie_le` DATETIME DEFAULT CURRENT_TIMESTAMP',
         ],
+        'classes_groupes' => [
+            'matiere_principale' => 'ADD COLUMN `matiere_principale` VARCHAR(60) DEFAULT NULL',
+            'description'        => 'ADD COLUMN `description` VARCHAR(255) DEFAULT NULL',
+            'annee_scolaire'     => 'ADD COLUMN `annee_scolaire` VARCHAR(20) DEFAULT NULL',
+            'archivee'           => 'ADD COLUMN `archivee` TINYINT(1) NOT NULL DEFAULT 0',
+        ],
     ];
 
     foreach ($columnMigrations as $table => $cols) {
@@ -316,6 +322,7 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         ['questions_bank',  'idx_qbank_lookup',   'ADD INDEX `idx_qbank_lookup` (`matiere`, `level`, `actif`, `difficulte`)'],
         ['questions_bank',  'idx_qbank_chapitre', 'ADD INDEX `idx_qbank_chapitre` (`matiere`, `level`, `chapitre`)'],
         ['questions_bank',  'idx_qbank_source',   'ADD INDEX `idx_qbank_source` (`source`, `actif`)'],
+        ['classes_groupes', 'idx_classes_archivee', 'ADD INDEX `idx_classes_archivee` (`archivee`, `actif`)'],
     ];
     foreach ($indexMigrations as [$table, $idx, $alterClause]) {
         try {

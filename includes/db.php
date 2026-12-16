@@ -230,6 +230,12 @@ function eq_db_health(): array
         'signalements_questions',
         'classes_groupes',
         'classes_membres',
+        'questions_historique',
+        'notes_enseignant',
+        'devoirs_missions',
+        'devoirs_suivi',
+        'messages_prof',
+        'messages_prof_lus',
         'evenements_config',
     ];
     $t0 = microtime(true);

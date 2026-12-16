@@ -1,5 +1,5 @@
 -- =============================================================================
--- SQL/SCHEMA.SQL — EDUQUEST v3.1.0 : Schéma SQL canonique (23 tables actives)
+-- SQL/SCHEMA.SQL — EDUQUEST v3.3.0 : Schéma SQL canonique (29 tables actives)
 -- =============================================================================
 -- Architecture SQL-Prioritaire & Persistance Push-Safe (AlwaysData / XAMPP)
 --
@@ -373,17 +373,22 @@ CREATE TABLE IF NOT EXISTS signalements_questions (
 -- A20. classes_groupes : classes / groupes réels avec code d'invitation
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS classes_groupes (
-    id              INT AUTO_INCREMENT PRIMARY KEY,
-    nom             VARCHAR(100) NOT NULL,
-    code_invitation VARCHAR(24)  NOT NULL UNIQUE,
-    niveau_defaut   VARCHAR(50)  DEFAULT NULL,
-    filiere_defaut  VARCHAR(50)  DEFAULT NULL,
-    prof_id         INT          DEFAULT NULL,
-    actif           TINYINT(1)   NOT NULL DEFAULT 1,
-    cree_le         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    modifie_le      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id                 INT AUTO_INCREMENT PRIMARY KEY,
+    nom                VARCHAR(100) NOT NULL,
+    code_invitation    VARCHAR(24)  NOT NULL UNIQUE,
+    niveau_defaut      VARCHAR(50)  DEFAULT NULL,
+    filiere_defaut     VARCHAR(50)  DEFAULT NULL,
+    matiere_principale VARCHAR(60)  DEFAULT NULL,
+    description        VARCHAR(255) DEFAULT NULL,
+    annee_scolaire     VARCHAR(20)  DEFAULT NULL,
+    prof_id            INT          DEFAULT NULL,
+    actif              TINYINT(1)   NOT NULL DEFAULT 1,
+    archivee           TINYINT(1)   NOT NULL DEFAULT 0,
+    cree_le            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modifie_le         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_classes_prof (prof_id),
-    INDEX idx_classes_actif (actif)
+    INDEX idx_classes_actif (actif),
+    INDEX idx_classes_archivee (archivee, actif)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -398,6 +403,120 @@ CREATE TABLE IF NOT EXISTS classes_membres (
     FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
     UNIQUE KEY uq_classe_joueur (classe_id, joueur_id),
     INDEX idx_cm_joueur (joueur_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21b. questions_historique : historique individuel des réponses aux questions SQL
+--       Alimentée par api/quiz.php ; exploitée par le Panel Enseignant & Analytics.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS questions_historique (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id     INT        NOT NULL,
+    question_id INT        NOT NULL,
+    correct     TINYINT(1) NOT NULL DEFAULT 0,
+    cree_le     DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_qh_user_date (user_id, cree_le),
+    INDEX idx_qh_question (question_id, correct)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21c. notes_enseignant : carnet de suivi pédagogique privé (prof -> élève)
+--       Strictement privé au professeur auteur (jamais exposé à l'élève).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notes_enseignant (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    prof_id    INT      NOT NULL,
+    joueur_id  INT      NOT NULL,
+    classe_id  INT      DEFAULT NULL,
+    contenu    TEXT     NOT NULL,
+    cree_le    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modifie_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (prof_id)   REFERENCES joueurs(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    INDEX idx_notes_prof_eleve (prof_id, joueur_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21d. devoirs_missions : missions et devoirs assignés par un enseignant
+--       (à toute une classe `joueur_id IS NULL` ou individualisés pour 1 élève).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS devoirs_missions (
+    id               INT AUTO_INCREMENT PRIMARY KEY,
+    prof_id          INT          NOT NULL,
+    classe_id        INT          NOT NULL,
+    joueur_id        INT          DEFAULT NULL,
+    titre            VARCHAR(140) NOT NULL,
+    consigne         TEXT         DEFAULT NULL,
+    matiere          VARCHAR(60)  NOT NULL,
+    niveau           VARCHAR(50)  DEFAULT NULL,
+    objectif_type    VARCHAR(30)  NOT NULL DEFAULT 'levels_count',
+    objectif_cible   INT          NOT NULL DEFAULT 3,
+    date_debut       DATETIME     DEFAULT NULL,
+    date_echeance    DATETIME     DEFAULT NULL,
+    recompense_xp    INT          NOT NULL DEFAULT 50,
+    recompense_coins INT          NOT NULL DEFAULT 25,
+    actif            TINYINT(1)   NOT NULL DEFAULT 1,
+    cree_le          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modifie_le       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (prof_id)   REFERENCES joueurs(id) ON DELETE CASCADE,
+    FOREIGN KEY (classe_id) REFERENCES classes_groupes(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    INDEX idx_devoirs_classe (classe_id, actif, date_echeance),
+    INDEX idx_devoirs_prof (prof_id, cree_le),
+    INDEX idx_devoirs_joueur (joueur_id, actif)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21e. devoirs_suivi : avancement et réclamation des récompenses de devoirs par élève
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS devoirs_suivi (
+    id                   BIGINT AUTO_INCREMENT PRIMARY KEY,
+    devoir_id            INT         NOT NULL,
+    joueur_id            INT         NOT NULL,
+    progression_courante INT         NOT NULL DEFAULT 0,
+    statut               VARCHAR(20) NOT NULL DEFAULT 'a_faire',
+    termine_le           DATETIME    DEFAULT NULL,
+    recompense_reclamee  TINYINT(1)  NOT NULL DEFAULT 0,
+    reclamee_le          DATETIME    DEFAULT NULL,
+    modifie_le           DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (devoir_id) REFERENCES devoirs_missions(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_devoir_joueur (devoir_id, joueur_id),
+    INDEX idx_ds_joueur (joueur_id, statut)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21f. messages_prof : annonces de classe, conseils et encouragements ciblés
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS messages_prof (
+    id        INT AUTO_INCREMENT PRIMARY KEY,
+    prof_id   INT          NOT NULL,
+    classe_id INT          NOT NULL,
+    joueur_id INT          DEFAULT NULL,
+    categorie VARCHAR(24)  NOT NULL DEFAULT 'annonce',
+    titre     VARCHAR(140) NOT NULL,
+    contenu   TEXT         NOT NULL,
+    epingle   TINYINT(1)   NOT NULL DEFAULT 0,
+    cree_le   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (prof_id)   REFERENCES joueurs(id) ON DELETE CASCADE,
+    FOREIGN KEY (classe_id) REFERENCES classes_groupes(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    INDEX idx_msgprof_classe (classe_id, epingle, cree_le),
+    INDEX idx_msgprof_prof (prof_id, cree_le),
+    INDEX idx_msgprof_joueur (joueur_id, cree_le)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21g. messages_prof_lus : accusés de lecture des messages et annonces enseignant
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS messages_prof_lus (
+    message_id INT      NOT NULL,
+    joueur_id  INT      NOT NULL,
+    lu_le      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (message_id, joueur_id),
+    FOREIGN KEY (message_id) REFERENCES messages_prof(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id)  REFERENCES joueurs(id) ON DELETE CASCADE,
+    INDEX idx_msglus_joueur (joueur_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

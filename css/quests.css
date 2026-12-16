@@ -551,3 +551,121 @@
     .quest-board, .quest-card, .quest-board::before,
     .quest-claim-btn, .quest-chest, .quest-icon, .quest-chest-icon { animation: none !important; }
 }
+
+/* --------------------------------------------------------------------------
+   9. ESPACE CLASSE & PROFESSEURS CÔTÉ ÉLÈVE (.thub-board — Phase 2)
+   -------------------------------------------------------------------------- */
+.thub-board {
+    margin-bottom: 16px;
+    border-color: rgba(76, 201, 240, 0.25);
+}
+.thub-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.thub-pill.is-todo { background: rgba(76, 201, 240, 0.18); color: #bdf0ff; border: 1px solid rgba(76, 201, 240, 0.4); }
+.thub-pill.is-unread { background: rgba(255, 209, 102, 0.2); color: #ffe6a3; border: 1px solid rgba(255, 209, 102, 0.48); }
+
+.thub-tab-btn {
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.78);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+.thub-tab-btn.is-active {
+    background: rgba(76, 201, 240, 0.2);
+    border-color: rgba(76, 201, 240, 0.55);
+    color: #fff;
+}
+
+.thub-list { display: flex; flex-direction: column; gap: 10px; }
+.thub-card, .thub-msg {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(12, 20, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.thub-msg { flex-direction: column; align-items: stretch; gap: 6px; }
+.thub-card.is-ready { border-color: rgba(61, 220, 151, 0.55); background: rgba(16, 42, 36, 0.65); }
+.thub-card.is-late { border-color: rgba(255, 107, 107, 0.5); }
+.thub-card.is-done { opacity: 0.78; }
+.thub-msg.is-unread { border-color: rgba(255, 209, 102, 0.52); background: rgba(24, 30, 62, 0.85); }
+
+.thub-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.thub-card-side { flex-shrink: 0; }
+.thub-meta-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; }
+.thub-tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.78);
+    font-weight: 600;
+}
+.thub-tag.is-indiv { background: rgba(179, 136, 255, 0.2); color: #e2d1ff; border: 1px solid rgba(179, 136, 255, 0.4); }
+.thub-due { color: rgba(255, 209, 102, 0.9); font-weight: 700; }
+.thub-due.is-late { color: #ff8a8a; }
+.thub-date { color: rgba(255, 255, 255, 0.52); }
+
+.thub-card-title { margin: 0; font-size: 15px; font-weight: 700; color: #fff; }
+.thub-card-sub { font-size: 12.5px; color: rgba(255, 255, 255, 0.78); }
+.thub-consigne { margin: 2px 0 0; font-size: 12.5px; color: #bfefff; font-style: italic; line-height: 1.35; }
+.thub-msg-body { white-space: pre-wrap; font-size: 13.5px; color: rgba(255, 255, 255, 0.9); line-height: 1.42; }
+
+.thub-prog-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.thub-prog-track {
+    flex: 1;
+    min-width: 110px;
+    max-width: 240px;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+}
+.thub-prog-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #4cc9f0, #3ddc97);
+    transition: width 0.25s ease;
+}
+.thub-prog-num { font-size: 12px; font-weight: 700; color: #fff; }
+
+.thub-play-btn, .thub-read-btn {
+    padding: 7px 13px;
+    border-radius: 10px;
+    border: 1px solid rgba(76, 201, 240, 0.55);
+    background: linear-gradient(135deg, rgba(76, 201, 240, 0.25), rgba(76, 201, 240, 0.1));
+    color: #e3faff;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.thub-read-btn { padding: 4px 10px; font-size: 11.5px; }
+.thub-done-stamp { font-size: 12.5px; font-weight: 700; color: #3ddc97; white-space: nowrap; }
+.thub-empty { font-size: 13px; color: rgba(255, 255, 255, 0.65); padding: 6px 2px; }
+
+.thub-cat { padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+.thub-cat.is-annonce { background: rgba(255, 209, 102, 0.18); color: #ffe194; }
+.thub-cat.is-conseil { background: rgba(76, 201, 240, 0.18); color: #bcefff; }
+.thub-cat.is-encouragement { background: rgba(61, 220, 151, 0.18); color: #b7f8d6; }
+
+@media (max-width: 600px) {
+    .thub-card { flex-direction: column; align-items: stretch; }
+    .thub-card-side { display: flex; justify-content: flex-end; }
+}

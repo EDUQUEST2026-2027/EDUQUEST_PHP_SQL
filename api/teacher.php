@@ -1,0 +1,950 @@
+<?php
+/**
+ * API/TEACHER.PHP — EDUQUEST v3.2.0 — Espace Enseignant dédié (Suivi, Fiche Élève & Coups de pouce)
+ *
+ * Sécurité & Cloisonnement strict :
+ *   - Réservé aux rôles `enseignant` et `admin` (`eq_require_capability('teacher.panel')`).
+ *   - Toutes les requêtes exigent POST JSON + jeton CSRF valide (`eq_api_init()`).
+ *   - Un enseignant ne peut consulter et aider QUE les élèves inscrits dans ses propres classes
+ *     (`classes_groupes.prof_id = $staff['id']`), vérifié systématiquement côté serveur.
+ *   - Toutes les actions d'accompagnement et d'aide compte sont tracées dans `logs_audit`.
+ *
+ * Actions supportées :
+ *   - `overview`                    : Vue d'ensemble des classes du prof, KPIs et alertes prioritaires
+ *   - `class_dashboard`             : Tableau de bord complet d'une classe + matrice Élèves × Matières
+ *   - `student_detail`              : Fiche individuelle d'un élève (progression, erreurs, notes privées)
+ *   - `student_help`                : Coups de pouce pédagogiques (palier adaptatif, verrou 3★, bonus)
+ *   - `note_save` / `note_delete`   : Carnet de suivi pédagogique privé (invisible pour l'élève)
+ *   - `student_reset_temp_password` : Mot de passe temporaire pour un élève de sa classe
+ *   - `export_class_csv`            : Export CSV sécurisé (UTF-8 BOM, anti-injection de formules)
+ *
+ * @package EduQuest\API
+ */
+
+declare(strict_types=1);
+
+require __DIR__ . '/../includes/bootstrap.php';
+
+eq_api_init();
+
+$staff = eq_require_capability('teacher.panel');
+$staffId = (int)$staff['id'];
+$staffEmail = (string)$staff['email'];
+$isAdmin = eq_is_admin($staff);
+
+if (!eq_table_exists('classes_groupes') || !eq_table_exists('classes_membres')) {
+    eq_fail('Tables de classes absentes. Demandez à l\'administrateur de lancer la migration SQL.', 503);
+}
+
+$in = eq_input();
+$action = (string)($in['action'] ?? 'overview');
+
+/**
+ * Charge une classe et vérifie que le membre du personnel connecté en est propriétaire (ou admin).
+ */
+function eq_teacher_assert_class(array $staff, int $classeId): array
+{
+    if ($classeId <= 0) {
+        eq_fail('Identifiant de classe invalide.', 400);
+    }
+    $cls = eq_query('SELECT * FROM classes_groupes WHERE id = ? LIMIT 1', [$classeId])->fetch();
+    if (!$cls) {
+        eq_fail('Classe introuvable.', 404);
+    }
+    if (!eq_is_admin($staff) && (int)($cls['prof_id'] ?? 0) !== (int)$staff['id']) {
+        eq_fail('Accès refusé : cette classe appartient à un autre enseignant.', 403);
+    }
+    return $cls;
+}
+
+/**
+ * Évalue l'état pédagogique synthétique d'un élève pour l'affichage des alertes.
+ *
+ * @return array{status: string, reasons: string[]}
+ */
+function eq_teacher_evaluate_student_alert(int $done, float $avgStars, ?string $lastLogin, int $inactiveDays = 7): array
+{
+    $reasons = [];
+    $cutoff = strtotime("-{$inactiveDays} days");
+    $lastTs = !empty($lastLogin) ? (int)strtotime($lastLogin) : 0;
+
+    if ($lastTs <= 0) {
+        $reasons[] = 'Jamais connecté';
+    } elseif ($lastTs < $cutoff) {
+        $daysAgo = max(1, (int)floor((time() - $lastTs) / 86400));
+        $reasons[] = "Inactif depuis {$daysAgo} j";
+    }
+    if ($done === 0) {
+        $reasons[] = 'Aucun niveau validé';
+    } elseif ($avgStars > 0 && $avgStars < 1.8) {
+        $reasons[] = 'Moyenne faible (' . number_format($avgStars, 1, ',', '') . ' ★)';
+    }
+
+    if ($done > 0 && $avgStars > 0 && $avgStars < 1.8) {
+        $status = 'struggling';
+    } elseif ($done === 0 || $lastTs <= 0 || $lastTs < $cutoff) {
+        $status = 'attention';
+    } else {
+        $status = 'ok';
+    }
+    return ['status' => $status, 'reasons' => $reasons];
+}
+
+switch ($action) {
+
+    case 'overview': {
+        $hasArchiveCol = eq_column_exists('classes_groupes', 'archivee');
+        $clsWhere = $isAdmin ? '' : 'WHERE cg.prof_id = ?';
+        $clsParams = $isAdmin ? [] : [$staffId];
+        $orderSql = $hasArchiveCol ? 'ORDER BY cg.archivee ASC, cg.nom ASC' : 'ORDER BY cg.nom ASC';
+
+        $classes = eq_query(
+            "SELECT cg.*, j.username AS prof_nom,
+                    (SELECT COUNT(*) FROM classes_membres cm WHERE cm.classe_id = cg.id) AS nb_eleves
+             FROM classes_groupes cg
+             LEFT JOIN joueurs j ON j.id = cg.prof_id
+             {$clsWhere}
+             {$orderSql}",
+            $clsParams
+        )->fetchAll();
+
+        $activeClassIds = [];
+        $archivedCount = 0;
+        foreach ($classes as &$c) {
+            $c['id'] = (int)$c['id'];
+            $c['nb_eleves'] = (int)($c['nb_eleves'] ?? 0);
+            $c['archivee'] = !empty($c['archivee']);
+            $c['actif'] = !empty($c['actif']);
+            if ($c['archivee']) {
+                $archivedCount++;
+            } else {
+                $activeClassIds[] = $c['id'];
+            }
+        }
+        unset($c);
+
+        $students = [];
+        $studentClassesMap = [];
+        if ($activeClassIds) {
+            $ph = implode(', ', array_fill(0, count($activeClassIds), '?'));
+            $links = eq_query(
+                "SELECT cm.joueur_id, cg.id AS classe_id, cg.nom AS classe_nom
+                 FROM classes_membres cm
+                 JOIN classes_groupes cg ON cg.id = cm.classe_id
+                 WHERE cm.classe_id IN ({$ph})
+                 ORDER BY cg.nom ASC",
+                $activeClassIds
+            )->fetchAll();
+            foreach ($links as $lnk) {
+                $jid = (int)$lnk['joueur_id'];
+                $studentClassesMap[$jid][] = [
+                    'id'  => (int)$lnk['classe_id'],
+                    'nom' => (string)$lnk['classe_nom'],
+                ];
+            }
+
+            $students = eq_query(
+                "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak, j.derniere_cnx,
+                        COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
+                        COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis,
+                        COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS niveaux_parfaits
+                 FROM joueurs j
+                 LEFT JOIN progression p ON p.joueur_id = j.id
+                 WHERE j.role = 'eleve'
+                   AND EXISTS (
+                       SELECT 1 FROM classes_membres cm_f
+                       WHERE cm_f.joueur_id = j.id AND cm_f.classe_id IN ({$ph})
+                   )
+                 GROUP BY j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak, j.derniere_cnx
+                 ORDER BY j.username ASC",
+                $activeClassIds
+            )->fetchAll();
+        }
+
+        $totalStudents = count($students);
+        $cut7 = strtotime('-7 days');
+        $cut30 = strtotime('-30 days');
+        $active7 = 0;
+        $active30 = 0;
+        $sumXp = 0;
+        $sumStars = 0;
+        $sumDone = 0;
+        $alerts = [];
+
+        foreach ($students as $s) {
+            $jid = (int)$s['id'];
+            $xp = (int)$s['xp'];
+            $stars = (int)$s['total_etoiles'];
+            $done = (int)$s['niveaux_reussis'];
+            $avgStars = $done > 0 ? round($stars / $done, 2) : 0.0;
+            $lastTs = !empty($s['derniere_cnx']) ? (int)strtotime((string)$s['derniere_cnx']) : 0;
+
+            $sumXp += $xp;
+            $sumStars += $stars;
+            $sumDone += $done;
+            if ($lastTs >= $cut7) {
+                $active7++;
+            }
+            if ($lastTs >= $cut30) {
+                $active30++;
+            }
+
+            $eval = eq_teacher_evaluate_student_alert($done, $avgStars, $s['derniere_cnx'] ?? null, 7);
+            if ($eval['status'] !== 'ok') {
+                $alerts[] = [
+                    'id'        => $jid,
+                    'username'  => (string)$s['username'],
+                    'email'     => (string)$s['email'],
+                    'niveau'    => (string)($s['niveau'] ?? ''),
+                    'filiere'   => (string)($s['filiere'] ?? ''),
+                    'xp'        => $xp,
+                    'done'      => $done,
+                    'avgStars'  => $avgStars,
+                    'lastLogin' => $s['derniere_cnx'] ?? null,
+                    'status'    => $eval['status'],
+                    'reasons'   => $eval['reasons'],
+                    'classes'   => $studentClassesMap[$jid] ?? [],
+                ];
+            }
+        }
+
+        usort($alerts, static function (array $a, array $b): int {
+            $prioA = $a['status'] === 'struggling' ? 0 : 1;
+            $prioB = $b['status'] === 'struggling' ? 0 : 1;
+            if ($prioA !== $prioB) {
+                return $prioA <=> $prioB;
+            }
+            return ($a['done'] <=> $b['done']) ?: strcmp($a['username'], $b['username']);
+        });
+
+        $openReports = 0;
+        if ($activeClassIds && eq_table_exists('signalements_questions')) {
+            $ph = implode(', ', array_fill(0, count($activeClassIds), '?'));
+            $openReports = (int)eq_query(
+                "SELECT COUNT(*)
+                 FROM signalements_questions sq
+                 WHERE sq.statut = 'ouvert'
+                   AND sq.joueur_id IS NOT NULL
+                   AND EXISTS (
+                       SELECT 1 FROM classes_membres cm_r
+                       WHERE cm_r.joueur_id = sq.joueur_id AND cm_r.classe_id IN ({$ph})
+                   )",
+                $activeClassIds
+            )->fetchColumn();
+        }
+
+        $activeAssignments = 0;
+        if ($activeClassIds && eq_table_exists('devoirs_missions')) {
+            $ph = implode(', ', array_fill(0, count($activeClassIds), '?'));
+            $activeAssignments = (int)eq_query(
+                "SELECT COUNT(*) FROM devoirs_missions WHERE actif = 1 AND classe_id IN ({$ph})",
+                $activeClassIds
+            )->fetchColumn();
+        }
+        $sentMessages = 0;
+        if ($activeClassIds && eq_table_exists('messages_prof')) {
+            $ph = implode(', ', array_fill(0, count($activeClassIds), '?'));
+            $sentMessages = (int)eq_query(
+                "SELECT COUNT(*) FROM messages_prof WHERE classe_id IN ({$ph})",
+                $activeClassIds
+            )->fetchColumn();
+        }
+
+        eq_json([
+            'ok'      => true,
+            'kpis'    => [
+                'activeClasses'     => count($activeClassIds),
+                'archivedClasses'   => $archivedCount,
+                'totalStudents'     => $totalStudents,
+                'activeStudents7d'  => $active7,
+                'activeStudents30d' => $active30,
+                'avgXp'             => $totalStudents > 0 ? (int)round($sumXp / $totalStudents) : 0,
+                'totalCompleted'    => $sumDone,
+                'avgStars'          => $sumDone > 0 ? round($sumStars / $sumDone, 2) : 0.0,
+                'alertsCount'       => count($alerts),
+                'openReports'       => $openReports,
+                'activeAssignments' => $activeAssignments,
+                'sentMessages'      => $sentMessages,
+            ],
+            'classes' => $classes,
+            'alerts'  => array_slice($alerts, 0, 40),
+        ]);
+        break;
+    }
+
+    case 'class_dashboard': {
+        $classeId = (int)($in['classeId'] ?? 0);
+        $cls = eq_teacher_assert_class($staff, $classeId);
+        $filterNiveau = trim((string)($in['niveau'] ?? ''));
+        if ($filterNiveau !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $filterNiveau)) {
+            $filterNiveau = '';
+        }
+
+        $membersRaw = eq_query(
+            "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak,
+                    j.derniere_cnx, cm.rejoint_le,
+                    COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
+                    COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis,
+                    COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS niveaux_parfaits
+             FROM classes_membres cm
+             JOIN joueurs j ON j.id = cm.joueur_id
+             LEFT JOIN progression p ON p.joueur_id = j.id
+             WHERE cm.classe_id = ? AND j.role = 'eleve'
+             GROUP BY j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak, j.derniere_cnx, cm.rejoint_le
+             ORDER BY j.username ASC",
+            [$classeId]
+        )->fetchAll();
+
+        $members = [];
+        $cut7 = strtotime('-7 days');
+        $active7 = 0;
+        $sumXp = 0;
+        $sumStars = 0;
+        $sumDone = 0;
+        $strugglingCount = 0;
+        $inactiveCount = 0;
+
+        foreach ($membersRaw as $m) {
+            $done = (int)$m['niveaux_reussis'];
+            $stars = (int)$m['total_etoiles'];
+            $xp = (int)$m['xp'];
+            $avgStars = $done > 0 ? round($stars / $done, 2) : 0.0;
+            $lastTs = !empty($m['derniere_cnx']) ? (int)strtotime((string)$m['derniere_cnx']) : 0;
+
+            $sumXp += $xp;
+            $sumStars += $stars;
+            $sumDone += $done;
+            if ($lastTs >= $cut7) {
+                $active7++;
+            } else {
+                $inactiveCount++;
+            }
+            $eval = eq_teacher_evaluate_student_alert($done, $avgStars, $m['derniere_cnx'] ?? null, 7);
+            if ($eval['status'] === 'struggling') {
+                $strugglingCount++;
+            }
+
+            $members[] = [
+                'id'              => (int)$m['id'],
+                'username'        => (string)$m['username'],
+                'email'           => (string)$m['email'],
+                'niveau'          => (string)($m['niveau'] ?? ''),
+                'filiere'         => (string)($m['filiere'] ?? ''),
+                'xp'              => $xp,
+                'coins'           => (int)$m['coins'],
+                'streak'          => (int)$m['streak'],
+                'maxStreak'       => (int)$m['max_streak'],
+                'lastLogin'       => $m['derniere_cnx'] ?? null,
+                'joinedAt'        => $m['rejoint_le'] ?? null,
+                'totalStars'      => $stars,
+                'completedLevels' => $done,
+                'perfectLevels'   => (int)$m['niveaux_parfaits'],
+                'avgStars'        => $avgStars,
+                'status'          => $eval['status'],
+                'reasons'         => $eval['reasons'],
+            ];
+        }
+
+        // Matrice Élèves × Matières
+        $progParams = [$classeId];
+        $nivCond = '';
+        if ($filterNiveau !== '') {
+            $nivCond = ' AND p.niveau = ?';
+            $progParams[] = $filterNiveau;
+        }
+        $matrixRows = eq_query(
+            "SELECT p.joueur_id, p.matiere,
+                    COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS valides,
+                    ROUND(AVG(CASE WHEN p.etoiles > 0 THEN p.etoiles END), 2) AS moy_etoiles,
+                    MAX(CASE WHEN p.etoiles > 0 THEN p.niveau_num ELSE 0 END) AS max_niv
+             FROM classes_membres cm
+             JOIN progression p ON p.joueur_id = cm.joueur_id
+             WHERE cm.classe_id = ?{$nivCond}
+             GROUP BY p.joueur_id, p.matiere",
+            $progParams
+        )->fetchAll();
+
+        $matrix = [];
+        $subjectStats = [];
+        foreach ($matrixRows as $mr) {
+            $valides = (int)$mr['valides'];
+            if ($valides <= 0) {
+                continue;
+            }
+            $jid = (int)$mr['joueur_id'];
+            $mat = (string)$mr['matiere'];
+            $moy = (float)($mr['moy_etoiles'] ?? 0);
+            $matrix[$jid][$mat] = [
+                'completed' => $valides,
+                'avgStars'  => round($moy, 2),
+                'maxLevel'  => (int)$mr['max_niv'],
+            ];
+            if (!isset($subjectStats[$mat])) {
+                $subjectStats[$mat] = ['matiere' => $mat, 'students' => 0, 'completed' => 0, 'starsWeighted' => 0.0];
+            }
+            $subjectStats[$mat]['students']++;
+            $subjectStats[$mat]['completed'] += $valides;
+            $subjectStats[$mat]['starsWeighted'] += ($moy * $valides);
+        }
+
+        $mainSub = (string)($cls['matiere_principale'] ?? '');
+        if ($mainSub !== '' && !isset($subjectStats[$mainSub])) {
+            $subjectStats[$mainSub] = ['matiere' => $mainSub, 'students' => 0, 'completed' => 0, 'starsWeighted' => 0.0];
+        }
+
+        $subjectsSummary = [];
+        foreach ($subjectStats as $mat => $st) {
+            $subjectsSummary[] = [
+                'matiere'   => $mat,
+                'isMain'    => ($mainSub !== '' && $mat === $mainSub),
+                'students'  => $st['students'],
+                'completed' => $st['completed'],
+                'avgStars'  => $st['completed'] > 0 ? round($st['starsWeighted'] / $st['completed'], 2) : 0.0,
+            ];
+        }
+        usort($subjectsSummary, static function (array $a, array $b): int {
+            if ($a['isMain'] !== $b['isMain']) {
+                return $a['isMain'] ? -1 : 1;
+            }
+            return ($b['completed'] <=> $a['completed']) ?: strcmp($a['matiere'], $b['matiere']);
+        });
+
+        // Questions SQL les plus ratées par les élèves de cette classe
+        $hardQuestions = [];
+        if (eq_table_exists('questions_historique') && eq_table_exists('questions_bank')) {
+            $hardQuestions = eq_query(
+                "SELECT q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce,
+                        COUNT(h.id) AS tentatives,
+                        SUM(CASE WHEN h.correct = 1 THEN 1 ELSE 0 END) AS reussites,
+                        ROUND(100 * SUM(CASE WHEN h.correct = 1 THEN 1 ELSE 0 END) / COUNT(h.id), 1) AS taux_reussite
+                 FROM classes_membres cm
+                 JOIN questions_historique h ON h.user_id = cm.joueur_id
+                 JOIN questions_bank q ON q.id = h.question_id
+                 WHERE cm.classe_id = ?
+                 GROUP BY q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce
+                 HAVING COUNT(h.id) >= 2
+                 ORDER BY taux_reussite ASC, tentatives DESC
+                 LIMIT 12",
+                [$classeId]
+            )->fetchAll();
+        }
+
+        $totalMembers = count($members);
+        eq_json([
+            'ok'            => true,
+            'classe'        => [
+                'id'                => (int)$cls['id'],
+                'nom'               => (string)$cls['nom'],
+                'code_invitation'   => (string)$cls['code_invitation'],
+                'niveau_defaut'     => $cls['niveau_defaut'] ?? null,
+                'filiere_defaut'    => $cls['filiere_defaut'] ?? null,
+                'matiere_principale'=> $cls['matiere_principale'] ?? null,
+                'description'       => $cls['description'] ?? null,
+                'annee_scolaire'    => $cls['annee_scolaire'] ?? null,
+                'actif'             => !empty($cls['actif']),
+                'archivee'          => !empty($cls['archivee']),
+            ],
+            'kpis'          => [
+                'totalStudents'   => $totalMembers,
+                'active7d'        => $active7,
+                'avgXp'           => $totalMembers > 0 ? (int)round($sumXp / $totalMembers) : 0,
+                'totalCompleted'  => $sumDone,
+                'avgStars'        => $sumDone > 0 ? round($sumStars / $sumDone, 2) : 0.0,
+                'strugglingCount' => $strugglingCount,
+                'inactiveCount'   => $inactiveCount,
+            ],
+            'members'       => $members,
+            'subjects'      => $subjectsSummary,
+            'matrix'        => (object)$matrix,
+            'hardQuestions' => $hardQuestions,
+        ]);
+        break;
+    }
+
+    case 'student_detail': {
+        $joueurId = (int)($in['joueurId'] ?? 0);
+        $student = eq_assert_teacher_student_access($staff, $joueurId);
+        $curNiv = (string)($student['niveau'] ?: '6eme');
+        $inspectNiv = trim((string)($in['inspectNiveau'] ?? ''));
+        if ($inspectNiv === '' || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $inspectNiv)) {
+            $inspectNiv = $curNiv;
+        }
+
+        // Classes communes avec ce professeur (ou toutes pour un admin)
+        $clsSql = $isAdmin
+            ? 'SELECT cg.id, cg.nom, cg.niveau_defaut, cg.filiere_defaut, cg.matiere_principale, cm.rejoint_le
+               FROM classes_membres cm
+               JOIN classes_groupes cg ON cg.id = cm.classe_id
+               WHERE cm.joueur_id = ?
+               ORDER BY cg.nom ASC'
+            : 'SELECT cg.id, cg.nom, cg.niveau_defaut, cg.filiere_defaut, cg.matiere_principale, cm.rejoint_le
+               FROM classes_membres cm
+               JOIN classes_groupes cg ON cg.id = cm.classe_id
+               WHERE cm.joueur_id = ? AND cg.prof_id = ?
+               ORDER BY cg.nom ASC';
+        $clsParams = $isAdmin ? [$joueurId] : [$joueurId, $staffId];
+        $studentClasses = eq_query($clsSql, $clsParams)->fetchAll();
+
+        // Progression par matière
+        $progRows = eq_query(
+            'SELECT matiere, niveau, niveau_num, etoiles, debloque, termine_le
+             FROM progression
+             WHERE joueur_id = ?
+             ORDER BY matiere ASC, niveau_num ASC',
+            [$joueurId]
+        )->fetchAll();
+
+        $storedNiveaux = [$curNiv => true];
+        $bySubject = [];
+        $totalDoneAll = 0;
+        $totalStarsAll = 0;
+        foreach ($progRows as $pr) {
+            $niv = (string)$pr['niveau'];
+            $mat = (string)$pr['matiere'];
+            $num = (int)$pr['niveau_num'];
+            $stars = (int)$pr['etoiles'];
+            $unlocked = !empty($pr['debloque']);
+            $storedNiveaux[$niv] = true;
+
+            if ($stars > 0) {
+                $totalDoneAll++;
+                $totalStarsAll += $stars;
+            }
+            if ($niv !== $inspectNiv) {
+                continue;
+            }
+            if (!isset($bySubject[$mat])) {
+                $bySubject[$mat] = [
+                    'matiere'         => $mat,
+                    'completed'       => 0,
+                    'maxUnlocked'     => 1,
+                    'totalStars'      => 0,
+                    'avgStars'        => 0.0,
+                    'perfectCount'    => 0,
+                    'lastCompletedAt' => null,
+                ];
+            }
+            if ($unlocked && $num > $bySubject[$mat]['maxUnlocked']) {
+                $bySubject[$mat]['maxUnlocked'] = $num;
+            }
+            if ($stars > 0) {
+                $bySubject[$mat]['completed']++;
+                $bySubject[$mat]['totalStars'] += $stars;
+                if ($stars === 3) {
+                    $bySubject[$mat]['perfectCount']++;
+                }
+                if (!empty($pr['termine_le']) && ($bySubject[$mat]['lastCompletedAt'] === null || $pr['termine_le'] > $bySubject[$mat]['lastCompletedAt'])) {
+                    $bySubject[$mat]['lastCompletedAt'] = (string)$pr['termine_le'];
+                }
+            }
+        }
+        foreach ($bySubject as &$st) {
+            $st['avgStars'] = $st['completed'] > 0 ? round($st['totalStars'] / $st['completed'], 2) : 0.0;
+        }
+        unset($st);
+
+        // Données adaptatives & verrous de tentatives
+        $djRows = eq_query('SELECT cle, valeur FROM donnees_joueur WHERE joueur_id = ?', [$joueurId])->fetchAll();
+        $dj = [];
+        foreach ($djRows as $dr) {
+            $dj[(string)$dr['cle']] = json_decode((string)$dr['valeur'], true);
+        }
+        $adaptiveRaw = is_array($dj['adaptive'] ?? null) ? $dj['adaptive'] : [];
+        $adaptiveBuckets = [];
+        foreach ($adaptiveRaw as $bKey => $bVal) {
+            if (!is_array($bVal)) {
+                continue;
+            }
+            $tier = (string)($bVal['tier'] ?? 'standard');
+            if (!in_array($tier, ['remediation', 'standard', 'approfondissement'], true)) {
+                $tier = 'standard';
+            }
+            $recent = is_array($bVal['recentResults'] ?? null) ? $bVal['recentResults'] : [];
+            $recentCount = count($recent);
+            $recentOk = 0;
+            foreach ($recent as $rv) {
+                if ($rv) {
+                    $recentOk++;
+                }
+            }
+            $adaptiveBuckets[(string)$bKey] = [
+                'tier'           => $tier,
+                'streak'         => (int)($bVal['streak'] ?? 0),
+                'recentCount'    => $recentCount,
+                'recentAccuracy' => $recentCount > 0 ? (int)round(100 * $recentOk / $recentCount) : null,
+            ];
+        }
+        $attemptsCount = is_array($dj['attempts'] ?? null) ? count($dj['attempts']) : 0;
+
+        // Quêtes du jour
+        $dailyQuests = null;
+        $qRow = eq_query(
+            'SELECT date_quete, quetes_json, bonus_reclame FROM quetes_journalieres WHERE joueur_id = ? ORDER BY date_quete DESC LIMIT 1',
+            [$joueurId]
+        )->fetch();
+        if ($qRow) {
+            $qParsed = json_decode((string)$qRow['quetes_json'], true);
+            $dailyQuests = [
+                'date'         => (string)$qRow['date_quete'],
+                'bonusClaimed' => !empty($qRow['bonus_reclame']),
+                'quests'       => is_array($qParsed['quests'] ?? null) ? $qParsed['quests'] : [],
+            ];
+        }
+
+        // Questions récemment ratées par cet élève
+        $failedQuestions = [];
+        if (eq_table_exists('questions_historique') && eq_table_exists('questions_bank')) {
+            $failedQuestions = eq_query(
+                "SELECT q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce,
+                        COUNT(h.id) AS echecs,
+                        MAX(h.cree_le) AS dernier_echec
+                 FROM questions_historique h
+                 JOIN questions_bank q ON q.id = h.question_id
+                 WHERE h.user_id = ? AND h.correct = 0
+                 GROUP BY q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce
+                 ORDER BY dernier_echec DESC, echecs DESC
+                 LIMIT 15",
+                [$joueurId]
+            )->fetchAll();
+        }
+
+        // Notes pédagogiques privées (uniquement celles écrites par le membre du personnel courant)
+        $notes = [];
+        if (eq_table_exists('notes_enseignant')) {
+            $notes = eq_query(
+                'SELECT id, classe_id, contenu, cree_le, modifie_le
+                 FROM notes_enseignant
+                 WHERE prof_id = ? AND joueur_id = ?
+                 ORDER BY modifie_le DESC, id DESC
+                 LIMIT 50',
+                [$staffId, $joueurId]
+            )->fetchAll();
+        }
+
+        $avgAll = $totalDoneAll > 0 ? round($totalStarsAll / $totalDoneAll, 2) : 0.0;
+        $eval = eq_teacher_evaluate_student_alert($totalDoneAll, $avgAll, $student['derniere_cnx'] ?? null, 7);
+
+        eq_json([
+            'ok'                => true,
+            'student'           => [
+                'id'                 => $joueurId,
+                'username'           => (string)$student['username'],
+                'email'              => (string)$student['email'],
+                'niveau'             => $curNiv,
+                'filiere'            => (string)($student['filiere'] ?? 'generale'),
+                'xp'                 => (int)$student['xp'],
+                'coins'              => (int)$student['coins'],
+                'streak'             => (int)($student['streak'] ?? 0),
+                'maxStreak'          => (int)($student['max_streak'] ?? 0),
+                'createdAt'          => $student['cree_le'] ?? null,
+                'lastLogin'          => $student['derniere_cnx'] ?? null,
+                'mustChangePassword' => !empty($student['doit_changer_mdp']),
+                'totalCompleted'     => $totalDoneAll,
+                'totalStars'         => $totalStarsAll,
+                'avgStars'           => $avgAll,
+                'status'             => $eval['status'],
+                'reasons'            => $eval['reasons'],
+            ],
+            'classes'           => $studentClasses,
+            'inspectNiveau'     => $inspectNiv,
+            'storedNiveaux'     => array_keys($storedNiveaux),
+            'progressBySubject' => array_values($bySubject),
+            'adaptiveBuckets'   => (object)$adaptiveBuckets,
+            'attemptsCount'     => $attemptsCount,
+            'dailyQuests'       => $dailyQuests,
+            'failedQuestions'   => $failedQuestions,
+            'notes'             => $notes,
+        ]);
+        break;
+    }
+
+    case 'student_help': {
+        eq_require_capability('students.help');
+        $joueurId = (int)($in['joueurId'] ?? 0);
+        $student = eq_assert_teacher_student_access($staff, $joueurId);
+        $helpType = (string)($in['helpType'] ?? '');
+        $now = eq_now();
+
+        switch ($helpType) {
+            case 'set_adaptive_tier': {
+                $matiere = strtolower(trim((string)($in['matiere'] ?? '')));
+                $niveau = trim((string)($in['niveau'] ?? ($student['niveau'] ?: '6eme')));
+                $tier = trim((string)($in['tier'] ?? ''));
+                if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', $matiere) || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau)) {
+                    eq_fail('Matière ou niveau invalide.', 400);
+                }
+                if (!in_array($tier, ['remediation', 'standard', 'approfondissement'], true)) {
+                    eq_fail('Palier adaptatif invalide.', 400);
+                }
+                $bKey = $matiere . '::' . $niveau;
+                $adRaw = eq_query("SELECT valeur FROM donnees_joueur WHERE joueur_id = ? AND cle = 'adaptive'", [$joueurId])->fetchColumn();
+                $adMap = is_string($adRaw) ? (json_decode($adRaw, true) ?: []) : [];
+                if (!isset($adMap[$bKey]) || !is_array($adMap[$bKey])) {
+                    $adMap[$bKey] = [
+                        'tier'            => $tier,
+                        'seenSignatures'  => [],
+                        'recentQuestions' => [],
+                        'recentResults'   => [],
+                        'streak'          => 0,
+                    ];
+                } else {
+                    $adMap[$bKey]['tier'] = $tier;
+                }
+                eq_upsert('donnees_joueur', [
+                    'joueur_id'  => $joueurId,
+                    'cle'        => 'adaptive',
+                    'valeur'     => (string)json_encode($adMap, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'modifie_le' => $now,
+                ], ['joueur_id', 'cle']);
+                eq_log_audit_event($staffEmail, 'teacher_set_tier', "Palier adaptatif {$bKey} → {$tier} pour {$student['email']}", 'joueurs:' . $joueurId);
+                eq_json(['ok' => true, 'bucketKey' => $bKey, 'tier' => $tier]);
+                break;
+            }
+
+            case 'clear_attempts': {
+                eq_query("DELETE FROM donnees_joueur WHERE joueur_id = ? AND cle = 'attempts'", [$joueurId]);
+                eq_log_audit_event($staffEmail, 'teacher_clear_attempts', "Levée des verrous 3★ pour {$student['email']}", 'joueurs:' . $joueurId);
+                eq_json(['ok' => true]);
+                break;
+            }
+
+            case 'reset_adaptive': {
+                eq_query("DELETE FROM donnees_joueur WHERE joueur_id = ? AND cle = 'adaptive'", [$joueurId]);
+                eq_log_audit_event($staffEmail, 'teacher_reset_adaptive', "Réinitialisation adaptative pour {$student['email']}", 'joueurs:' . $joueurId);
+                eq_json(['ok' => true]);
+                break;
+            }
+
+            case 'unlock_level': {
+                $matiere = strtolower(trim((string)($in['matiere'] ?? '')));
+                $niveau = trim((string)($in['niveau'] ?? ($student['niveau'] ?: '6eme')));
+                $niveauNum = (int)($in['niveauNum'] ?? 0);
+                if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', $matiere) || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau)) {
+                    eq_fail('Matière ou niveau invalide.', 400);
+                }
+                if ($niveauNum < 1 || $niveauNum > 100) {
+                    eq_fail('Numéro de niveau invalide (1 à 100).', 400);
+                }
+                // Débloque tous les paliers jusqu'à $niveauNum sans écraser les étoiles déjà obtenues
+                $pdo = eq_pdo();
+                $pdo->beginTransaction();
+                try {
+                    for ($n = 1; $n <= $niveauNum; $n++) {
+                        eq_query(
+                            'INSERT INTO progression (joueur_id, matiere, niveau, niveau_num, etoiles, debloque, modifie_le)
+                             VALUES (?, ?, ?, ?, 0, 1, ?)
+                             ON DUPLICATE KEY UPDATE debloque = 1, modifie_le = VALUES(modifie_le)',
+                            [$joueurId, $matiere, $niveau, $n, $now]
+                        );
+                    }
+                    $pdo->commit();
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
+                }
+                eq_log_audit_event($staffEmail, 'teacher_unlock_level', "Déblocage jusqu'au niveau {$niveauNum} ({$matiere}/{$niveau}) pour {$student['email']}", 'joueurs:' . $joueurId);
+                eq_json(['ok' => true, 'matiere' => $matiere, 'niveau' => $niveau, 'unlockedUpTo' => $niveauNum]);
+                break;
+            }
+
+            case 'encourage_bonus': {
+                $xpBonus = max(0, min(200, (int)($in['xpBonus'] ?? 0)));
+                $coinsBonus = max(0, min(100, (int)($in['coinsBonus'] ?? 0)));
+                $motif = eq_str_sub(trim((string)($in['motif'] ?? 'Encouragement enseignant')), 0, 140);
+                if ($xpBonus <= 0 && $coinsBonus <= 0) {
+                    eq_fail('Indiquez un bonus XP (1–200) ou pièces (1–100).', 400);
+                }
+                if (!$isAdmin && eq_counter_hit("eq_tch_bonus:{$staffId}:{$joueurId}", 86400) > 3) {
+                    eq_fail('Limite atteinte : maximum 3 bonus d\'encouragement par élève et par 24 h.', 429);
+                }
+                eq_query(
+                    'UPDATE joueurs SET xp = LEAST(5000000, xp + ?), coins = LEAST(5000000, coins + ?) WHERE id = ?',
+                    [$xpBonus, $coinsBonus, $joueurId]
+                );
+                $updated = eq_query('SELECT xp, coins FROM joueurs WHERE id = ?', [$joueurId])->fetch();
+                $newXpVal = (int)($updated['xp'] ?? 0);
+                $newCoinsVal = (int)($updated['coins'] ?? 0);
+                eq_upsert('parametres', [
+                    'joueur_id'   => $joueurId,
+                    'cle'         => 'dash_xp',
+                    'valeur'      => (string)$newXpVal,
+                    'type_valeur' => 'string',
+                    'modifie_le'  => $now,
+                ], ['joueur_id', 'cle']);
+                eq_upsert('parametres', [
+                    'joueur_id'   => $joueurId,
+                    'cle'         => 'dash_coins',
+                    'valeur'      => (string)$newCoinsVal,
+                    'type_valeur' => 'string',
+                    'modifie_le'  => $now,
+                ], ['joueur_id', 'cle']);
+                eq_sync_profil($joueurId);
+                eq_log_audit_event(
+                    $staffEmail,
+                    'teacher_encourage_bonus',
+                    "Bonus (+{$xpBonus} XP, +{$coinsBonus} pièces) accordé à {$student['email']} — {$motif}",
+                    'joueurs:' . $joueurId
+                );
+                eq_json([
+                    'ok'    => true,
+                    'xp'    => (int)($updated['xp'] ?? 0),
+                    'coins' => (int)($updated['coins'] ?? 0),
+                ]);
+                break;
+            }
+
+            default:
+                eq_fail('Type de coup de pouce inconnu.', 400);
+        }
+        break;
+    }
+
+    case 'note_save': {
+        if (!eq_table_exists('notes_enseignant')) {
+            eq_fail('Table notes_enseignant absente. Exécutez la migration SQL.', 503);
+        }
+        $joueurId = (int)($in['joueurId'] ?? 0);
+        $student = eq_assert_teacher_student_access($staff, $joueurId);
+        $noteId = (int)($in['noteId'] ?? 0);
+        $classeId = isset($in['classeId']) && (int)$in['classeId'] > 0 ? (int)$in['classeId'] : null;
+        if ($classeId !== null) {
+            eq_teacher_assert_class($staff, $classeId);
+        }
+        $contenu = eq_str_sub(trim((string)($in['contenu'] ?? '')), 0, 2000);
+        if ($contenu === '') {
+            eq_fail('Le contenu de la note ne peut pas être vide.', 400);
+        }
+        $now = eq_now();
+        if ($noteId > 0) {
+            $own = eq_query('SELECT id FROM notes_enseignant WHERE id = ? AND prof_id = ? AND joueur_id = ?', [$noteId, $staffId, $joueurId])->fetchColumn();
+            if (!$own) {
+                eq_fail('Note introuvable ou non autorisée.', 404);
+            }
+            eq_query(
+                'UPDATE notes_enseignant SET contenu = ?, classe_id = ?, modifie_le = ? WHERE id = ? AND prof_id = ?',
+                [$contenu, $classeId, $now, $noteId, $staffId]
+            );
+            $savedId = $noteId;
+        } else {
+            eq_query(
+                'INSERT INTO notes_enseignant (prof_id, joueur_id, classe_id, contenu, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?)',
+                [$staffId, $joueurId, $classeId, $contenu, $now, $now]
+            );
+            $savedId = (int)eq_pdo()->lastInsertId();
+        }
+        eq_log_audit_event($staffEmail, 'teacher_note_saved', "Note pédagogique enregistrée pour {$student['email']}", 'notes_enseignant:' . $savedId);
+        eq_json(['ok' => true, 'id' => $savedId, 'modifie_le' => $now]);
+        break;
+    }
+
+    case 'note_delete': {
+        if (!eq_table_exists('notes_enseignant')) {
+            eq_fail('Table notes_enseignant absente.', 503);
+        }
+        $noteId = (int)($in['noteId'] ?? 0);
+        if ($noteId <= 0) {
+            eq_fail('Identifiant de note invalide.', 400);
+        }
+        $row = eq_query('SELECT id, joueur_id FROM notes_enseignant WHERE id = ? AND prof_id = ?', [$noteId, $staffId])->fetch();
+        if (!$row) {
+            eq_fail('Note introuvable ou non autorisée.', 404);
+        }
+        eq_query('DELETE FROM notes_enseignant WHERE id = ? AND prof_id = ?', [$noteId, $staffId]);
+        eq_json(['ok' => true, 'id' => $noteId]);
+        break;
+    }
+
+    case 'student_reset_temp_password': {
+        eq_require_capability('students.help');
+        $joueurId = (int)($in['joueurId'] ?? 0);
+        $student = eq_assert_teacher_student_access($staff, $joueurId);
+        if (!$isAdmin && eq_counter_hit('eq_tch_pwreset:' . $staffId, 3600) > 15) {
+            eq_fail('Trop de réinitialisations de mot de passe cette heure-ci. Réessayez plus tard.', 429);
+        }
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        $temp = 'Eq';
+        for ($i = 0; $i < 8; $i++) {
+            $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        $temp .= (string)random_int(10, 99);
+        $hash = password_hash($temp, PASSWORD_DEFAULT);
+
+        if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
+            eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 1 WHERE id = ?', [$hash, $joueurId]);
+        } else {
+            eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$hash, $joueurId]);
+        }
+        eq_log_audit_event($staffEmail, 'teacher_temp_password', 'Mot de passe temporaire généré pour l\'élève ' . $student['email'], 'joueurs:' . $joueurId);
+        eq_json([
+            'ok'           => true,
+            'tempPassword' => $temp,
+            'username'     => (string)$student['username'],
+            'email'        => (string)$student['email'],
+        ]);
+        break;
+    }
+
+    case 'export_class_csv': {
+        $classeId = (int)($in['classeId'] ?? 0);
+        $cls = eq_teacher_assert_class($staff, $classeId);
+
+        $rows = eq_query(
+            "SELECT j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.derniere_cnx, cm.rejoint_le,
+                    COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
+                    COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis,
+                    COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS niveaux_parfaits
+             FROM classes_membres cm
+             JOIN joueurs j ON j.id = cm.joueur_id
+             LEFT JOIN progression p ON p.joueur_id = j.id
+             WHERE cm.classe_id = ? AND j.role = 'eleve'
+             GROUP BY j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.derniere_cnx, cm.rejoint_le
+             ORDER BY j.username ASC",
+            [$classeId]
+        )->fetchAll();
+
+        $lines = ["\xEF\xBB\xBF" . 'classe;pseudo;email;niveau;filiere;xp;pieces;serie;niveaux_reussis;niveaux_3_etoiles;total_etoiles;moyenne_etoiles;statut_suivi;rejoint_le;derniere_connexion'];
+        foreach ($rows as $r) {
+            $done = (int)$r['niveaux_reussis'];
+            $stars = (int)$r['total_etoiles'];
+            $avg = $done > 0 ? round($stars / $done, 2) : 0.0;
+            $eval = eq_teacher_evaluate_student_alert($done, $avg, $r['derniere_cnx'] ?? null, 7);
+            $statusLabel = $eval['status'] === 'struggling'
+                ? 'A accompagner'
+                : ($eval['status'] === 'attention' ? 'Inactif / A suivre' : 'En progression');
+
+            $lines[] = implode(';', [
+                eq_csv_cell((string)$cls['nom']),
+                eq_csv_cell((string)$r['username']),
+                eq_csv_cell((string)$r['email']),
+                eq_csv_cell((string)($r['niveau'] ?? '')),
+                eq_csv_cell((string)($r['filiere'] ?? '')),
+                (int)$r['xp'],
+                (int)$r['coins'],
+                (int)$r['streak'],
+                $done,
+                (int)$r['niveaux_parfaits'],
+                $stars,
+                eq_csv_cell($done > 0 ? number_format($avg, 2, ',', '') : '0'),
+                eq_csv_cell($statusLabel),
+                eq_csv_cell((string)($r['rejoint_le'] ?? '')),
+                eq_csv_cell((string)($r['derniere_cnx'] ?? '')),
+            ]);
+        }
+
+        $slug = strtolower((string)preg_replace('/[^a-zA-Z0-9_-]+/', '-', (string)$cls['nom']));
+        $slug = trim($slug, '-') ?: ('classe-' . $classeId);
+        eq_log_audit_event($staffEmail, 'teacher_export_csv', "Export CSV classe « {$cls['nom']} » (" . count($rows) . ' élèves)', 'classes_groupes:' . $classeId);
+        eq_json([
+            'ok'       => true,
+            'filename' => "eduquest-{$slug}-" . date('Ymd-His') . '.csv',
+            'csv'      => implode("\r\n", $lines),
+            'count'    => count($rows),
+        ]);
+        break;
+    }
+
+    default:
+        eq_fail('Action inconnue.', 400);
+}

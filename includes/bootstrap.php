@@ -700,12 +700,14 @@ function eq_user_can(string $capability, ?array $user = null): bool
         return false;
     }
     static $teacherCaps = [
+        'teacher.panel'    => true,
         'subjects.manage'  => true,
         'questions.manage' => true,
         'reports.manage'   => true,
         'analytics.view'   => true,
         'classes.manage'   => true,
         'students.view'    => true,
+        'students.help'    => true,
     ];
     return !empty($teacherCaps[$capability]);
 }
@@ -718,6 +720,59 @@ function eq_require_capability(string $capability): array
         eq_fail('Accès non autorisé pour votre rôle.', 403);
     }
     return $user;
+}
+
+/**
+ * Vérifie qu'un élève appartient à au moins une classe gérée par l'enseignant donné.
+ * Garantit le cloisonnement strict : un enseignant ne peut consulter ni aider un élève hors de ses classes.
+ */
+function eq_teacher_owns_student(int $teacherId, int $studentId): bool
+{
+    if ($teacherId <= 0 || $studentId <= 0) {
+        return false;
+    }
+    if (!eq_table_exists('classes_groupes') || !eq_table_exists('classes_membres')) {
+        return false;
+    }
+    $found = eq_query(
+        'SELECT 1
+         FROM classes_membres cm
+         JOIN classes_groupes cg ON cg.id = cm.classe_id
+         WHERE cm.joueur_id = ? AND cg.prof_id = ?
+         LIMIT 1',
+        [$studentId, $teacherId]
+    )->fetchColumn();
+    return $found !== false;
+}
+
+/**
+ * Charge un compte élève et vérifie que le membre du personnel ($staff) a le droit d'y accéder :
+ * - `admin` : accès autorisé à tout compte `eleve`.
+ * - `enseignant` : accès autorisé uniquement si l'élève est inscrit dans l'une de ses classes.
+ * Refuse systématiquement toute action ciblant un compte `admin` ou `enseignant`.
+ */
+function eq_assert_teacher_student_access(array $staff, int $studentId): array
+{
+    if ($studentId <= 0) {
+        eq_fail('Identifiant élève invalide.', 400);
+    }
+    $hasStatus = eq_column_exists('joueurs', 'statut');
+    $cols = $hasStatus
+        ? 'id, email, username, role, statut, motif_suspension, doit_changer_mdp, niveau, filiere, xp, coins, streak, max_streak, cree_le, derniere_cnx'
+        : 'id, email, username, role, niveau, filiere, xp, coins, streak, max_streak, cree_le, derniere_cnx';
+    $student = eq_query("SELECT {$cols} FROM joueurs WHERE id = ? LIMIT 1", [$studentId])->fetch();
+    if (!$student) {
+        eq_fail('Élève introuvable.', 404);
+    }
+    if (eq_normalize_role($student['role'] ?? '') !== 'eleve') {
+        eq_fail('Action autorisée uniquement sur un compte élève.', 403);
+    }
+    if (!eq_is_admin($staff)) {
+        if (!eq_is_teacher($staff) || !eq_teacher_owns_student((int)$staff['id'], $studentId)) {
+            eq_fail('Accès refusé : cet élève n\'appartient à aucune de vos classes.', 403);
+        }
+    }
+    return $student;
 }
 
 /* ---------------------------------------------------------------------------

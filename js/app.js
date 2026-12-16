@@ -1058,6 +1058,9 @@ function initAccueil() {
             : null;
         const isStaff = Boolean(user && (user.role === 'admin' || user.role === 'enseignant'));
         adminLink.hidden = !isStaff;
+        if (isStaff) {
+            adminLink.setAttribute('href', user.role === 'enseignant' ? 'prof.php' : 'admin.php');
+        }
         const lbl = document.getElementById('adminPanelLinkLabel');
         if (lbl && isStaff) {
             lbl.textContent = user.role === 'enseignant' ? 'Espace Enseignant' : 'Administration';
@@ -1076,7 +1079,7 @@ function initAccueil() {
                     : null;
                 if (!user || (user.role !== 'admin' && user.role !== 'enseignant')) return;
                 e.preventDefault();
-                window.location.href = 'admin.php';
+                window.location.href = user.role === 'enseignant' ? 'prof.php' : 'admin.php';
             }
         });
     }
@@ -1345,33 +1348,39 @@ function initConnexion() {
     if (joinClassBox) {
         joinClassBox.style.display = getSiteConfigSafe().allowClassJoin === false ? 'none' : 'flex';
     }
+    async function joinClassByInvitationCode(rawCode) {
+        const code = String(rawCode || '').trim().toUpperCase();
+        if (!code) { showNotification('Saisis le code donné par ton enseignant.', 'error'); return false; }
+        if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
+            showNotification('Fonction disponible uniquement en mode connecté SQL.', 'error');
+            return false;
+        }
+        const res = await window.EduSync.postApi('classes.php', { action: 'join', code });
+        if (res && res.classe) {
+            if (res.classe.niveau && typeof DB !== 'undefined' && typeof DB.setNiveau === 'function') {
+                DB.setNiveau(res.classe.niveau);
+            }
+            if (res.classe.filiere && typeof DB !== 'undefined' && typeof DB.setFiliere === 'function') {
+                const niv = (res.classe.niveau || (DB.getNiveau && DB.getNiveau()) || '2nde');
+                const normFil = (typeof AdminStore !== 'undefined' && typeof AdminStore.normalizeFiliereId === 'function')
+                    ? AdminStore.normalizeFiliereId(res.classe.filiere, niv)
+                    : res.classe.filiere;
+                DB.setFiliere(normFil);
+            }
+        }
+        showNotification('Classe rejointe : ' + ((res.classe && res.classe.nom) || code) + ' !');
+        window.dispatchEvent(new CustomEvent('eduquest:class-joined', { detail: res.classe || null }));
+        return true;
+    }
+
     const joinClassBtn = document.getElementById('joinClassBtn');
     if (joinClassBtn) {
         joinClassBtn.addEventListener('click', async () => {
             const inp = document.getElementById('joinClassCode');
-            const code = String((inp && inp.value) || '').trim().toUpperCase();
-            if (!code) { showNotification('Saisis le code donné par ton enseignant.', 'error'); return; }
-            if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
-                showNotification('Fonction disponible uniquement en mode connecté SQL.', 'error');
-                return;
-            }
             joinClassBtn.disabled = true;
             try {
-                const res = await window.EduSync.postApi('classes.php', { action: 'join', code });
-                if (res && res.classe) {
-                    if (res.classe.niveau && typeof DB !== 'undefined' && typeof DB.setNiveau === 'function') {
-                        DB.setNiveau(res.classe.niveau);
-                    }
-                    if (res.classe.filiere && typeof DB !== 'undefined' && typeof DB.setFiliere === 'function') {
-                        const niv = (res.classe.niveau || (DB.getNiveau && DB.getNiveau()) || '2nde');
-                        const normFil = (typeof AdminStore !== 'undefined' && typeof AdminStore.normalizeFiliereId === 'function')
-                            ? AdminStore.normalizeFiliereId(res.classe.filiere, niv)
-                            : res.classe.filiere;
-                        DB.setFiliere(normFil);
-                    }
-                }
-                showNotification('Classe rejointe : ' + ((res.classe && res.classe.nom) || code) + ' !');
-                if (inp) inp.value = '';
+                const ok = await joinClassByInvitationCode(inp && inp.value);
+                if (ok && inp) inp.value = '';
             } catch (err) {
                 showNotification((err && err.message) || 'Code de classe invalide.', 'error');
             } finally {
@@ -1379,6 +1388,64 @@ function initConnexion() {
             }
         });
     }
+
+    // Lien direct / QR Code d'invitation (?join=CODE sur index.php ou dashboard.php)
+    (function handleDirectClassJoinLink() {
+        if (typeof window === 'undefined' || !window.location) return;
+        let code = '';
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            const urlCode = String(params.get('join') || '').trim().toUpperCase();
+            if (/^[A-Z0-9-]{3,24}$/.test(urlCode)) {
+                code = urlCode;
+                params.delete('join');
+                const nextQs = params.toString();
+                const cleanUrl = window.location.pathname + (nextQs ? ('?' + nextQs) : '') + (window.location.hash || '');
+                if (window.history && typeof window.history.replaceState === 'function') {
+                    window.history.replaceState(null, '', cleanUrl);
+                }
+            } else if (window.sessionStorage) {
+                const pending = String(window.sessionStorage.getItem('eduquest_pending_join_code') || '').trim().toUpperCase();
+                if (/^[A-Z0-9-]{3,24}$/.test(pending)) {
+                    code = pending;
+                }
+            }
+        } catch (_) { return; }
+        if (!code || getSiteConfigSafe().allowClassJoin === false) return;
+
+        const curUser = (typeof DB !== 'undefined' && typeof DB.getCurrentUser === 'function') ? DB.getCurrentUser() : null;
+        if (!curUser) {
+            try { if (window.sessionStorage) window.sessionStorage.setItem('eduquest_pending_join_code', code); } catch (_) {}
+            if (document.getElementById('dashboardPage') && !document.getElementById('modalLogin')) {
+                window.location.href = 'index.php?join=' + encodeURIComponent(code);
+                return;
+            }
+            const inp = document.getElementById('joinClassCode');
+            if (inp) inp.value = code;
+            setTimeout(() => {
+                if (typeof window._openLoginModal === 'function') window._openLoginModal();
+                else {
+                    const m = document.getElementById('modalLogin');
+                    if (m) m.hidden = false;
+                }
+                showNotification('Connecte-toi ou crée ton compte pour rejoindre la classe (' + code + ') !');
+            }, 250);
+            return;
+        }
+
+        try { if (window.sessionStorage) window.sessionStorage.removeItem('eduquest_pending_join_code'); } catch (_) {}
+        setTimeout(async () => {
+            if (!confirm('Veux-tu rejoindre la classe associée au code « ' + code + ' » ?')) return;
+            try {
+                const ok = await joinClassByInvitationCode(code);
+                if (ok && document.getElementById('dashboardPage')) {
+                    setTimeout(() => window.location.reload(), 700);
+                }
+            } catch (err) {
+                showNotification((err && err.message) || 'Code de classe invalide.', 'error');
+            }
+        }, 300);
+    })();
 
     /* --- Déconnexion --- */
     if (logoutBtn) {
@@ -6345,6 +6412,7 @@ function initDashboard() {
             : `Programme officiel · <b>${escapeHtml(nivLabel)}</b>`;
 
         return `
+        ${typeof window.TeacherHub !== 'undefined' && typeof window.TeacherHub.renderHtml === 'function' ? window.TeacherHub.renderHtml() : ''}
         ${renderQuests()}
         <section class="dash-section dash-subjects-section">
             <div class="dash-subjects-head">
@@ -7414,6 +7482,9 @@ function initDashboard() {
         }
 
         render();
+        if (isFirstSuccess && typeof window.TeacherHub !== 'undefined' && typeof window.TeacherHub.refreshAfterLevel === 'function') {
+            window.TeacherHub.refreshAfterLevel();
+        }
         if (xpGained > 0) {
             showNotification(`+${xpGained} XP ${mult > 1.0 ? `[x${mult.toFixed(1)}] ` : ''}, +${coinsGained} pièces, +${scoreGained} pts !`);
         }
@@ -7621,6 +7692,9 @@ function initDashboard() {
             if (!(s.id in state.progress)) state.progress[s.id] = 0;
         });
         render();
+        if (typeof window.TeacherHub !== 'undefined' && typeof window.TeacherHub.refresh === 'function') {
+            window.TeacherHub.refresh();
+        }
     });
 
     window.addEventListener('storage', (e) => {
@@ -7636,6 +7710,26 @@ function initDashboard() {
     /* ============ PREMIER RENDU ============ */
     persistState();
     render();
+    if (typeof window.TeacherHub !== 'undefined' && typeof window.TeacherHub.init === 'function') {
+        window.TeacherHub.init({
+            onUpdate: ({ walletChanged } = {}) => {
+                if (walletChanged) syncWallet();
+                if (!state.quiz) render();
+            },
+            onLaunchSubject: (subjectId, niveau) => {
+                if (niveau && niveau !== currentNiveau() && typeof window._dashChangeNiveau === 'function') {
+                    const siteCfg = getSiteConfigSafe();
+                    if (siteCfg.allowClassSwitch !== false || isStaffSessionSafe()) {
+                        window._dashChangeNiveau(niveau);
+                    }
+                }
+                if (typeof window._dashOpenMap === 'function') {
+                    window._dashOpenMap(subjectId);
+                }
+            },
+            notify: (msg, type) => showNotification(msg, type),
+        });
+    }
 }
 
 /* ==========================================================================

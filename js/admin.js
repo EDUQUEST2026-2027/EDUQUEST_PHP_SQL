@@ -626,7 +626,8 @@
                 : 'Pilotez simplement les cours, les élèves, la gamification et la sécurité d\'EDUQUEST depuis un espace clair et organisé.'}</p>
                 </div>
                 <div class="adm-welcome-actions">
-                    <button type="button" class="adm-btn" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
+                    <a class="adm-btn" href="prof.php">🎓 Panel Enseignant</a>
+                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
                     <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('questions_sql')">📝 Banque SQL &amp; n8n</button>
                     <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('analytics')">📊 Suivi &amp; Stats</button>
                     ${!teacherMode ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('system_sql')">🗑️ Corbeille &amp; SQL</button>` : ''}

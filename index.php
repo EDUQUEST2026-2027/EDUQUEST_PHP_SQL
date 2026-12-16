@@ -11,6 +11,7 @@ require __DIR__ . '/includes/bootstrap.php';
 $eqIndexUser = eq_current_user();
 $eqIsStaffLoggedIn = (bool)($eqIndexUser && (eq_has_admin_role($eqIndexUser) || eq_is_teacher($eqIndexUser)));
 $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseignant' : 'Administration';
+$eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'admin.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -116,9 +117,9 @@ $eqStaffLabel = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'Espace Enseigna
                 onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
     </footer>
 
-    <!-- Accès sécurisé au panneau d'administration (uniquement si connecté en administrateur ou enseignant) -->
-    <a class="admin-panel-link" id="adminPanelLink" href="admin.php"<?= $eqIsStaffLoggedIn ? '' : ' hidden' ?>
-        title="Panneau d'administration sécurisé : réservé aux administrateurs et enseignants"><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <!-- Accès sécurisé au panneau d'administration ou enseignant (uniquement si connecté en administrateur ou enseignant) -->
+    <a class="admin-panel-link" id="adminPanelLink" href="<?= eq_e($eqStaffHref) ?>"<?= $eqIsStaffLoggedIn ? '' : ' hidden' ?>
+        title="Espace sécurisé : réservé aux administrateurs et enseignants"><svg class="eq-icon eq-icon--gold" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18" />
             <path d="M9.5 12l1.8 1.8 3.5-3.8" />
         </svg> <span id="adminPanelLinkLabel"><?= eq_e($eqStaffLabel) ?></span></a>
