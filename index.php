@@ -434,20 +434,34 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                 </svg> COMPTE</h1>
 
             <div class="user-info-panel" id="userInfo" style="display:none;">
-                <p class="user-info-text" id="userNameDisplay">Joueur</p>
-                <div id="joinClassBox" style="display:flex; gap:6px; margin:10px 0 12px; flex-wrap:wrap;">
-                    <label class="sr-only" for="joinClassCode">Code d'invitation de classe</label>
-                    <input type="text" id="joinClassCode" name="class_code" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" class="login-input" placeholder="Code classe (ex. CIEL-4829)" maxlength="24" style="flex:1; min-width:150px; margin:0; text-transform:uppercase;">
-                    <button type="button" class="option-button" id="joinClassBtn" style="padding:8px 14px; min-height:42px;">🏫 Rejoindre</button>
+                <div class="acct-head">
+                    <p class="user-info-text" id="userNameDisplay">Joueur</p>
+                    <button type="button" class="acct-btn-logout" id="logoutBtn"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14" />
+                            <path d="M15 16l4-4-4-4M19 12H9" />
+                        </svg> Se déconnecter</button>
                 </div>
-                <button type="button" class="option-button danger" id="logoutBtn"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14" />
-                        <path d="M15 16l4-4-4-4M19 12H9" />
-                    </svg> SE DÉCONNECTER</button>
-                <button type="button" class="option-button" id="logoutAllBtn" style="margin-top:8px;" title="Ferme aussi les sessions « rester connecté » des autres ordinateurs, tablettes et téléphones">📴 Déconnecter tous mes appareils</button>
-                <button type="button" class="option-button" id="exportMyDataBtn" style="margin-top:8px;" title="Télécharge un fichier JSON avec toutes les données de ton compte">📦 Exporter mes données</button>
-                <button type="button" class="option-button danger" id="deleteMyAccountBtn" style="margin-top:8px;" title="Supprime définitivement ton compte et ses données (mot de passe demandé)">🗑️ Supprimer mon compte</button>
-                <p class="login-description-text" style="font-size:.8em;opacity:.8;margin-top:8px;"><a href="legal.php#confidentialite" style="color:inherit;">Politique de confidentialité</a></p>
+
+                <div class="acct-section" id="joinClassBox" style="display:flex;">
+                    <label class="acct-label" for="joinClassCode">Rejoindre une classe</label>
+                    <div class="acct-join-row">
+                        <input type="text" id="joinClassCode" name="class_code" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" class="login-input" placeholder="Code classe (ex. CIEL-4829)" maxlength="24">
+                        <button type="button" class="acct-btn-join" id="joinClassBtn">🏫 Rejoindre</button>
+                    </div>
+                </div>
+
+                <div class="acct-section">
+                    <span class="acct-label">Sécurité &amp; Données (RGPD)</span>
+                    <div class="acct-actions-grid">
+                        <button type="button" class="acct-btn-soft" id="logoutAllBtn" title="Ferme aussi les sessions « rester connecté » des autres ordinateurs, tablettes et téléphones">📴 Déconnecter tous mes appareils</button>
+                        <button type="button" class="acct-btn-soft" id="exportMyDataBtn" title="Télécharge un fichier JSON avec toutes les données de ton compte">📦 Exporter mes données</button>
+                    </div>
+                </div>
+
+                <div class="acct-foot">
+                    <a href="legal.php#confidentialite" class="acct-privacy-link">Politique de confidentialité</a>
+                    <button type="button" class="acct-danger-link" id="deleteMyAccountBtn" title="Supprime définitivement ton compte et ses données (mot de passe demandé)">🗑️ Supprimer mon compte</button>
+                </div>
             </div>
 
             <div class="login-tabs" id="loginTabs">

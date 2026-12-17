@@ -2584,9 +2584,19 @@
         const defBright = siteCfg.defaultBtnBrightness != null ? siteCfg.defaultBtnBrightness : 80;
 
         return `
+            <nav class="adm-jump-bar" aria-label="Accès rapide aux réglages">
+                <span class="adm-jump-label">Aller à :</span>
+                <a class="adm-jump-chip" href="#admSecGeneral">⚙️ Général</a>
+                <a class="adm-jump-chip" href="#admSecAi">🤖 Pool IA</a>
+                <a class="adm-jump-chip" href="#admSecBackup">🗄️ Import / Export</a>
+                <a class="adm-jump-chip" href="#admSecPin">🔑 Verrouillage &amp; PIN</a>
+                <a class="adm-jump-chip is-highlight" href="#admTotpRoot">📱 Double auth (2FA)</a>
+                <a class="adm-jump-chip" href="#admSecDanger">☢️ Zone sensible</a>
+            </nav>
+
             ${renderSiteGateCard()}
 
-            <div class="adm-card">
+            <div class="adm-card" id="admSecGeneral">
                 <div class="adm-toolbar">
                     <h2 style="margin:0;">${ico('settings', 18, 'gold')} Configuration Générale &amp; Pilotage Intégral de l'Interface Client</h2>
                     <span class="adm-badge adm-badge-system">v1.30.0</span>
@@ -2887,7 +2897,7 @@
 
             ${window.EduAdminTeacherPolicy ? window.EduAdminTeacherPolicy.renderShell() : ''}
 
-            <div class="adm-card">
+            <div class="adm-card" id="admSecAi">
                 <div class="adm-toolbar">
                     <h2 style="margin:0;">🤖 Pool Multi-IA, Mode Adaptatif &amp; Personas Locales</h2>
                     <span class="adm-badge adm-badge-type">${(aiCfg.providers || []).filter(p => p.enabled !== false).length} API + ${localPersonas.filter(p => p.enabled !== false).length} personas</span>
@@ -3081,7 +3091,7 @@
                 </div>
             </div>
 
-            <div class="adm-card">
+            <div class="adm-card" id="admSecBackup">
                 <h2>🗄️ Sauvegarde &amp; Restauration Intégrale du Site</h2>
                 <p class="adm-hint">Exportez l'intégralité des données du site (niveaux scolaires, matières, leçons manuelles, boutique, succès, récompenses économiques, crédits, configuration du site et IA) en un seul fichier JSON universel.</p>
                 <div class="adm-toolbar">
@@ -3095,41 +3105,50 @@
                 </div>
             </div>
 
-            <div class="adm-card" style="border-color: rgba(56,189,248,0.35);">
-                <h2>${ico('shield', 18, 'gold')} Sécurité d'accès du panneau &amp; Journal d'audit</h2>
-                <p class="adm-hint">Les joueurs, enseignants et administrateurs restent connectés au jeu (<b>session persistante de ${siteCfg.sessionDurationDays ?? 30} jours</b>, réglable ci-dessus). <b>Seul le panneau d'administration</b> se verrouille automatiquement après le délai d'inactivité choisi ci-dessous, sans jamais déconnecter votre compte du jeu.</p>
+            <div class="adm-card" id="admSecPin" style="border-color: rgba(200,168,75,0.32);">
+                <h2>${ico('shield', 18, 'gold')} Verrouillage &amp; Code PIN du panneau</h2>
+                <p class="adm-hint">Session jeu persistante de <b>${siteCfg.sessionDurationDays ?? 30} jours</b>. Seul le panneau d'administration se verrouille après inactivité, sans vous déconnecter du jeu.</p>
                 ${(() => {
                 const secCfg = (typeof DB !== 'undefined' && DB.getAdminSecurityConfig)
                     ? DB.getAdminSecurityConfig()
                     : { pinEnabled: false, inactivityMinutes: 15 };
                 const audit = (typeof DB !== 'undefined' && DB.getAdminAuditLog) ? DB.getAdminAuditLog().slice(0, 12) : [];
                 return `
-                        <div class="adm-grid-2" style="margin-top:12px;">
-                            <div class="adm-field">
-                                <label>Verrouillage automatique du panneau admin après inactivité (1–240 min)</label>
+                        <div class="adm-sec-grid">
+                            <div class="adm-sec-box">
+                                <div class="adm-sec-box-head">
+                                    <h3 class="adm-sec-box-title">⏱️ Délai d'inactivité</h3>
+                                    <span class="adm-pill-status is-on">${secCfg.inactivityMinutes} min</span>
+                                </div>
+                                <p class="adm-hint" style="margin:0;">Verrouille automatiquement ce panneau après 1 à 240 min sans action.</p>
                                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                    <input class="adm-input" type="number" id="admSecTimeout" min="1" max="240" value="${secCfg.inactivityMinutes}" style="width:110px;">
+                                    <input class="adm-input" type="number" id="admSecTimeout" min="1" max="240" value="${secCfg.inactivityMinutes}" style="width:96px;">
                                     <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveAdminTimeout()">Appliquer</button>
                                 </div>
-                                <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;">
+                                <div style="display:flex; gap:5px; flex-wrap:wrap;">
                                     ${[5, 10, 15, 30, 60, 120].map(m => `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;${secCfg.inactivityMinutes === m ? ' border-color:var(--gold); color:var(--gold-soft);' : ''}" onclick="document.getElementById('admSecTimeout').value=${m}; ADM.saveAdminTimeout();">${m} min</button>`).join('')}
                                 </div>
                             </div>
-                            <div class="adm-field">
-                                <label>Double vérification par Code PIN (${secCfg.pinEnabled ? '<span style="color:#6bca82;">Actif</span>' : '<span style="color:var(--muted);">Désactivé</span>'})</label>
+                            <div class="adm-sec-box">
+                                <div class="adm-sec-box-head">
+                                    <h3 class="adm-sec-box-title">🔑 Code PIN fixe (optionnel)</h3>
+                                    <span class="adm-pill-status ${secCfg.pinEnabled ? 'is-on' : ''}">${secCfg.pinEnabled ? 'Actif' : 'Désactivé'}</span>
+                                </div>
+                                <p class="adm-hint" style="margin:0;">Code personnel (4+ car.) demandé en plus du mot de passe. Distinct de la <b>2FA par application</b> ci-dessous.</p>
                                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                    <input class="adm-input" type="password" id="admSecPinInput" name="admin_new_pin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="${secCfg.pinEnabled ? 'Nouveau code PIN (4+ car.)' : 'Définir un code PIN (4+ car.)'}" style="flex:1; min-width:150px;">
-                                    <button type="button" class="adm-btn" onclick="ADM.saveAdminPin()">🔐 ${secCfg.pinEnabled ? 'Modifier PIN' : 'Activer PIN'}</button>
+                                    <input class="adm-input" type="password" id="admSecPinInput" name="admin_new_pin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="${secCfg.pinEnabled ? 'Nouveau PIN (4+ car.)' : 'Choisir un PIN (4+ car.)'}" style="flex:1; min-width:140px;">
+                                    <button type="button" class="adm-btn" onclick="ADM.saveAdminPin()">🔐 ${secCfg.pinEnabled ? 'Modifier' : 'Activer'}</button>
                                     ${secCfg.pinEnabled ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.disableAdminPin()">Désactiver</button>` : ''}
                                 </div>
                             </div>
                         </div>
-                        <div style="margin-top:14px;">
-                            <div class="adm-toolbar" style="margin-bottom:6px;">
-                                <span style="font-size:13px; font-weight:700; color:var(--gold-soft);">📜 Derniers événements de sécurité (${audit.length})</span>
-                                ${audit.length ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.clearSecurityAudit()">Vider le journal</button>` : ''}
-                            </div>
-                            <div style="max-height:180px; overflow-y:auto; background:rgba(8,14,28,0.65); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:8px 10px; font-size:12.5px;">
+                        <details class="adm-sec-details">
+                            <summary>
+                                <span>📜 Derniers événements de sécurité (${audit.length})</span>
+                                <span class="adm-hint" style="margin:0;">Cliquer pour afficher</span>
+                            </summary>
+                            ${audit.length ? `<div style="display:flex; justify-content:flex-end; margin:8px 0 6px;"><button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.clearSecurityAudit()">Vider le journal</button></div>` : ''}
+                            <div style="max-height:180px; overflow-y:auto; margin-top:8px; font-size:12.5px;">
                                 ${audit.length ? audit.map(ev => `<div style="padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.05); display:flex; gap:8px; flex-wrap:wrap;">
                                     <span style="color:var(--muted); font-family:monospace;">${esc((ev.ts || '').replace('T', ' ').slice(0, 19))}</span>
                                     <span style="color:var(--cyan); font-weight:700;">[${esc(ev.action)}]</span>
@@ -3137,24 +3156,26 @@
                                     <span style="color:var(--muted); margin-left:auto;">${esc(ev.actor || '')}</span>
                                 </div>`).join('') : '<div class="adm-hint">Aucun événement enregistré pour le moment.</div>'}
                             </div>
-                        </div>
+                        </details>
                     `;
             })()}
             </div>
 
             ${window.EduAdminTotp ? window.EduAdminTotp.renderCard() : ''}
 
-            <div class="adm-card">
+            <div class="adm-card" id="admSecDanger">
                 <h2 style="color:#ffab91;">☢️ Zone sensible &amp; Réinitialisations</h2>
                 <p class="adm-hint">Réinitialisez des modules individuels ou effacez les caches locaux de cet appareil.</p>
                 <div class="adm-toolbar" style="flex-wrap:wrap; gap:8px;">
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.levelsReset()">Niveaux par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.filieresReset()">Filières par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.resetShopItems()">Boutique par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.resetBadgesCatalog()">Succès par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.questsReset()">Quêtes par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.rewardsReset()">Récompenses par défaut</button>
+                </div>
+                <div class="adm-toolbar" style="flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08);">
                     <button type="button" class="adm-btn adm-btn-danger" onclick="ADM.resetAdminConfig()">Réinitialiser TOUT le panneau</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.levelsReset()">Niveaux par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.filieresReset()">Filières par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetShopItems()">Boutique par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetBadgesCatalog()">Succès par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.questsReset()">Quêtes par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.rewardsReset()">Récompenses par défaut</button>
                     <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.resetProgress()">Effacer la progression joueur (appareil)</button>
                 </div>
             </div>`;

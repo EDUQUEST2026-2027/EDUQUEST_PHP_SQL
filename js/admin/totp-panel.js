@@ -59,54 +59,92 @@
     function renderCard() {
         const esc = api().esc;
         const st = state.status;
-        const qr = state.setup && window.EduQrSvg ? window.EduQrSvg.toSvg(state.setup.uri, 2) : '';
+        const rawUri = state.setup ? String(state.setup.uri || '') : '';
+        const compactUri = rawUri.replace(/&algorithm=SHA1(&digits=6)?(&period=30)?/i, '');
+        const minUri = (state.setup && state.setup.secret)
+            ? `otpauth://totp/EduQuest?secret=${encodeURIComponent(state.setup.secret)}&issuer=EduQuest`
+            : '';
+        const qr = (state.setup && window.EduQrSvg)
+            ? (window.EduQrSvg.toSvg(rawUri, 2) || window.EduQrSvg.toSvg(compactUri, 2) || window.EduQrSvg.toSvg(minUri, 2))
+            : '';
         const statusBadge = st
             ? (st.enabled
-                ? '<span style="color:#6bca82; font-weight:700;">Actif</span>'
-                : '<span style="color:var(--muted); font-weight:700;">Désactivé</span>')
-            : '<span style="color:var(--muted);">Chargement…</span>';
+                ? '<span class="adm-pill-status is-on">● Actif</span>'
+                : '<span class="adm-pill-status">○ Désactivé</span>')
+            : '<span class="adm-pill-status">Chargement…</span>';
+        const enabledDate = (st && st.enabledAt)
+            ? ' depuis le ' + esc(new Date(st.enabledAt).toLocaleDateString('fr-FR'))
+            : '';
         return `
-        <div class="adm-card" id="admTotpRoot" style="margin-top:16px; border-color: rgba(56,189,248,0.35);">
-            <div class="adm-toolbar">
-                <h3 style="margin:0;">📱 Double authentification des administrateurs (TOTP) — ${statusBadge}</h3>
+        <div class="adm-card" id="admTotpRoot" style="margin-top:16px; border-color: rgba(56,189,248,0.42);">
+            <div class="adm-toolbar" style="gap:10px; flex-wrap:wrap;">
+                <h2 style="margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <span>📱 Double authentification (2FA · TOTP)</span>
+                    ${statusBadge}
+                </h2>
                 <button type="button" class="adm-btn adm-btn-ghost adm-right" data-totp-act="status" ${state.busy ? 'disabled' : ''}>↻ Actualiser</button>
             </div>
-            <p class="adm-hint">
-                Option par compte, en plus du mot de passe et du PIN : un code à 6 chiffres donné par une application
-                (Google Authenticator, Aegis, FreeOTP…). Une fois activée, le panneau ne s'ouvre plus qu'avec ce code.
+            <p class="adm-hint" style="margin-top:6px;">
+                Protégez votre compte admin avec un <b>code temporaire à 6 chiffres</b> (Google Authenticator, Microsoft Authenticator, Aegis, FreeOTP…).
             </p>
             ${st ? `
-                <div class="adm-note ${st.enabled ? 'ok' : ''}">Votre compte : ${st.enabled ? '<b>TOTP activé</b>' + (st.enabledAt ? ' depuis le ' + esc(new Date(st.enabledAt).toLocaleDateString('fr-FR')) : '') : '<b>TOTP désactivé</b>'}.</div>
-                ${st.enabled ? `
-                    <div class="adm-toolbar" style="margin-top:10px; gap:8px; flex-wrap:wrap;">
-                        <input class="adm-input" type="text" id="admTotpOff" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="Code à 6 chiffres actuel" style="flex:1 1 160px; max-width:240px;">
-                        <button type="button" class="adm-btn adm-btn-danger" data-totp-act="disable" ${state.busy ? 'disabled' : ''}>🔓 Désactiver le TOTP</button>
-                    </div>` : `
-                    <div class="adm-toolbar" style="margin-top:10px; gap:8px; flex-wrap:wrap;">
-                        ${state.setup
-                            ? `<button type="button" class="adm-btn adm-btn-ghost" data-totp-act="cancel" ${state.busy ? 'disabled' : ''}>Annuler la configuration</button>`
-                            : `<button type="button" class="adm-btn adm-btn-ok" data-totp-act="setup" ${state.busy ? 'disabled' : ''}>📱 Activer le TOTP sur mon compte</button>`}
-                    </div>`}
+                <div class="adm-totp-callout ${st.enabled ? 'is-on' : ''}">
+                    <div style="min-width:0;">
+                        <div style="font-weight:700; color:${st.enabled ? '#6bca82' : 'var(--ink)'};">
+                            ${st.enabled ? '✓ Double authentification active sur votre compte' + enabledDate : 'Double authentification non activée sur votre compte'}
+                        </div>
+                        <div class="adm-hint" style="margin:2px 0 0;">
+                            ${st.enabled
+                                ? 'Un code à 6 chiffres est demandé à chaque ouverture du panneau.'
+                                : 'Cliquez sur le bouton pour générer votre QR Code de liaison.'}
+                        </div>
+                    </div>
+                    ${st.enabled ? `
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                            <input class="adm-input" type="text" id="admTotpOff" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="Code à 6 chiffres" style="width:165px;">
+                            <button type="button" class="adm-btn adm-btn-danger" data-totp-act="disable" ${state.busy ? 'disabled' : ''}>🔓 Désactiver la 2FA</button>
+                        </div>` : `
+                        <div>
+                            ${state.setup
+                                ? `<button type="button" class="adm-btn adm-btn-ghost" data-totp-act="cancel" ${state.busy ? 'disabled' : ''}>Annuler</button>`
+                                : `<button type="button" class="adm-btn adm-btn-ok" data-totp-act="setup" ${state.busy ? 'disabled' : ''}>📱 Activer la 2FA (QR Code)</button>`}
+                        </div>`}
+                </div>
                 ${state.setup ? `
-                    <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin-top:12px;">
-                        ${qr ? `<div style="width:180px; height:180px; max-width:100%; flex:0 0 auto; background:#fff; padding:6px; border-radius:8px; box-sizing:border-box;">${qr}</div>` : ''}
-                        <div style="flex:1 1 220px; min-width:0;">
-                            <p class="adm-hint">1. Scannez le QR code, ou saisissez la clé : <code style="word-break:break-all;">${esc(state.setup.secret.replace(/(.{4})/g, '$1 ').trim())}</code></p>
-                            <p class="adm-hint">2. Entrez le code affiché par l'application pour confirmer :</p>
-                            <div class="adm-toolbar" style="gap:8px; flex-wrap:wrap;">
-                                <input class="adm-input" type="text" id="admTotpCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="6 chiffres" style="flex:1 1 140px; max-width:200px;">
-                                <button type="button" class="adm-btn adm-btn-ok" data-totp-act="enable" ${state.busy ? 'disabled' : ''}>✔ Confirmer l'activation</button>
+                    <div class="adm-totp-setup">
+                        ${qr ? `<div class="adm-totp-qr">${qr}</div>` : ''}
+                        <div class="adm-totp-steps">
+                            <div class="adm-totp-step">
+                                <span class="adm-totp-step-num">1</span>
+                                <div>
+                                    <div style="font-weight:700;">Scannez le QR code dans votre application</div>
+                                    <div class="adm-hint" style="margin:2px 0 0;">Ou saisissez manuellement cette clé secrète :</div>
+                                    <code class="adm-totp-key">${esc(state.setup.secret.replace(/(.{4})/g, '$1 ').trim())}</code>
+                                </div>
+                            </div>
+                            <div class="adm-totp-step">
+                                <span class="adm-totp-step-num">2</span>
+                                <div style="flex:1; min-width:0;">
+                                    <div style="font-weight:700;">Confirmez avec le code à 6 chiffres affiché</div>
+                                    <div class="adm-toolbar" style="gap:8px; flex-wrap:wrap; margin-top:6px;">
+                                        <input class="adm-input" type="text" id="admTotpCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="000 000" style="width:140px; text-align:center; letter-spacing:2px; font-weight:700;">
+                                        <button type="button" class="adm-btn adm-btn-ok" data-totp-act="enable" ${state.busy ? 'disabled' : ''}>✔ Confirmer et activer</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>` : ''}
-                <details style="margin-top:12px;">
-                    <summary>Administrateurs (${esc((st.admins || []).length)})</summary>
-                    <ul style="padding-left:18px; margin:8px 0;">${(st.admins || []).map(a => `<li style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:6px;"><span>${esc(a.username)} — ${a.totp ? '📱 activée' : 'non activée'}</span>
-                        ${a.totp ? `<button type="button" class="adm-btn adm-btn-ghost" data-totp-reset="${esc(a.email)}" ${state.busy ? 'disabled' : ''}>Réinitialiser</button>` : ''}</li>`).join('')}</ul>
-                    <input class="adm-input" type="password" id="admTotpPw" autocomplete="current-password" placeholder="Votre mot de passe (pour réinitialiser un autre admin)" style="width:100%; max-width:380px; margin-top:8px;">
+                <details class="adm-sec-details">
+                    <summary>
+                        <span>👥 Statut 2FA des administrateurs (${esc((st.admins || []).length)})</span>
+                        <span class="adm-hint" style="margin:0;">Réinitialisation en cas de perte</span>
+                    </summary>
+                    <ul style="padding-left:18px; margin:10px 0 8px;">${(st.admins || []).map(a => `<li style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:6px;"><span><b>${esc(a.username)}</b></span> <span class="adm-pill-status ${a.totp ? 'is-on' : ''}">${a.totp ? '2FA active' : 'Inactive'}</span>
+                        ${a.totp ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 10px; font-size:0.8rem;" data-totp-reset="${esc(a.email)}" ${state.busy ? 'disabled' : ''}>Réinitialiser</button>` : ''}</li>`).join('')}</ul>
+                    <input class="adm-input" type="password" id="admTotpPw" autocomplete="current-password" placeholder="Votre mot de passe (requis pour réinitialiser un autre admin)" style="width:100%; max-width:420px; margin-top:4px;">
                 </details>` : `
                 <div class="adm-toolbar" style="margin-top:10px;">
-                    <button type="button" class="adm-btn adm-btn-ok" data-totp-act="status" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Chargement…' : '📱 Charger l\'état du TOTP'}</button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-totp-act="status" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Chargement…' : '📱 Charger l\'état de la 2FA'}</button>
                 </div>`}
         </div>`;
     }

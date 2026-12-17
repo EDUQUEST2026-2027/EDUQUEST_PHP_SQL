@@ -44,6 +44,9 @@ body {
 .eq-icon--cyan { color: var(--cyan); }
 
 /* ================= BARRE SUPÉRIEURE ================= */
+.prf-burger {
+    display: none;
+}
 .prf-top {
     position: sticky;
     top: 0;
@@ -614,4 +617,208 @@ body {
     .prf-project-code { background: #f3f4f6 !important; color: #111827 !important; border-color: #111827 !important; }
     .prf-qr-box { border: 1px solid #111827; }
     #prfProjClose { display: none !important; }
+}
+
+/* ==========================================================================
+   POLISH GLOBAL DE LISIBILITÉ & DESIGN UNIFIÉ — ESPACE ENSEIGNANT (Astral & Or)
+   ========================================================================== */
+:root {
+    --muted: #b4c3eb;
+}
+html, body {
+    overflow-x: clip;
+    max-width: 100%;
+}
+body {
+    line-height: 1.5;
+}
+.prf-top {
+    width: 100%;
+    max-width: 100vw;
+    padding: 14px 26px;
+    flex-wrap: wrap;
+    background: rgba(10, 16, 40, 0.88);
+    border-bottom: 1px solid rgba(214, 180, 92, 0.25);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.32);
+}
+.prf-brand {
+    min-width: 0;
+}
+.prf-top-right {
+    max-width: 100%;
+    flex-wrap: wrap;
+}
+.prf-root {
+    padding: 24px 26px 64px;
+}
+.prf-layout {
+    grid-template-columns: 264px minmax(0, 1fr);
+    gap: 24px;
+}
+.prf-sidebar {
+    top: 86px;
+    padding: 16px;
+    border-radius: 16px;
+    background: rgba(12, 19, 46, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(154, 167, 216, 0.22);
+    border-top-color: rgba(95, 212, 230, 0.38);
+}
+.prf-user-box {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(95, 212, 230, 0.12), rgba(214, 180, 92, 0.08));
+    border-color: rgba(95, 212, 230, 0.28);
+    margin-bottom: 14px;
+}
+.prf-nav {
+    gap: 6px;
+}
+.prf-nav-btn {
+    padding: 10px 13px;
+    border-radius: 11px;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.prf-nav-btn:hover {
+    background: rgba(154, 167, 216, 0.12);
+    color: #fff;
+}
+.prf-nav-btn.is-active {
+    background: linear-gradient(135deg, rgba(95, 212, 230, 0.2), rgba(214, 180, 92, 0.14));
+    border-color: rgba(95, 212, 230, 0.5);
+    box-shadow: inset 3px 0 0 var(--cyan);
+}
+.prf-content {
+    gap: 20px;
+}
+.prf-hero {
+    padding: 24px 26px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(20, 34, 78, 0.94), rgba(12, 20, 48, 0.94));
+    border: 1px solid rgba(95, 212, 230, 0.34);
+    border-top-color: rgba(243, 220, 153, 0.35);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+}
+.prf-card {
+    min-width: 0;
+    max-width: 100%;
+    background: rgba(14, 22, 52, 0.86);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(154, 167, 216, 0.22);
+    border-top-color: rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 22px 24px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+}
+.prf-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.prf-card-gold {
+    border-color: rgba(214, 180, 92, 0.42);
+}
+.prf-toolbar {
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid rgba(145, 173, 255, 0.14);
+}
+.prf-kpis {
+    gap: 14px;
+}
+.prf-kpi {
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: linear-gradient(160deg, rgba(16, 26, 62, 0.85), rgba(10, 16, 40, 0.85));
+    border: 1px solid rgba(154, 167, 216, 0.22);
+    transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.prf-kpi:hover {
+    transform: translateY(-2px);
+    border-color: rgba(214, 180, 92, 0.45);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+.prf-kpi b {
+    font-family: 'Cinzel', serif;
+    font-size: 1.65rem;
+    font-variant-numeric: tabular-nums;
+}
+.prf-class-grid {
+    gap: 16px;
+}
+.prf-class-card {
+    padding: 18px 20px;
+    border-radius: 15px;
+    background: linear-gradient(165deg, rgba(16, 26, 62, 0.9), rgba(10, 17, 42, 0.9));
+    border: 1px solid rgba(154, 167, 216, 0.22);
+    border-top-color: rgba(255, 255, 255, 0.14);
+    transition: border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+.prf-class-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(95, 212, 230, 0.5);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+.prf-btn {
+    border-radius: 10px;
+    padding: 8px 14px;
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.prf-btn-sm {
+    padding: 5px 10px;
+    font-size: 0.84rem;
+    border-radius: 8px;
+}
+.prf-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+.prf-field label {
+    color: #dbe4ff;
+    font-size: 0.88rem;
+}
+.prf-input, .prf-select, .prf-textarea {
+    background: rgba(7, 12, 28, 0.84);
+    border-color: rgba(154, 167, 216, 0.26);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.prf-input:focus, .prf-select:focus, .prf-textarea:focus {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 3px rgba(95, 212, 230, 0.2);
+    background: rgba(7, 12, 28, 0.96);
+}
+.prf-table th, .prf-table td {
+    padding: 9px 10px;
+    font-size: 0.9rem;
+}
+.prf-table tbody tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.018);
+}
+.prf-table tbody tr:hover {
+    background: rgba(95, 212, 230, 0.08);
+}
+.prf-subtab {
+    border-radius: 999px;
+    padding: 7px 14px;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.prf-subtab:hover {
+    color: #fff;
+    border-color: rgba(95, 212, 230, 0.35);
+}
+.prf-drawer {
+    padding: 24px 26px 40px;
+    gap: 16px;
+}
+@media (max-width: 900px) {
+    .prf-burger {
+    display: none;
+}
+.prf-top { padding: 10px 14px; gap: 8px; }
+    .prf-top-right { gap: 6px; }
+    .prf-top-right .prf-btn { padding: 6px 10px; font-size: 0.84rem; }
+    .prf-root { padding: 14px 14px 48px; }
+    .prf-card { padding: 16px; }
+    .prf-hero { padding: 18px 16px; }
 }

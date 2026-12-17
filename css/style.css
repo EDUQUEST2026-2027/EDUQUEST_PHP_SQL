@@ -822,33 +822,185 @@
     color: rgba(255, 255, 255, 0.8);
 }
 
-/* --- Panneau d'Information (quand l'utilisateur est connecté) --- */
+/* --- Panneau d'Information (quand l'utilisateur est connecté — version légère & structurée) --- */
 .user-info-panel {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 16px;
-    padding: 14px 20px;
-    background: rgba(255, 215, 0, 0.08);
-    border: 1px solid rgba(255, 215, 0, 0.25);
-    border-radius: 14px;
+    align-items: stretch;
+    gap: 14px;
+    margin-bottom: 14px;
+    padding: 18px 20px;
+    background: rgba(12, 20, 44, 0.72);
+    border: 1px solid rgba(200, 168, 75, 0.28);
+    border-radius: 16px;
     width: 100%;
     box-sizing: border-box;
-    animation: fadeIn 0.4s ease-in;
-    /* Apparition douce par JS */
+    animation: fadeIn 0.35s ease;
 }
 
-.user-info-panel > .option-button {
-    width: 100%;
+.acct-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .user-info-text {
-    font-size: 1rem;
+    font-size: 1.08rem;
     font-weight: 700;
-    color: #ffd700;
+    color: #f3dc99;
     margin: 0;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
+}
+
+.acct-btn-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(239, 83, 80, 0.48);
+    background: rgba(160, 44, 44, 0.26);
+    color: #ffd6d6;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.acct-btn-logout:hover {
+    background: rgba(190, 50, 50, 0.45);
+    border-color: rgba(255, 120, 120, 0.7);
+    transform: translateY(-1px);
+}
+
+.acct-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.acct-label {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(180, 196, 236, 0.8);
+}
+
+.acct-join-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    flex-wrap: wrap;
+}
+.acct-join-row .login-input {
+    flex: 1 1 160px;
+    margin: 0;
+    padding: 9px 12px;
+    min-height: 40px;
+    text-transform: uppercase;
+    font-size: 0.92rem;
+}
+
+.acct-btn-join {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 16px;
+    min-height: 40px;
+    border-radius: 10px;
+    border: 1px solid rgba(200, 168, 75, 0.55);
+    background: linear-gradient(145deg, rgba(200, 168, 75, 0.28), rgba(200, 168, 75, 0.12));
+    color: #fff6dc;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.94rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.acct-btn-join:hover {
+    background: linear-gradient(145deg, rgba(200, 168, 75, 0.42), rgba(200, 168, 75, 0.22));
+    border-color: #f3dc99;
+    transform: translateY(-1px);
+}
+
+.acct-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.acct-btn-soft {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(154, 167, 216, 0.25);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e6ecff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.acct-btn-soft:hover {
+    background: rgba(95, 212, 230, 0.12);
+    border-color: rgba(95, 212, 230, 0.45);
+    color: #fff;
+}
+
+.acct-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.84rem;
+}
+
+.acct-privacy-link {
+    color: rgba(180, 196, 236, 0.85);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.acct-privacy-link:hover {
+    color: #5fd4e6;
+}
+
+.acct-danger-link {
+    background: transparent;
+    border: 1px solid rgba(239, 83, 80, 0.35);
+    color: #ff9c9c;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.acct-danger-link:hover {
+    background: rgba(239, 83, 80, 0.16);
+    border-color: rgba(239, 83, 80, 0.65);
+    color: #ffd6d6;
+}
+
+@media (max-width: 520px) {
+    .acct-actions-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* --- Responsive hauteur réduite (Login) --- */
@@ -7804,4 +7956,65 @@ button.dash-skills-mini-item:hover {
     color: #fca5a5;
     border-color: rgba(239, 68, 68, 0.45);
     background: rgba(239, 68, 68, 0.1);
+}
+
+/* ==========================================================================
+   POLISH UX : MODALES QUIZ COMPACTES (ANTI-COUPURE), BOUTON CODE CLASSE & OPTIONS
+   ========================================================================== */
+#dashJoinClassBtn {
+    flex: 0 0 auto !important;
+    width: fit-content !important;
+    max-width: fit-content !important;
+    justify-self: start;
+    align-self: center;
+    white-space: nowrap;
+    padding: 7px 14px;
+}
+
+#level-modal .modal,
+.dash-modal {
+    padding: 20px 26px;
+    max-height: calc(100dvh - 28px);
+}
+#level-modal .modal h2 {
+    font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+    margin-bottom: 6px;
+}
+#level-modal .modal .modal-subtitle {
+    margin-bottom: 12px;
+    line-height: 1.45;
+}
+#level-modal .quiz-meta-strip {
+    margin-bottom: 8px;
+}
+#level-modal #map-chrono-bar-container,
+#level-modal #map-combo-bar-container {
+    margin-bottom: 8px;
+}
+.modal-quiz-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.modal-quiz-footer .dash-modal-actions {
+    margin-top: 0;
+    margin-left: auto;
+}
+.modal-quiz-footer .dash-quiz-report-btn {
+    margin-top: 0;
+}
+
+/* Barre d'actions sticky en bas de la modale Options (Sauvegarder / Fermer toujours visibles) */
+.options-container .options-buttons {
+    position: sticky;
+    bottom: -28px;
+    margin-top: 18px;
+    padding: 12px 0 4px;
+    background: linear-gradient(180deg, rgba(8, 14, 24, 0) 0%, rgba(8, 14, 24, 0.96) 28%, rgba(8, 14, 24, 0.98) 100%);
+    z-index: 4;
 }
