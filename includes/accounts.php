@@ -37,6 +37,21 @@ function eq_min_password_length(): int
     return EQ_PASSWORD_DEFAULT_MIN_LEN;
 }
 
+/**
+ * Mot de passe temporaire généré (« Eq » + caractères non ambigus + 2 chiffres) d'au moins
+ * max(12, minPasswordLength) caractères, pour rester conforme au réglage admin de longueur minimale.
+ */
+function eq_generate_temp_password(): string
+{
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    $total = max(12, eq_min_password_length());
+    $temp = 'Eq';
+    for ($i = 0; $i < $total - 4; $i++) {
+        $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+    }
+    return $temp . (string)random_int(10, 99);
+}
+
 /** Vrai si le mot de passe figure dans la liste intégrée des mots de passe courants (insensible à la casse). */
 function eq_password_is_common(string $password): bool
 {

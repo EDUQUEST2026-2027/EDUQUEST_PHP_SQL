@@ -832,16 +832,16 @@ test('Mot de passe temporaire : expiration réglable par l\'admin, connexion ref
     const { client: prof } = await login('ci-prof1@example.test');
     const cls = await prof.call('classes', { action: 'create', nom: `CI ttl ${uniq}` });
     const email = `ci-ttl-${uniq}@example.test`;
-    await setSiteConfig(admin, { tempPasswordTtlHours: 5 });
+    await setSiteConfig(admin, { initialPasswordTtlDays: 1 });
     let st;
     try {
         st = await prof.call('teacher', { action: 'create_student', classeId: cls.json.id, username: `CiTtl${uniq}`, email });
     } finally {
-        await setSiteConfig(admin, { tempPasswordTtlHours: 72 });
+        await setSiteConfig(admin, { initialPasswordTtlDays: 30 });
     }
     assert.equal(st.status, 200, st.text);
     const left = tempPasswordExpiry('show', email).secondsLeft;
-    assert.ok(left > 5 * 3600 - 120 && left <= 5 * 3600 + 5, `expiration à 5 h attendue (reste ${left} s)`);
+    assert.ok(left > 24 * 3600 - 120 && left <= 24 * 3600 + 5, `expiration à 1 jour attendue (reste ${left} s)`);
 
     // Avant expiration : connexion acceptée (changement obligatoire)
     const before = await login(email, st.json.tempPassword);
@@ -1367,15 +1367,22 @@ test('Plafond journalier d\'XP et de pièces, réglable en admin ; matière ou c
 
     // Progression : matière ou classe inconnue rejetée, connue acceptée
     const prog = (matiere, niveau) => stu2.client.call('sync', { changes: { [`eduquest_prog_${sc2}_${matiere}_${niveau}`]: JSON.stringify({ levels: { 1: { unlocked: true, stars: 1 } } }) } });
-    const unknown = await prog('zzmatiereinconnue', '6eme');
-    assert.deepEqual(unknown.json.applied, [], unknown.text);
-    assert.equal(unknown.json.ignored.length, 1, 'matière inconnue rejetée');
+    // B1 : le client construit la clé avec le LIBELLÉ en minuscules (js/db.js _progressKey) : jamais refusé
+    for (const label of ['mathématiques', 'français', 'histoire-géographie', "sciences de l'ingénieur", 'arts & musique', 'ses (économie)', 'maths']) {
+        const ok = await prog(label, '3eme');
+        assert.equal(ok.json.applied.length, 1, 'libellé légitime accepté : ' + label + ' ' + ok.text);
+    }
+    for (const bad of ['x'.repeat(500), '<script>alert(1)</script>', 'a"b']) {
+        const unknown = await prog(bad, '6eme');
+        assert.deepEqual(unknown.json.applied, [], 'clé invalide rejetée');
+        assert.equal(unknown.json.ignored.length, 1, 'clé invalide ignorée');
+    }
     const unknownLevel = await prog('maths', 'zzclasse');
     assert.deepEqual(unknownLevel.json.applied, [], 'classe inconnue rejetée');
     const known = await prog('maths', '6eme');
     assert.equal(known.json.applied.length, 1, known.text);
     const stored = (await admin.call('members', { action: 'get_game_data', email: stu2.email })).json.gameData.progressBySubject;
-    assert.ok(!JSON.stringify(stored).includes('zzmatiereinconnue'));
+    assert.ok(!JSON.stringify(stored).includes('<script>'));
 });
 
 test('Inscription : message neutre pour un e-mail déjà utilisé, quota réglable (V-15, V-25)', { skip }, async () => {
@@ -1506,4 +1513,130 @@ test('Un visiteur ou un élève n\'apprend rien sur les administrateurs (V-34) ;
     // Le serveur de test (127.0.0.1) n'est jamais redirigé vers HTTPS
     const home = await new Client().get('/index.php');
     assert.equal(home.status, 200);
+});
+
+// ---------------------------------------------------------------------------
+// Contre-audit phase 2 : I2 (déblocage depuis une IP tronquée), I3, I5, I7, I8, M5
+// ---------------------------------------------------------------------------
+
+test('Débloquer une IP depuis une ligne de journal tronquée lève bien le verrou (I2)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const stu = await adminCreated('i2'); // avant le blocage : la création connecte aussi l'admin
+    await setSiteConfig(admin, { loginMaxPerIp: 30, logTruncateIp: true });
+    try {
+        // 30 échecs sur 30 e-mails différents : verrou par IP (et non par couple e-mail+IP)
+        for (let i = 0; i < 30; i++) {
+            const r = await new Client().call('auth', { action: 'login', email: `ci-i2-${uniq}-${i}@example.test`, password: 'mauvais-mot-de-passe-9' });
+            assert.ok([401, 429].includes(r.status), r.text);
+        }
+        const blocked = await new Client().call('auth', { action: 'login', email: stu.email, password: PASSWORD });
+        assert.equal(blocked.status, 429, 'IP bloquée par le plafond par IP');
+
+        const list = await admin.call('logs', { action: 'list_auth', limit: 20, filters: { evenement: 'rate_limit' } });
+        const row = list.json.items.find(r => r.cle_compteur);
+        assert.ok(row, 'la ligne de journal porte la clé du compteur');
+        assert.match(row.cle_compteur, /^[0-9a-f]{40}$/);
+        assert.equal(row.ip, '127.0.0.0', 'IP du journal tronquée');
+        // Ancien comportement (sans clé, IP tronquée) : rien à lever
+        assert.equal((await admin.call('logs', { action: 'unblock', ip: row.ip })).json.cleared, 0);
+        // Avec la clé de la ligne : verrou levé
+        const un = await admin.call('logs', { action: 'unblock', ip: row.ip, counterKey: row.cle_compteur });
+        assert.equal(un.status, 200, un.text);
+        assert.ok(un.json.cleared > 0, 'cleared > 0 : ' + un.text);
+        const ok = await new Client().call('auth', { action: 'login', email: stu.email, password: PASSWORD });
+        assert.equal(ok.status, 200, 'connexion de nouveau possible : ' + ok.text);
+    } finally {
+        await admin.call('logs', { action: 'unblock', ip: '127.0.0.1' });
+        await setSiteConfig(admin, { loginMaxPerIp: 100 });
+    }
+});
+
+test('Ajout par l\'admin dans la classe d\'un enseignant : l\'enseignant ne peut pas réinitialiser le mot de passe (I3)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const { client: prof } = await login('ci-prof1@example.test');
+    const stu = await adminCreated('i3');
+    const cls = await prof.call('classes', { action: 'create', nom: `CI i3 ${uniq}`, niveauDefaut: '4eme' });
+    const classeId = cls.json.id;
+    const add = await admin.call('classes', { action: 'add_member', classeId, email: stu.email });
+    assert.equal(add.status, 200, add.text);
+    const denied = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId: stu.id });
+    assert.equal(denied.status, 403, 'add_member admin : ' + denied.text);
+    // Même chose par lot
+    const stu2 = await adminCreated('i3b');
+    const batch = await admin.call('classes', { action: 'add_members_batch', classeId, emails: stu2.email });
+    assert.equal(batch.status, 200, batch.text);
+    const denied2 = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId: stu2.id });
+    assert.equal(denied2.status, 403, 'add_members_batch admin : ' + denied2.text);
+});
+
+test('Compte créé par l\'enseignant : mot de passe initial valable 30 jours par défaut, réglable ; mot de passe généré assez long (I5, M5)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const { client: prof } = await login('ci-prof1@example.test');
+    const cls = await prof.call('classes', { action: 'create', nom: `CI i5 ${uniq}` });
+    const email = `ci-i5-${uniq}@example.test`;
+    const st = await prof.call('teacher', { action: 'create_student', classeId: cls.json.id, username: `CiI5${uniq}`, email });
+    assert.equal(st.status, 200, st.text);
+    const left = tempPasswordExpiry('show', email).secondsLeft;
+    assert.ok(left > 30 * 86400 - 300 && left <= 30 * 86400 + 5, `30 jours attendus (reste ${left} s)`);
+    assert.ok(st.json.tempPassword.length >= 12);
+    // Réglage : 7 jours ; borne serveur 1..365
+    await setSiteConfig(admin, { initialPasswordTtlDays: 7 });
+    try {
+        const email2 = `ci-i5b-${uniq}@example.test`;
+        const st2 = await prof.call('teacher', { action: 'create_student', classeId: cls.json.id, username: `CiI5b${uniq}`, email: email2 });
+        const left2 = tempPasswordExpiry('show', email2).secondsLeft;
+        assert.ok(left2 > 7 * 86400 - 300 && left2 <= 7 * 86400 + 5, `7 jours attendus (reste ${left2} s)`);
+        assert.equal(st2.status, 200, st2.text);
+        // M5 : minPasswordLength élevé : le mot de passe généré reste accepté et assez long
+        await setSiteConfig(admin, { minPasswordLength: 20 });
+        const email3 = `ci-m5-${uniq}@example.test`;
+        const st3 = await prof.call('teacher', { action: 'create_student', classeId: cls.json.id, username: `CiM5${uniq}`, email: email3 });
+        assert.equal(st3.status, 200, st3.text);
+        assert.ok(st3.json.tempPassword.length >= 20, 'longueur >= minPasswordLength');
+        const reset = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId: st3.json.student.id });
+        assert.equal(reset.status, 200, reset.text);
+        assert.ok(reset.json.tempPassword.length >= 20);
+    } finally {
+        await setSiteConfig(admin, { initialPasswordTtlDays: 30, minPasswordLength: 8 });
+    }
+    // Réinitialisation (délai court) inchangée : tempPasswordTtlHours
+    const reset = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId: st.json.student.id });
+    assert.equal(reset.status, 200, reset.text);
+    assert.ok(tempPasswordExpiry('show', email).secondsLeft <= 72 * 3600 + 5, 'réinitialisation : 72 h');
+});
+
+test('Rester connecté : prolongation glissante à chaque usage, plafond absolu depuis la connexion (I7)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const stu = await adminCreatedStudent('slide');
+    // Jeton créé il y a 20 jours, expirant dans 1 h : l'usage le prolonge de sessionDurationDays (30 j)
+    lot67Helper('tokenage', stu.email, '20');
+    const r1 = await restoreWith(stu.client.cookies.get(REM));
+    assert.equal(r1.user && r1.user.email, stu.email, 'jeton encore valide');
+    const info = lot67Helper('tokeninfo', stu.email);
+    const slide = info.expireLe - info.now;
+    assert.ok(slide > 29 * 86400 && slide <= 30 * 86400 + 5, `échéance glissante ~30 j (reste ${slide} s)`);
+    // Plafond absolu : connexion d'origine à plus de 365 j : refusée même avec une échéance glissante future
+    lot67Helper('tokenage', stu.email, '366');
+    const old = await restoreWith(r1.client.cookies.get(REM));
+    assert.equal(old.user, null, 'plafond absolu de 365 jours dépassé');
+    // Réglage : plafond ramené à 30 jours (borne basse), connexion de 40 jours : refusée
+    const stu2 = await adminCreatedStudent('slide2');
+    await setSiteConfig(admin, { sessionAbsoluteMaxDays: 30 });
+    try {
+        lot67Helper('tokenage', stu2.email, '40');
+        assert.equal((await restoreWith(stu2.client.cookies.get(REM))).user, null);
+    } finally {
+        await setSiteConfig(admin, { sessionAbsoluteMaxDays: 365 });
+    }
+});
+
+test('Export « mes données » : seulement les journaux liés au compte (I8)', { skip }, async () => {
+    const stu = await adminCreatedStudent('i8');
+    // Quelqu\'un d\'autre tente ce compte avec un mauvais mot de passe : ligne avec email_tente seulement
+    await new Client().call('auth', { action: 'login', email: stu.email, password: 'mauvais-mot-de-passe-9' });
+    const exp = await stu.client.call('auth', { action: 'export_my_data' });
+    assert.equal(exp.status, 200, exp.text.slice(0, 200));
+    const logs = exp.json.data.journauxConnexion;
+    assert.ok(logs.length > 0, 'ses propres connexions figurent');
+    assert.ok(!logs.some(l => l.raison === 'bad_password'), 'la tentative d\'un tiers n\'est pas exportée');
 });

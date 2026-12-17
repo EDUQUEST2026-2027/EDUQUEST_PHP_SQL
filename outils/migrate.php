@@ -370,6 +370,10 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             // Génération de sessions (audit 17/12/2026, V-06) : 0 = aucune révocation « tous les appareils »
             'generation_sessions' => 'ADD COLUMN `generation_sessions` INT NOT NULL DEFAULT 0',
         ],
+        // I2 : clé du compteur anti-brute-force (HMAC de l'IP complète) pour débloquer depuis une IP tronquée
+        'logs_connexion' => [
+            'cle_compteur' => 'ADD COLUMN `cle_compteur` VARCHAR(64) DEFAULT NULL',
+        ],
         'classes_membres' => [
             'ajoute_par_prof' => 'ADD COLUMN `ajoute_par_prof` TINYINT(1) NOT NULL DEFAULT 0',
         ],

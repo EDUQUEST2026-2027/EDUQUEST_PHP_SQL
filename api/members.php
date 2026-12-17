@@ -846,12 +846,7 @@ switch ($action) {
         if (($target['role'] ?? '') === 'admin') {
             eq_members_require_reauth($me, $in['confirmPassword'] ?? null, $target);
         }
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-        $temp = 'Eq';
-        for ($i = 0; $i < 8; $i++) {
-            $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $temp .= (string)random_int(10, 99);
+        $temp = eq_generate_temp_password();
         if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
             eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 1 WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
         } else {

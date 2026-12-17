@@ -134,41 +134,65 @@ function eq_str_sub(string $s, int $start, ?int $length = null): string
 }
 
 /**
- * V-26 : redirige HTTP → HTTPS (301 en GET/HEAD, 308 sinon) pour tout hôte public. Jamais pour localhost,
- * une adresse IP, un nom en .localhost ou .test, ni le serveur PHP intégré (développement, CI).
- * Même détection que eq_is_https() (X-Forwarded-Proto accepté seulement d'un proxy privé). Garde anti-boucle :
- * derrière un proxy qui n'envoie AUCUN en-tête de protocole, on ne redirige pas (on ne peut pas savoir).
- * Désactivable avec `"forceHttps": false` dans config.local.json / config.local.php.
+ * V-26 : décide s'il faut rediriger HTTP -> HTTPS. Retourne l'URL cible ou null (ne rien faire).
+ * Règles anti-boucle : jamais si UN indice indique déjà https (X-Forwarded-Proto, X-Forwarded-Ssl,
+ * X-Forwarded-Scheme, HTTPS, port 443, REQUEST_SCHEME), quelle que soit l'IP (un faux en-tête ne profite
+ * qu'à son auteur) ; seulement GET/HEAD ; jamais pour /api/ ; jamais pour localhost, une IP, .localhost, .test.
+ * Derrière un proxy (REMOTE_ADDR public) sans en-tête « http » explicite : pas de redirection.
  */
-function eq_enforce_https(): void
+function eq_https_redirect_target(array $server, array $cfg): ?string
 {
-    if (PHP_SAPI === 'cli' || PHP_SAPI === 'cli-server' || headers_sent() || eq_is_https()) {
-        return;
-    }
-    $cfg = eq_config();
     if (array_key_exists('forceHttps', $cfg) && !filter_var($cfg['forceHttps'], FILTER_VALIDATE_BOOLEAN)) {
-        return;
+        return null;
     }
-    $host = strtolower((string)preg_replace('/:\d+$/', '', trim((string)($_SERVER['HTTP_HOST'] ?? ''))));
+    $fwd = strtolower(trim((string)($server['HTTP_X_FORWARDED_PROTO'] ?? '')));
+    if (
+        (!empty($server['HTTPS']) && strtolower((string)$server['HTTPS']) !== 'off')
+        || str_contains($fwd, 'https')
+        || strtolower(trim((string)($server['HTTP_X_FORWARDED_SSL'] ?? ''))) === 'on'
+        || strtolower(trim((string)($server['HTTP_X_FORWARDED_SCHEME'] ?? ''))) === 'https'
+        || strtolower((string)($server['REQUEST_SCHEME'] ?? '')) === 'https'
+        || (int)($server['SERVER_PORT'] ?? 0) === 443
+    ) {
+        return null;
+    }
+    $method = strtoupper((string)($server['REQUEST_METHOD'] ?? 'GET'));
+    if (!in_array($method, ['GET', 'HEAD'], true)) {
+        return null;
+    }
+    $host = strtolower((string)preg_replace('/:\d+$/', '', trim((string)($server['HTTP_HOST'] ?? ''))));
     if (
         $host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.test')
         || str_starts_with($host, '[') || filter_var($host, FILTER_VALIDATE_IP) !== false
         || preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/', $host) !== 1
     ) {
-        return;
+        return null;
     }
-    $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $remote = (string)($server['REMOTE_ADDR'] ?? '');
     $viaProxy = filter_var($remote, FILTER_VALIDATE_IP) !== false
         && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
-    $fwd = strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
     if ($viaProxy && $fwd !== 'http') {
-        return; // proxy sans information fiable sur le protocole : pas de risque de boucle de redirection
+        return null; // proxy sans information fiable sur le protocole
     }
-    $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+    $uri = (string)($server['REQUEST_URI'] ?? '/');
     $uri = ($uri !== '' && $uri[0] === '/') ? (string)preg_replace('/[\x00-\x1F\x7F\s]+/', '', $uri) : '/';
-    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-    http_response_code(in_array($method, ['GET', 'HEAD'], true) ? 301 : 308);
-    header('Location: https://' . $host . $uri);
+    if (stripos((string)parse_url($uri, PHP_URL_PATH), '/api/') !== false) {
+        return null; // les clients JSON ne suivent pas forcément les redirections
+    }
+    return 'https://' . $host . $uri;
+}
+
+function eq_enforce_https(): void
+{
+    if (PHP_SAPI === 'cli' || PHP_SAPI === 'cli-server' || headers_sent() || eq_is_https()) {
+        return;
+    }
+    $target = eq_https_redirect_target($_SERVER, eq_config());
+    if ($target === null) {
+        return;
+    }
+    http_response_code(301);
+    header('Location: ' . $target);
     header('Cache-Control: no-store');
     exit;
 }
@@ -354,6 +378,31 @@ function eq_session_lifetime_seconds(): int
     return $cached;
 }
 
+/**
+ * Plafond ABSOLU d'une connexion « rester connecté », en secondes depuis la connexion d'origine
+ * (réglage admin `sessionAbsoluteMaxDays`, 365 j par défaut, 30 à 730). Jamais inférieur à la durée glissante.
+ */
+function eq_session_absolute_max_seconds(): int
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    $days = 365;
+    if (eq_db_ready() && function_exists('eq_site_config')) {
+        try {
+            $raw = eq_site_config('sessionAbsoluteMaxDays', 365);
+            if (is_numeric($raw)) {
+                $days = min(730, max(30, (int)$raw));
+            }
+        } catch (Throwable $e) {
+            $days = 365;
+        }
+    }
+    $cached = max($days * 86400, eq_session_lifetime_seconds());
+    return $cached;
+}
+
 /** Calcule l'empreinte de révocation du hash de mot de passe d'un joueur. */
 function eq_password_fingerprint(string $passwordHash): string
 {
@@ -421,8 +470,9 @@ function eq_set_remember_cookie_header(string $value, int $expires): void
    une lecture de la base ne permet pas de forger un cookie. Chaque restauration fait
    tourner le validateur ; la déconnexion supprime la ligne ; « déconnecter tous mes
    appareils », un changement ou une réinitialisation de mot de passe et une suspension
-   suppriment toutes les lignes du compte. Expiration ABSOLUE : `sessionDurationDays`
-   (réglage admin, 30 j par défaut, 365 max) à compter de la connexion, jamais prolongée.
+   suppriment toutes les lignes du compte. Expiration GLISSANTE : `sessionDurationDays`
+   (réglage admin, 30 j par défaut, 365 max) prolongée à chaque restauration, avec un plafond
+   ABSOLU depuis la connexion d'origine : `sessionAbsoluteMaxDays` (365 j par défaut, 30 à 730).
    Compatibilité : sans la table (migration non jouée), l'ancien cookie HMAC sans état
    (`v2:uid:exp:sig`) reste émis et accepté comme avant. Avec la table, un ancien cookie
    HMAC encore valide est accepté UNE seule fois puis converti au nouveau format
@@ -651,8 +701,8 @@ function eq_remember_restore_token(string $selector, string $validator): ?array
     $id = (int)$row['id'];
     $uid = (int)$row['joueur_id'];
     $createdTs = (int)strtotime((string)$row['cree_le']);
-    // Expiration absolue : échéance du jeton ET plafond courant (si l'admin a réduit la durée)
-    if ((int)strtotime((string)$row['expire_le']) <= $now || $createdTs + eq_session_lifetime_seconds() <= $now) {
+    // Échéance glissante du jeton ET plafond absolu depuis la connexion d'origine
+    if ((int)strtotime((string)$row['expire_le']) <= $now || $createdTs + eq_session_absolute_max_seconds() <= $now) {
         eq_query('DELETE FROM sessions_appareils WHERE id = ?', [$id]);
         eq_clear_remember_cookie();
         return null;
@@ -675,15 +725,17 @@ function eq_remember_restore_token(string $selector, string $validator): ?array
     if (hash_equals((string)$row['validateur_hash'], $presented)) {
         // Rotation du validateur (mise à jour conditionnelle : une seule requête concurrente gagne)
         $newValidator = bin2hex(random_bytes(32));
+        // Prolongation glissante, plafonnée à la connexion d'origine + sessionAbsoluteMaxDays
+        $newExpTs = min($now + eq_session_lifetime_seconds(), $createdTs + eq_session_absolute_max_seconds());
         $upd = eq_query(
-            'UPDATE sessions_appareils SET validateur_prec_hash = validateur_hash, validateur_hash = ?, rotation_le = ?, dernier_usage_le = ? '
+            'UPDATE sessions_appareils SET validateur_prec_hash = validateur_hash, validateur_hash = ?, rotation_le = ?, dernier_usage_le = ?, expire_le = ? '
             . 'WHERE id = ? AND validateur_hash = ?',
-            [eq_remember_validator_hash($newValidator), $nowSql, $nowSql, $id, $presented]
+            [eq_remember_validator_hash($newValidator), $nowSql, $nowSql, date('Y-m-d H:i:s', $newExpTs), $id, $presented]
         )->rowCount();
         if ($upd === 1) {
             $cookieVal = $selector . ':' . $newValidator;
             $_COOKIE[EQ_REMEMBER_COOKIE] = $cookieVal;
-            eq_set_remember_cookie_header($cookieVal, (int)strtotime((string)$row['expire_le']));
+            eq_set_remember_cookie_header($cookieVal, $newExpTs);
         }
         // $upd === 0 : une requête parallèle vient de faire tourner le validateur ; elle a envoyé le
         // nouveau cookie au navigateur, celle-ci ne doit pas l'écraser.
@@ -913,7 +965,7 @@ function eq_current_user(): ?array
         return null;
     }
     // Lot 5 (V-06) : « déconnecter tous les appareils » (génération de sessions du compte) et
-    // expiration ABSOLUE de la connexion (sessionDurationDays après la connexion d'origine).
+    // plafond ABSOLU de la connexion (sessionAbsoluteMaxDays après la connexion d'origine).
     $gen = $hasGenCol ? (int)($row['generation_sessions'] ?? 0) : null;
     unset($row['generation_sessions']);
     $authAt = (int)($_SESSION['auth_at'] ?? 0);
@@ -930,7 +982,7 @@ function eq_current_user(): ?array
             $revoked = true;
         }
     }
-    if ($revoked || (time() - $authAt) > eq_session_lifetime_seconds()) {
+    if ($revoked || (time() - $authAt) > eq_session_absolute_max_seconds()) {
         unset($_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['auth_at'], $_SESSION['sess_gen']);
         eq_clear_remember_cookie();
         return null;
@@ -1311,6 +1363,16 @@ function eq_class_pending_invitations(int $classeId): array
     ], $rows);
 }
 
+/**
+ * Validité du mot de passe INITIAL d'un compte créé par un enseignant, en heures (réglage admin
+ * `initialPasswordTtlDays`, 30 jours par défaut, 1 à 365) : le compte peut être créé bien avant le premier cours.
+ */
+function eq_initial_password_ttl_hours(): int
+{
+    $raw = function_exists('eq_site_config') ? eq_site_config('initialPasswordTtlDays', 30) : 30;
+    return (is_numeric($raw) ? min(365, max(1, (int)$raw)) : 30) * 24;
+}
+
 /** Durée de validité d'un mot de passe temporaire, en heures (réglage admin `tempPasswordTtlHours`, 72 h par défaut, 1 à 720). */
 function eq_temp_password_ttl_hours(): int
 {
@@ -1322,12 +1384,12 @@ function eq_temp_password_ttl_hours(): int
  * Pose la date d'expiration du mot de passe temporaire qui vient d'être généré (V-19).
  * Sans la colonne (migration non appliquée) : comportement antérieur, pas d'expiration.
  */
-function eq_temp_password_set_expiry(int $uid): void
+function eq_temp_password_set_expiry(int $uid, ?int $hours = null): void
 {
     if ($uid > 0 && eq_column_exists('joueurs', 'mdp_temp_expire_le')) {
         eq_query(
             'UPDATE joueurs SET mdp_temp_expire_le = ? WHERE id = ?',
-            [date('Y-m-d H:i:s', time() + eq_temp_password_ttl_hours() * 3600), $uid]
+            [date('Y-m-d H:i:s', time() + ($hours ?? eq_temp_password_ttl_hours()) * 3600), $uid]
         );
     }
 }

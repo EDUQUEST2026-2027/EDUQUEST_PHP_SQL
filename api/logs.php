@@ -68,10 +68,11 @@ switch ($action) {
     case 'unblock': {
         $ip = isset($in['ip']) && is_string($in['ip']) && trim($in['ip']) !== '' ? trim($in['ip']) : null;
         $email = isset($in['email']) && is_string($in['email']) && trim($in['email']) !== '' ? trim($in['email']) : null;
-        if ($ip === null && $email === null) {
+        $counterKey = isset($in['counterKey']) && is_string($in['counterKey']) ? substr(trim($in['counterKey']), 0, 250) : null;
+        if ($ip === null && $email === null && ($counterKey === null || $counterKey === '')) {
             eq_fail('Indiquez une adresse IP ou un e-mail à débloquer.', 400);
         }
-        $cleared = eq_clear_bruteforce_lock($ip, $email);
+        $cleared = eq_clear_bruteforce_lock($ip, $email, $counterKey);
         eq_log_audit_event(
             $adminEmail,
             'bruteforce_unblock',

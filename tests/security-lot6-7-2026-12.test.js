@@ -250,10 +250,10 @@ test('V-17 : plafond journalier ; matière et classe validées contre le catalog
     const prog = fnBlock(st, 'eq_save_progress');
     assert.match(prog, /!\$isAdmin && !eq_progress_target_known\(\$matiere, \$niveau\)/);
     const known = fnBlock(st, 'eq_progress_target_known');
-    assert.match(known, /eq_catalog_get_subjects\(true\)/);
     assert.match(known, /eq_catalog_get_levels\(true\)/);
-    assert.match(known, /customs/, 'matières personnalisées de l\'ancien blob incluses');
-    assert.match(known, /!\$known\['subjects'\] \|\| !\$known\['levels'\]/, 'catalogue vide : repli sur le format seul');
+    assert.match(known, /\\p\{L\}/, 'matière : contrôle de format (le client envoie le libellé en minuscules)');
+    assert.match(known, /!\$levels/, 'catalogue vide : repli sur le format seul');
+    assert.match(prog, /EQ_MAX_PROGRESS_ROWS/, 'plafond de lignes par compte');
 });
 
 test('V-31 : quota IA global et nombre de fournisseurs essayés limité', () => {
@@ -275,7 +275,7 @@ test('V-25 : seuils de blocage — couple (e-mail, IP) prioritaire, plafond par 
 
 test('V-26 : HTTPS imposé sans risque de boucle ni de blocage en local', () => {
     const boot = read('includes/bootstrap.php');
-    const fn = fnBlock(boot, 'eq_enforce_https');
+    const fn = fnBlock(boot, 'eq_enforce_https') + fnBlock(boot, 'eq_https_redirect_target');
     assert.match(fn, /PHP_SAPI === 'cli-server'/, 'serveur PHP intégré exclu');
     assert.match(fn, /'localhost'/);
     assert.match(fn, /FILTER_VALIDATE_IP/, 'adresses IP exclues');
@@ -313,4 +313,34 @@ test('Aucune dépendance ajoutée ; tests d\'intégration du lot présents', () 
         assert.ok(smoke.includes(title), `scénario d'intégration : ${title}`);
     }
     assert.ok(fs.existsSync(path.join(ROOT, 'tests/integration/lot67-helper.php')));
+});
+
+test('I1 : décision de redirection HTTPS exécutée en PHP (aucune boucle possible)', () => {
+    const { spawnSync } = require('node:child_process');
+    if (spawnSync('php', ['-v']).status !== 0) return;
+    const src = fnBlock(read('includes/bootstrap.php'), 'eq_https_redirect_target') + '\n}\n';
+    const run = (server, cfg = {}) => {
+        const code = src + `\necho json_encode(eq_https_redirect_target(json_decode($argv[1], true), json_decode($argv[2], true)));`;
+        const r = spawnSync('php', ['-r', code, '--', JSON.stringify(server), JSON.stringify(cfg)], { encoding: 'utf8' });
+        assert.equal(r.status, 0, r.stderr);
+        return JSON.parse(r.stdout);
+    };
+    const base = { HTTP_HOST: 'eduquest.example.org', REQUEST_URI: '/index.php?x=1', REQUEST_METHOD: 'GET', REMOTE_ADDR: '203.0.113.9' };
+    assert.equal(run({ ...base, REMOTE_ADDR: '10.0.0.2' }), null, 'proxy privé sans en-tête : pas de redirection');
+    assert.equal(run({ ...base, REMOTE_ADDR: '10.0.0.2', HTTP_X_FORWARDED_PROTO: 'http' }), 'https://eduquest.example.org/index.php?x=1');
+    assert.equal(run({ ...base, REMOTE_ADDR: '10.0.0.2', HTTP_X_FORWARDED_PROTO: 'https' }), null);
+    assert.equal(run({ ...base, REMOTE_ADDR: '100.64.0.1', HTTP_X_FORWARDED_PROTO: 'https' }), null, 'CGNAT + https');
+    assert.equal(run({ ...base, HTTP_X_FORWARDED_PROTO: 'https' }), null, 'IP publique + https : pas de boucle');
+    assert.equal(run({ ...base, HTTP_X_FORWARDED_SSL: 'on' }), null);
+    assert.equal(run({ ...base, HTTP_X_FORWARDED_SCHEME: 'https' }), null);
+    assert.equal(run({ ...base, HTTPS: 'on' }), null);
+    assert.equal(run({ ...base, SERVER_PORT: '443' }), null);
+    assert.equal(run({ ...base, REQUEST_SCHEME: 'https' }), null);
+    const direct = { ...base };
+    assert.equal(run(direct), 'https://eduquest.example.org/index.php?x=1', 'http clair en GET');
+    assert.equal(run({ ...direct, REQUEST_METHOD: 'HEAD' }), 'https://eduquest.example.org/index.php?x=1');
+    assert.equal(run({ ...direct, REQUEST_METHOD: 'POST' }), null, 'POST http : rien');
+    assert.equal(run({ ...direct, REQUEST_URI: '/api/auth.php?action=me' }), null, 'jamais pour /api/');
+    assert.equal(run({ ...direct, HTTP_HOST: 'localhost:8080' }), null);
+    assert.equal(run(direct, { forceHttps: false }), null, 'réglage forceHttps');
 });

@@ -319,6 +319,7 @@ CREATE TABLE IF NOT EXISTS logs_connexion (
     user_agent       VARCHAR(255) DEFAULT NULL,
     raison           VARCHAR(120) DEFAULT NULL,          -- bad_password|unknown_email|rate_limited|bad_pin|bad_gate_code|registration_closed|ok
     compteur_fenetre INT          DEFAULT NULL,
+    cle_compteur     VARCHAR(64)  DEFAULT NULL,          -- HMAC du bucket IP complet (déblocage depuis une IP tronquée)
     INDEX idx_log_cnx_date (cree_le),
     INDEX idx_log_cnx_ip_date (ip, cree_le),
     INDEX idx_log_cnx_email_date (email_tente, cree_le),

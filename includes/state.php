@@ -51,6 +51,8 @@ const EQ_MAX_COINS_TOTAL = 5000000;
 const EQ_MAX_XP_DELTA_PER_SYNC = 2500;
 const EQ_MAX_COINS_DELTA_PER_SYNC = 1500;
 const EQ_MAX_LEVEL_JUMP_PER_SYNC = 5;
+/** V-17 : plafond de lignes de progression par compte (matière contrôlée par le format, pas par le catalogue). */
+const EQ_MAX_PROGRESS_ROWS = 2000;
 const EQ_MAX_BOOSTER_STACK = 99;
 const EQ_MAX_BOOSTER_GAIN_PER_SYNC = 10;
 const EQ_MAX_STREAK_JUMP_PER_SYNC = 5;
@@ -856,41 +858,31 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
 }
 
 /**
- * La matière et la classe d'une ligne de progression existent-elles dans le catalogue ? Référentiel SQL
- * (`matieres_config`, `niveaux_config`, y compris les entrées masquées) complété par les matières
- * personnalisées de l'ancien blob `admin_data`. Catalogue SQL vide (base non migrée) : seul le format est contrôlé.
+ * La matière et la classe d'une ligne de progression sont-elles plausibles ? Le client construit la clé avec
+ * l'identifiant OU le libellé en minuscules de la matière (`js/db.js` `_progressKey`, ex. « mathématiques »,
+ * « histoire-géographie », « arts & musique », « sns (sciences numériques) »). On ne refuse donc JAMAIS sur
+ * la comparaison au catalogue : contrôle de FORMAT (lettres Unicode, chiffres, espaces, tirets, apostrophes,
+ * quelques signes) et plafond du nombre de lignes par compte (EQ_MAX_PROGRESS_ROWS, voir eq_save_progress).
+ * La classe, elle, doit exister dans le catalogue SQL quand il est chargé (identifiants courts, stables).
  */
 function eq_progress_target_known(string $matiere, string $niveau): bool
 {
-    static $known = null;
-    if ($known === null) {
-        $subjects = [];
+    static $levels = null;
+    if (mb_strlen($matiere, 'UTF-8') > 60 || preg_match('/^[\p{L}\p{M}\p{N} _\'’&.,()\/+:-]{1,60}$/u', $matiere) !== 1) {
+        return false;
+    }
+    if ($levels === null) {
         $levels = [];
-        if (function_exists('eq_catalog_get_subjects')) {
-            foreach (eq_catalog_get_subjects(true) as $r) {
-                $subjects[(string)$r['id']] = true;
-            }
+        if (function_exists('eq_catalog_get_levels')) {
             foreach (eq_catalog_get_levels(true) as $r) {
                 $levels[(string)$r['id']] = true;
             }
         }
-        $ad = eq_get_global_json('admin_data');
-        if (is_array($ad) && isset($ad['subjects']) && is_array($ad['subjects'])) {
-            foreach ((is_array($ad['subjects']['customs'] ?? null) ? $ad['subjects']['customs'] : []) as $c) {
-                if (is_array($c) && isset($c['id'])) {
-                    $subjects[(string)$c['id']] = true;
-                }
-            }
-            foreach (array_keys(is_array($ad['subjects']['overrides'] ?? null) ? $ad['subjects']['overrides'] : []) as $k) {
-                $subjects[(string)$k] = true;
-            }
-        }
-        $known = ['subjects' => $subjects, 'levels' => $levels];
     }
-    if (!$known['subjects'] || !$known['levels']) {
-        return preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $matiere) === 1 && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau) === 1;
+    if (!$levels) {
+        return preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau) === 1;
     }
-    return isset($known['subjects'][$matiere]) && isset($known['levels'][$niveau]);
+    return isset($levels[$niveau]);
 }
 
 /**
@@ -974,6 +966,12 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
             }
             $wanted[$n] = ['stars' => $stars, 'unlocked' => 1];
         }
+    }
+
+    // Plafond de lignes de progression par compte (le contrôle de matière est un contrôle de format)
+    if (!$isAdmin && !$existing && $wanted
+        && (int)eq_query('SELECT COUNT(*) FROM progression WHERE joueur_id = ?', [$uid])->fetchColumn() >= EQ_MAX_PROGRESS_ROWS) {
+        return false;
     }
 
     $now = eq_now();

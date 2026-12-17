@@ -62,7 +62,7 @@
                         ${ips.map(row => `
                             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between; padding:6px 10px; background:rgba(0,0,0,0.22); border-radius:6px;">
                                 <span><code>${api.esc(row.ip)}</code> — <b>${api.esc(row.failures)}</b> échec(s), ${api.esc(row.emailsTargeted)} compte(s) ciblé(s), dernier essai : ${api.esc(api.fmtDate(row.lastAttempt))}</span>
-                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-unblock-ip="${api.esc(row.ip)}">🔓 Débloquer IP</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-unblock-ip="${api.esc(row.ip)}" data-unblock-key="${api.esc(row.counterKeys || '')}">🔓 Débloquer IP</button>
                             </div>`).join('')}
                     </div>` : ''}
                 ${emails.length ? `
@@ -172,7 +172,7 @@
                                     </td>
                                     <td>
                                         ${!r.succes && (r.ip || r.email_tente)
-                                            ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;" data-unblock-ip="${api.esc(r.ip || '')}" data-unblock-email="${api.esc(r.email_tente || '')}">🔓 Débloquer</button>`
+                                            ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;" data-unblock-ip="${api.esc(r.ip || '')}" data-unblock-key="${api.esc(r.cle_compteur || '')}" data-unblock-email="${api.esc(r.email_tente || '')}">🔓 Débloquer</button>`
                                             : '—'}
                                     </td>
                                 </tr>`).join('')}
@@ -264,7 +264,8 @@
         root.querySelectorAll('[data-unblock-ip], [data-unblock-email]').forEach(btn => {
             btn.addEventListener('click', () => unblockTarget(
                 btn.getAttribute('data-unblock-ip') || '',
-                btn.getAttribute('data-unblock-email') || ''
+                btn.getAttribute('data-unblock-email') || '',
+                btn.getAttribute('data-unblock-key') || ''
             ));
         });
         const qInput = document.getElementById(state.view === 'auth' ? 'admLogQ' : 'admAudQ');
@@ -313,7 +314,7 @@
         }
     }
 
-    async function unblockTarget(ip, email) {
+    async function unblockTarget(ip, email, counterKey) {
         const api = getApi();
         const label = [ip ? `IP ${ip}` : '', email ? `compte ${email}` : ''].filter(Boolean).join(' / ');
         if (!label || !confirm(`Lever immédiatement les compteurs anti-brute-force pour ${label} ?`)) return;
@@ -322,6 +323,7 @@
                 action: 'unblock',
                 ip: ip || undefined,
                 email: email || undefined,
+                counterKey: counterKey || undefined,
             });
             api.toast(`Déblocage effectué (${res.cleared || 0} compteur(s) levé(s)) ✔`, 'ok');
             await loadLogs();

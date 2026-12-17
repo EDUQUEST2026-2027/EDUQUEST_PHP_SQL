@@ -2696,6 +2696,18 @@
 
                     <div class="adm-grid-2">
                         <div class="adm-field">
+                            <label>Validité du mot de passe initial d'un compte créé par un enseignant (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteInitialPwDays" min="1" max="365" value="${siteCfg.initialPasswordTtlDays ?? 30}">
+                            <span class="adm-hint">Compte créé par un enseignant, éventuellement bien avant le premier cours : 1 à 365 jours, 30 par défaut.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Durée maximale absolue de « rester connecté » (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteSessionAbsDays" min="30" max="730" value="${siteCfg.sessionAbsoluteMaxDays ?? 365}">
+                            <span class="adm-hint">La session se prolonge à chaque usage (durée ci-dessus), mais ne dépasse jamais ce plafond depuis la connexion (30 à 730 jours, 365 par défaut).</span>
+                        </div>
+                    </div>
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
                             <label>Validité d'un mot de passe temporaire (heures)</label>
                             <input class="adm-input" type="number" id="admSiteTempPwTtl" min="1" max="720" value="${siteCfg.tempPasswordTtlHours ?? 72}">
                             <span class="adm-hint">Mot de passe généré par un enseignant ou un administrateur : passé ce délai sans changement, la connexion est refusée et il faut en demander un nouveau (1 à 720 h, 72 h par défaut).</span>
@@ -2712,7 +2724,7 @@
                         <div class="adm-field">
                             <label>Conservation des journaux de sécurité (jours)</label>
                             <input class="adm-input" type="number" id="admSiteLogDays" min="30" max="730" value="${siteCfg.logRetentionDays ?? 365}">
-                            <span class="adm-hint">Connexions et audit : 30 à 730 jours (180 par défaut). Purge automatique ; aperçu et lancement manuel dans Logs &amp; Sécurité.</span>
+                            <span class="adm-hint">Connexions et audit : 30 à 730 jours (365 par défaut). Purge automatique ; aperçu et lancement manuel dans Logs &amp; Sécurité.</span>
                         </div>
                         <div class="adm-field">
                             <label>Adresses IP des journaux</label>
@@ -4722,6 +4734,8 @@
             const minPasswordLength = parseInt((document.getElementById('admSiteMinPwLen') || {}).value, 10);
             const loginMaxAttempts = parseInt((document.getElementById('admSiteLoginMax') || {}).value, 10);
             const tempPasswordTtlHours = parseInt((document.getElementById('admSiteTempPwTtl') || {}).value, 10);
+            const initialPasswordTtlDays = parseInt((document.getElementById('admSiteInitialPwDays') || {}).value, 10);
+            const sessionAbsoluteMaxDays = parseInt((document.getElementById('admSiteSessionAbsDays') || {}).value, 10);
             const teacherEmailAddRequiresConsent = Boolean((document.getElementById('admSiteTeacherEmailConsent') || {}).checked);
             const logRetentionDays = parseInt((document.getElementById('admSiteLogDays') || {}).value, 10);
             const logTruncateIp = Boolean((document.getElementById('admSiteLogTruncIp') || {}).checked);
@@ -4777,7 +4791,7 @@
                 quizTimerSeconds, chronoUrgentSeconds, sessionDurationDays,
                 xpMultiplier, coinMultiplier,
                 minPasswordLength, loginMaxAttempts, maxXpDeltaPerSync, maxCoinsDeltaPerSync,
-                tempPasswordTtlHours, teacherEmailAddRequiresConsent,
+                tempPasswordTtlHours, initialPasswordTtlDays, sessionAbsoluteMaxDays, teacherEmailAddRequiresConsent,
                 logRetentionDays, logTruncateIp, inactiveStudentPurgeMonths, teacherMessageRetentionDays,
                 maxXpPerDay, maxCoinsPerDay, aiDailyGlobalQuota, loginMaxPerIp, registerMaxPerIpPerHour,
                 sfxVolume: isNaN(sfxVol) ? 0.6 : sfxVol / 100,

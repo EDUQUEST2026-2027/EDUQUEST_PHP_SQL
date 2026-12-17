@@ -13,6 +13,8 @@
            php tests/integration/lot67-helper.php exists    <email@example.test>
            php tests/integration/lot67-helper.php lastip    <email@example.test>
            php tests/integration/lot67-helper.php counterkeys
+           php tests/integration/lot67-helper.php tokenage  <email@example.test> <jours>
+           php tests/integration/lot67-helper.php tokeninfo <email@example.test>
    Ne jamais lancer sur la base de production.
    ============================================================================= */
 
@@ -78,6 +80,26 @@ switch ($mode) {
     case 'counterkeys': {
         $keys = eq_query("SELECT `key` FROM kv_counters WHERE `key` LIKE 'eq_login%' OR `key` LIKE 'eq_reg_ip:%'")->fetchAll(PDO::FETCH_COLUMN);
         echo json_encode(['keys' => $keys]);
+        break;
+    }
+    case 'tokenage': {
+        // I7 : vieillit les jetons « rester connecté » d'un compte de test (a = e-mail, b = jours depuis la connexion d'origine)
+        $testMail($a);
+        $days = max(0, (int)$b);
+        eq_query(
+            'UPDATE sessions_appareils SET cree_le = ?, expire_le = ? WHERE joueur_id IN (SELECT id FROM joueurs WHERE email = ?)',
+            [date('Y-m-d H:i:s', time() - $days * 86400), date('Y-m-d H:i:s', time() + 3600), $a]
+        );
+        echo json_encode(['ok' => true]);
+        break;
+    }
+    case 'tokeninfo': {
+        $testMail($a);
+        $row = eq_query(
+            'SELECT cree_le, expire_le FROM sessions_appareils WHERE joueur_id IN (SELECT id FROM joueurs WHERE email = ?) ORDER BY id DESC LIMIT 1',
+            [$a]
+        )->fetch();
+        echo json_encode(['creeLe' => $row ? strtotime((string)$row['cree_le']) : null, 'expireLe' => $row ? strtotime((string)$row['expire_le']) : null, 'now' => time()]);
         break;
     }
     default:

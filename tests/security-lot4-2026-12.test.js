@@ -144,7 +144,7 @@ test('V-19 : colonne d\'expiration additive, non critique, posée par tous les m
     assert.doesNotMatch(fnBlock(migrate, 'eq_migrate_critical_columns'), /mdp_temp_expire_le/);
 
     const teacher = read('api/teacher.php');
-    assert.match(caseBlock(teacher, 'create_student'), /eq_temp_password_set_expiry\(\$newId\)/);
+    assert.match(caseBlock(teacher, 'create_student'), /eq_temp_password_set_expiry\(\$newId, eq_initial_password_ttl_hours\(\)\)/);
     assert.match(caseBlock(teacher, 'student_reset_temp_password'), /eq_temp_password_set_expiry\(\$joueurId\)/);
     const members = read('api/members.php');
     assert.match(caseBlock(members, 'reset_temp_password'), /eq_temp_password_set_expiry\(\$uid\)/);
@@ -180,7 +180,7 @@ test('Réglages pilotables depuis le panneau admin (défauts sûrs)', () => {
     assert.match(store, /_parseIntPreserveZero\(values\.tempPasswordTtlHours, cur\.tempPasswordTtlHours \?\? 72, 1, 720\)/);
     assert.match(admin, /id="admSiteTeacherEmailConsent" \$\{siteCfg\.teacherEmailAddRequiresConsent !== false \? 'checked' : ''\}/);
     assert.match(admin, /id="admSiteTempPwTtl" min="1" max="720" value="\$\{siteCfg\.tempPasswordTtlHours \?\? 72\}"/);
-    assert.match(admin, /tempPasswordTtlHours, teacherEmailAddRequiresConsent,/);
+    assert.match(admin, /tempPasswordTtlHours, initialPasswordTtlDays, sessionAbsoluteMaxDays, teacherEmailAddRequiresConsent,/);
     const required = fnBlock(read('includes/bootstrap.php'), 'eq_class_invitations_required');
     assert.match(required, /eq_site_config\('teacherEmailAddRequiresConsent', true\)/, 'activé par défaut');
 });

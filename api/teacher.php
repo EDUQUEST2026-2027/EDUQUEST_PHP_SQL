@@ -1200,12 +1200,7 @@ switch ($action) {
             }
             eq_teacher_consume_email_lookups($staff, 1);
         }
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-        $tempPw = 'Eq';
-        for ($i = 0; $i < 8; $i++) {
-            $tempPw .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $tempPw .= (string)random_int(10, 99);
+        $tempPw = eq_generate_temp_password();
 
         $created = eq_create_account($email, $username, $tempPw, 'eleve');
         if (is_string($created)) {
@@ -1219,7 +1214,7 @@ switch ($action) {
         if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
             eq_query('UPDATE joueurs SET doit_changer_mdp = 1 WHERE id = ?', [$newId]);
         }
-        eq_temp_password_set_expiry($newId); // V-19 : mot de passe temporaire limité dans le temps
+        eq_temp_password_set_expiry($newId, eq_initial_password_ttl_hours()); // V-19 : délai propre aux comptes créés par l'enseignant (30 j par défaut)
         if (!empty($cls['niveau_defaut'])) {
             $nivDef = (string)$cls['niveau_defaut'];
             eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $newId]);
@@ -1309,12 +1304,7 @@ switch ($action) {
         if (!$isAdmin && eq_counter_hit('eq_tch_pwreset:' . $staffId, 3600) > 15) {
             eq_fail('Trop de réinitialisations de mot de passe cette heure-ci. Réessayez plus tard.', 429);
         }
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-        $temp = 'Eq';
-        for ($i = 0; $i < 8; $i++) {
-            $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $temp .= (string)random_int(10, 99);
+        $temp = eq_generate_temp_password();
         $hash = password_hash($temp, PASSWORD_DEFAULT);
 
         if (eq_column_exists('joueurs', 'doit_changer_mdp')) {

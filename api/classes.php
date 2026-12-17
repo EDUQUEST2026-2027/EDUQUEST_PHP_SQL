@@ -516,7 +516,7 @@ switch ($action) {
                 'member'  => ['id' => $studentId, 'username' => (string)$target['username'], 'email' => (string)$target['email']],
             ]);
         }
-        eq_class_member_add($classeId, $studentId, !eq_is_admin($staff), $nowAdd);
+        eq_class_member_add($classeId, $studentId, true, $nowAdd); // ajout par le personnel (admin compris) : pas d'accord de l'élève, donc pas de réinitialisation de mot de passe par l'enseignant
         if (!empty($in['alignLevel']) && !empty($cls['niveau_defaut'])) {
             $nivDef = (string)$cls['niveau_defaut'];
             eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $studentId]);
@@ -624,7 +624,7 @@ switch ($action) {
                 }
                 continue;
             }
-            eq_class_member_add($classeId, $sid, !eq_is_admin($staff), $nowBatch);
+            eq_class_member_add($classeId, $sid, true, $nowBatch);
             $existingIds[$sid] = true;
             if ($alignLevel && !empty($cls['niveau_defaut'])) {
                 $nivDef = (string)$cls['niveau_defaut'];

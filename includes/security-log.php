@@ -148,6 +148,9 @@ function eq_log_auth_event(string $event, bool $success, array $ctx = []): void
     $userId = isset($ctx['userId']) && (int)$ctx['userId'] > 0 ? (int)$ctx['userId'] : null;
     // V-29 : IP tronquée (IPv4 /24, IPv6 /48) dans les nouvelles lignes ; réglage admin logTruncateIp
     $ip = isset($ctx['ip']) && $ctx['ip'] !== '' ? substr(trim((string)$ctx['ip']), 0, 45) : eq_client_ip();
+    // I2 : clé du compteur (HMAC de l'IP COMPLÈTE) conservée pour pouvoir débloquer depuis la ligne tronquée
+    $counterKey = (function_exists('eq_counter_hash') && filter_var($ip, FILTER_VALIDATE_IP) !== false)
+        ? eq_counter_hash(eq_ip_bucket_of($ip)) : null;
     $ip = substr(function_exists('eq_log_ip') ? eq_log_ip($ip) : $ip, 0, 45);
     $ua = isset($ctx['userAgent']) ? $sub(trim((string)$ctx['userAgent']), 255) : eq_client_user_agent();
     $reason = isset($ctx['reason']) && $ctx['reason'] !== '' ? $sub(trim((string)$ctx['reason']), 120) : ($success ? 'ok' : null);
@@ -155,12 +158,22 @@ function eq_log_auth_event(string $event, bool $success, array $ctx = []): void
     $now = eq_now();
 
     try {
-        eq_query(
-            'INSERT INTO logs_connexion '
-            . '(cree_le, evenement, succes, role_cible, email_tente, joueur_id, ip, user_agent, raison, compteur_fenetre) '
-            . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$now, $cleanEvent, $success ? 1 : 0, $role, $email, $userId, $ip, $ua, $reason, $counter]
-        );
+        try {
+            eq_query(
+                'INSERT INTO logs_connexion '
+                . '(cree_le, evenement, succes, role_cible, email_tente, joueur_id, ip, user_agent, raison, compteur_fenetre, cle_compteur) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$now, $cleanEvent, $success ? 1 : 0, $role, $email, $userId, $ip, $ua, $reason, $counter, $counterKey]
+            );
+        } catch (Throwable $e) {
+            // Colonne cle_compteur absente (migration non encore passée) : insertion sans la clé
+            eq_query(
+                'INSERT INTO logs_connexion '
+                . '(cree_le, evenement, succes, role_cible, email_tente, joueur_id, ip, user_agent, raison, compteur_fenetre) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$now, $cleanEvent, $success ? 1 : 0, $role, $email, $userId, $ip, $ua, $reason, $counter]
+            );
+        }
         // RGPD (limitation de conservation) : purge planifiée (au plus une fois par 20 h, avec verrou),
         // déclenchée par ~1 écriture sur 25 ou par la connexion d'un admin ; durées réglables en admin.
         if (mt_rand(1, 25) === 1 && function_exists('eq_retention_maybe_run')) {
@@ -288,7 +301,8 @@ function eq_bruteforce_summary(int $windowMinutes = 15, int $alertThreshold = 5)
 
         $ips = eq_query(
             'SELECT ip, COUNT(*) AS failures, COUNT(DISTINCT email_tente) AS emails_targeted, '
-            . 'MAX(cree_le) AS last_attempt, MAX(compteur_fenetre) AS max_counter '
+            . 'MAX(cree_le) AS last_attempt, MAX(compteur_fenetre) AS max_counter, '
+            . 'SUBSTRING_INDEX(GROUP_CONCAT(DISTINCT cle_compteur SEPARATOR \',\'), \',\', 5) AS counter_keys '
             . 'FROM logs_connexion '
             . 'WHERE succes = 0 AND cree_le >= ? '
             . 'GROUP BY ip HAVING COUNT(*) >= ? '
@@ -302,6 +316,7 @@ function eq_bruteforce_summary(int $windowMinutes = 15, int $alertThreshold = 5)
                 'emailsTargeted' => (int)$r['emails_targeted'],
                 'lastAttempt'    => (string)$r['last_attempt'],
                 'maxCounter'     => $r['max_counter'] !== null ? (int)$r['max_counter'] : null,
+                'counterKeys'    => (string)($r['counter_keys'] ?? ''),
             ];
         }
 
@@ -375,7 +390,7 @@ function eq_list_auth_logs(array $filters = [], int $limit = 100, int $offset = 
     $whereSql = $where ? (' WHERE ' . implode(' AND ', $where)) : '';
     try {
         $total = (int)eq_query('SELECT COUNT(*) FROM logs_connexion' . $whereSql, $params)->fetchColumn();
-        $sql = 'SELECT id, cree_le, evenement, succes, role_cible, email_tente, joueur_id, ip, user_agent, raison, compteur_fenetre '
+        $sql = 'SELECT id, cree_le, evenement, succes, role_cible, email_tente, joueur_id, ip, user_agent, raison, compteur_fenetre, cle_compteur '
             . 'FROM logs_connexion' . $whereSql . ' ORDER BY id DESC LIMIT ' . $limit . ' OFFSET ' . $offset;
         $rows = eq_query($sql, $params)->fetchAll();
         foreach ($rows as &$r) {
@@ -443,15 +458,26 @@ function eq_list_audit_logs(array $filters = [], int $limit = 100, int $offset =
  * @param string|null $email E-mail à débloquer (ou null)
  * @return int Nombre de compteurs supprimés
  */
-function eq_clear_bruteforce_lock(?string $ip = null, ?string $email = null): int
+function eq_clear_bruteforce_lock(?string $ip = null, ?string $email = null, ?string $counterKey = null): int
 {
     // Les clés DOIVENT rester alignées sur celles construites dans api/auth.php, api/gate.php,
     // api/ai.php et api/quiz.php (bucket IP : IPv4 complète / préfixe IPv6 /64).
     $keys = [];
     $prefixes = [];
-    if ($ip !== null && trim($ip) !== '') {
-        $h = eq_counter_hash(eq_ip_bucket_of(trim($ip)));
+    // I2 : clés HMAC stockées dans le journal (IP tronquée) ; sans clé (anciennes lignes) : comportement d'origine
+    $hashes = [];
+    foreach (explode(',', (string)$counterKey) as $ck) {
+        $ck = strtolower(trim($ck));
+        if (preg_match('/^[0-9a-f]{40}$/', $ck) === 1) {
+            $hashes[$ck] = true;
+        }
+    }
+    if ($ip !== null && trim($ip) !== '' && !$hashes) {
+        $hashes[eq_counter_hash(eq_ip_bucket_of(trim($ip)))] = true;
+    }
+    foreach (array_keys($hashes) as $h) {
         $keys[] = 'eq_login_ip:' . $h;
+        $keys[] = 'eq_cls_join_ip:' . $h;
         $keys[] = 'eq_reg_ip:' . $h;
         $keys[] = 'eq_gate_ip:' . $h;
         $keys[] = 'eq_ai:ip_' . $h;

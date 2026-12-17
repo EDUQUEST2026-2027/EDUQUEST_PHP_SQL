@@ -57,7 +57,7 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     }
     eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
     eq_sync_profil($uid);
-    // Émet le jeton « rester connecté » de cet appareil (révocable, expiration absolue sessionDurationDays)
+    // Émet le jeton « rester connecté » de cet appareil (révocable, glissant sessionDurationDays, plafond sessionAbsoluteMaxDays)
     $pwRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
     if ($pwRow && !empty($pwRow['password_hash'])) {
         eq_issue_remember_cookie($uid, (string)$pwRow['password_hash']);

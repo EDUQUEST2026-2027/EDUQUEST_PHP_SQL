@@ -287,6 +287,8 @@ const AdminStore = (() => {
         allowClassJoin: true,          // Autoriser les élèves à rejoindre une classe par code d'invitation
         teacherEmailAddRequiresConsent: true, // Ajout par e-mail par un enseignant = invitation que l'élève accepte (audit V-04)
         tempPasswordTtlHours: 72,      // Validité d'un mot de passe temporaire en heures (1..720, audit V-19)
+        initialPasswordTtlDays: 30,    // Validité du mot de passe initial d'un compte créé par un enseignant, en jours (1..365)
+        sessionAbsoluteMaxDays: 365,   // Plafond absolu d'une session « rester connecté » depuis la connexion (30..730 jours)
         logRetentionDays: 365,         // Conservation des journaux de sécurité en jours (30..730, audit V-29)
         logTruncateIp: true,           // Tronquer les IP écrites dans les journaux (IPv4 /24, IPv6 /48, audit V-29)
         inactiveStudentPurgeMonths: 0, // Supprimer les comptes ÉLÈVES inactifs depuis N mois (0 = jamais ; 6..120, audit V-12)
@@ -2478,6 +2480,12 @@ const AdminStore = (() => {
         const tempPasswordTtlHours = values.tempPasswordTtlHours != null
             ? _parseIntPreserveZero(values.tempPasswordTtlHours, cur.tempPasswordTtlHours ?? 72, 1, 720)
             : (cur.tempPasswordTtlHours ?? 72);
+        const initialPasswordTtlDays = values.initialPasswordTtlDays != null
+            ? _parseIntPreserveZero(values.initialPasswordTtlDays, cur.initialPasswordTtlDays ?? 30, 1, 365)
+            : (cur.initialPasswordTtlDays ?? 30);
+        const sessionAbsoluteMaxDays = values.sessionAbsoluteMaxDays != null
+            ? _parseIntPreserveZero(values.sessionAbsoluteMaxDays, cur.sessionAbsoluteMaxDays ?? 365, 30, 730)
+            : (cur.sessionAbsoluteMaxDays ?? 365);
         const intOpt = (key, fallback, min, max) => (values[key] != null
             ? _parseIntPreserveZero(values[key], cur[key] ?? fallback, min, max)
             : (cur[key] ?? fallback));
@@ -2540,6 +2548,8 @@ const AdminStore = (() => {
             minPasswordLength,
             loginMaxAttempts,
             tempPasswordTtlHours,
+            initialPasswordTtlDays,
+            sessionAbsoluteMaxDays,
             logRetentionDays,
             inactiveStudentPurgeMonths,
             teacherMessageRetentionDays,

@@ -358,7 +358,7 @@ function eq_export_account_data(array $user): array
             [$uid]
         ),
         'journauxConnexion' => $rows(
-            'SELECT cree_le, evenement, succes, ip, user_agent, raison FROM logs_connexion WHERE joueur_id = ? OR email_tente = ? ORDER BY id DESC LIMIT 2000',
+            'SELECT cree_le, evenement, succes, ip, user_agent, raison FROM logs_connexion WHERE joueur_id = ? OR (email_tente = ? AND succes = 1) ORDER BY id DESC LIMIT 2000',
             [$uid, $email]
         ),
         'appareilsConnectes' => $rows(

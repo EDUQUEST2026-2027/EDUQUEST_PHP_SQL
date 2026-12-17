@@ -53,7 +53,7 @@ test('V-06 : table sessions_appareils additive (schéma, migration, santé, diag
     assert.match(read('outils/diagnostic.php'), /'sessions_appareils',/);
 });
 
-test('V-06 : cookie selecteur:validateur, empreinte SHA-256 en base, hash_equals, rotation et expiration absolue', () => {
+test('V-06 : cookie selecteur:validateur, empreinte SHA-256 en base, hash_equals, rotation, prolongation glissante et plafond absolu', () => {
     const boot = read('includes/bootstrap.php');
     const create = fnBlock(boot, 'eq_remember_create_token');
     assert.match(create, /random_bytes\(12\)/);
@@ -70,11 +70,18 @@ test('V-06 : cookie selecteur:validateur, empreinte SHA-256 en base, hash_equals
     assert.match(restore, /EQ_REMEMBER_GRACE_SECONDS/);
     assert.match(restore, /remember_token_replay/, 'rejeu journalisé et jeton supprimé');
     assert.match(restore, /expire_le/);
-    assert.match(restore, /eq_session_lifetime_seconds\(\)/, 'plafond absolu réévalué si l\'admin réduit la durée');
+    assert.match(restore, /eq_session_absolute_max_seconds\(\)/, 'plafond absolu depuis la connexion d\'origine');
+    assert.match(restore, /eq_session_lifetime_seconds\(\)/, 'prolongation glissante à chaque usage');
     assert.match(restore, /'suspendu'/);
     assert.match(restore, /empreinte_mdp/);
-    // L'échéance n'est jamais prolongée par la rotation
-    assert.doesNotMatch(restore, /SET[^']*expire_le\s*=/);
+    // I7 : l'échéance glisse à chaque rotation mais ne dépasse jamais cree_le + sessionAbsoluteMaxDays
+    assert.match(restore, /dernier_usage_le = \?, expire_le = \?/);
+    assert.match(restore, /min\(\$now \+ eq_session_lifetime_seconds\(\), \$createdTs \+ eq_session_absolute_max_seconds\(\)\)/);
+    const absFn = fnBlock(boot, 'eq_session_absolute_max_seconds');
+    assert.match(absFn, /eq_site_config\('sessionAbsoluteMaxDays', 365\)/);
+    assert.match(absFn, /min\(730, max\(30,/);
+    assert.match(read('js/admin-store.js'), /_parseIntPreserveZero\(values\.sessionAbsoluteMaxDays, cur\.sessionAbsoluteMaxDays \?\? 365, 30, 730\)/);
+    assert.match(read('js/admin.js'), /id="admSiteSessionAbsDays" min="30" max="730"/);
 
     const fin = fnBlock(boot, 'eq_remember_finalize_restore');
     assert.match(fin, /session_regenerate_id\(true\)/);
@@ -115,7 +122,7 @@ test('V-06 : révocation à la déconnexion, au changement de mot de passe, à l
     // Sessions ouvertes : génération et expiration absolue contrôlées à chaque requête
     const cur = fnBlock(boot, 'eq_current_user');
     assert.match(cur, /\$_SESSION\['sess_gen'\]/);
-    assert.match(cur, /\(time\(\) - \$authAt\) > eq_session_lifetime_seconds\(\)/);
+    assert.match(cur, /\(time\(\) - \$authAt\) > eq_session_absolute_max_seconds\(\)/);
     // Purge des jetons expirés (à la connexion + probabiliste)
     assert.match(fnBlock(boot, 'eq_remember_purge_expired'), /mt_rand\(1, 100\)/);
     assert.match(fnBlock(boot, 'eq_issue_remember_cookie'), /eq_remember_purge_expired\(\$uid\)/);
