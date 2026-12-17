@@ -34,9 +34,7 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/style.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/quests.css') ?>">

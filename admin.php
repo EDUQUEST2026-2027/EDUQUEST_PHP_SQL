@@ -22,9 +22,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <meta name="description" content="EDUQUEST — Panneau d'administration : membres, niveaux, matières et contenus.">
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/admin.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
 </head>

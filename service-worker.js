@@ -42,6 +42,7 @@ const CORE_PRECACHE_URLS = [
   'map.php',
   'css/global.css',
   'css/style.css',
+  'css/fonts.css',
   'css/quests.css',
   'js/server-sync.js',
   'js/core/icons.js',

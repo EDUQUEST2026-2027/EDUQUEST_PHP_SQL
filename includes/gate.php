@@ -266,9 +266,7 @@ function eq_gate_render_portal(): void
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#0d1330">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="css/fonts.css">
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body {

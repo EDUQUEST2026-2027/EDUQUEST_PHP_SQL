@@ -35,6 +35,10 @@ FileETag MTime Size
     # Bloquer les fichiers de schéma, archives, tests navigateur et métadonnées dev
     RewriteRule ^(creation_tables\.txt|package\.json|package-lock\.json|composer\.json|composer\.lock|README\.md|CHANGELOG\.md|LICENSE|test\.html|backup-avant-php\.zip)$ - [F,L,NC]
 
+    # robots.txt / sitemap.xml dynamiques (URLs absolues du domaine réellement servi)
+    RewriteRule ^robots\.txt$ robots.php [L]
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
+
     # Redirection permanente des anciennes URL .html vers .php
     RewriteRule ^(index|dashboard|map|admin|credits|legal)\.html$ $1.php [R=301,L,NC]
 </IfModule>

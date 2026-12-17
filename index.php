@@ -37,10 +37,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <meta property="og:image" content="Image/logo.svg">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/style.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
@@ -466,6 +463,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                 <label class="sr-only" for="loginPassword">Mot de passe</label>
                 <input type="password" id="loginPassword" name="password" placeholder="Mot de passe" class="login-input"
                     autocomplete="current-password" required>
+                <p class="login-description-text" style="font-size:.85em;opacity:.8">Mot de passe oublié ? Demande à ton enseignant de t'en générer un temporaire, ou contacte l'administrateur (voir Mentions légales).</p>
 
                 <div class="options-buttons">
                     <button type="submit" class="option-button" id="classicLogin"><svg class="eq-icon eq-icon--emerald" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
