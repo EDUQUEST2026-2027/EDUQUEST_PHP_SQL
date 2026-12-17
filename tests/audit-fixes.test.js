@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/AUDIT-FIXES.TEST.JS — EDUQUEST v3.2.0
+   TESTS/AUDIT-FIXES.TEST.JS — EDUQUEST v3.3.0
    Suite de non-régression issue de l'audit complet multi-appareils & sécurité.
 
    MODULES & FICHIERS TESTÉS :

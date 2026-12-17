@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   DASHBOARD.PHP — EDUQUEST v3.2.0 (PHP 8 + MySQL SQL-First / secours PWA)
+   DASHBOARD.PHP — EDUQUEST v3.3.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Tableau de bord élève : sélecteurs classe & 19 filières, Bilan & Compétences
    (radar SVG via skills-summary.js), missions quotidiennes, 47 matières,
    boutique (98 articles), 79 succès et quiz adaptatif avec correction serveur.
@@ -15,7 +15,7 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  DASHBOARD.PHP — EDUQUEST v3.2.0 (PHP + MySQL)
+  DASHBOARD.PHP — EDUQUEST v3.3.0 (PHP + MySQL)
   Tableau de bord : sélecteurs classe & 19 filières cohérentes, bilan de niveau & compétences, missions repliables, 47 matières (dont Allemand), boutique (98 articles), 79 succès et quiz adaptatif.
 -->
 <head>

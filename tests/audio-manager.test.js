@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/AUDIO-MANAGER.TEST.JS — EDUQUEST v3.2.0
+   TESTS/AUDIO-MANAGER.TEST.JS — EDUQUEST v3.3.0
    Suite unitaire : contrôle global de la musique et garantie anti-réactivation.
 
    MODULES TESTÉS :

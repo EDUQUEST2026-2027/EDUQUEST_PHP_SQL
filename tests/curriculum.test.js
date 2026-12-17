@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/CURRICULUM.TEST.JS — EDUQUEST v3.2.0
+   TESTS/CURRICULUM.TEST.JS — EDUQUEST v3.3.0
    Suite dédiée aux 2 chantiers globaux :
    1. Priorité 1 — Référentiel pédagogique (Curriculum source unique de vérité,
       parité SQL, séparation bac_pro_ciel / bts_ciel + alias 'ciel', Français

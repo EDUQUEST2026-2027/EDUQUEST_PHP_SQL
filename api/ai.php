@@ -1,6 +1,6 @@
 <?php
 /**
- * API/AI.PHP — EDUQUEST v3.2.0 — Proxy serveur Multi-IA (n8n + LLM) & coffre-fort de réponses
+ * API/AI.PHP — EDUQUEST v3.3.0 — Proxy serveur Multi-IA (n8n + LLM) & coffre-fort de réponses
  *
  * Requête : POST JSON + CSRF { action: 'fetch' | 'validate' | 'test', … }
  * Sécurité :

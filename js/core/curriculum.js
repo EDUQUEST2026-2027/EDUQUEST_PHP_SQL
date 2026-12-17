@@ -1,5 +1,5 @@
 /* =============================================================================
-   CURRICULUM.JS — EDUQUEST v3.2.0
+   CURRICULUM.JS — EDUQUEST v3.3.0
    Source unique de vérité du référentiel pédagogique (UMD).
 
    RÔLE ARCHITECTURAL :

@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   CATALOG.PHP — EDUQUEST v3.2.0 — Référentiel SQL-Prioritaire & Push-Safe
+   CATALOG.PHP — EDUQUEST v3.3.0 — Référentiel SQL-Prioritaire & Push-Safe
    -----------------------------------------------------------------------------
    Source de vérité SQL n° 1 pour l'ensemble du catalogue et des réglages :
      - `niveaux_config`     (niveaux scolaires 6ème → BTS 2 + custom)
@@ -1057,7 +1057,10 @@ function eq_catalog_sync_from_admin_data(array $adminData): void
 {
     try {
         if (isset($adminData['siteConfig']) && is_array($adminData['siteConfig'])) {
-            eq_catalog_save_site_config($adminData['siteConfig']);
+            // Les réglages de l'Espace Enseignant ne passent jamais par le blob (voir includes/teacher-policy.php)
+            eq_catalog_save_site_config(function_exists('eq_teacher_policy_strip')
+                ? eq_teacher_policy_strip($adminData['siteConfig'])
+                : $adminData['siteConfig']);
         }
         if (isset($adminData['aiConfig']) && is_array($adminData['aiConfig'])) {
             eq_catalog_save_ai_config($adminData['aiConfig']);

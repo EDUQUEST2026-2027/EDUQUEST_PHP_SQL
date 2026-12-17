@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/PROF-APP.JS — EDUQUEST v3.2.0
+   JS/PROF/PROF-APP.JS — EDUQUEST v3.3.0
    Coquille principale de l'Espace Enseignant (prof.php) :
    - Authentification dédiée enseignant / déverrouillage superviseur admin
    - Navigation latérale : Vue d'ensemble, Mes classes, Élèves à aider,
@@ -159,6 +159,7 @@
             + '</div></div>'
 
             + (state.error ? '<div class="prf-note warn">⚠️ ' + api.esc(state.error) + '</div>' : '')
+            + policyNoteHtml()
 
             + '<div class="prf-kpis">'
             + '<div class="prf-kpi"><b>' + api.esc(k.activeClasses ?? 0) + '</b><span>Classes actives</span></div>'
@@ -341,6 +342,69 @@
         }
     }
 
+    /* ---------- Droits & limites pilotés depuis l'admin (Réglages → Espace Enseignant) ----------
+       Le serveur refuse déjà toute action désactivée (HTTP 403) ; ici on masque simplement les
+       boutons et formulaires correspondants pour ne pas proposer une action impossible. */
+    const POLICY_SELECTORS = {
+        canCreateClasses: ['[data-cls-form="new"]', '[data-cls-dup]', 'button[onclick*="openCreate"][onclick*="classes"]'],
+        canAddStudentsByEmail: ['#prfAddStudentForm', '#prfToggleBatchBtn', '#prfBatchAddForm'],
+        canCreateStudentAccounts: ['#prfToggleCreateStuBtn', '#prfCreateStudentForm'],
+        canResetStudentPasswords: ['#prfResetPwBtn'],
+        canSendMessages: ['#prfMsgNewBtn', '#prfCdQuickMsgBtn', 'button[onclick*="openCompose"]'],
+        canCreateMissions: ['#prfAsgnNewBtn', '#prfCdNewAsgnBtn', '#prfCdQuickMissionBtn', '#prfQuickAssignBtn', 'button[onclick*="openCreate"][onclick*="assignments"]'],
+        canGiveBonus: ['#prfHelpBonusForm', '[data-bulk-act="encourage_bonus"]'],
+        canUnlockLevels: ['#prfHelpUnlockForm', '[data-bulk-act="unlock_level"]'],
+        canExportCsv: ['#prfCdCsvBtn'],
+        canManageQuestions: ['#prfQNewBtn', '[data-q-edit]', '[data-q-del]', '[data-q-toggle]'],
+    };
+
+    const POLICY_LABELS = {
+        canCreateClasses: 'création de classes',
+        canAddStudentsByEmail: 'ajout d\'élèves par e-mail',
+        canCreateStudentAccounts: 'création de comptes élèves',
+        canResetStudentPasswords: 'réinitialisation des mots de passe',
+        canSendMessages: 'annonces aux classes',
+        canCreateMissions: 'création de missions',
+        canGiveBonus: 'bonus d\'encouragement',
+        canUnlockLevels: 'déblocage de niveaux',
+        canExportCsv: 'export CSV',
+        canManageQuestions: 'écriture dans la banque de questions',
+    };
+
+    function policyNoteHtml() {
+        const off = disabledFlags();
+        if (!off.length) return '';
+        return '<div class="prf-note" style="margin-bottom:12px;">🔒 Désactivé par l\'administrateur : '
+            + off.map(function (k) { return api.esc(POLICY_LABELS[k] || k); }).join(', ') + '.</div>';
+    }
+
+    function getPolicy() {
+        return (state.overview && state.overview.policy) || null;
+    }
+
+    function can(flag) {
+        const p = getPolicy();
+        return !p || p[flag] !== false;
+    }
+
+    function disabledFlags() {
+        const p = getPolicy();
+        if (!p) return [];
+        return Object.keys(POLICY_SELECTORS).filter(function (k) { return p[k] === false; });
+    }
+
+    function applyPolicy() {
+        let style = document.getElementById('prfPolicyStyle');
+        if (!style) {
+            style = document.createElement('style');
+            style.id = 'prfPolicyStyle';
+            document.head.appendChild(style);
+        }
+        const selectors = [];
+        disabledFlags().forEach(function (k) { selectors.push.apply(selectors, POLICY_SELECTORS[k]); });
+        style.textContent = selectors.length ? selectors.join(',\n') + ' { display: none !important; }' : '';
+    }
+
     async function loadOverview() {
         if (!api.isSqlMode() || !isStaffAuthorized(currentUser())) {
             render();
@@ -350,6 +414,7 @@
         state.error = '';
         try {
             state.overview = await api.post('teacher.php', { action: 'overview' });
+            applyPolicy();
         } catch (err) {
             state.error = (err && err.message) || 'Impossible de charger vos données enseignant.';
         } finally {
@@ -410,6 +475,11 @@
         },
         rerender: render,
         reloadOverview: loadOverview,
+        /** Réglages de l'Espace Enseignant fixés par l'admin (null tant que la vue d'ensemble n'est pas chargée). */
+        policy: getPolicy,
+        /** true si la fonction n'a pas été désactivée par l'administrateur. */
+        can: can,
+        disabledFlags: disabledFlags,
         getClasses: function () {
             return (state.overview && Array.isArray(state.overview.classes)) ? state.overview.classes : [];
         },

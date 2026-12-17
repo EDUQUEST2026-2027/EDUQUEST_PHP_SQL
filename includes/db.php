@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   DB.PHP — EDUQUEST v3.2.0 — Connexion PDO MySQL / MariaDB & utilitaires SQL
+   DB.PHP — EDUQUEST v3.3.0 — Connexion PDO MySQL / MariaDB & utilitaires SQL
    -----------------------------------------------------------------------------
    - Connexion singleton PDO optimisée AlwaysData : timeout court (3 s) pour
      bascule rapide en mode secours JS si MySQL est injoignable, connexions non

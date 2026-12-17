@@ -1,4 +1,4 @@
-# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.2.0
+# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.3.0
 
 Ce guide est destiné à **toute personne externe** (développeur, enseignant, administrateur système ou repreneur) qui récupère le dépôt EDUQUEST pour l'installer, le déployer sur un serveur, le maintenir ou le faire évoluer en toute autonomie.
 
@@ -107,7 +107,18 @@ done
 
 ## 7. Maintenance courante, sauvegardes & validation
 
-### Sauvegarde recommandée (cron serveur)
+### Sauvegardes automatiques (depuis la v3.3.0)
+Chaque déploiement lance `php outils/sauvegarde.php --keep=10` **avant** `outils/migrate.php` : la base complète est écrite dans `storage/backups/eduquest-AAAAMMJJ-HHMMSS.sql.gz` (droits 600, dossier interdit en HTTP, jamais versionné) et seules les 10 dernières sont gardées. Si la sauvegarde échoue, la migration n'est pas lancée et le code précédent est remis en place.
+
+Restaurer une sauvegarde (manuellement, jamais automatique) :
+```bash
+gunzip -c storage/backups/eduquest-AAAAMMJJ-HHMMSS.sql.gz | mysql -h "$DB_HOST" -u "$DB_USER" -p "$DB_NAME"
+```
+ou décompresser le fichier puis l'importer dans phpMyAdmin (onglet Importer).
+
+Les migrations de données ponctuelles gardent en plus leur propre copie dans `configuration_globale` (ex. `sauvegarde_matieres_20261217` : la table `matieres_config` telle qu'elle était avant l'alignement sur les programmes officiels).
+
+### Sauvegarde supplémentaire (cron serveur, optionnel)
 ```bash
 mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --routines "$DB_NAME" | gzip > "backup_eduquest_$(date +%F).sql.gz"
 ```

@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   N8N-CLIENT.PHP — EDUQUEST v3.2.0 — Client SERVEUR n8n & Multi-IA factorisé
+   N8N-CLIENT.PHP — EDUQUEST v3.3.0 — Client SERVEUR n8n & Multi-IA factorisé
    -----------------------------------------------------------------------------
    Remplace intégralement l'ancien connecteur Make par un client n8n moderne,
    sécurisé anti-SSRF et partagé entre :
@@ -525,7 +525,7 @@ function eq_n8n_invoke_provider(array $provider, array $ctx, int $timeoutMs, arr
         $authHeaders = eq_n8n_auth_headers($provider, $aiConfig);
         $resp = eq_n8n_http_post((string)$provider['endpoint'], [
             'source'         => 'eduquest',
-            'version'        => defined('EQ_VERSION') ? EQ_VERSION : '3.2.0',
+            'version'        => defined('EQ_VERSION') ? EQ_VERSION : '3.3.0',
             'mode'           => $count > 1 ? 'batch' : 'single',
             'count'          => $count,
             'subjectId'      => (string)($ctx['subjectId'] ?? ''),

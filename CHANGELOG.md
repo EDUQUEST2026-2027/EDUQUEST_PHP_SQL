@@ -4,6 +4,32 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [3.3.0] — 2026-12-17
+
+### Matières alignées sur les programmes officiels (rentrée 2026)
+- **Technologie retirée de la 6e** : supprimée depuis la rentrée 2023 (arrêté du 7 avril 2023), suppression confirmée par le ministère en juin 2026. Elle reste proposée de la 5e à la 3e.
+- **4 enseignements officiels ajoutés (47 matières au total)** :
+  - `snt` — Sciences numériques & technologie (tronc commun de 2nde générale et technologique) ;
+  - `ens_sci` — Enseignement scientifique (tronc commun 1re/Tle de la voie générale), avec un chapitre « Mathématiques spécifiques » préparant l'**épreuve anticipée de mathématiques de 1re** (session 2026) ;
+  - `eps` — Éducation physique & sportive (connaissances théoriques, 6e → Tle) ;
+  - `lca` — Langues et cultures de l'Antiquité, latin et grec (option, 5e → Tle).
+- Pour chacune : référentiel et chapitres (`js/core/curriculum.js`), amorçage SQL (`sql/schema.sql`), banque de questions (`js/question-bank.js`) et corpus étendu (`js/core/question-expander.js`) : **plus de 300 questions uniques par classe** (`outils/audit-curriculum-and-bank.js` : 0 erreur sur 65 400 questions), île SVG, tableau de bord et choix d'icône admin.
+- Accents cassés corrigés sur 12 îles SVG (« FRANÃ‡AIS » → « FRANÇAIS », « € »…).
+
+### Données SQL : aucune perte possible
+- **`outils/sauvegarde.php`** : sauvegarde complète de la base (structure + données, `storage/backups/*.sql.gz`, droits 600, 10 dernières gardées, lecture en flux des grosses tables). **Le déploiement la lance avant chaque migration** et s'arrête (retour au code précédent) si elle échoue.
+- **Migration unique `migration_programme_officiel_2026_12`** (`outils/migrate.php`, étape 2 quater) : copie intégrale de `matieres_config` dans `configuration_globale.sauvegarde_matieres_20261217` avant tout changement, transaction, et **aucune ligne modifiée en admin n'est touchée** (`modifie_par_admin = 0`). Aucune progression, question ni mission n'est supprimée.
+
+### Espace Enseignant piloté depuis l'admin
+- Nouvelle carte **Réglages → « Espace Enseignant : droits & limites »** (`js/admin/teacher-policy-panel.js`) : 10 fonctions activables (créer des classes, ajouter des élèves par e-mail, créer des comptes, réinitialiser un mot de passe, écrire des questions, publier des annonces, créer des missions, donner des bonus, débloquer des niveaux, exporter en CSV) et 6 plafonds (classes actives par enseignant, bonus XP / pièces, récompenses de mission, vérifications d'e-mail par 24 h).
+- **Appliqué par le serveur** (`includes/teacher-policy.php`, HTTP 403 explicite) ; `prof.php` masque les boutons des fonctions désactivées et affiche lesquelles le sont. Les valeurs par défaut reproduisent le comportement d'avant ; un plafond ne peut que **réduire** la limite d'origine ; les administrateurs ne sont jamais limités. Stockage dans `configuration_site` (jamais dans le blob `admin_data`), modifications tracées dans `logs_audit` (`teacher_policy_save`).
+- API : `api/catalog.php` `get_teacher_policy` / `save_teacher_policy` (admin), `api/teacher.php` `policy` et champ `policy` de `overview` ; `encourage_bonus` renvoie les montants réellement accordés (`awardedXp`, `awardedCoins`).
+
+### Tests
+- Nouvelle suite `tests/programme-et-pilotage-2026.test.js` ; 2 nouveaux tests d'intégration (droits enseignants appliqués par le serveur, matières en base).
+
+---
+
 ## [3.2.0] — 2026-12-17
 
 ### Espace Enseignant dédié (`prof.php`)

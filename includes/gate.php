@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   GATE.PHP — EDUQUEST v3.2.0 — Portail d'accès privé (Mode tests)
+   GATE.PHP — EDUQUEST v3.3.0 — Portail d'accès privé (Mode tests)
    -----------------------------------------------------------------------------
    Bloque l'accès au site aux personnes externes tant que l'administrateur
    maintient le portail actif depuis admin.php :

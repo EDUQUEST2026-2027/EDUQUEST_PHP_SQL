@@ -1,4 +1,4 @@
-# Architecture & Audit de Sécurité — EDUQUEST v3.2.0
+# Architecture & Audit de Sécurité — EDUQUEST v3.3.0
 
 Ce document décrit le modèle de menace, les protections en place sur toutes les couches (serveur PHP, base MySQL, sessions persistantes 30 j découplées du verrou admin, RBAC `enseignant`/`admin`, proxy IA, téléversements, front-end, PWA et Apache/dev-router) ainsi que les règles à respecter lors de toute évolution du code.
 

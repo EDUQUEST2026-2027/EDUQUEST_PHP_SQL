@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/MEMBER-DATA-MODAL.JS — EDUQUEST v3.2.0
+   JS/ADMIN/MEMBER-DATA-MODAL.JS — EDUQUEST v3.3.0
    Module dédié d'édition de la progression, du suivi, des succès, des boosters,
    de la boutique et des classes d'un compte (strictement hors données personnelles).
    ============================================================================= */

@@ -1,5 +1,5 @@
 /* =============================================================================
-   ADMIN.JS — EDUQUEST v3.2.0
+   ADMIN.JS — EDUQUEST v3.3.0
    Interface du panneau d'administration (admin.php).
 
    PRINCIPE :
@@ -388,7 +388,7 @@
         { id: 'shop', group: 'gamification', icon: 'shop', label: 'Boutique', desc: 'Ajustez les auras, personnages SVG, titres, thèmes visuels et potions de la boutique.', keywords: 'boutique skins avatars themes titres boosters pieces' },
         { id: 'rewards', group: 'gamification', icon: 'gift', label: 'Récompenses & Quêtes', desc: 'Réglez le barème XP/pièces/étoiles et le pool de missions quotidiennes.', keywords: 'recompenses xp pieces quetes missions quotidiennes' },
         { id: 'events', group: 'gamification', icon: 'sparkle', label: 'Événements', desc: 'Planifiez des périodes spéciales avec multiplicateurs automatiques d\'XP et de pièces.', keywords: 'evenements bonus multiplicateur calendrier semaine' },
-        { id: 'settings', group: 'site', icon: 'settings', label: 'Réglages', desc: 'Personnalisez le titre, les annonces, le portail privé, le mode maintenance et les connecteurs IA/n8n.', keywords: 'reglages site maintenance annonce portail gate ia n8n webhook' },
+        { id: 'settings', group: 'site', icon: 'settings', label: 'Réglages', desc: 'Personnalisez le titre, les annonces, le portail privé, le mode maintenance, les droits de l\'Espace Enseignant et les connecteurs IA/n8n.', keywords: 'reglages site maintenance annonce portail gate ia n8n webhook enseignant prof droits limites' },
         { id: 'logs_security', group: 'site', icon: 'shield', label: 'Logs & Sécurité', desc: 'Surveillez les connexions, alertes brute-force, déblocages IP et le journal d\'audit administrateur.', keywords: 'logs securite audit bruteforce pin ip csv' },
         { id: 'system_sql', group: 'site', icon: 'bolt', label: 'Système & SQL', desc: 'Vérifiez la santé MySQL, lancez les migrations push-safe, restaurez depuis la corbeille ou sauvegardez en JSON.', keywords: 'systeme sql base migration corbeille restaurer sauvegarde snapshot json' },
         { id: 'credits', group: 'site', icon: 'sparkle', label: 'Crédits', desc: 'Mettez à jour la page Crédits, l\'équipe créatrice et les mentions légales.', keywords: 'credits equipe photos mentions legales' },
@@ -2801,6 +2801,8 @@
                     </div>
                 </div>
             </div>
+
+            ${window.EduAdminTeacherPolicy ? window.EduAdminTeacherPolicy.renderShell() : ''}
 
             <div class="adm-card">
                 <div class="adm-toolbar">

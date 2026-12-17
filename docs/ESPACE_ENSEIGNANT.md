@@ -1,4 +1,4 @@
-# Espace Enseignant (`prof.php`) — EDUQUEST v3.2.0
+# Espace Enseignant (`prof.php`) — EDUQUEST v3.3.0
 
 Ce document décrit l'interface dédiée aux professeurs introduite en **v3.2.0** : ce qu'elle permet de faire, comment l'élève la voit, les routes API qu'elle appelle, les 6 tables SQL ajoutées et les règles de sécurité qui l'encadrent.
 
@@ -205,6 +205,34 @@ Voir l'en-tête du fichier pour la liste complète. Actions élève : `my_classe
 Colonnes ajoutées à `classes_groupes` : `matiere_principale`, `description`, `annee_scolaire`, `archivee`.
 
 Toutes ces tables sont créées par `sql/schema.sql` et par la migration additive `outils/migrate.php` (exécutée à chaque déploiement). Elles sont vérifiées par `eq_db_health()` (`includes/db.php`) et `outils/diagnostic.php`. Si la migration n'a pas encore tourné, les routes élève répondent avec une liste vide (`migrated: false`) au lieu d'une erreur.
+
+---
+
+## 7 bis. Droits et limites pilotés depuis l'admin (v3.3.0)
+
+L'administrateur règle l'Espace Enseignant sans toucher au code : **admin.php → Réglages → « Espace Enseignant : droits & limites »**.
+
+| Réglage (`configuration_site`) | Effet | Défaut | Bornes |
+|---|---|---|---|
+| `teacherCanCreateClasses` | créer et dupliquer des classes | oui | — |
+| `teacherCanAddStudentsByEmail` | `add_member`, `add_members_batch` | oui | — |
+| `teacherCanCreateStudentAccounts` | `create_student` | oui | — |
+| `teacherCanResetStudentPasswords` | `student_reset_temp_password` | oui | — |
+| `teacherCanManageQuestions` | créer, modifier, (dés)activer, supprimer, importer des questions | oui | — |
+| `teacherCanSendMessages` | publier des annonces | oui | — |
+| `teacherCanCreateMissions` | créer et modifier des missions | oui | — |
+| `teacherCanGiveBonus` | bonus d'encouragement (individuel et collectif) | oui | — |
+| `teacherCanUnlockLevels` | déblocage de niveaux (individuel et collectif) | oui | — |
+| `teacherCanExportCsv` | export CSV d'une classe | oui | — |
+| `teacherMaxClasses` | classes actives par enseignant | 0 (illimité) | 0–200 |
+| `teacherMaxBonusXp` / `teacherMaxBonusCoins` | plafond d'un bonus individuel (collectif : 3/4, max 150 / 75) | 200 / 100 | 0–200 / 0–100 |
+| `teacherMissionMaxXp` / `teacherMissionMaxCoins` | récompense maximale d'une mission | 500 / 250 | 0–500 / 0–250 |
+| `teacherEmailLookupsPerDay` | adresses e-mail vérifiables par 24 h | 200 | 0–200 |
+
+- Le serveur applique ces réglages (`includes/teacher-policy.php`) : une action désactivée répond **HTTP 403** avec un message clair. `prof.php` masque en plus les boutons concernés et affiche la liste des fonctions désactivées sur la vue d'ensemble.
+- Les plafonds ne peuvent que **réduire** les limites d'origine. Les administrateurs ne sont jamais limités.
+- Ces clés ne passent jamais par le blob `admin_data` (une ancienne copie ne peut pas les écraser) ; chaque enregistrement est tracé dans `logs_audit` (`teacher_policy_save`).
+- API : `api/catalog.php` `get_teacher_policy` / `save_teacher_policy` (admin), `api/teacher.php` `policy` (et champ `policy` de `overview`).
 
 ---
 

@@ -1,4 +1,4 @@
-# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.2.0
+# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.3.0
 
 Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL/MariaDB canonique (`sql/schema.sql` — **29 tables, 0 vue**, incluant `succes_config`, `regles_jeu_config`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config` et les 6 tables de l'Espace Enseignant), migrations push-safe (`outils/migrate.php`), **16 routes d'API** JSON/multipart (`ai.php`, `analytics.php`, `assignments.php`, `auth.php`, `catalog.php`, `classes.php`, `gate.php`, `logs.php`, `members.php`, `questions.php`, `quiz.php`, `session.php`, `sync.php`, `teacher.php`, `teacher-messages.php`, `upload.php`), RBAC `eleve`/`enseignant`/`admin`, sessions persistantes sans table dédiée (`EDUQUESTSID` + cookie HMAC `EDUQUEST_REM`) avec verrouillage isolé du panneau admin, édition groupée de progression (`members.php` `get_game_data`/`save_game_data`), intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
 

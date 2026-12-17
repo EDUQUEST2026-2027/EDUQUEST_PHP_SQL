@@ -1,6 +1,6 @@
 <?php
 /**
- * API/ANALYTICS.PHP — EDUQUEST v3.2.0 — Suivi pédagogique & Statistiques (Admin & Enseignants)
+ * API/ANALYTICS.PHP — EDUQUEST v3.3.0 — Suivi pédagogique & Statistiques (Admin & Enseignants)
  *
  * Exploite directement les tables SQL canoniques (`joueurs`, `progression`,
  * `questions_bank`, `classes_groupes`, `classes_membres`).

@@ -1,4 +1,4 @@
-# Guide de Persistance & Schéma des Données — EDUQUEST v3.2.0
+# Guide de Persistance & Schéma des Données — EDUQUEST v3.3.0
 
 EDUQUEST applique le principe **SQL-First (Priorité #1)** avec **Mode Secours JS** uniquement en cas d'indisponibilité de la base :
 

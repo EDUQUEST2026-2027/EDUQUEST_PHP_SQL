@@ -1,4 +1,4 @@
-# Guide de Contribution & Maintenance — EDUQUEST v3.2.0
+# Guide de Contribution & Maintenance — EDUQUEST v3.3.0
 
 Ce guide décrit la mise en place de l'environnement de développement local, les **24 suites de tests automatisés**, les protocoles d'extension (questions, matières, API) et les standards de qualité et de documentation du projet.
 
@@ -112,7 +112,7 @@ Les questions proviennent de trois sources complémentaires :
 
 Depuis la v3.2.0, toutes les mentions de version doivent être identiques. À chaque nouvelle version :
 
-1. Modifier `EQ_VERSION` dans `includes/bootstrap.php` (utilisée par les pages, le cache-busting `eq_asset()`, l'export snapshot et le payload n8n).
+1. Modifier `EQ_VERSION` dans `includes/version.php` (utilisée par les pages, le cache-busting `eq_asset()`, l'export snapshot et le payload n8n).
 2. Modifier `"version"` dans `package.json`.
 3. Modifier `schemaVersion` dans `outils/migrate.php` (étape 8, marqueur `sql_seed_state`).
 4. Renommer `CACHE_NAME` dans `service-worker.js` (`eduquest-cache-vX.Y.Z`) pour purger l'ancien précache PWA.

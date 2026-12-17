@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/SKILLS-SUMMARY.TEST.JS — EDUQUEST v3.2.0
+   TESTS/SKILLS-SUMMARY.TEST.JS — EDUQUEST v3.3.0
    Suite unitaire : moteur de synthèse de niveau & compétences (Bilan / Compétences),
    radar SVG 5 piliers, rapport texte et intégration workspace PHP / Dashboard.
 

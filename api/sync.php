@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   API/SYNC.PHP — EDUQUEST v3.2.0 — Synchronisation client localStorage → MySQL
+   API/SYNC.PHP — EDUQUEST v3.3.0 — Synchronisation client localStorage → MySQL
    -----------------------------------------------------------------------------
    Requête : POST JSON { csrf, changes: { "<clé eduquest_*>": "<valeur>" | null } }
    Réponse : { ok: true, applied: string[], ignored: string[], serverTime: int }

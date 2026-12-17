@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   INDEX.PHP — EDUQUEST v3.2.0 (PHP 8 + MySQL SQL-First / secours PWA)
+   INDEX.PHP — EDUQUEST v3.3.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Page d'accueil : menu principal, modale Options unifiée (classe, 19 filières,
    audio, thèmes boutique), connexion / inscription et confirmation Quitter.
    Le bootstrap initialise la session sécurisée, la CSP et le pont SQL.
@@ -16,7 +16,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  INDEX.PHP — EDUQUEST v3.2.0 (PHP + MySQL)
+  INDEX.PHP — EDUQUEST v3.3.0 (PHP + MySQL)
   Page d'accueil : navigation principale, modales Options (classe, 19 filières, apparence), Connexion & Quitter.
 -->
 

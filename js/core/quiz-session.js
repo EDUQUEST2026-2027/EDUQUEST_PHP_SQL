@@ -1,5 +1,5 @@
 /* =============================================================================
-   QUIZ-SESSION.JS — EDUQUEST v3.2.0
+   QUIZ-SESSION.JS — EDUQUEST v3.3.0
    Orchestrateur unifié de soumission de réponse pour la carte (map.php) et
    le tableau de bord (dashboard.php).
 

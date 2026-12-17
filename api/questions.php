@@ -1,6 +1,6 @@
 <?php
 /**
- * API/QUESTIONS.PHP — EDUQUEST v3.2.0 — Administration SQL de `questions_bank` & génération n8n
+ * API/QUESTIONS.PHP — EDUQUEST v3.3.0 — Administration SQL de `questions_bank` & génération n8n
  *
  * Accès réservé exclusivement aux administrateurs authentifiés (session + PIN validé + CSRF).
  *
@@ -46,6 +46,12 @@ function eq_qapi_can_edit(int $id, bool $isFullAdmin, string $email): bool
 
 $in = eq_input(524288);
 $action = (string)($in['action'] ?? '');
+
+// Réglage admin (Réglages → Espace Enseignant) : un enseignant peut perdre le droit d'écrire dans la
+// banque ; la consultation, les exports et le traitement des signalements restent possibles.
+if (in_array($action, ['create', 'update', 'delete', 'toggle', 'import_batch', 'import_file'], true)) {
+    eq_teacher_policy_require($admin, 'canManageQuestions');
+}
 
 /**
  * Convertit un palier adaptatif (`remediation`, `standard`, `approfondissement`) en entier 1..3.
