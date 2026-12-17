@@ -41,12 +41,12 @@
                 ${state.error ? `<div class="adm-error">${a.esc(state.error)}</div>` : ''}
                 ${!d ? '<div class="adm-hint">Chargement…</div>' : (!d.ready ? '<div class="adm-note warn">Table <code>csp_rapports</code> absente : lancez la migration (php outils/migrate.php).</div>' : `
                 <div class="adm-hint" style="margin:6px 0;">Total : <b>${a.esc(d.total)}</b> violation(s) signalée(s) (conservation : durée des journaux de sécurité).</div>
-                ${rows.length ? `<table class="adm-table" style="width:100%; font-size:13px;">
+                ${rows.length ? `<div class="adm-table-wrap"><table class="adm-table" style="width:100%; font-size:13px;">
                     <thead><tr><th style="text-align:left;">Directive</th><th>Violations</th><th>Sources distinctes</th><th>Dernière</th></tr></thead>
                     <tbody>${rows.map(r => `<tr><td><code>${a.esc(r.directive)}</code></td><td style="text-align:center;">${a.esc(r.count)}</td><td style="text-align:center;">${a.esc(r.sources)}</td><td>${a.esc(a.fmtDate(r.last))}</td></tr>`).join('')}</tbody>
-                </table>` : '<div class="adm-note ok">Aucune violation signalée.</div>'}
+                </table></div>` : '<div class="adm-note ok">Aucune violation signalée.</div>'}
                 ${latest.length ? `<details style="margin-top:10px;"><summary style="cursor:pointer;">50 dernières violations</summary>
-                    <div style="max-height:260px; overflow:auto; margin-top:6px;">
+                    <div class="adm-table-wrap" style="max-height:260px; overflow:auto; margin-top:6px;">
                     <table class="adm-table" style="width:100%; font-size:12.5px;">
                         <thead><tr><th style="text-align:left;">Dernière</th><th style="text-align:left;">Directive</th><th style="text-align:left;">Source</th><th style="text-align:left;">Page</th><th>Nombre</th></tr></thead>
                         <tbody>${latest.map(r => `<tr><td>${a.esc(a.fmtDate(r.last))}</td><td><code>${a.esc(r.directive)}</code></td><td style="word-break:break-all;">${a.esc(r.source)}</td><td>${a.esc(r.page)}</td><td style="text-align:center;">${a.esc(r.count)}</td></tr>`).join('')}</tbody>

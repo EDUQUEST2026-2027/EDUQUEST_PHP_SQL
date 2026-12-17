@@ -176,7 +176,7 @@
                 Les anciens chapitres sont sauvegardés sur le serveur avant chaque application.
             </p>
             <div class="adm-toolbar" style="flex-wrap:wrap; gap:8px;">
-                <select id="admChapRecalcMatiere" ${state.busy ? 'disabled' : ''}>
+                <select class="adm-select" id="admChapRecalcMatiere" ${state.busy ? 'disabled' : ''}>
                     <option value="">Toutes les matières</option>
                     ${subjects.map(s => `<option value="${esc(s.id)}" ${s.id === state.matiere ? 'selected' : ''}>${esc(s.name || s.id)}</option>`).join('')}
                 </select>

@@ -156,8 +156,10 @@
                         <td>${esc(r.username)} <small>${esc(r.email)}</small></td>
                         <td>${esc(r.role)}</td>
                         <td>
-                            <button type="button" class="adm-btn adm-btn-ok" data-st-reset="${esc(r.email)}|${esc(r.cible)}" ${state.busy ? 'disabled' : ''}>🔑 Mot de passe temporaire</button>
-                            <button type="button" class="adm-btn adm-btn-ghost" data-st-close="${esc(r.cible)}" ${state.busy ? 'disabled' : ''}>Clore</button>
+                            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                                <button type="button" class="adm-btn adm-btn-ok" data-st-reset="${esc(r.email)}|${esc(r.cible)}" ${state.busy ? 'disabled' : ''}>🔑 Mot de passe temporaire</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" data-st-close="${esc(r.cible)}" ${state.busy ? 'disabled' : ''}>Clore</button>
+                            </div>
                         </td>
                     </tr>`).join('')}</tbody>
                 </table>
@@ -210,7 +212,7 @@
         if (!e.available) return '<div class="adm-note" style="margin-top:10px;">Aucun journal d\'erreurs PHP lisible par le site (rien n\'a encore été écrit, ou l\'hébergeur le range ailleurs).</div>';
         return `
             <p class="adm-hint" style="margin-top:10px;">Fichier <code>${esc(e.file)}</code> (${esc(fmtBytes(e.sizeBytes))}) — ${esc(e.lines.length)} dernière(s) ligne(s), e-mails et IP masqués.</p>
-            <pre style="max-height:420px; overflow:auto; white-space:pre-wrap; font-size:12px;">${e.lines.length ? e.lines.map(l => esc(l)).join('\n') : 'Journal vide ✔'}</pre>`;
+            <pre style="max-height:420px; overflow:auto; white-space:pre-wrap; word-break:break-word; font-size:12px;">${e.lines.length ? e.lines.map(l => esc(l)).join('\n') : 'Journal vide ✔'}</pre>`;
     }
 
     function renderCard() {
@@ -232,7 +234,7 @@
                     <button type="button" class="adm-btn adm-btn-ok" data-st-act="backup_create" ${state.busy ? 'disabled' : ''}>${state.busy === 'backup_create' ? 'Sauvegarde…' : '💾 Sauvegarder maintenant'}</button>
                 </div>
                 <div class="adm-toolbar" style="margin-top:8px;">
-                    <input type="password" id="admStPw" autocomplete="current-password" placeholder="Mot de passe admin (requis pour sauvegarder ou télécharger)" style="min-width:320px;">
+                    <input class="adm-input" type="password" id="admStPw" autocomplete="current-password" placeholder="Mot de passe admin (requis pour sauvegarder ou télécharger)" style="width:100%; max-width:440px;">
                 </div>
                 <p class="adm-hint">Une sauvegarde est faite automatiquement avant chaque déploiement ; les 10 plus récentes sont gardées. Le mot de passe est redemandé et chaque action est tracée dans le journal d'audit.</p>
                 ${renderBackups(esc)}

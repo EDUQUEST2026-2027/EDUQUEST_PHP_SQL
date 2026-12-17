@@ -172,11 +172,11 @@
             <h2>📊 Couverture &amp; qualité de la banque</h2>
             <div class="adm-toolbar" style="flex-wrap:wrap; gap:8px;">
                 <button type="button" class="adm-btn" data-bh-act="coverage" ${state.busy ? 'disabled' : ''}>🗺 Couverture matière × classe</button>
-                <select id="admBhIssue" ${state.busy ? 'disabled' : ''}>
+                <select class="adm-select" id="admBhIssue" ${state.busy ? 'disabled' : ''}>
                     <option value="">Tous les problèmes</option>
                     ${Object.entries(labels).map(([k, l]) => `<option value="${esc(k)}" ${k === state.issue ? 'selected' : ''}>${esc(l)}</option>`).join('')}
                 </select>
-                <select id="admBhActif" ${state.busy ? 'disabled' : ''}>
+                <select class="adm-select" id="admBhActif" ${state.busy ? 'disabled' : ''}>
                     <option value="1" ${state.actif === '1' ? 'selected' : ''}>Questions actives</option>
                     <option value="0" ${state.actif === '0' ? 'selected' : ''}>Questions désactivées</option>
                     <option value="" ${state.actif === '' ? 'selected' : ''}>Toutes</option>

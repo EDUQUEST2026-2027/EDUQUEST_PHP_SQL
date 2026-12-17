@@ -839,6 +839,10 @@
     /* Apparition douce par JS */
 }
 
+.user-info-panel > .option-button {
+    width: 100%;
+}
+
 .user-info-text {
     font-size: 1rem;
     font-weight: 700;

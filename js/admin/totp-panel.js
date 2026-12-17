@@ -79,7 +79,7 @@
                 <div class="adm-note ${st.enabled ? 'ok' : ''}">Votre compte : ${st.enabled ? '<b>TOTP activé</b>' + (st.enabledAt ? ' depuis le ' + esc(new Date(st.enabledAt).toLocaleDateString('fr-FR')) : '') : '<b>TOTP désactivé</b>'}.</div>
                 ${st.enabled ? `
                     <div class="adm-toolbar" style="margin-top:10px; gap:8px; flex-wrap:wrap;">
-                        <input class="adm-input" type="text" id="admTotpOff" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="Code à 6 chiffres actuel" style="max-width:220px;">
+                        <input class="adm-input" type="text" id="admTotpOff" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="Code à 6 chiffres actuel" style="flex:1 1 160px; max-width:240px;">
                         <button type="button" class="adm-btn adm-btn-danger" data-totp-act="disable" ${state.busy ? 'disabled' : ''}>🔓 Désactiver le TOTP</button>
                     </div>` : `
                     <div class="adm-toolbar" style="margin-top:10px; gap:8px; flex-wrap:wrap;">
@@ -89,21 +89,21 @@
                     </div>`}
                 ${state.setup ? `
                     <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin-top:12px;">
-                        ${qr ? `<div style="width:180px; height:180px; background:#fff; padding:6px; border-radius:8px;">${qr}</div>` : ''}
-                        <div>
-                            <p class="adm-hint">1. Scannez le QR code, ou saisissez la clé : <code>${esc(state.setup.secret.replace(/(.{4})/g, '$1 ').trim())}</code></p>
+                        ${qr ? `<div style="width:180px; height:180px; max-width:100%; flex:0 0 auto; background:#fff; padding:6px; border-radius:8px; box-sizing:border-box;">${qr}</div>` : ''}
+                        <div style="flex:1 1 220px; min-width:0;">
+                            <p class="adm-hint">1. Scannez le QR code, ou saisissez la clé : <code style="word-break:break-all;">${esc(state.setup.secret.replace(/(.{4})/g, '$1 ').trim())}</code></p>
                             <p class="adm-hint">2. Entrez le code affiché par l'application pour confirmer :</p>
                             <div class="adm-toolbar" style="gap:8px; flex-wrap:wrap;">
-                                <input class="adm-input" type="text" id="admTotpCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="6 chiffres" style="max-width:160px;">
+                                <input class="adm-input" type="text" id="admTotpCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="6 chiffres" style="flex:1 1 140px; max-width:200px;">
                                 <button type="button" class="adm-btn adm-btn-ok" data-totp-act="enable" ${state.busy ? 'disabled' : ''}>✔ Confirmer l'activation</button>
                             </div>
                         </div>
                     </div>` : ''}
                 <details style="margin-top:12px;">
                     <summary>Administrateurs (${esc((st.admins || []).length)})</summary>
-                    <ul>${(st.admins || []).map(a => `<li>${esc(a.username)} — ${a.totp ? '📱 activée' : 'non activée'}
+                    <ul style="padding-left:18px; margin:8px 0;">${(st.admins || []).map(a => `<li style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:6px;"><span>${esc(a.username)} — ${a.totp ? '📱 activée' : 'non activée'}</span>
                         ${a.totp ? `<button type="button" class="adm-btn adm-btn-ghost" data-totp-reset="${esc(a.email)}" ${state.busy ? 'disabled' : ''}>Réinitialiser</button>` : ''}</li>`).join('')}</ul>
-                    <input class="adm-input" type="password" id="admTotpPw" autocomplete="current-password" placeholder="Votre mot de passe (pour réinitialiser un autre admin)" style="min-width:300px;">
+                    <input class="adm-input" type="password" id="admTotpPw" autocomplete="current-password" placeholder="Votre mot de passe (pour réinitialiser un autre admin)" style="width:100%; max-width:380px; margin-top:8px;">
                 </details>` : `
                 <div class="adm-toolbar" style="margin-top:10px;">
                     <button type="button" class="adm-btn adm-btn-ok" data-totp-act="status" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Chargement…' : '📱 Charger l\'état du TOTP'}</button>
