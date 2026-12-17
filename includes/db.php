@@ -166,15 +166,33 @@ function eq_table_exists(string $table): bool
  * Vérifie si une colonne donnée existe dans une table (avec cache statique par requête).
  * Permet d'assurer la compatibilité pendant une montée de version avant migration.
  *
+ * PERFORMANCE : au premier appel, toutes les colonnes du schéma sont lues en UNE requête
+ * INFORMATION_SCHEMA (au lieu d'une requête par colonne testée, jusqu'à 7 par appel d'API).
+ * Une colonne absente de cet instantané est revérifiée individuellement (cas d'une migration
+ * exécutée pendant la même requête HTTP, ex. bouton « Migrer le schéma »).
+ *
  * @param string $table  Nom de la table
  * @param string $column Nom de la colonne
  * @return bool true si la colonne existe
  */
 function eq_column_exists(string $table, string $column): bool
 {
-    static $cache = [];
+    static $known = null;
     $key = $table . '.' . $column;
-    if (!empty($cache[$key])) {
+    if ($known === null) {
+        $known = [];
+        try {
+            $rows = eq_query(
+                'SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE()'
+            )->fetchAll(PDO::FETCH_NUM);
+            foreach ($rows as [$t, $c]) {
+                $known[$t . '.' . $c] = true;
+            }
+        } catch (Throwable $e) {
+            // Instantané indisponible : repli sur la vérification colonne par colonne ci-dessous
+        }
+    }
+    if (isset($known[$key])) {
         return true;
     }
     try {
@@ -184,7 +202,7 @@ function eq_column_exists(string $table, string $column): bool
             [$table, $column]
         );
         if ($st->fetchColumn() !== false) {
-            $cache[$key] = true;
+            $known[$key] = true;
             return true;
         }
     } catch (Throwable $e) {

@@ -1191,6 +1191,15 @@ function initConnexion() {
         if (userNameDisplay && user) {
             userNameDisplay.innerHTML = `${eqIcon('user', 16, 'gold')} <span>${escapeHtml(user.username)}</span>`;
         }
+        // Bouton du menu d'accueil : « MON COMPTE » une fois connecté (au lieu de « SE CONNECTER »)
+        const openLoginLabel = document.querySelector('#openLoginBtn .menu-btn-text');
+        if (openLoginLabel) {
+            openLoginLabel.textContent = user ? 'MON COMPTE' : 'SE CONNECTER';
+            const openLoginBtn = document.getElementById('openLoginBtn');
+            if (openLoginBtn) {
+                openLoginBtn.setAttribute('aria-label', user ? `Mon compte (${user.username})` : 'Se connecter');
+            }
+        }
         if (typeof window._syncAdminLinkVisibility === 'function') {
             window._syncAdminLinkVisibility();
         }

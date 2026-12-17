@@ -25,7 +25,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Les mêmes tests que sur les pull requests : un échec bloque la mise en production
+  tests:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - name: Vérifier les secrets
@@ -67,6 +72,8 @@ jobs:
           script: |
             set -e
             cd ${{ secrets.DEPLOY_PATH }}
+            # Version actuellement en ligne : sert de retour arrière si la migration échoue
+            PREVIOUS_COMMIT=$(git rev-parse HEAD)
             git fetch --depth=1 origin main
             git reset --hard origin/main
             echo "Code mis à jour : $(git log -1 --format='%h %s')"
@@ -87,7 +94,16 @@ jobs:
             echo "Configuration MySQL écrite dans includes/config.local.json"
 
             # Migrations SQL additives et push-safe (ne touche jamais aux réglages modifiés en admin)
-            php outils/migrate.php || echo "::warning::Migration SQL incomplète : vérifiez le journal ci-dessus."
+            # En cas d'échec : retour au code précédent (compatible, les migrations étant additives)
+            # puis échec du déploiement pour que l'erreur soit visible dans GitHub.
+            if ! php outils/migrate.php; then
+              echo "::error::Migration SQL en échec : retour au commit précédent $PREVIOUS_COMMIT"
+              git reset --hard "$PREVIOUS_COMMIT"
+              exit 1
+            fi
 
             # Vérification de la liaison à la base (le mot de passe n'est jamais affiché)
-            php outils/diagnostic.php || echo "::warning::La liaison à la base a échoué : voir le diagnostic ci-dessus."
+            if ! php outils/diagnostic.php; then
+              echo "::error::La liaison à la base a échoué : voir le diagnostic ci-dessus."
+              exit 1
+            fi
