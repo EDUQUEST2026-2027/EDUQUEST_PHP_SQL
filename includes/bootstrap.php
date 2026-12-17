@@ -745,6 +745,41 @@ function eq_teacher_owns_student(int $teacherId, int $studentId): bool
     return $found !== false;
 }
 
+const EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY = 200;
+
+/**
+ * Quota anti-énumération : chaque e-mail qu'un enseignant soumet (ajout à une classe, import par
+ * lot, création de compte) révèle si un compte existe. On plafonne donc le nombre d'adresses
+ * vérifiables par enseignant à EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY sur 24 h glissantes.
+ * Les administrateurs validés ne sont pas limités. Répond HTTP 429 si le quota est dépassé.
+ */
+function eq_teacher_consume_email_lookups(array $staff, int $count): void
+{
+    if ($count <= 0 || eq_is_admin($staff)) {
+        return;
+    }
+    $key = 'eq_tch_lookup:' . (int)$staff['id'];
+    $used = function_exists('eq_counter_get') ? eq_counter_get($key) : 0;
+    if ($used + $count > EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY) {
+        $left = max(0, EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY - $used);
+        eq_fail('Limite quotidienne atteinte : ' . EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY
+            . ' adresses e-mail vérifiables par 24 h (encore ' . $left . ' possible(s)). '
+            . 'Utilisez le code de la classe pour inviter les autres élèves.', 429);
+    }
+    $now = time();
+    try {
+        eq_query('DELETE FROM kv_counters WHERE `key` = ? AND expires_at <= ?', [$key, $now]);
+        eq_query(
+            'INSERT INTO kv_counters (`key`, `value`, expires_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `value` = `value` + ?',
+            [$key, $count, $now + 86400, $count]
+        );
+    } catch (Throwable $e) {
+        for ($i = 0; $i < $count; $i++) {
+            eq_counter_hit($key, 86400);
+        }
+    }
+}
+
 /**
  * Inscrit un élève dans une classe en mémorisant l'origine de l'inscription.
  *

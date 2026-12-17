@@ -1147,8 +1147,29 @@ switch ($action) {
         if ($username === '' || eq_str_len($username) < 2 || eq_str_len($username) > 100) {
             eq_fail('Saisissez un prénom / pseudo valide (2 à 100 caractères).', 400);
         }
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
-            eq_fail('Saisissez une adresse e-mail valide pour cet élève.', 400);
+        // E-mail facultatif : sans adresse, on génère un identifiant de connexion interne sur le
+        // domaine réservé « .invalid » (RFC 2606). L'enseignant n'a donc plus besoin de saisir
+        // l'adresse personnelle d'un élève, ce qui évite aussi de « réserver » l'e-mail d'un tiers.
+        $generatedLogin = false;
+        if ($email === '') {
+            $base = strtolower((string)preg_replace('/[^a-z0-9]+/i', '.', (function_exists('iconv') ? (string)@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $username) : $username)));
+            $base = trim(substr($base, 0, 30), '.') ?: 'eleve';
+            for ($try = 0; $try < 6; $try++) {
+                $candidate = $base . '.' . random_int(1000, 9999) . '@eleves.eduquest.invalid';
+                if (!eq_query('SELECT 1 FROM joueurs WHERE email = ?', [$candidate])->fetchColumn()) {
+                    $email = $candidate;
+                    break;
+                }
+            }
+            if ($email === '') {
+                eq_fail('Impossible de générer un identifiant unique. Réessayez.', 503);
+            }
+            $generatedLogin = true;
+        } else {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
+                eq_fail('Saisissez une adresse e-mail valide pour cet élève (ou laissez le champ vide).', 400);
+            }
+            eq_teacher_consume_email_lookups($staff, 1);
         }
         $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
         $tempPw = 'Eq';
@@ -1159,6 +1180,9 @@ switch ($action) {
 
         $created = eq_create_account($email, $username, $tempPw, 'eleve');
         if (is_string($created)) {
+            if (str_contains($created, 'déjà utilisé')) {
+                eq_fail('Un compte existe déjà avec cette adresse : demandez à l\'élève de rejoindre la classe avec son code, ou laissez le champ e-mail vide pour créer un identifiant.', 409);
+            }
             eq_fail($created, 409);
         }
         $newId = (int)$created;
@@ -1201,6 +1225,7 @@ switch ($action) {
                 'filiere'  => $cls['filiere_defaut'] ?? 'generale',
             ],
             'tempPassword' => $tempPw,
+            'generatedLogin' => $generatedLogin,
         ]);
         break;
     }

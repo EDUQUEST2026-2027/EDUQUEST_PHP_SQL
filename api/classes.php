@@ -333,6 +333,7 @@ switch ($action) {
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             eq_fail('Saisissez l\'adresse e-mail exacte du compte élève.', 400);
         }
+        eq_teacher_consume_email_lookups($staff, 1);
         $target = eq_query('SELECT id, username, email, role, niveau, filiere FROM joueurs WHERE email = ? LIMIT 1', [$email])->fetch();
         if (!$target || eq_normalize_role($target['role'] ?? '') !== 'eleve') {
             eq_fail('Aucun compte élève trouvé avec cette adresse e-mail.', 404);
@@ -401,6 +402,7 @@ switch ($action) {
             eq_fail('Aucune adresse e-mail valide détectée (max 60 par import).', 400);
         }
         $emailList = array_keys($emails);
+        eq_teacher_consume_email_lookups($staff, count($emailList));
         $ph = implode(', ', array_fill(0, count($emailList), '?'));
         $foundRows = eq_query(
             "SELECT id, username, email, role FROM joueurs WHERE email IN ({$ph})",

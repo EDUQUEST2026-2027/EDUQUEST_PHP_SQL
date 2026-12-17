@@ -51,3 +51,18 @@ test('Banque de questions : un enseignant ne touche qu\'à ses propres questions
 test('prof.php renvoie les non-enseignants vers l\'accueil', () => {
     assert.match(read('prof.php'), /header\('Location: index\.php'/);
 });
+
+test('Anti-énumération : quota quotidien d\'e-mails vérifiables par enseignant', () => {
+    assert.match(read('includes/bootstrap.php'), /function eq_teacher_consume_email_lookups/);
+    const classes = read('api/classes.php');
+    assert.match(classes, /eq_teacher_consume_email_lookups\(\$staff, 1\)/, 'add_member');
+    assert.match(classes, /eq_teacher_consume_email_lookups\(\$staff, count\(\$emailList\)\)/, 'add_members_batch');
+    assert.match(read('api/teacher.php'), /eq_teacher_consume_email_lookups\(\$staff, 1\)/, 'create_student');
+});
+
+test('Création de compte par l\'enseignant : e-mail facultatif, identifiant généré en .invalid', () => {
+    const teacher = read('api/teacher.php');
+    assert.match(teacher, /@eleves\.eduquest\.invalid/);
+    assert.match(teacher, /'generatedLogin' => \$generatedLogin/);
+    assert.doesNotMatch(read('js/prof/class-detail-view.js'), /if \(!username \|\| !email\) return;/);
+});
