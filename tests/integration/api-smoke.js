@@ -585,3 +585,22 @@ test('Double authentification admin : activation, connexion avec code, anti-reje
     const again = await new Client().call('auth', { action: 'login', email, password: PASSWORD });
     assert.equal(again.json.totpRequired, false);
 });
+
+test('Mot de passe oublié : demande tracée, visible par l\'admin, mot de passe temporaire puis clôture', { skip }, async () => {
+    const anon = new Client();
+    const unknown = await anon.call('auth', { action: 'forgot_password', email: `inconnu-${uniq}@example.test` });
+    const known = await anon.call('auth', { action: 'forgot_password', email: 'ci-prof2@example.test' });
+    assert.equal(unknown.status, 200, unknown.text.slice(0, 200));
+    assert.equal(known.status, 200, known.text.slice(0, 200));
+    assert.equal(unknown.json.message, known.json.message, 'aucun indice sur l\'existence du compte');
+
+    const { client: admin } = await login('ci-admin@example.test');
+    const list = await admin.call('admin-tools', { action: 'reset_requests' });
+    const req = list.json.items.find(i => i.email === 'ci-prof2@example.test');
+    assert.ok(req, 'la demande doit apparaître dans le panneau');
+    const close = await admin.call('admin-tools', { action: 'reset_request_close', cible: req.cible });
+    assert.equal(close.status, 200);
+    const after = await admin.call('admin-tools', { action: 'reset_requests' });
+    assert.ok(!after.json.items.some(i => i.email === 'ci-prof2@example.test'), 'demande close');
+    assert.equal((await admin.call('admin-tools', { action: 'reset_request_close', cible: '1 OR 1=1' })).status, 400);
+});

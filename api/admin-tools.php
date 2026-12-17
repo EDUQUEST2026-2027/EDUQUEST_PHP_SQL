@@ -13,6 +13,7 @@
  *   - `{ action: 'backup_create', confirmPassword }`             sauvegarde à la demande
  *   - `{ action: 'backup_download', name, confirmPassword }`     téléchargement (flux binaire)
  *   - `{ action: 'error_log', lines? }`                          dernières lignes du journal PHP (masquées)
+ *   - `{ action: 'reset_requests' }` / `{ action: 'reset_request_close', cible }`  demandes « mot de passe oublié »
  *
  * Les actions sensibles (sauvegarde, téléchargement) redemandent le mot de passe de l'admin
  * et sont tracées dans `logs_audit`.
@@ -170,6 +171,46 @@ switch ($action) {
     case 'error_log': {
         $lines = isset($in['lines']) ? (int)$in['lines'] : 200;
         eq_json(['ok' => true] + eq_tools_error_log_tail($lines));
+        break;
+    }
+
+    case 'reset_requests': {
+        // Demandes « mot de passe oublié » des 30 derniers jours, non encore traitées
+        $since = date('Y-m-d H:i:s', time() - 30 * 86400);
+        $reqs = eq_query(
+            "SELECT id, cree_le, acteur, cible FROM logs_audit WHERE action = 'reset_request' AND cree_le >= ? ORDER BY cree_le DESC LIMIT 200",
+            [$since]
+        )->fetchAll();
+        $done = [];
+        foreach (eq_query("SELECT cible, MAX(cree_le) AS last FROM logs_audit WHERE action = 'reset_request_done' AND cree_le >= ? GROUP BY cible", [$since])->fetchAll() as $d) {
+            $done[(string)$d['cible']] = (string)$d['last'];
+        }
+        $items = [];
+        $seen = [];
+        foreach ($reqs as $r) {
+            $cible = (string)$r['cible'];
+            if (isset($seen[$cible]) || (isset($done[$cible]) && $done[$cible] >= (string)$r['cree_le'])) {
+                continue;
+            }
+            $seen[$cible] = true;
+            $uid = (int)substr($cible, strlen('joueur:'));
+            $u = eq_query('SELECT username, email, role FROM joueurs WHERE id = ?', [$uid])->fetch();
+            if (!$u) {
+                continue;
+            }
+            $items[] = ['date' => (string)$r['cree_le'], 'username' => (string)$u['username'], 'email' => (string)$u['email'], 'role' => (string)$u['role'], 'cible' => $cible];
+        }
+        eq_json(['ok' => true, 'items' => $items]);
+        break;
+    }
+
+    case 'reset_request_close': {
+        $cible = (string)($in['cible'] ?? '');
+        if (!preg_match('/^joueur:\d+$/', $cible)) {
+            eq_fail('Demande invalide.', 400);
+        }
+        eq_log_audit_sql_only($adminEmail, 'reset_request_done', 'Demande de mot de passe oublié traitée', $cible);
+        eq_json(['ok' => true]);
         break;
     }
 

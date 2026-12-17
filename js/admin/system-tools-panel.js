@@ -17,6 +17,8 @@
         schema: null,
         backups: null,
         errorLog: null,
+        resets: null,
+        issued: null, // { email, tempPassword } : affiché une seule fois
     };
 
     function api() {
@@ -44,6 +46,7 @@
             if (kind === 'schema') state.schema = res;
             if (kind === 'backups') state.backups = res.backups || [];
             if (kind === 'errors') state.errorLog = res;
+            if (kind === 'resets') state.resets = res.items || [];
             return res;
         } catch (err) {
             api().toast((err && err.message) || 'Action impossible.', 'err');
@@ -111,6 +114,54 @@
             state.busy = '';
             rerender();
         }
+    }
+
+    /** Génère un mot de passe temporaire pour le compte demandeur, puis clôt la demande. */
+    async function issueTemp(email, cible) {
+        if (!confirm(`Générer un mot de passe temporaire pour ${email} ? L'ancien ne fonctionnera plus ; le compte devra le changer à la connexion.`)) return;
+        const pwField = document.getElementById('admStPw');
+        const payload = { action: 'reset_temp_password', email };
+        if (pwField && pwField.value) payload.confirmPassword = String(pwField.value);
+        state.busy = 'reset';
+        rerender();
+        try {
+            const res = await api().post('members.php', payload);
+            await api().post('admin-tools.php', { action: 'reset_request_close', cible });
+            state.issued = { email: res.email, tempPassword: res.tempPassword };
+            const list = await api().post('admin-tools.php', { action: 'reset_requests' });
+            state.resets = list.items || [];
+        } catch (err) {
+            api().toast((err && err.message) || 'Génération impossible.', 'err');
+        } finally {
+            state.busy = '';
+            rerender();
+        }
+    }
+
+    function renderResets(esc) {
+        const list = state.resets;
+        let html = '';
+        if (state.issued) {
+            html += `<div class="adm-note ok" style="margin-top:10px;">Mot de passe temporaire de <b>${esc(state.issued.email)}</b> : <code>${esc(state.issued.tempPassword)}</code><br>
+                Transmettez-le en main propre (il n'est affiché qu'une fois) ; il devra être changé à la connexion.</div>`;
+        }
+        if (!list) return html;
+        if (!list.length) return html + '<div class="adm-note ok" style="margin-top:10px;">Aucune demande en attente ✔</div>';
+        return html + `
+            <div class="adm-table-wrap" style="margin-top:10px;">
+                <table class="adm-table">
+                    <thead><tr><th>Date</th><th>Compte</th><th>Rôle</th><th></th></tr></thead>
+                    <tbody>${list.map(r => `<tr>
+                        <td>${esc(new Date(String(r.date).replace(' ', 'T')).toLocaleString('fr-FR'))}</td>
+                        <td>${esc(r.username)} <small>${esc(r.email)}</small></td>
+                        <td>${esc(r.role)}</td>
+                        <td>
+                            <button type="button" class="adm-btn adm-btn-ok" data-st-reset="${esc(r.email)}|${esc(r.cible)}" ${state.busy ? 'disabled' : ''}>🔑 Mot de passe temporaire</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" data-st-close="${esc(r.cible)}" ${state.busy ? 'disabled' : ''}>Clore</button>
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table>
+            </div>`;
     }
 
     function renderSchema(esc) {
@@ -188,6 +239,14 @@
             </div>
             <div class="adm-card" style="margin-top:16px;">
                 <div class="adm-toolbar">
+                    <h3 style="margin:0;">🔑 Demandes de mot de passe oublié</h3>
+                    <button type="button" class="adm-btn adm-right" data-st-act="resets" ${state.busy ? 'disabled' : ''}>Afficher les demandes</button>
+                </div>
+                <p class="adm-hint">Envoyées depuis la fenêtre de connexion (aucun e-mail n'est envoyé). Pour un compte administrateur, saisissez d'abord votre mot de passe dans la carte Sauvegardes.</p>
+                ${renderResets(esc)}
+            </div>
+            <div class="adm-card" style="margin-top:16px;">
+                <div class="adm-toolbar">
                     <h3 style="margin:0;">🐞 Journal des erreurs PHP</h3>
                     <button type="button" class="adm-btn adm-right" data-st-act="errors" ${state.busy ? 'disabled' : ''}>${state.busy === 'errors' ? 'Lecture…' : 'Afficher les dernières erreurs'}</button>
                 </div>
@@ -208,8 +267,16 @@
             else if (act === 'backups') run('backups', { action: 'backups_list' });
             else if (act === 'backup_create') createBackup();
             else if (act === 'errors') run('errors', { action: 'error_log', lines: 200 });
+            else if (act === 'resets') run('resets', { action: 'reset_requests' });
             const dl = btn.getAttribute('data-st-dl');
             if (dl) downloadBackup(dl);
+            const rs = btn.getAttribute('data-st-reset');
+            if (rs) {
+                const [email, cible] = rs.split('|');
+                issueTemp(email, cible);
+            }
+            const cl = btn.getAttribute('data-st-close');
+            if (cl) run('close', { action: 'reset_request_close', cible: cl }).then(() => run('resets', { action: 'reset_requests' }));
         });
     }
 

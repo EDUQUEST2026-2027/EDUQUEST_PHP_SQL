@@ -519,6 +519,32 @@ switch ($action) {
         break;
     }
 
+    case 'forgot_password': {
+        // « Mot de passe oublié » sans e-mail sortant : la demande est tracée dans logs_audit et
+        // apparaît dans le panneau admin (Système & SQL → Demandes de mot de passe oublié), où un
+        // admin génère un mot de passe temporaire. Réponse identique que le compte existe ou non.
+        $email = eq_normalize_email(is_string($in['email'] ?? null) ? $in['email'] : '');
+        $ipKey = 'eq_forgot_ip:' . sha1(eq_client_ip_bucket());
+        if (eq_counter_hit($ipKey, 3600) > 5) {
+            eq_fail('Trop de demandes. Réessayez plus tard.', 429);
+        }
+        $generic = ['ok' => true, 'message' => 'Demande transmise. Un administrateur ou ton enseignant va te donner un mot de passe temporaire.'];
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            eq_fail('Indique l\'adresse e-mail de ton compte.', 400);
+        }
+        // Une seule demande tracée par compte et par 24 h (évite d'inonder le panneau)
+        if (eq_counter_hit('eq_forgot_mail:' . sha1($email), 86400) > 1) {
+            eq_json($generic);
+        }
+        $row = eq_query('SELECT id FROM joueurs WHERE email = ?', [$email])->fetch();
+        if ($row) {
+            eq_log_audit_sql_only($email, 'reset_request', 'Demande de mot de passe oublié', 'joueur:' . (int)$row['id']);
+        } else {
+            usleep(200000);
+        }
+        eq_json($generic);
+    }
+
     case 'totp_status': {
         $user = eq_current_user();
         if (!$user || !eq_is_admin($user)) {
