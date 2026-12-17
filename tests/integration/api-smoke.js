@@ -604,3 +604,26 @@ test('Mot de passe oublié : demande tracée, visible par l\'admin, mot de passe
     assert.ok(!after.json.items.some(i => i.email === 'ci-prof2@example.test'), 'demande close');
     assert.equal((await admin.call('admin-tools', { action: 'reset_request_close', cible: '1 OR 1=1' })).status, 400);
 });
+
+test('Questions SQL des pages servies par questions-data.php (cache ETag, sans réponses)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    await admin.call('questions', { action: 'create', question: {
+        matiere: 'maths', level: '5eme', type: 'qcm', q: `CI cache ${uniq} : combien font 3 + 4 ?`, opts: ['7', '6', '8'], correct: 0,
+    } });
+    const page = await admin.get('/map.php?matiere=maths');
+    assert.equal(page.status, 200);
+    const m = page.text.match(/<script src="(questions-data\.php\?[^"]+)"><\/script>/);
+    assert.ok(m, 'map.php doit charger questions-data.php');
+    assert.ok(!/"questions":\[\{/.test(page.text), 'plus de questions recopiées dans la page');
+    const url = '/' + m[1].replace(/&amp;/g, '&');
+    const res = await fetch(BASE + url, { headers: { Cookie: admin.cookieHeader() } });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('cache-control') || '', /private, max-age=/);
+    const etag = res.headers.get('etag');
+    const body = await res.text();
+    assert.match(body, /^window\.EDUQUEST_SERVER = /);
+    assert.ok(body.includes(`CI cache ${uniq}`), 'la question active est servie');
+    assert.ok(!/"correct"|"accepted"|"exp"/.test(body), 'aucune bonne réponse ni explication');
+    const again = await fetch(BASE + url, { headers: { Cookie: admin.cookieHeader(), 'If-None-Match': etag } });
+    assert.equal(again.status, 304, 'revalidation sans retéléchargement');
+});

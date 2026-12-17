@@ -11,6 +11,24 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [Non publié] — panneau admin (PR #13)
+
+### Chapitres des questions
+- **Plus d'attribution au hasard** : les questions générées sans chapitre étaient rattachées par `index % nbChapitres` (« Résous l'équation… » rangé dans « Arithmétique et nombres premiers »). En maths, chaque type d'exercice porte maintenant son chapitre officiel (`MATH_KIND_CHAPTERS`) ; ailleurs, classement par mots-clés (racines françaises, mots-clés par chapitre) et, sans aucun indice, séquence finale « Révision mixte ».
+- **Banque SQL → « Recalculer les chapitres »** : aperçu avant/après, application par lots, anciens chapitres sauvegardés dans `storage/backups/chapitres-*.json`, restauration en un clic.
+- Questions à trous / à choix : la consigne n'est plus perdue quand le texte à trous n'a pas de contexte (« Résultat exact : ___. »).
+
+### Contrôles « Qualité & système » (`api/admin-tools.php`)
+- Couverture matière × classe, contrôle qualité des questions avec actions groupées, tables hors schéma et colonnes manquantes ou en trop, sauvegardes SQL complètes (liste, à la demande, téléchargement avec mot de passe redemandé), journal d'erreurs PHP masqué.
+- La fonction de sauvegarde passe dans `includes/backup.php` (partagée avec `outils/sauvegarde.php`).
+
+### Comptes
+- **Double authentification admin (TOTP)** en option, en plus du mot de passe et du PIN (`includes/totp.php`, RFC 6238, anti-rejeu, aucune dépendance).
+- **Mot de passe oublié** : demande depuis la fenêtre de connexion, traitée dans Système & SQL (mot de passe temporaire à changer à la connexion). Aucun e-mail sortant.
+
+### Performances
+- Les questions SQL de `map.php` et `dashboard.php` ne sont plus recopiées dans la page : `questions-data.php` les sert en fichier JS avec empreinte et ETag (304 à la revalidation).
+
 ## [3.3.0] — 2026-12-17
 
 ### Matières alignées sur les programmes officiels (rentrée 2026)

@@ -442,6 +442,40 @@ function eq_lesson_to_public(array $lesson): array
 }
 
 /**
+ * Empreinte courte des questions publiques d'une matière / classe (cache de questions-data.php).
+ * Change dès qu'une question est ajoutée, modifiée, (dés)activée ou supprimée, ou que le code change.
+ *
+ * @param string|null $matiere Matière (ou null pour toutes)
+ * @param string|null $level   Classe (ou null pour toutes)
+ * @return string 16 caractères hexadécimaux
+ */
+function eq_bank_public_fingerprint(?string $matiere, ?string $level): string
+{
+    $where = ['1=1'];
+    $params = [];
+    if ($matiere !== null && $matiere !== '') {
+        $where[] = 'matiere = ?';
+        $params[] = $matiere;
+    }
+    if ($level !== null && $level !== '') {
+        $where[] = 'level = ?';
+        $params[] = $level;
+    }
+    $sig = '';
+    try {
+        // Toutes les lignes (actives ou non) : une désactivation change SUM(actif) ou MAX(modifie_le)
+        $r = eq_query(
+            'SELECT COUNT(*) AS n, SUM(actif) AS a, MAX(id) AS mx, MAX(modifie_le) AS mod_le FROM questions_bank WHERE ' . implode(' AND ', $where),
+            $params
+        )->fetch();
+        $sig = implode('|', array_map('strval', $r ?: []));
+    } catch (Throwable $e) {
+        $sig = 'err';
+    }
+    return substr(sha1(EQ_VERSION . '|' . (string)@filemtime(__FILE__) . '|' . $matiere . '|' . $level . '|' . $sig), 0, 16);
+}
+
+/**
  * Retourne les questions actives de `questions_bank` prêtes pour le navigateur
  * (SANS aucune bonne réponse ni explication), avec filtrage optionnel pour limiter la bande passante.
  *

@@ -1184,14 +1184,24 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
         'version'            => EQ_VERSION,
         'hasServerAi'        => $isFull ? eq_has_server_ai() : false,
         'gate'               => $isFull ? eq_gate_public_config($isAdmin) : null,
-        // Questions publiques de questions_bank (SANS correct / accepted / exp)
-        'questions'          => $includeQuestions ? eq_bank_questions_public($onlySubject, $onlyLevel) : [],
+        // Questions publiques de questions_bank (SANS correct / accepted / exp) : servies par
+        // questions-data.php (fichier JS cachable, ETag) au lieu d'être recopiées dans chaque page.
+        'questions'          => [],
     ];
     $json = json_encode(
         $payload,
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
     );
     echo '<script>window.EDUQUEST_SERVER = ' . $json . ";</script>\n";
+    if ($includeQuestions) {
+        // Script classique (bloquant) : les questions sont en place avant app.js, comme avant
+        $qs = http_build_query(array_filter([
+            'm' => $onlySubject,
+            'l' => $onlyLevel,
+            'h' => eq_bank_public_fingerprint($onlySubject, $onlyLevel),
+        ], static fn($v) => $v !== null && $v !== ''));
+        echo '    <script src="questions-data.php?' . eq_e($qs) . "\"></script>\n";
+    }
     echo '    <script src="' . eq_asset('js/server-sync.js') . "\"></script>\n";
     if ($user && !empty($user['doit_changer_mdp'])) {
         // Mot de passe temporaire : fenêtre bloquante de changement obligatoire sur toutes les pages
