@@ -223,7 +223,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
                 <b>Responsable de traitement, base légale et délégué à la protection des données.</b><br>
                 <b>Cadre du projet</b> : EDUQUEST est un projet pédagogique réalisé par des élèves du
                 lycée Saint-Félix-La Salle dans le cadre de leur scolarité. Il n'a aucun but commercial.<br>
-                <b>Responsable de traitement</b> : EDUQUEST (équipe du projet pédagogique, lycée Saint-Félix-La Salle), joignable à <a href="mailto:contact@eduqest.alwaysdata.net">contact@eduqest.alwaysdata.net</a>.
+                <b>Responsable de traitement</b> : EDUQUEST (équipe du projet pédagogique, lycée Saint-Félix-La Salle), joignable à <a href="mailto:contact@eduquest.alwaysdata.net">contact@eduquest.alwaysdata.net</a>.
                 Il décide des finalités du site et répond des données qu'il traite.<br>
                 <b>Délégué à la protection des données (DPO)</b> : si l'établissement a désigné un DPO, c'est lui qui
                 peut être contacté pour toute question sur vos données :
@@ -317,7 +317,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
             </ul>
             <p id="legalDroitContact" class="adm-hint"></p>
             <p class="adm-hint">Contact pour l'exercice des droits (responsable de traitement ou DPO) :
-            <a href="mailto:contact@eduqest.alwaysdata.net">contact@eduqest.alwaysdata.net</a>.
+            <a href="mailto:contact@eduquest.alwaysdata.net">contact@eduquest.alwaysdata.net</a>.
             Une réponse vous est apportée dans un délai d'un mois au plus (article 12 du RGPD). Un parent peut
             exercer ces droits pour son enfant mineur.</p>
         </section>

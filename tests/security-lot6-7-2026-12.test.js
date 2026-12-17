@@ -209,7 +209,7 @@ test('V-10/V-11 : politique de confidentialité corrigée et complétée, inform
     assert.match(legal, /\[À COMPLÉTER : nom du fournisseur d'IA activé/);
     // Responsable et contact fournis par le propriétaire (17/12/2026)
     assert.match(legal, /<b>Responsable de traitement<\/b> : EDUQUEST \(/);
-    assert.match(legal, /mailto:contact@eduqest\.alwaysdata\.net/);
+    assert.match(legal, /mailto:contact@eduquest\.alwaysdata\.net/);
     // Bases légales et règle des moins de 15 ans rédigées (article 45 de la loi Informatique et Libertés)
     assert.match(legal, /<b>consentement<\/b> \(article 6\.1\.a\)/);
     assert.match(legal, /<b>intérêt légitime<\/b> \(article 6\.1\.f\)/);
