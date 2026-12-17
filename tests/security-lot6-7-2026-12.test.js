@@ -204,10 +204,12 @@ test('V-10/V-11 : politique de confidentialité corrigée et complétée, inform
         assert.ok(legal.includes(frag), `legal.php : ${frag}`);
     }
     // Aucune information juridique inventée : seules les informations inconnues restent marquées « à compléter »
-    assert.ok((legal.match(/class="legal-todo"/g) || []).length >= 4);
-    assert.match(legal, /\[À COMPLÉTER : nom de la personne ou de la structure responsable du site/);
+    assert.ok((legal.match(/class="legal-todo"/g) || []).length >= 2);
     assert.match(legal, /\[À COMPLÉTER : nom et contact du DPO/);
-    assert.match(legal, /\[À COMPLÉTER : adresse e-mail dédiée au projet/);
+    assert.match(legal, /\[À COMPLÉTER : nom du fournisseur d'IA activé/);
+    // Responsable et contact fournis par le propriétaire (17/12/2026)
+    assert.match(legal, /<b>Responsable de traitement<\/b> : EDUQUEST \(/);
+    assert.match(legal, /mailto:contact@eduqest\.alwaysdata\.net/);
     // Bases légales et règle des moins de 15 ans rédigées (article 45 de la loi Informatique et Libertés)
     assert.match(legal, /<b>consentement<\/b> \(article 6\.1\.a\)/);
     assert.match(legal, /<b>intérêt légitime<\/b> \(article 6\.1\.f\)/);
