@@ -45,7 +45,7 @@ if (!eq_table_exists('classes_groupes') || !eq_table_exists('classes_membres')) 
 $in = eq_input();
 $action = (string)($in['action'] ?? '');
 
-/** Génère un code d'invitation lisible unique (ex. EQ-4K9M2). */
+/** Génère un code d'invitation lisible unique : 4 premiers caractères du nom + 4 caractères aléatoires (ex. « BTSC-4K9M »). */
 function eq_generate_class_code(string $nom): string
 {
     $prefix = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $nom) ?? '');

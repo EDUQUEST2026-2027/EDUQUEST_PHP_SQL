@@ -84,7 +84,7 @@ switch ($action) {
             eq_fail('Question indisponible ou inactive.', 404);
         }
 
-        // Enregistre optionnellement dans questions_historique (table n8n si présente)
+        // Enregistre la réponse dans questions_historique (table canonique, exploitée par l'Espace Enseignant et Suivi & Stats)
         if ($user) {
             try {
                 eq_query(

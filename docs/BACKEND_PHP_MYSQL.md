@@ -1,6 +1,6 @@
-# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.1
+# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.2.0
 
-Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL/MariaDB canonique (`sql/schema.sql` — **23 tables, 0 vue**, incluant `succes_config`, `regles_jeu_config`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config`), migrations push-safe (`outils/migrate.php`), **13 routes d'API** JSON/multipart (`ai.php`, `analytics.php`, `auth.php`, `catalog.php`, `classes.php`, `gate.php`, `logs.php`, `members.php`, `questions.php`, `quiz.php`, `session.php`, `sync.php`, `upload.php`), RBAC `eleve`/`enseignant`/`admin`, sessions persistantes sans table dédiée (`EDUQUESTSID` + cookie HMAC `EDUQUEST_REM`) avec verrouillage isolé du panneau admin, édition groupée de progression (`members.php` `get_game_data`/`save_game_data`), intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
+Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL/MariaDB canonique (`sql/schema.sql` — **29 tables, 0 vue**, incluant `succes_config`, `regles_jeu_config`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config` et les 6 tables de l'Espace Enseignant), migrations push-safe (`outils/migrate.php`), **16 routes d'API** JSON/multipart (`ai.php`, `analytics.php`, `assignments.php`, `auth.php`, `catalog.php`, `classes.php`, `gate.php`, `logs.php`, `members.php`, `questions.php`, `quiz.php`, `session.php`, `sync.php`, `teacher.php`, `teacher-messages.php`, `upload.php`), RBAC `eleve`/`enseignant`/`admin`, sessions persistantes sans table dédiée (`EDUQUESTSID` + cookie HMAC `EDUQUEST_REM`) avec verrouillage isolé du panneau admin, édition groupée de progression (`members.php` `get_game_data`/`save_game_data`), intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
 
 > Tout le code est open source (GPL-3.0-or-later) et versionné. Les **seules** données absentes du dépôt sont les identifiants MySQL (`includes/config.local.json` ou `includes/config.local.php`, ignorés par `.gitignore`).
 
@@ -49,36 +49,38 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
 ## 2. Arborescence complète du backend
 
 ```text
-├── index.php, dashboard.php, map.php,      # 6 pages PHP : require includes/bootstrap.php
-│   admin.php, credits.php, legal.php       #               + eq_head_bridge() dans <head>
+├── index.php, dashboard.php, map.php,      # 7 pages PHP : require includes/bootstrap.php
+│   admin.php, prof.php, credits.php,       #               + eq_head_bridge() dans <head>
+│   legal.php                               #
 ├── media.php                               # Service sécurisé des images de la table `medias`
 ├── sql/                                    # Schéma SQL canonique (bloqué du web par sql/.htaccess)
-│   └── schema.sql                          # 23 tables (0 vue) + colonnes push-safe (modifie_par_admin, supprime)
+│   └── schema.sql                          # 29 tables (0 vue) + colonnes push-safe (modifie_par_admin, supprime)
 ├── storage/logs/                           # Repli auth-fallback.log si MySQL est indisponible (storage/.htaccess)
 ├── .htaccess                               # Règles Apache (fichiers interdits, Brotli/Gzip, cache, headers, 301)
 ├── .github/workflows/deploy.yml            # CI/CD SSH AlwaysData + config.local.json + outils/migrate.php + diagnostic
 ├── outils/                                 # Scripts CLI / dev (bloqué du web par outils/.htaccess)
 │   ├── dev-router.php                      # Routeur de sécurité pour `php -S 127.0.0.1:8000`
 │   ├── migrate.php                         # Migration SQL additive & push-safe (CLI & admin)
-│   └── diagnostic.php                      # Diagnostic CLI PHP ≥ 8.1 / config / PDO / 23 tables / admins
+│   └── diagnostic.php                      # Diagnostic CLI PHP ≥ 8.1 / config / PDO / 29 tables / admins
 ├── includes/                               # 10 bibliothèques serveur + config.local.example.php (bloqué par includes/.htaccess)
 │   ├── config.php                          # Résolution de configuration (défauts → env → .json → .php)
 │   ├── config.local.example.php            # Modèle de configuration locale
 │   ├── db.php                              # Singleton PDO, eq_query(), eq_db_health(), eq_upsert(), kv_counters
 │   ├── accounts.php                        # Création de compte, bcrypt, anti-énumération
-│   ├── bootstrap.php                       # Session durcie + EDUQUEST_REM HMAC, EQ_VERSION='3.0.0', CSRF, eq_csv_cell(), CSP/headers, eq_head_bridge()
+│   ├── bootstrap.php                       # Session durcie + EDUQUEST_REM HMAC, EQ_VERSION='3.2.0', CSRF, eq_csv_cell(), CSP/headers, eq_head_bridge()
 │   ├── catalog.php                         # CRUD SQL-First & push-safe (niveaux, filières, matières, succès, règles, événements, site, IA/n8n)
 │   ├── gate.php                            # Portail d'accès privé (site_gate) & vérification de session/rôle
 │   ├── n8n-client.php                      # Client cURL anti-SSRF pour webhooks n8n (unitaire/lot/validation) + LLM
 │   ├── security-log.php                    # Journaux logs_connexion / logs_audit, alertes brute-force, déblocage & purge
 │   ├── state.php                           # Mapping localStorage ⇄ SQL + helpers stdClass + garde-fous anti-triche
 │   └── questions.php                       # CRUD questions_bank, SHA-1 dedup (`question_hash`), 6 types & correction serveur Levenshtein
-├── api/                                    # 13 routes JSON / multipart (POST + Origin + CSRF via eq_api_init, sauf session.php GET/POST)
+├── api/                                    # 16 routes JSON / multipart (POST + Origin + CSRF via eq_api_init, sauf session.php GET/POST)
 │   ├── ai.php                              # Proxy 100 % n8n / Multi-IA (fetch, validate, test) + auto-persistance SQL
 │   ├── analytics.php                       # Suivi pédagogique cloisonné par classe/enseignant (summary, export_csv)
+│   ├── assignments.php                     # Missions & devoirs (prof : list, create, update, delete, progress ; élève : my_assignments, claim_reward)
 │   ├── auth.php                            # login, register, logout, lock_admin, unlock_admin, ping_admin, me, profile, verify_pin
 │   ├── catalog.php                         # Admin/enseignant : catalogue SQL, site/IA, corbeille/snapshot, événements, status & run_migrations
-│   ├── classes.php                         # Classes & groupes avec code d'invitation (my_classes, join, leave, list, create, update, regen_code, delete, members, remove_member)
+│   ├── classes.php                         # Classes & groupes avec code d'invitation (élève : my_classes, join, leave ; personnel : list, teachers, create, update, archive, add_member(s), duplicate, transfer_member, regen_code, delete, members, remove_member)
 │   ├── gate.php                            # Portail d'accès privé (status, unlock, lock_session, toggle, save, revoke)
 │   ├── logs.php                            # Admin : logs_connexion / logs_audit, brute-force, déblocage, purge, CSV
 │   ├── members.php                         # CRUD membres, get_game_data/save_game_data, suspend, reset_temp_password & promote_batch
@@ -86,6 +88,8 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
 │   ├── quiz.php                            # Liste questions SQL (list), correction serveur (check) & signalements (report_question)
 │   ├── session.php                         # Reprise silencieuse de session (GET) via EDUQUEST_REM et rafraîchissement CSRF
 │   ├── sync.php                            # Synchronisation transactionnelle localStorage → MySQL
+│   ├── teacher.php                         # Espace Enseignant (overview, class_dashboard, student_detail, coups de pouce, carnet, comptes, CSV)
+│   ├── teacher-messages.php                # Annonces & messages (prof : list, send, toggle_pin, delete ; élève : inbox, mark_read)
 │   └── upload.php                          # Upload sécurisé d'images admin (MIME + getimagesizefromstring + GD) → table `medias`
 └── js/
     ├── server-sync.js                      # Pont SQL-First (dbMode, catalog, postApi(), file persistée)
@@ -112,7 +116,7 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
        user: { id, email, username, role } | null,
        state: { 'eduquest_opts_u_…': '…', 'eduquest_prog_u_…_maths_6eme': '…', … },
        generatedAt: 1764080000000,
-       version: '3.0.0',
+       version: '3.2.0',
        dbMode: 'sql' | 'fallback',
        catalog: { levels, filieres, subjects, siteConfig, aiConfig },
        hasServerAi: true | false,
@@ -129,7 +133,7 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
 
 ## 4. Schéma de base de données MySQL
 
-Le script canonique [`sql/schema.sql`](../sql/schema.sql) crée de façon idempotente **23 tables** et **0 vue** (collation `utf8mb4_unicode_ci`, compatible MariaDB 10.4+ / MySQL 8.0+ en mode strict `ONLY_FULL_GROUP_BY`, colonnes push-safe `modifie_par_admin` et `supprime`) :
+Le script canonique [`sql/schema.sql`](../sql/schema.sql) crée de façon idempotente **29 tables** et **0 vue** (collation `utf8mb4_unicode_ci`, compatible MariaDB 10.4+ / MySQL 8.0+ en mode strict `ONLY_FULL_GROUP_BY`, colonnes push-safe `modifie_par_admin` et `supprime`) :
 
 | Table | Rôle principal |
 |---|---|
@@ -150,9 +154,13 @@ Le script canonique [`sql/schema.sql`](../sql/schema.sql) crée de façon idempo
 | `kv_counters` | Compteurs rate-limiting anti-brute-force à fenêtre glissante |
 | `signalements_questions` | File de modération des erreurs signalées sur les questions par les élèves (`ouvert`, `corrige`, `ignore`) |
 | `classes_groupes`, `classes_membres` | Classes / groupes réels avec `code_invitation` unique, professeur référent (`prof_id`) et appartenance des élèves |
+| `questions_historique` | Historique individuel des réponses aux questions SQL (alimenté par `api/quiz.php`, lu par l'Espace Enseignant et `api/analytics.php`) |
+| `notes_enseignant` | Carnet de suivi privé prof → élève (jamais visible par l'élève) |
+| `devoirs_missions`, `devoirs_suivi` | Missions & devoirs assignés par un enseignant et avancement / récompense par élève |
+| `messages_prof`, `messages_prof_lus` | Annonces de classe, conseils et encouragements, avec accusés de lecture |
 | `evenements_config` | Événements planifiés datés (`date_debut`, `date_fin`, `xp_mult`, `coins_mult`, `matiere_id`, `filieres_json`) |
 
-> **Note :** aucune table `sessions_persistantes` ni `lecons_manuelles` et aucune vue SQL ne figurent dans `sql/schema.sql`. La persistance de connexion 30 jours repose sur `EDUQUESTSID` + le cookie HttpOnly sans état `EDUQUEST_REM` signé par HMAC-SHA256 (`remember_secret`). Les tables externes optionnelles `profils` et `questions_historique` (workflows n8n) sont tolérées lorsqu'elles existent sans être requises par le schéma canonique.
+> **Note :** aucune table `sessions_persistantes` ni `lecons_manuelles` et aucune vue SQL ne figurent dans `sql/schema.sql`. La persistance de connexion 30 jours repose sur `EDUQUESTSID` + le cookie HttpOnly sans état `EDUQUEST_REM` signé par HMAC-SHA256 (`remember_secret`). La table externe optionnelle `profils` (workflows n8n) est tolérée lorsqu'elle existe sans être requise par le schéma canonique. `questions_historique` fait désormais partie du schéma canonique (v3.2.0).
 
 ---
 
@@ -232,7 +240,11 @@ Toutes les routes exigent `POST` + jeton CSRF valide (`X-CSRF-Token` ou champ `c
 
 ### H. `api/analytics.php` & `api/classes.php` *(suivi pédagogique & classes réelles)*
 - `api/analytics.php` : `summary` et `export_csv` (neutralisé par `eq_csv_cell()`) strictement cloisonnés aux classes du professeur connecté pour les `enseignant` (y compris `hardQuestions`).
-- `api/classes.php` : `my_classes`, `join`, `leave` (élèves) et `list`, `create`, `update`, `regen_code`, `delete`, `members`, `remove_member` (admin / enseignant).
+- `api/classes.php` : `my_classes`, `join`, `leave` (élèves) et `list`, `teachers`, `create`, `update`, `archive`, `add_member`, `add_members_batch`, `duplicate`, `transfer_member`, `regen_code`, `delete`, `members`, `remove_member` (admin / enseignant, cloisonné aux classes du professeur).
+
+### H bis. Espace Enseignant : `api/teacher.php`, `api/assignments.php`, `api/teacher-messages.php`
+- Réservées au rôle `enseignant` (capacité `teacher.panel`) et aux admins, sauf les actions élève `my_assignments`, `claim_reward`, `inbox` et `mark_read`.
+- Référence complète des actions, paramètres, limites de débit et événements d'audit : [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md).
 
 ### I. `api/logs.php`, `api/gate.php`, `api/upload.php` & `media.php`
 - `api/logs.php` : `list_auth` (avec résumé `bruteforce`), `list_audit`, `unblock`, `purge` (`days`, min 7), `export_csv` (UTF-8 BOM, `;`, neutralisé via `eq_csv_cell()`).
@@ -271,7 +283,7 @@ Le workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) (d
 2. Exécute `git fetch origin main && git reset --hard origin/main` en SSH dans `DEPLOY_PATH`.
 3. Écrit `includes/config.local.json` en `umask 077` depuis les secrets.
 4. Exécute **`php outils/migrate.php`** (migrations additives push-safe préservant toutes les modifications admin).
-5. Exécute **`php outils/diagnostic.php`** pour valider la liaison MySQL et les 23 tables immédiatement après déploiement.
+5. Exécute **`php outils/diagnostic.php`** pour valider la liaison MySQL et les 29 tables immédiatement après déploiement.
 
 ---
 
@@ -303,7 +315,7 @@ L'espace de travail est préconfiguré dans `.vscode/` pour lancer PHP immédiat
   ```json
   {
     "source": "eduquest",
-    "version": "3.0.0",
+    "version": "3.2.0",
     "mode": "batch",
     "count": 5,
     "subjectId": "maths",
@@ -328,7 +340,7 @@ L'espace de travail est préconfiguré dans `.vscode/` pour lancer PHP immédiat
 | `questions_bank` | Source **prioritaire #1** des questions (6 types, `actif = 1`, `source`, `question_hash`). Auto-alimentée par `api/ai.php` et `api/questions.php` (`generate_n8n`). |
 | `kv_counters` | Rate-limiting anti-brute-force (`eq_*`, déblocable depuis `admin.php → Logs & Sécurité`). |
 | `profils` *(optionnelle)* | Synchronisée si présente par `eq_sync_profil()` (`user_id = joueurs.id`, `niveau_global`, `preferences`). |
-| `questions_historique` *(optionnelle)* | Enrichie si présente lors de la correction `api/quiz.php`, consultée par `api/analytics.php` (`hardQuestions`) et purgée à la suppression de compte (RGPD). |
+| `questions_historique` | Alimentée lors de la correction `api/quiz.php`, consultée par l'Espace Enseignant et `api/analytics.php` (`hardQuestions`), purgée à la suppression de compte (RGPD). |
 
 ---
 
