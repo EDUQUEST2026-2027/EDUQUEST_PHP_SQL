@@ -147,14 +147,14 @@ eduquest/
 │       └── qr-svg.js            # Générateur QR Code SVG local
 ├── fonts/, Image/, Musique/     # Polices locales, 47 îles SVG, 27 avatars SVG, logo SVG, photos équipe, 6 MP3
 ├── docs/                        # 8 guides techniques & reprise externe
-└── tests/                       # 24 suites *.test.js + check-project.js + test-helper.js
+└── tests/                       # 27 suites *.test.js + check-project.js + test-helper.js
 ```
 
 ---
 
 ## 3. Modules Core UMD & Fonctionnalités majeures
 
-Les modules `js/core/*`, `js/features/daily-quests.js`, `js/db.js`, `js/question-bank.js`, `js/quiz-engine.js`, `js/admin-store.js`, `js/ai-provider.js` et `js/cookies.js` exposent un format UMD compatible navigateur (`window.*`) et Node.js (`module.exports`) pour permettre l'exécution des **24 suites de tests automatisés** sans navigateur.
+Les modules `js/core/*`, `js/features/daily-quests.js`, `js/db.js`, `js/question-bank.js`, `js/quiz-engine.js`, `js/admin-store.js`, `js/ai-provider.js` et `js/cookies.js` exposent un format UMD compatible navigateur (`window.*`) et Node.js (`module.exports`) pour permettre l'exécution des **27 suites de tests automatisés** sans navigateur.
 
 ### `js/core/skills-summary.js` — Synthèse de niveau & Bilan des compétences (`SkillsSummary`)
 - **Calcul pur (`SkillsSummary.compute(input)`)** dérivé des données réelles de progression, étoiles, historique adaptatif, XP, séries/combos, quêtes et badges :

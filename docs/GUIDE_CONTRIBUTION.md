@@ -1,6 +1,6 @@
 # Guide de Contribution & Maintenance — EDUQUEST v3.3.0
 
-Ce guide décrit la mise en place de l'environnement de développement local, les **24 suites de tests automatisés**, les protocoles d'extension (questions, matières, API) et les standards de qualité et de documentation du projet.
+Ce guide décrit la mise en place de l'environnement de développement local, les **27 suites de tests automatisés**, les protocoles d'extension (questions, matières, API) et les standards de qualité et de documentation du projet.
 
 ---
 
@@ -9,7 +9,7 @@ Ce guide décrit la mise en place de l'environnement de développement local, le
 EDUQUEST est distribué sous licence **GNU GPL v3 ou ultérieure** ([LICENSE](../LICENSE)) ; toute contribution est publiée sous cette même licence.
 
 ### Prérequis
-- **PHP ≥ 8.1** (testé sur PHP 8.2.12 XAMPP ; types de retour `: never` utilisés dans `includes/bootstrap.php`) avec les extensions `pdo_mysql`, `mbstring` (et optionnellement `fileinfo`, `gd`, `curl`, `zlib`, `intl`).
+- **PHP ≥ 8.1** (testé en CI sur PHP 8.1 et 8.4, version de production AlwaysData avec MariaDB 11.8 ; XAMPP local en PHP 8.2 ; types de retour `: never` utilisés dans `includes/bootstrap.php`) avec les extensions `pdo_mysql`, `mbstring` (et optionnellement `fileinfo`, `gd`, `curl`, `zlib`, `intl`).
 - **MySQL 8.0+ / MariaDB 10.4+** en mode strict (`STRICT_TRANS_TABLES,STRICT_ALL_TABLES,ONLY_FULL_GROUP_BY`, XAMPP, WAMP, MAMP ou Laragon).
 - **Node.js ≥ 18** pour la suite de tests unitaires et les vérifications statiques (aucun `npm install` requis : 0 dépendance externe).
 
@@ -29,7 +29,7 @@ EDUQUEST est distribué sous licence **GNU GPL v3 ou ultérieure** ([LICENSE](..
 
 ## 1. Exécution des tests et contrôles automatisés
 
-### A. Tests unitaires & contrôle statique Node.js (**24 suites `tests/*.test.js`**)
+### A. Tests unitaires & contrôle statique Node.js (**27 suites `tests/*.test.js`**)
 
 ```bash
 node tests/check-project.js   # Contrôle statique JS + JSON + PHP (si `php` est dans le PATH)
@@ -37,7 +37,7 @@ npm test                      # Exécute node --test tests/*.test.js (Windows Po
 npm run check:all             # Enchaîne check + test (Windows PowerShell : npm.cmd run check:all)
 ```
 
-#### Inventaire des 24 suites de tests (`tests/`) :
+#### Inventaire des 27 suites de tests (`tests/`) :
 1. `tests/adaptive-and-multi-ai.test.js` : anti-triche 3★ persisté, reset sur échec, mémoire FIFO 240 signatures et sélection Multi-IA.
 2. `tests/admin-store.test.js` : validation des 6 types de questions, cycles, classes autorisées, avatars SVG, `siteConfig` et `aiConfig`.
 3. `tests/audio-manager.test.js` : musique continue inter-pages, coupure manuelle persistée, synchronisation inter-onglets et extinction sur Quitter.
@@ -62,8 +62,11 @@ npm run check:all             # Enchaîne check + test (Windows PowerShell : npm
 22. `tests/skills-summary.test.js` : calcul des 5 piliers, 6 rangs, statuts de matières, points forts/axes prioritaires, radar SVG et export texte (`SkillsSummary`).
 23. `tests/svg-and-audit.test.js` : bibliothèque `EduIcons`, parité procédurale `procIdx`, élisions françaises, purge RGPD, atomicité `importJson` et masquage des clés API.
 24. `tests/teacher-panel.test.js` : Espace Enseignant (`prof.php`) — schéma et migrations des tables enseignant, RBAC `teacher.panel` et cloisonnement par classe, QR Code SVG local, intégrité de `js/prof/*` et lien `?join=CODE`.
+25. `tests/security-teacher-2026-12.test.js` : audit sécurité enseignant du 17/12/2026 (consentement `ajoute_par_prof`, changement forcé du mot de passe temporaire, quotas de recherche par email).
+26. `tests/security-lot1-2026-12.test.js` : lots 1 et 3 de l'audit du 17/12/2026 (panneau admin, PIN, signalements, déploiement).
+27. `tests/programme-et-pilotage-2026.test.js` : 47 matières conformes au programme officiel (SNT, Enseignement scientifique, EPS, LCA ; Technologie de la 5e à la 3e), migration sauvegardée et droits enseignants pilotés depuis l'admin.
 
-### B. Syntaxe PHP (38 fichiers `.php`)
+### B. Syntaxe PHP (44 fichiers `.php`)
 
 ```powershell
 # Contrôle syntaxique de tous les fichiers PHP (tâche VS Code disponible)
