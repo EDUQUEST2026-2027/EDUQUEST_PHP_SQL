@@ -550,6 +550,8 @@ switch ($action) {
                 'inactiveCount'   => $inactiveCount,
             ],
             'members'       => $members,
+            // V-04 : invitations par e-mail non encore acceptées (pseudo + statut, aucune donnée)
+            'invitations'   => eq_class_pending_invitations($classeId),
             'subjects'      => $subjectsSummary,
             'matrix'        => (object)$matrix,
             'hardQuestions' => $hardQuestions,
@@ -1217,6 +1219,7 @@ switch ($action) {
         if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
             eq_query('UPDATE joueurs SET doit_changer_mdp = 1 WHERE id = ?', [$newId]);
         }
+        eq_temp_password_set_expiry($newId); // V-19 : mot de passe temporaire limité dans le temps
         if (!empty($cls['niveau_defaut'])) {
             $nivDef = (string)$cls['niveau_defaut'];
             eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $newId]);
@@ -1319,6 +1322,7 @@ switch ($action) {
         } else {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$hash, $joueurId]);
         }
+        eq_temp_password_set_expiry($joueurId); // V-19 : mot de passe temporaire limité dans le temps
         eq_log_audit_event($staffEmail, 'teacher_temp_password', 'Mot de passe temporaire généré pour l\'élève ' . $student['email'], 'joueurs:' . $joueurId);
         eq_json([
             'ok'           => true,

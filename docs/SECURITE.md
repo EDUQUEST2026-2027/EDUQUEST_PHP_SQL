@@ -73,7 +73,7 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
 | `api/quiz.php` | 60 corrections / utilisateur ou IP | 60 s | `429` |
 | `api/ai.php` | 30 requêtes / utilisateur ou IP (hors admin) | 60 s | `429` |
 | `api/gate.php` → `unlock` | 10 tentatives / IP | 15 min | `429` |
-| `api/classes.php` → `join` | 15 essais / élève | 15 min | `429` |
+| `api/classes.php` → `join` | 15 essais / élève + 40 codes erronés / IP (rôle élève uniquement, codes de 8 caractères aléatoires) | 15 min | `429` |
 | `api/classes.php` → `add_member` / `add_members_batch` | 30 ajouts / 10 lots par personnel (lots : hors admin) | 10 min | `429` |
 | `api/teacher.php` → `encourage_bonus` | 3 bonus / élève (individuel), 2 bonus collectifs / classe — hors admin | 24 h | `429` |
 | `api/teacher.php` → `create_student` / `student_reset_temp_password` | 40 créations / 15 réinitialisations par enseignant (hors admin) | 1 heure | `429` |
@@ -82,6 +82,8 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
 | `api/questions.php`, `api/catalog.php`, `api/logs.php`, `api/analytics.php`, `api/teacher.php` | Réservés aux administrateurs authentifiés + PIN (`eq_is_admin`) ou capacités RBAC enseignant (`eq_require_capability`) | — | `403` |
 
 **Cloisonnement de l'Espace Enseignant (`prof.php`) :** un enseignant n'agit que sur les classes dont il est `prof_id` (`eq_teacher_assert_class`) et sur les élèves inscrits dans ces classes (`eq_teacher_owns_student`, `eq_assert_teacher_student_access`) ; aucune action ne peut viser un compte `admin` ou `enseignant`. Sans filtre de classe, `api/analytics.php` et `api/members.php` ne lui renvoient que ses propres élèves. Détails : [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md#8-sécurité-et-cloisonnement).
+
+**Consentement de l'élève (audit 17/12/2026, lot 4) :** l'ajout par e-mail d'un compte élève existant par un enseignant crée une **invitation** (`classes_invitations`) que l'élève accepte ou refuse dans son tableau de bord ; tant qu'elle est en attente, l'enseignant ne voit que le pseudo et le statut, et aucune action (fiche, messages individuels, notes, bonus, niveau, mot de passe) n'est possible. Le code de classe, les comptes créés par l'enseignant et les ajouts par un administrateur restent immédiats. Réglage admin : « Les ajouts par e-mail par un enseignant exigent l'acceptation de l'élève » (`teacherEmailAddRequiresConsent`, activé par défaut). Les **mots de passe temporaires** expirent après `tempPasswordTtlHours` heures (72 par défaut, 1 à 720, réglable dans Admin → Réglages du site) : passé ce délai, la connexion est refusée (« mot de passe temporaire expiré »).
 
 **Bornes de taille des requêtes (`eq_input`) :** `512 Ko` pour un utilisateur standard (`EQ_MAX_API_BYTES_USER`), `4 Mo` pour un administrateur validé après CSRF (`EQ_MAX_API_BYTES_ADMIN`), réponse `413 Payload Too Large` en cas de dépassement.
 

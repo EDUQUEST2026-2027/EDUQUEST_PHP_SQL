@@ -285,6 +285,8 @@ const AdminStore = (() => {
         allowGuestMode: true,          // Autoriser de jouer sans compte (mode Invité)
         allowClassSwitch: true,        // Autoriser les élèves à changer eux-mêmes de classe / filière
         allowClassJoin: true,          // Autoriser les élèves à rejoindre une classe par code d'invitation
+        teacherEmailAddRequiresConsent: true, // Ajout par e-mail par un enseignant = invitation que l'élève accepte (audit V-04)
+        tempPasswordTtlHours: 72,      // Validité d'un mot de passe temporaire en heures (1..720, audit V-19)
         allowQuestionReporting: true,  // Autoriser les élèves à signaler une erreur sur une question
         enableShop: true,              // Activer l'onglet Boutique
         enableBoosters: true,          // Autoriser la consommation des boosters / potions en quiz
@@ -2464,6 +2466,9 @@ const AdminStore = (() => {
         const minPasswordLength = values.minPasswordLength != null
             ? _parseIntPreserveZero(values.minPasswordLength, cur.minPasswordLength ?? 6, 6, 32)
             : (cur.minPasswordLength ?? 6);
+        const tempPasswordTtlHours = values.tempPasswordTtlHours != null
+            ? _parseIntPreserveZero(values.tempPasswordTtlHours, cur.tempPasswordTtlHours ?? 72, 1, 720)
+            : (cur.tempPasswordTtlHours ?? 72);
         const loginMaxAttempts = values.loginMaxAttempts != null
             ? _parseIntPreserveZero(values.loginMaxAttempts, cur.loginMaxAttempts ?? 8, 3, 30)
             : (cur.loginMaxAttempts ?? 8);
@@ -2514,6 +2519,7 @@ const AdminStore = (() => {
             sessionDurationDays,
             minPasswordLength,
             loginMaxAttempts,
+            tempPasswordTtlHours,
             maxXpDeltaPerSync,
             maxCoinsDeltaPerSync,
             xpMultiplier: xpMult,
@@ -2528,6 +2534,7 @@ const AdminStore = (() => {
             allowGuestMode: boolOpt('allowGuestMode', true),
             allowClassSwitch: boolOpt('allowClassSwitch', true),
             allowClassJoin: boolOpt('allowClassJoin', true),
+            teacherEmailAddRequiresConsent: boolOpt('teacherEmailAddRequiresConsent', true),
             allowQuestionReporting: boolOpt('allowQuestionReporting', true),
             enableShop: boolOpt('enableShop', true),
             enableBoosters: boolOpt('enableBoosters', true),

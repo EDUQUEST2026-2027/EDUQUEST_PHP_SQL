@@ -27,6 +27,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const BASE = process.env.EQ_BASE_URL || '';
 const PASSWORD = process.env.EQ_TEST_PASSWORD || '';
@@ -329,6 +330,12 @@ test('Un admin ne touche au mot de passe d\'un autre admin qu\'en reconfirmant l
     assert.equal(l2.res.mustChangePassword, true, 'un mot de passe fixé par un admin doit être changé à la connexion');
 });
 
+/** Enregistre des réglages du site comme le panneau admin (configuration_site, modifie_par_admin = 1). */
+async function setSiteConfig(admin, config) {
+    const r = await admin.call('catalog', { action: 'save_site_config', config });
+    assert.equal(r.status, 200, r.text.slice(0, 300));
+}
+
 test('Élève ajouté par e-mail puis fiche enregistrée par l\'admin : l\'enseignant ne peut toujours pas réinitialiser son mot de passe (V-01)', { skip }, async () => {
     const { client: prof } = await login('ci-prof1@example.test');
     const { client: admin } = await login('ci-admin@example.test');
@@ -339,8 +346,17 @@ test('Élève ajouté par e-mail puis fiche enregistrée par l\'admin : l\'ensei
     const cls = await prof.call('classes', { action: 'create', nom: `CI email ${uniq}`, niveauDefaut: '4eme' });
     assert.equal(cls.status, 200, cls.text);
     const classeId = cls.json.id;
-    const add = await prof.call('classes', { action: 'add_member', classeId, email });
+    // Depuis le lot 4 (V-04), l'ajout direct par e-mail n'existe plus que si l'admin désactive
+    // le réglage « acceptation de l'élève » : on le désactive le temps de ce scénario.
+    await setSiteConfig(admin, { teacherEmailAddRequiresConsent: false });
+    let add;
+    try {
+        add = await prof.call('classes', { action: 'add_member', classeId, email });
+    } finally {
+        await setSiteConfig(admin, { teacherEmailAddRequiresConsent: true });
+    }
     assert.equal(add.status, 200, add.text);
+    assert.equal(add.json.invited, undefined, 'réglage désactivé : ajout direct, pas d\'invitation');
     const members = await prof.call('classes', { action: 'members', classeId });
     const joueurId = members.json.members.find(m => m.email === email).id;
     const denied = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId });
@@ -626,4 +642,240 @@ test('Questions SQL des pages servies par questions-data.php (cache ETag, sans r
     assert.ok(!/"correct"|"accepted"|"exp"/.test(body), 'aucune bonne réponse ni explication');
     const again = await fetch(BASE + url, { headers: { Cookie: admin.cookieHeader(), 'If-None-Match': etag } });
     assert.equal(again.status, 304, 'revalidation sans retéléchargement');
+});
+
+// ---------------------------------------------------------------------------
+// LOT 4 de corrections de sécurité (décembre 2026) : consentement de l'élève,
+// join réservé aux élèves, codes de classe, expiration du mot de passe temporaire
+// ---------------------------------------------------------------------------
+
+/** Lit (show) ou fait expirer (expire) le mot de passe temporaire d'un compte de test, en base. */
+function tempPasswordExpiry(mode, email) {
+    const r = spawnSync('php', [path.join(ROOT, 'tests/integration/temp-password-expiry.php'), mode, email], { encoding: 'utf8', env: process.env });
+    assert.equal(r.status, 0, `temp-password-expiry.php ${mode} : ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout);
+}
+
+async function registerStudent(label) {
+    const email = `ci-${label}-${uniq}@example.test`;
+    const c = new Client();
+    const r = await c.call('auth', { action: 'register', email, username: `Ci${label}${uniq}`, password: PASSWORD });
+    assert.equal(r.status, 200, r.text.slice(0, 300));
+    return { email, client: c, id: r.json.user.id, username: r.json.user.username };
+}
+
+test('Ajout par e-mail = invitation : aucune donnée ni action avant l\'accord de l\'élève, puis accès après acceptation (V-04)', { skip }, async () => {
+    const { client: prof } = await login('ci-prof1@example.test');
+    const stu = await registerStudent('invite');
+    const cls = await prof.call('classes', { action: 'create', nom: `CI invitation ${uniq}`, niveauDefaut: '4eme' });
+    assert.equal(cls.status, 200, cls.text);
+    const classeId = cls.json.id;
+
+    const add = await prof.call('classes', { action: 'add_member', classeId, email: stu.email, alignLevel: true });
+    assert.equal(add.status, 200, add.text);
+    assert.equal(add.json.invited, true, 'un compte existant ajouté par e-mail doit recevoir une invitation');
+    assert.equal(add.json.invitation.statut, 'en_attente');
+    assert.equal(add.json.member, undefined);
+    // Second ajout : l'invitation reste unique
+    const again = await prof.call('classes', { action: 'add_member', classeId, email: stu.email });
+    assert.equal(again.json.invited, true);
+    assert.equal(again.json.already, true);
+
+    // L'enseignant voit seulement « invitation envoyée » : pseudo + statut
+    const members = await prof.call('classes', { action: 'members', classeId });
+    assert.equal(members.status, 200, members.text);
+    assert.ok(!members.json.members.some(m => m.email === stu.email), 'pas encore membre');
+    assert.equal(members.json.invitations.length, 1);
+    assert.deepEqual(Object.keys(members.json.invitations[0]).sort(), ['id', 'inviteLe', 'statut', 'username']);
+    assert.equal(members.json.invitations[0].username, stu.username);
+    assert.ok(!members.text.includes(stu.email), 'l\'e-mail de l\'élève ne figure pas dans la liste');
+    const dash = await prof.call('teacher', { action: 'class_dashboard', classeId });
+    assert.equal(dash.status, 200, dash.text);
+    assert.equal(dash.json.kpis.totalStudents, 0);
+    assert.equal(dash.json.invitations.length, 1);
+    assert.ok(!dash.text.includes(stu.email), 'aucune donnée de l\'élève dans le tableau de bord');
+    const csv = await prof.call('teacher', { action: 'export_class_csv', classeId });
+    assert.ok(!csv.text.includes(stu.email), 'aucune donnée de l\'élève dans l\'export');
+
+    // Aucune action possible sur l'élève tant que l'invitation est en attente
+    const joueurId = stu.id;
+    for (const [api, payload] of [
+        ['teacher', { action: 'student_detail', joueurId }],
+        ['teacher', { action: 'student_reset_temp_password', joueurId }],
+        ['teacher', { action: 'student_update_level', joueurId, niveau: '3eme' }],
+        ['teacher', { action: 'student_help', joueurId, helpType: 'encourage_bonus', xpBonus: 10, coinsBonus: 5, motif: 'CI' }],
+        ['teacher', { action: 'note_save', joueurId, contenu: 'Note CI' }],
+        ['teacher-messages', { action: 'send', joueurId, classeId, titre: 'Message privé CI', contenu: 'Bonjour' }],
+    ]) {
+        const r = await prof.call(api, payload);
+        assert.equal(r.status, 403, `${api}.${payload.action} doit être refusé avant acceptation : ${r.text.slice(0, 200)}`);
+    }
+    // Les annonces de classe ne parviennent pas non plus à l'élève invité
+    const annonce = await prof.call('teacher-messages', { action: 'send', classeId, titre: `Annonce invitation ${uniq}`, contenu: 'Bonjour' });
+    assert.equal(annonce.status, 200, annonce.text);
+    const inbox0 = await stu.client.call('teacher-messages', { action: 'inbox' });
+    assert.ok(!inbox0.json.messages.some(m => m.titre === `Annonce invitation ${uniq}`), 'pas d\'annonce avant acceptation');
+
+    // L'élève voit l'invitation
+    const mine = await stu.client.call('classes', { action: 'my_classes' });
+    assert.equal(mine.status, 200, mine.text);
+    assert.ok(!mine.json.classes.some(c => c.id === classeId), 'pas encore dans ses classes');
+    const inv = mine.json.invitations.find(i => i.classe_id === classeId);
+    assert.ok(inv, 'l\'invitation doit apparaître pour l\'élève');
+    assert.equal(inv.prof_nom, 'CiProf1');
+
+    // Un autre élève ne peut ni accepter ni refuser cette invitation
+    const { client: other } = await login(eleveEmail);
+    assert.equal((await other.call('classes', { action: 'accept_invitation', invitationId: inv.id })).status, 404);
+    assert.equal((await other.call('classes', { action: 'decline_invitation', invitationId: inv.id })).status, 404);
+
+    // Acceptation : inscription active, l'enseignant voit la fiche
+    const acc = await stu.client.call('classes', { action: 'accept_invitation', invitationId: inv.id });
+    assert.equal(acc.status, 200, acc.text);
+    assert.equal(acc.json.classe.id, classeId);
+    const after = await prof.call('classes', { action: 'members', classeId });
+    assert.ok(after.json.members.some(m => m.email === stu.email), 'membre après acceptation');
+    assert.equal(after.json.invitations.length, 0);
+    const detail = await prof.call('teacher', { action: 'student_detail', joueurId });
+    assert.equal(detail.status, 200, detail.text.slice(0, 200));
+    assert.equal(detail.json.student.niveau, '4eme', 'niveau aligné à l\'acceptation (alignLevel)');
+    const msg = await prof.call('teacher-messages', { action: 'send', joueurId, classeId, titre: 'Message privé CI', contenu: 'Bonjour' });
+    assert.equal(msg.status, 200, msg.text);
+    const mine2 = await stu.client.call('classes', { action: 'my_classes' });
+    assert.ok(mine2.json.classes.some(c => c.id === classeId));
+    assert.equal(mine2.json.invitations.length, 0);
+    // L'invitation n'est plus utilisable
+    assert.equal((await stu.client.call('classes', { action: 'accept_invitation', invitationId: inv.id })).status, 404);
+});
+
+test('Invitation refusée ou annulée : aucun lien avec l\'enseignant ; import par lot = invitations (V-04)', { skip }, async () => {
+    const { client: prof2 } = await login('ci-prof2@example.test');
+    const stu = await registerStudent('refus');
+    const cls = await prof2.call('classes', { action: 'create', nom: `CI refus ${uniq}` });
+    const classeId = cls.json.id;
+
+    const batch = await prof2.call('classes', { action: 'add_members_batch', classeId, emails: `${stu.email}\nci-inconnu-${uniq}@example.test` });
+    assert.equal(batch.status, 200, batch.text);
+    assert.equal(batch.json.addedCount, 0, 'aucun ajout direct');
+    assert.equal(batch.json.invitedCount, 1);
+    assert.equal(batch.json.notFound.length, 1);
+
+    const mine = await stu.client.call('classes', { action: 'my_classes' });
+    const inv = mine.json.invitations.find(i => i.classe_id === classeId);
+    assert.ok(inv);
+    const dec = await stu.client.call('classes', { action: 'decline_invitation', invitationId: inv.id });
+    assert.equal(dec.status, 200, dec.text);
+    const members = await prof2.call('classes', { action: 'members', classeId });
+    assert.equal(members.json.members.length, 0);
+    assert.equal(members.json.invitations.length, 0, 'invitation supprimée après refus');
+    assert.equal((await prof2.call('teacher', { action: 'student_detail', joueurId: stu.id })).status, 403);
+    assert.equal((await prof2.call('teacher-messages', { action: 'send', joueurId: stu.id, classeId, titre: 'Privé', contenu: 'Bonjour' })).status, 403);
+    assert.equal((await stu.client.call('classes', { action: 'my_classes' })).json.invitations.length, 0);
+
+    // Annulation par l'enseignant
+    const re = await prof2.call('classes', { action: 'add_member', classeId, email: stu.email });
+    assert.equal(re.json.invited, true);
+    const pend = await prof2.call('classes', { action: 'members', classeId });
+    const { client: prof1 } = await login('ci-prof1@example.test');
+    assert.ok((await prof1.call('classes', { action: 'cancel_invitation', classeId, invitationId: pend.json.invitations[0].id })).status >= 400, 'un autre enseignant ne peut pas annuler');
+    const cancel = await prof2.call('classes', { action: 'cancel_invitation', classeId, invitationId: pend.json.invitations[0].id });
+    assert.equal(cancel.status, 200, cancel.text);
+    assert.equal((await stu.client.call('classes', { action: 'my_classes' })).json.invitations.length, 0);
+
+    // Rejoindre par code reste immédiat (et efface une éventuelle invitation en attente)
+    await prof2.call('classes', { action: 'add_member', classeId, email: stu.email });
+    const join = await stu.client.call('classes', { action: 'join', code: cls.json.code });
+    assert.equal(join.status, 200, join.text);
+    const m2 = await prof2.call('classes', { action: 'members', classeId });
+    assert.ok(m2.json.members.some(m => m.email === stu.email));
+    assert.equal(m2.json.invitations.length, 0);
+
+    // L'admin ajoute directement (pas d'invitation)
+    const { client: admin } = await login('ci-admin@example.test');
+    const viaAdmin = await admin.call('classes', { action: 'add_member', classeId, email: eleveEmail });
+    assert.equal(viaAdmin.status, 200, viaAdmin.text);
+    assert.equal(viaAdmin.json.invited, undefined);
+    assert.ok((await prof2.call('classes', { action: 'members', classeId })).json.members.some(m => m.email === eleveEmail));
+});
+
+test('join réservé aux élèves (V-32) ; nouveaux codes de classe à 8 caractères aléatoires (V-24)', { skip }, async () => {
+    const { client: prof } = await login('ci-prof1@example.test');
+    const { client: prof2 } = await login('ci-prof2@example.test');
+    const { client: admin } = await login('ci-admin@example.test');
+    const cls = await prof.call('classes', { action: 'create', nom: `Classe Code ${uniq}` });
+    const codeRe = /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/;
+    assert.match(cls.json.code, codeRe, 'nouveau code : 8 caractères aléatoires sans caractères ambigus');
+    assert.ok(!cls.json.code.startsWith('CLAS'), 'le nom de la classe n\'entre plus dans le code');
+    const regen = await prof.call('classes', { action: 'regen_code', id: cls.json.id });
+    assert.match(regen.json.code, codeRe);
+    const dup = await prof.call('classes', { action: 'duplicate', id: cls.json.id });
+    assert.match(dup.json.code, codeRe);
+
+    for (const c of [prof2, admin]) {
+        const r = await c.call('classes', { action: 'join', code: regen.json.code });
+        assert.equal(r.status, 403, r.text);
+    }
+    const members = await prof.call('classes', { action: 'members', classeId: cls.json.id });
+    assert.equal(members.json.members.length, 0, 'ni enseignant ni admin inscrit');
+
+    // Un élève rejoint, y compris en tapant le code sans tiret
+    const { client: stuClient } = await login(eleveEmail);
+    const join = await stuClient.call('classes', { action: 'join', code: regen.json.code.replace('-', '').toLowerCase() });
+    assert.equal(join.status, 200, join.text);
+    assert.equal(join.json.classe.id, cls.json.id);
+});
+
+test('Mot de passe temporaire : expiration réglable par l\'admin, connexion refusée une fois expiré (V-19)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const { client: prof } = await login('ci-prof1@example.test');
+    const cls = await prof.call('classes', { action: 'create', nom: `CI ttl ${uniq}` });
+    const email = `ci-ttl-${uniq}@example.test`;
+    await setSiteConfig(admin, { tempPasswordTtlHours: 5 });
+    let st;
+    try {
+        st = await prof.call('teacher', { action: 'create_student', classeId: cls.json.id, username: `CiTtl${uniq}`, email });
+    } finally {
+        await setSiteConfig(admin, { tempPasswordTtlHours: 72 });
+    }
+    assert.equal(st.status, 200, st.text);
+    const left = tempPasswordExpiry('show', email).secondsLeft;
+    assert.ok(left > 5 * 3600 - 120 && left <= 5 * 3600 + 5, `expiration à 5 h attendue (reste ${left} s)`);
+
+    // Avant expiration : connexion acceptée (changement obligatoire)
+    const before = await login(email, st.json.tempPassword);
+    assert.equal(before.res.mustChangePassword, true);
+
+    // Après expiration : refus clair, sans ouvrir de session
+    tempPasswordExpiry('expire', email);
+    const c = new Client();
+    const r = await c.call('auth', { action: 'login', email, password: st.json.tempPassword });
+    assert.equal(r.status, 403, r.text.slice(0, 300));
+    assert.equal(r.json.tempPasswordExpired, true);
+    assert.match(r.json.error, /expiré/);
+    assert.equal((await c.call('auth', { action: 'me' })).json.user ?? null, null, 'aucune session ouverte');
+    // Une session ouverte avant l'expiration ne peut plus s'en servir pour fixer le mot de passe
+    const late = await before.client.call('auth', { action: 'profile', patch: { password: `${PASSWORD}-Tard1`, currentPassword: st.json.tempPassword } });
+    assert.equal(late.status, 403, late.text.slice(0, 300));
+    // Un mauvais mot de passe reste « incorrect » (pas d'oracle sur l'expiration)
+    const bad = await new Client().call('auth', { action: 'login', email, password: 'pas-le-bon-1' });
+    assert.equal(bad.status, 401);
+
+    // Nouveau mot de passe temporaire (72 h par défaut) : la connexion refonctionne
+    const reset = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId: st.json.student.id });
+    assert.equal(reset.status, 200, reset.text);
+    const left72 = tempPasswordExpiry('show', email).secondsLeft;
+    assert.ok(left72 > 72 * 3600 - 120 && left72 <= 72 * 3600 + 5, `72 h par défaut (reste ${left72} s)`);
+    const again = await login(email, reset.json.tempPassword);
+    const change = await again.client.call('auth', { action: 'profile', patch: { password: `${PASSWORD}-Final1`, currentPassword: reset.json.tempPassword } });
+    assert.equal(change.status, 200, change.text.slice(0, 300));
+    assert.equal(tempPasswordExpiry('show', email).expiresAt, null, 'expiration effacée après le choix d\'un mot de passe définitif');
+    await login(email, `${PASSWORD}-Final1`);
+
+    // Chemins admin : reset_temp_password et mot de passe fixé posent aussi l'expiration
+    const adm = await admin.call('members', { action: 'reset_temp_password', email });
+    assert.equal(adm.status, 200, adm.text);
+    assert.ok(tempPasswordExpiry('show', email).secondsLeft > 0);
+    await admin.call('members', { action: 'update', email, patch: { password: `${PASSWORD}-Fixe2` } });
+    tempPasswordExpiry('expire', email);
+    assert.equal((await new Client().call('auth', { action: 'login', email, password: `${PASSWORD}-Fixe2` })).status, 403);
 });

@@ -741,6 +741,8 @@ function eq_require_capability(string $capability): array
 /**
  * Vérifie qu'un élève appartient à au moins une classe gérée par l'enseignant donné.
  * Garantit le cloisonnement strict : un enseignant ne peut consulter ni aider un élève hors de ses classes.
+ * Une invitation en attente (`classes_invitations`, V-04) ne compte PAS : seule une inscription
+ * active dans `classes_membres` (acceptée, par code, compte créé par l'enseignant ou ajout admin).
  */
 function eq_teacher_owns_student(int $teacherId, int $studentId): bool
 {
@@ -806,7 +808,9 @@ function eq_teacher_consume_email_lookups(array $staff, int $count): void
  * SÉCURITÉ : `ajoute_par_prof = 1` signale qu'un enseignant a ajouté un compte EXISTANT par son
  * e-mail, sans consentement de l'élève. Ces inscriptions donnent accès au suivi mais pas aux
  * actions sensibles (mot de passe temporaire). Un élève qui rejoint ensuite avec le code de la
- * classe (`$byStaff = false`) efface ce marqueur.
+ * classe (`$byStaff = false`) efface ce marqueur. Depuis le lot 4 (V-04), un enseignant crée une
+ * INVITATION (`eq_class_invitation_create`) au lieu d'appeler cette fonction, sauf si l'admin a
+ * désactivé le réglage `teacherEmailAddRequiresConsent`. Toute inscription efface l'invitation.
  */
 function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?string $now = null): void
 {
@@ -816,6 +820,7 @@ function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?strin
             'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
             [$classeId, $joueurId, $now]
         );
+        eq_class_invitation_forget($classeId, $joueurId);
         return;
     }
     if ($byStaff) {
@@ -823,6 +828,7 @@ function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?strin
             'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le, ajoute_par_prof) VALUES (?, ?, ?, 1)',
             [$classeId, $joueurId, $now]
         );
+        eq_class_invitation_forget($classeId, $joueurId);
         return;
     }
     eq_query(
@@ -830,6 +836,119 @@ function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?strin
          ON DUPLICATE KEY UPDATE ajoute_par_prof = 0',
         [$classeId, $joueurId, $now]
     );
+    eq_class_invitation_forget($classeId, $joueurId);
+}
+
+/**
+ * Ajout par e-mail d'un compte élève EXISTANT par un enseignant : faut-il l'accord de l'élève ?
+ * Réglage admin `teacherEmailAddRequiresConsent` (Admin → Réglages du site), ACTIVÉ par défaut
+ * (audit 17/12/2026, V-04). Désactivé, on revient à l'ajout direct marqué `ajoute_par_prof = 1`.
+ */
+function eq_class_invitations_required(): bool
+{
+    $v = function_exists('eq_site_config') ? eq_site_config('teacherEmailAddRequiresConsent', true) : true;
+    return !($v === false || $v === 0 || $v === '0' || $v === 'false');
+}
+
+/** Supprime l'éventuelle invitation en attente (élève devenu membre, invitation refusée ou annulée). */
+function eq_class_invitation_forget(int $classeId, int $joueurId): void
+{
+    if (eq_table_exists('classes_invitations')) {
+        eq_query('DELETE FROM classes_invitations WHERE classe_id = ? AND joueur_id = ?', [$classeId, $joueurId]);
+    }
+}
+
+/**
+ * Invite un élève existant dans une classe (V-04). L'inscription n'existe qu'après acceptation :
+ * jusque-là, `eq_teacher_owns_student()` et toutes les requêtes sur `classes_membres` l'ignorent.
+ *
+ * @return string 'member' (déjà inscrit), 'pending' (invitation déjà en attente) ou 'invited'
+ */
+function eq_class_invitation_create(int $classeId, int $joueurId, int $invitedBy, bool $alignLevel, ?string $now = null): string
+{
+    if (!eq_table_exists('classes_invitations')) {
+        // Échec FERMÉ : sans la table, on n'ajoute pas l'élève sans son accord
+        eq_fail('Invitations indisponibles : exécutez la migration SQL (Système & SQL → Migrer).', 503);
+    }
+    $isMember = eq_query('SELECT 1 FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1', [$classeId, $joueurId])->fetchColumn();
+    if ($isMember !== false) {
+        return 'member';
+    }
+    $st = eq_query(
+        'INSERT IGNORE INTO classes_invitations (classe_id, joueur_id, invite_par, aligner_niveau, cree_le) VALUES (?, ?, ?, ?, ?)',
+        [$classeId, $joueurId, $invitedBy > 0 ? $invitedBy : null, $alignLevel ? 1 : 0, $now ?? eq_now()]
+    );
+    return $st->rowCount() > 0 ? 'invited' : 'pending';
+}
+
+/**
+ * Invitations en attente d'une classe, telles que l'enseignant peut les voir : pseudo et statut
+ * uniquement (ni e-mail, ni identifiant de compte, ni donnée de progression).
+ *
+ * @return array<int, array{id: int, username: string, statut: string, inviteLe: string|null}>
+ */
+function eq_class_pending_invitations(int $classeId): array
+{
+    if (!eq_table_exists('classes_invitations')) {
+        return [];
+    }
+    $rows = eq_query(
+        'SELECT ci.id, j.username, ci.cree_le
+         FROM classes_invitations ci
+         JOIN joueurs j ON j.id = ci.joueur_id
+         WHERE ci.classe_id = ?
+         ORDER BY ci.cree_le DESC, ci.id DESC
+         LIMIT 200',
+        [$classeId]
+    )->fetchAll();
+    return array_map(static fn(array $r): array => [
+        'id'       => (int)$r['id'],
+        'username' => (string)$r['username'],
+        'statut'   => 'en_attente',
+        'inviteLe' => $r['cree_le'] ?? null,
+    ], $rows);
+}
+
+/** Durée de validité d'un mot de passe temporaire, en heures (réglage admin `tempPasswordTtlHours`, 72 h par défaut, 1 à 720). */
+function eq_temp_password_ttl_hours(): int
+{
+    $raw = function_exists('eq_site_config') ? eq_site_config('tempPasswordTtlHours', 72) : 72;
+    return is_numeric($raw) ? min(720, max(1, (int)$raw)) : 72;
+}
+
+/**
+ * Pose la date d'expiration du mot de passe temporaire qui vient d'être généré (V-19).
+ * Sans la colonne (migration non appliquée) : comportement antérieur, pas d'expiration.
+ */
+function eq_temp_password_set_expiry(int $uid): void
+{
+    if ($uid > 0 && eq_column_exists('joueurs', 'mdp_temp_expire_le')) {
+        eq_query(
+            'UPDATE joueurs SET mdp_temp_expire_le = ? WHERE id = ?',
+            [date('Y-m-d H:i:s', time() + eq_temp_password_ttl_hours() * 3600), $uid]
+        );
+    }
+}
+
+/** Efface la date d'expiration (mot de passe définitif choisi par l'utilisateur). */
+function eq_temp_password_clear_expiry(int $uid): void
+{
+    if ($uid > 0 && eq_column_exists('joueurs', 'mdp_temp_expire_le')) {
+        eq_query('UPDATE joueurs SET mdp_temp_expire_le = NULL WHERE id = ?', [$uid]);
+    }
+}
+
+/** Le mot de passe temporaire de ce compte (doit_changer_mdp = 1) a-t-il expiré ? */
+function eq_temp_password_expired(int $uid): bool
+{
+    if ($uid <= 0 || !eq_column_exists('joueurs', 'mdp_temp_expire_le') || !eq_column_exists('joueurs', 'doit_changer_mdp')) {
+        return false;
+    }
+    $found = eq_query(
+        'SELECT 1 FROM joueurs WHERE id = ? AND doit_changer_mdp = 1 AND mdp_temp_expire_le IS NOT NULL AND mdp_temp_expire_le < ? LIMIT 1',
+        [$uid, eq_now()]
+    )->fetchColumn();
+    return $found !== false;
 }
 
 /**

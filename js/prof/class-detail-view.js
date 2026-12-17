@@ -92,6 +92,7 @@
                         classe: cachedCls,
                         kpis: { totalStudents: fallbackMembers.length, active7d: 0, avgXp: 0, totalCompleted: 0, avgStars: 0, strugglingCount: 0, inactiveCount: 0 },
                         members: fallbackMembers,
+                        invitations: Array.isArray(memRes.invitations) ? memRes.invitations : [],
                         subjects: [],
                         matrix: {},
                         hardQuestions: [],
@@ -200,6 +201,22 @@
             + '</div>';
     }
 
+    /** V-04 : invitations par e-mail en attente — pseudo et statut uniquement, aucune donnée de l'élève. */
+    function renderInvitations(d) {
+        const invitations = Array.isArray(d.invitations) ? d.invitations : [];
+        if (!invitations.length) return '';
+        return '<div class="prf-note" style="margin-top:12px;">'
+            + '<b>✉️ Invitations envoyées, en attente d\'acceptation (' + invitations.length + ') :</b> '
+            + invitations.map(function (inv) {
+                return '<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 8px 2px 0;">'
+                    + api.esc(inv.username) + ' <small class="prf-hint">(invitation envoyée)</small>'
+                    + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cd-inv-cancel="' + Number(inv.id) + '" title="Annuler l\'invitation">✕</button>'
+                    + '</span>';
+            }).join('')
+            + '<br><small class="prf-hint">L\'élève accepte ou refuse depuis son tableau de bord. Avant son accord, vous n\'avez accès à aucune de ses données.</small>'
+            + '</div>';
+    }
+
     function renderStudentsTab(d, cls) {
         const members = Array.isArray(d.members) ? d.members : [];
         const q = state.search.trim().toLowerCase();
@@ -261,8 +278,10 @@
                       }).join('')
                       + '</tbody></table></div>'))
 
+            + renderInvitations(d)
+
             + '<form id="prfAddStudentForm" class="prf-toolbar" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">'
-            + '<strong style="font-size:0.92rem;">➕ Ajouter un élève existant :</strong>'
+            + '<strong style="font-size:0.92rem;" title="L\'élève reçoit une invitation qu\'il doit accepter">➕ Inviter un élève existant (par e-mail) :</strong>'
             + '<input class="prf-input" type="email" id="prfAddStuEmail" placeholder="email.eleve@exemple.fr" style="max-width:250px;" required>'
             + '<label class="prf-hint" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;" title="Optionnel : laisse intact le niveau personnel de l\'élève si décoché">'
             + '<input type="checkbox" id="prfAddStuAlign"> Aligner niveau/filière</label>'
@@ -302,7 +321,7 @@
             + (state.batchOpen
                 ? '<form id="prfBatchAddForm" class="prf-card" style="margin-top:10px; padding:14px; background:rgba(8,13,32,0.75);">'
                   + '<h4 style="color:var(--cyan); margin-bottom:4px;">📥 Ajouter plusieurs élèves en une fois</h4>'
-                  + '<p class="prf-hint" style="margin-bottom:8px;">Collez une liste d\'adresses e-mail (une par ligne, ou séparées par virgules / points-virgules, max 60). Les comptes élèves existants seront ajoutés sans perturber leur liberté d\'utilisation.</p>'
+                  + '<p class="prf-hint" style="margin-bottom:8px;">Collez une liste d\'adresses e-mail (une par ligne, ou séparées par virgules / points-virgules, max 60). Chaque élève existant reçoit une invitation à accepter depuis son tableau de bord (selon le réglage de l\'administrateur) ; vous ne voyez ses données qu\'après son accord.</p>'
                   + '<textarea class="prf-textarea" id="prfBatchEmails" placeholder="eleve1@ecole.fr\neleve2@ecole.fr\neleve3@ecole.fr"></textarea>'
                   + '<div class="prf-toolbar" style="margin-top:8px; margin-bottom:0;">'
                   + '<label class="prf-hint" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">'
@@ -312,6 +331,7 @@
                   + (state.batchResult
                       ? '<div class="prf-note ' + (state.batchResult.notFound.length ? 'warn' : 'ok') + '" style="margin-top:10px;">'
                         + '<b>Résultat :</b> ' + api.esc(state.batchResult.addedCount) + ' ajouté(s), '
+                        + (state.batchResult.invitedCount ? api.esc(state.batchResult.invitedCount) + ' invitation(s) envoyée(s), ' : '')
                         + api.esc(state.batchResult.already.length) + ' déjà inscrit(s)'
                         + (state.batchResult.notFound.length
                             ? ', ' + api.esc(state.batchResult.notFound.length) + ' introuvable(s) (' + api.esc(state.batchResult.notFound.slice(0, 8).join(', ')) + (state.batchResult.notFound.length > 8 ? '…' : '') + ')'
@@ -762,6 +782,19 @@
             });
         });
 
+        root.querySelectorAll('[data-cd-inv-cancel]').forEach(function (b) {
+            b.addEventListener('click', async function (e) {
+                e.stopPropagation();
+                try {
+                    await api.post('classes.php', { action: 'cancel_invitation', classeId: state.classeId, invitationId: Number(b.getAttribute('data-cd-inv-cancel')) });
+                    api.toast('Invitation annulée ✔', 'ok');
+                    await load(state.classeId);
+                } catch (err) {
+                    api.toast((err && err.message) || 'Annulation impossible.', 'err');
+                }
+            });
+        });
+
         const addForm = document.getElementById('prfAddStudentForm');
         if (addForm) {
             addForm.addEventListener('submit', async function (e) {
@@ -776,7 +809,11 @@
                         email: email,
                         alignLevel: alignLevel,
                     });
-                    api.toast('Élève ajouté : ' + ((res.member && res.member.username) || email) + ' ✔', 'ok');
+                    if (res.invited) {
+                        api.toast('Invitation envoyée à ' + ((res.invitation && res.invitation.username) || email) + ' : l\'élève doit l\'accepter depuis son tableau de bord ✉️', 'ok');
+                    } else {
+                        api.toast((res.already ? 'Déjà inscrit : ' : 'Élève ajouté : ') + ((res.member && res.member.username) || email) + ' ✔', 'ok');
+                    }
                     await load(state.classeId);
                     await window.PROF.reloadOverview();
                 } catch (err) {
@@ -858,10 +895,13 @@
                     });
                     state.batchResult = {
                         addedCount: Number(res.addedCount || 0),
+                        invitedCount: Number(res.invitedCount || 0),
                         already: Array.isArray(res.already) ? res.already : [],
                         notFound: Array.isArray(res.notFound) ? res.notFound : [],
                     };
-                    api.toast((res.addedCount || 0) + ' élève(s) ajouté(s) à la classe ✔', 'ok');
+                    api.toast(Number(res.invitedCount || 0) > 0
+                        ? (res.invitedCount + ' invitation(s) envoyée(s), ' + (res.addedCount || 0) + ' élève(s) ajouté(s) ✔')
+                        : ((res.addedCount || 0) + ' élève(s) ajouté(s) à la classe ✔'), 'ok');
                     await load(state.classeId);
                     await window.PROF.reloadOverview();
                 } catch (err) {

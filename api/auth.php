@@ -222,6 +222,17 @@ switch ($action) {
             eq_fail($msg, 403, ['suspended' => true]);
         }
 
+        // V-19 : mot de passe temporaire (réinitialisation, compte créé par un enseignant) expiré.
+        // Vérifié APRÈS le mot de passe : aucun oracle pour un tiers qui ne le connaît pas.
+        if (eq_temp_password_expired((int)$row['id'])) {
+            eq_log_auth_event($isAdminRow ? 'login_admin' : 'login_eleve', false, [
+                'email'  => $email,
+                'role'   => (string)$row['role'],
+                'reason' => 'temp_password_expired',
+            ]);
+            eq_fail('Mot de passe temporaire expiré : demandez-en un nouveau à votre enseignant ou à un administrateur.', 403, ['tempPasswordExpired' => true]);
+        }
+
         // Mot de passe saisi en clair dans phpMyAdmin ou ancien algorithme → haché en bcrypt
         if ($needsRehash) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), (int)$row['id']]);
@@ -496,12 +507,16 @@ switch ($action) {
             if (!$storedRow || !eq_check_password($currentPw, (string)$storedRow['password_hash'], $rehash)) {
                 eq_fail('Mot de passe actuel requis et valide pour modifier le mot de passe.', 401);
             }
+            if (eq_temp_password_expired((int)$user['id'])) {
+                eq_fail('Mot de passe temporaire expiré : demandez-en un nouveau à votre enseignant ou à un administrateur.', 403, ['tempPasswordExpired' => true]);
+            }
             if (!empty($user['doit_changer_mdp']) && hash_equals($currentPw, $pw)) {
                 eq_fail('Le nouveau mot de passe doit être différent du mot de passe temporaire.');
             }
             $newHash = password_hash($pw, PASSWORD_DEFAULT);
             if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
                 eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 0 WHERE id = ?', [$newHash, (int)$user['id']]);
+                eq_temp_password_clear_expiry((int)$user['id']);
             } else {
                 eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, (int)$user['id']]);
             }

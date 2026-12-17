@@ -2693,6 +2693,19 @@
 
                     <div class="adm-grid-2">
                         <div class="adm-field">
+                            <label>Validité d'un mot de passe temporaire (heures)</label>
+                            <input class="adm-input" type="number" id="admSiteTempPwTtl" min="1" max="720" value="${siteCfg.tempPasswordTtlHours ?? 72}">
+                            <span class="adm-hint">Mot de passe généré par un enseignant ou un administrateur : passé ce délai sans changement, la connexion est refusée et il faut en demander un nouveau (1 à 720 h, 72 h par défaut).</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Ajout d'élèves existants par e-mail</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteTeacherEmailConsent" ${siteCfg.teacherEmailAddRequiresConsent !== false ? 'checked' : ''}> 🔐 Les ajouts par e-mail par un enseignant exigent l'acceptation de l'élève</label>
+                            <span class="adm-hint">Recommandé (élèves mineurs). Activé : l'élève reçoit une invitation à accepter ou refuser ; l'enseignant ne voit aucune donnée avant. Le code de classe, les comptes créés par l'enseignant et les ajouts par un administrateur restent immédiats.</span>
+                        </div>
+                    </div>
+
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
                             <label>Volume des effets sonores par défaut (%)</label>
                             <input class="adm-input" type="range" id="admSiteSfxVol" min="0" max="100" value="${Math.round((siteCfg.sfxVolume ?? 0.6) * 100)}" oninput="document.getElementById('admSiteSfxVal').textContent=this.value+'%'">
                             <span id="admSiteSfxVal" class="adm-hint">${Math.round((siteCfg.sfxVolume ?? 0.6) * 100)}%</span>
@@ -4643,6 +4656,8 @@
             const coinMultiplier = parseFloat((document.getElementById('admSiteCoinMult') || {}).value);
             const minPasswordLength = parseInt((document.getElementById('admSiteMinPwLen') || {}).value, 10);
             const loginMaxAttempts = parseInt((document.getElementById('admSiteLoginMax') || {}).value, 10);
+            const tempPasswordTtlHours = parseInt((document.getElementById('admSiteTempPwTtl') || {}).value, 10);
+            const teacherEmailAddRequiresConsent = Boolean((document.getElementById('admSiteTeacherEmailConsent') || {}).checked);
             const maxXpDeltaPerSync = parseInt((document.getElementById('admSiteMaxXpDelta') || {}).value, 10);
             const maxCoinsDeltaPerSync = parseInt((document.getElementById('admSiteMaxCoinsDelta') || {}).value, 10);
             const sfxVol = parseInt((document.getElementById('admSiteSfxVol') || {}).value, 10);
@@ -4688,6 +4703,7 @@
                 quizTimerSeconds, chronoUrgentSeconds, sessionDurationDays,
                 xpMultiplier, coinMultiplier,
                 minPasswordLength, loginMaxAttempts, maxXpDeltaPerSync, maxCoinsDeltaPerSync,
+                tempPasswordTtlHours, teacherEmailAddRequiresConsent,
                 sfxVolume: isNaN(sfxVol) ? 0.6 : sfxVol / 100,
                 musicVolume: isNaN(musVol) ? 0.35 : musVol / 100,
                 allowRegistration, allowGuestMode, allowClassSwitch, allowClassJoin, allowQuestionReporting,

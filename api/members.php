@@ -395,6 +395,7 @@ switch ($action) {
             } else {
                 eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, $uid]);
             }
+            eq_temp_password_set_expiry($uid); // V-19 : mot de passe fixé par l'admin = temporaire, limité dans le temps
             eq_append_server_audit($me ? $me['email'] : 'admin', 'password_reset', 'Mot de passe réinitialisé pour ' . $target['email']);
         }
         if (array_key_exists('role', $patch)) {
@@ -863,6 +864,7 @@ switch ($action) {
         } else {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
         }
+        eq_temp_password_set_expiry($uid); // V-19 : mot de passe temporaire limité dans le temps
         eq_append_server_audit($me ? $me['email'] : 'admin', 'temp_password_issued', 'Mot de passe temporaire généré pour ' . $target['email']);
         eq_json(['ok' => true, 'tempPassword' => $temp, 'email' => $target['email']]);
         break;

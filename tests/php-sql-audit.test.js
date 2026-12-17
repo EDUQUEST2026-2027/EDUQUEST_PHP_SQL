@@ -246,7 +246,7 @@ test.describe('Audit statique PHP & SQL (php -l et parité schéma)', () => {
             }
             schemaTables[m[1].toLowerCase()] = cols;
         }
-        assert.equal(Object.keys(schemaTables).length, 29, 'sql/schema.sql doit définir exactement 29 tables');
+        assert.equal(Object.keys(schemaTables).length, 30, 'sql/schema.sql doit définir exactement 30 tables (dont classes_invitations, lot 4)');
 
         const optionalN8n = new Set(['profils', 'questions_historique']);
         const systemTables = new Set(['information_schema', 'tables', 'columns', 'dual']);

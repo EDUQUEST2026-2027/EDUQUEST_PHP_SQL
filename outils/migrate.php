@@ -365,6 +365,8 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             'statut'           => "ADD COLUMN `statut` VARCHAR(20) NOT NULL DEFAULT 'actif'",
             'motif_suspension' => 'ADD COLUMN `motif_suspension` VARCHAR(255) DEFAULT NULL',
             'doit_changer_mdp' => 'ADD COLUMN `doit_changer_mdp` TINYINT(1) NOT NULL DEFAULT 0',
+            // Expiration du mot de passe temporaire (audit 17/12/2026, V-19) : NULL = pas d'expiration
+            'mdp_temp_expire_le' => 'ADD COLUMN `mdp_temp_expire_le` DATETIME DEFAULT NULL',
         ],
         'classes_membres' => [
             'ajoute_par_prof' => 'ADD COLUMN `ajoute_par_prof` TINYINT(1) NOT NULL DEFAULT 0',
@@ -464,6 +466,23 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             . implode(', ', $missingCritical) . ' (ALTER TABLE non appliqué : vérifier les droits SQL de l\'utilisateur).';
     } else {
         $log('Colonnes critiques de sécurité présentes');
+    }
+
+    // 2 bis-bis. Lot 4 de l'audit (17/12/2026) — ajouts strictement additifs :
+    //   - table `classes_invitations` (V-04), créée à l'étape 1 depuis sql/schema.sql. Les inscriptions
+    //     existantes de `classes_membres` restent actives telles quelles. Sans la table, l'ajout par
+    //     e-mail par un enseignant échoue FERMÉ (HTTP 503) au lieu d'inscrire l'élève sans son accord ;
+    //   - colonne `joueurs.mdp_temp_expire_le` (V-19, ci-dessus) : NULL = pas d'expiration (comptes
+    //     existants inchangés). Non critique : son absence ne fait que supprimer l'expiration.
+    try {
+        $invOk = $pdo->query("SHOW TABLES LIKE 'classes_invitations'")->fetchColumn() !== false;
+    } catch (Throwable $e) {
+        $invOk = false;
+    }
+    if ($invOk) {
+        $log('Table des invitations de classe présente (consentement élève, V-04)');
+    } else {
+        $warn('Table classes_invitations absente : les ajouts par e-mail des enseignants seront refusés (HTTP 503) jusqu\'à la migration.');
     }
 
     // 2 ter. Reprise UNIQUE des inscriptions antérieures au marqueur de consentement (audit 17/12/2026, V-01).

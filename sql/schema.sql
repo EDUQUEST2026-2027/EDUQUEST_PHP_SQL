@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS joueurs (
     statut           VARCHAR(20)   NOT NULL DEFAULT 'actif', -- 'actif' ou 'suspendu'
     motif_suspension VARCHAR(255)  DEFAULT NULL,
     doit_changer_mdp TINYINT(1)    NOT NULL DEFAULT 0,
+    mdp_temp_expire_le DATETIME    DEFAULT NULL,             -- expiration du mot de passe temporaire (V-19)
     niveau           VARCHAR(50)   DEFAULT NULL,             -- classe : 6eme … terminale, bts1, bts2
     filiere          VARCHAR(50)   DEFAULT NULL,             -- filière : generale, stmg, bts_ciel…
     xp               INT           NOT NULL DEFAULT 0,
@@ -404,6 +405,27 @@ CREATE TABLE IF NOT EXISTS classes_membres (
     FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
     UNIQUE KEY uq_classe_joueur (classe_id, joueur_id),
     INDEX idx_cm_joueur (joueur_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21a. classes_invitations : invitations EN ATTENTE (audit 17/12/2026, V-04)
+--       Un enseignant qui ajoute un compte élève EXISTANT par son e-mail crée une
+--       invitation ; l'élève l'accepte (→ ligne dans classes_membres) ou la refuse
+--       (→ ligne supprimée). Tant qu'elle est en attente, l'enseignant ne voit que
+--       le pseudo et le statut : aucune donnée, aucune action sur l'élève.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS classes_invitations (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    classe_id      INT        NOT NULL,
+    joueur_id      INT        NOT NULL,
+    invite_par     INT        DEFAULT NULL,
+    aligner_niveau TINYINT(1) NOT NULL DEFAULT 0, -- 1 = aligner niveau/filière sur la classe à son acceptation
+    cree_le        DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (classe_id) REFERENCES classes_groupes(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    FOREIGN KEY (invite_par) REFERENCES joueurs(id) ON DELETE SET NULL,
+    UNIQUE KEY uq_invitation_classe_joueur (classe_id, joueur_id),
+    INDEX idx_invitation_joueur (joueur_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

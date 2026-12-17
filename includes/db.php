@@ -248,6 +248,7 @@ function eq_db_health(): array
         'signalements_questions',
         'classes_groupes',
         'classes_membres',
+        'classes_invitations',
         'questions_historique',
         'notes_enseignant',
         'devoirs_missions',
