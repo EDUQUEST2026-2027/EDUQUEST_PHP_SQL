@@ -33,13 +33,13 @@ const QuestionBank = require(path.join(ROOT, 'js', 'question-bank.js'));
 const AdaptiveEngine = require(path.join(ROOT, 'js', 'core', 'adaptive-engine.js'));
 
 test.describe('Priorité 1 — Référentiel pédagogique unifié (Curriculum)', () => {
-    test('validateCurriculum() passe avec 0 erreur et couvre 9 niveaux, 19 filières, 43 matières et 43 programmes', () => {
+    test('validateCurriculum() passe avec 0 erreur et couvre 9 niveaux, 19 filières, 47 matières et 47 programmes', () => {
         const res = Curriculum.validateCurriculum();
         assert.equal(res.ok, true, `Erreurs référentiel : ${res.errors.join(' | ')}`);
         assert.equal(res.stats.levels, 9);
         assert.equal(res.stats.filieres, 19);
-        assert.equal(res.stats.subjects, 43);
-        assert.equal(res.stats.programs, 43);
+        assert.equal(res.stats.subjects, 47);
+        assert.equal(res.stats.programs, 47);
     });
 
     test('Séparation bac_pro_ciel / bts_ciel avec alias transparent "ciel"', () => {
@@ -250,7 +250,7 @@ test.describe('Priorité 2 — Qualité, diversité multi-formats & difficulté 
         const appSrc = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
         const rawSubs = eval(appSrc.match(/const RAW_DASH_SUBJECTS = (\[[\s\S]*?\n\]);/)[1]);
         const guards = [
-            ['techno', ['6eme', '5eme', '4eme', '3eme'], /\b(adresse ip|routeur|switch|commutateur|trame|ethernet|wi-?fi|bluetooth|binaire sur 4 bits|octet)\b/i],
+            ['techno', ['5eme', '4eme', '3eme'], /\b(adresse ip|routeur|switch|commutateur|trame|ethernet|wi-?fi|bluetooth|binaire sur 4 bits|octet)\b/i],
             ['physique', ['6eme'], /(loi d'ohm|U = R|P = U|P = m|newton|voltmètre|ampèremètre|340 m\/s|300 000)/i],
             ['physique', ['5eme'], /(loi d'ohm|U = R|P = U|P = m|voltmètre|ampèremètre)/i],
             ['chimie', ['6eme'], /(numéro atomique|proton|\bion\b|\banion\b|\bcation\b|\bpH\b|H₂O|CO₂|CH₄|sulfate de cuivre)/i],

@@ -26,14 +26,14 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EDUQUEST — Le jeu de révision Collège, Lycée &amp; BTS</title>
     <meta name="description"
-        content="Apprends en t'amusant : 43 matières du programme officiel dont l'Allemand (Collège, Lycée & BTS, 19 filières), 100 niveaux, quiz variés, XP, 79 succès et 27 avatars. 100 % gratuit, sans publicité.">
+        content="Apprends en t'amusant : 47 matières du programme officiel dont l'Allemand (Collège, Lycée & BTS, 19 filières), 100 niveaux, quiz variés, XP, 79 succès et 27 avatars. 100 % gratuit, sans publicité.">
     <meta name="theme-color" content="#0d1330">
     <meta name="robots" content="index, follow">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="EDUQUEST">
     <meta property="og:title" content="EDUQUEST — Le jeu de révision Collège, Lycée & BTS">
     <meta property="og:description"
-        content="Gravis les 43 îles du savoir (19 filières) : 100 niveaux par matière, XP, 79 succès et boutique de 98 articles. Gratuit et sans publicité.">
+        content="Gravis les 47 îles du savoir (19 filières) : 100 niveaux par matière, XP, 79 succès et boutique de 98 articles. Gratuit et sans publicité.">
     <meta property="og:image" content="Image/logo.svg">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">

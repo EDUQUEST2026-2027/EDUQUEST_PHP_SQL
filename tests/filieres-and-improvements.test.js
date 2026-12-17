@@ -1,19 +1,19 @@
 /* =============================================================================
    TESTS/FILIERES-AND-IMPROVEMENTS.TEST.JS — EDUQUEST v3.2.0
-   Suite exhaustive : 19 filières officielles, 43 matières (Collège, Lycée & BTS),
+   Suite exhaustive : 19 filières officielles, 47 matières (Collège, Lycée & BTS),
    anti-répétition, assets SVG / PWA, filtrage des succès et non-régressions.
 
    MODULES & FICHIERS TESTÉS :
    - js/db.js, js/admin-store.js, js/question-bank.js, js/core/adaptive-engine.js,
      js/quiz-engine.js, js/core/game-rules.js, js/core/quiz-session.js
    - Contrôles croisés : js/app.js, index.php, map.php, css/global.css, css/style.css,
-     service-worker.js, Image/logo.svg, Image/ile/*.svg (43), Image/personnages/*.svg (27)
+     service-worker.js, Image/logo.svg, Image/ile/*.svg (47), Image/personnages/*.svg (27)
 
    CAS COUVERTS :
-   1. Persistance/isolation de la filière et règles officielles des 19 filières & 43 matières.
-   2. Intégrité QuestionBank (25 niveaux × 43 matières + Maths BTS1/BTS2, zéro doublon).
+   1. Persistance/isolation de la filière et règles officielles des 19 filières & 47 matières.
+   2. Intégrité QuestionBank (25 niveaux × 47 matières + Maths BTS1/BTS2, zéro doublon).
    3. Anti-répétition sur 16 niveaux consécutifs pour 38 couples matière/classe.
-   4. Validation XML/SVG et pré-cache PWA du logo, des 43 îles et des 27 avatars (0 `.webp`).
+   4. Validation XML/SVG et pré-cache PWA du logo, des 47 îles et des 27 avatars (0 `.webp`).
    5. Filtrage des 79 succès par filière, pilotage admin intégral (98 articles, 15 thèmes)
       et gestion des comptes locaux.
    6. Non-régression FACT_BANKS, `hasSubjectCustomizations`, rendu `[___]` et garde `boost-combo`.
@@ -48,7 +48,7 @@ const QuizEngine = require(path.join(ROOT, 'js', 'quiz-engine.js'));
 const GameRules = require(path.join(ROOT, 'js', 'core', 'game-rules.js'));
 const QuizSession = require(path.join(ROOT, 'js', 'core', 'quiz-session.js'));
 
-const ALL_43_SUBJECTS = [
+const ALL_SUBJECTS = [
     'maths', 'francais', 'histoire', 'geo', 'emc', 'anglais', 'allemand', 'espagnol',
     'svt', 'physique', 'chimie', 'techno', 'arts', 'philo', 'nsi', 'ses',
     'hggsp', 'si', 'msgn', 'droit_eco', 'mercatique', 'i2d', 'sin',
@@ -56,6 +56,8 @@ const ALL_43_SUBJECTS = [
     'biotech', 'design', 'hotellerie', 'agronomie', 'spectacle',
     'hlp', 'dev_bdd', 'commerce', 'comptabilite', 'electrotech',
     'biopathologie', 'spcl', 'rh_comm', 'architecture_habitat', 'llce', 'pse',
+    // Enseignements officiels ajoutés en v3.3.0 (tronc commun 2nde / voie générale, EPS, option LCA)
+    'snt', 'ens_sci', 'eps', 'lca',
 ];
 
 /**
@@ -104,7 +106,14 @@ test.describe('Filières (19 voies officielles) & Programme officiel', () => {
         ];
         for (const niv of ['6eme', '5eme', '4eme', '3eme']) {
             assert.equal(AdminStore.isFiliereApplicable(niv), false);
-            assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'techno' }, niv, 'ciel'), true);
+            // Technologie retirée de la 6e depuis la rentrée 2023 (arrêté du 7 avril 2023)
+            assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'techno' }, niv, 'ciel'), niv !== '6eme');
+            // EPS au tronc commun de toutes les classes du collège ; LCA (option latin/grec) dès la 5e
+            assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'eps' }, niv), true);
+            assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'lca' }, niv), niv !== '6eme');
+            for (const lyceeOnly of ['snt', 'ens_sci']) {
+                assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: lyceeOnly }, niv), false, `${lyceeOnly} interdit au collège`);
+            }
             assert.equal(AdminStore.isSubjectAllowedForNiveau({ id: 'arts' }, niv, 'generale'), true);
             for (const subId of forbiddenAtCollege) {
                 assert.equal(
@@ -233,7 +242,7 @@ test.describe('Filières (19 voies officielles) & Programme officiel', () => {
         const rawMatch = appSrc.match(/const RAW_DASH_SUBJECTS = (\[[\s\S]*?\n\]);/);
         assert.ok(rawMatch, 'RAW_DASH_SUBJECTS doit être présent dans js/app.js');
         const rawDashSubjects = eval(rawMatch[1]);
-        assert.equal(rawDashSubjects.length, 43, '43 matières officielles attendues dans RAW_DASH_SUBJECTS (dont Allemand)');
+        assert.equal(rawDashSubjects.length, 47, '47 matières officielles attendues dans RAW_DASH_SUBJECTS (dont Allemand, SNT, Enseignement scientifique, EPS et LCA)');
         const effectiveSubs = AdminStore.applyOverrides(rawDashSubjects);
         for (const f of AdminStore.getFilieres()) {
             assert.ok(Array.isArray(f.allowedNiveaux) && f.allowedNiveaux.length >= 2, `Filière ${f.id} doit définir allowedNiveaux`);
@@ -254,7 +263,7 @@ test.describe('Filières (19 voies officielles) & Programme officiel', () => {
     });
 });
 
-test.describe('QuestionBank — Intégrité complète des 43 matières (Collège, Lycée & BTS)', () => {
+test.describe('QuestionBank — Intégrité complète des 47 matières (Collège, Lycée & BTS)', () => {
     test('Chaque matière génère 25 niveaux valides sans doublon d\'options ni index invalide', () => {
         const sampleLevelBySubject = {
             allemand: '4eme',
@@ -291,9 +300,13 @@ test.describe('QuestionBank — Intégrité complète des 43 matières (Collège
             architecture_habitat: '1ere',
             llce: '1ere',
             pse: 'terminale',
+            snt: '2nde',
+            ens_sci: '1ere',
+            eps: '5eme',
+            lca: '4eme',
         };
 
-        for (const subjectId of ALL_43_SUBJECTS) {
+        for (const subjectId of ALL_SUBJECTS) {
             const niv = sampleLevelBySubject[subjectId] || '3eme';
             for (let lvl = 0; lvl < 25; lvl++) {
                 const lesson = QuestionBank.generateOne(subjectId, lvl, niv, 0);
@@ -390,7 +403,7 @@ test.describe('Anti-répétition renforcée (AdaptiveEngine + QuestionBank)', ()
 });
 
 test.describe('Assets, PWA Service Worker & HTML — Cohérence v1.30.0 (100 % SVG Astral & Or)', () => {
-    test('Logo SVG, toutes les 43 îles SVG et tous les 27 avatars SVG existent, sont non vides, valides XML et pré-cachés (zéro .webp)', () => {
+    test('Logo SVG, toutes les 47 îles SVG et tous les 27 avatars SVG existent, sont non vides, valides XML et pré-cachés (zéro .webp)', () => {
         const swContent = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
         assert.equal(swContent.includes('.webp'), false, 'service-worker.js ne doit plus référencer de fichiers .webp');
         assert.equal(swContent.includes('js/core/icons.js'), true, 'js/core/icons.js doit être pré-caché');
@@ -415,6 +428,7 @@ test.describe('Assets, PWA Service Worker & HTML — Cohérence v1.30.0 (100 % S
             'dev_bdd.svg', 'commerce.svg', 'comptabilite.svg',
             'electrotech.svg', 'biopathologie.svg', 'spcl.svg',
             'rh_comm.svg', 'architecture_habitat.svg', 'llce.svg', 'pse.svg',
+            'snt.svg', 'ens_sci.svg', 'eps.svg', 'lca.svg',
         ];
         for (const file of allIslands) {
             const fullPath = path.join(ROOT, 'Image', 'ile', file);

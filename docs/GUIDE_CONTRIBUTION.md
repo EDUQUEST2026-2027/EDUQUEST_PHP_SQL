@@ -47,7 +47,7 @@ npm run check:all             # Enchaîne check + test (Windows PowerShell : npm
 7. `tests/curriculum.test.js` : intégrité du référentiel pédagogique de secours (`js/core/curriculum.js`).
 8. `tests/daily-quests.test.js` : déterminisme Mulberry32, tirage Fisher-Yates et renouvellement minuit.
 9. `tests/db.test.js` : isolation par portée `_userScope()`, boosters, combos, bouclier d'étoile et tentatives anti-triche.
-10. `tests/filieres-and-improvements.test.js` : cohérence stricte niveau ↔ 19 filières, 43 matières (dont Allemand), intégrité SVG (43 îles + 27 avatars) et gestion cache PWA runtime.
+10. `tests/filieres-and-improvements.test.js` : cohérence stricte niveau ↔ 19 filières, 47 matières (dont Allemand), intégrité SVG (47 îles + 27 avatars) et gestion cache PWA runtime.
 11. `tests/game-rules-and-session.test.js` : règles pures (étoiles, 5 boosters, multiplicateurs, pipeline `QuizSession.submit`).
 12. `tests/management-v31.test.js` : RBAC enseignant, classes & codes d'invitation, édition de progression, signalements et événements datés.
 13. `tests/php-sql-audit.test.js` : vérifications PHP/SQL/JS (neutralisation `eq_csv_cell()`, `eq_save_progress()`, `eq_input()`, strict-mode `api/classes.php`, `api/analytics.php`, `media.php`, import CSV Vrai/Faux).

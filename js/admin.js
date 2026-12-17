@@ -6,7 +6,7 @@
    - Accès PROTÉGÉ : le panneau exige un compte avec le rôle « admin ».
    - Onglets (pilotage intégral) :
        • Niveaux & Filières → 9 niveaux (6e → BTS 2) et 19 filières cohérentes par niveau (AdminStore)
-       • Matières & leçons  → 43 matières + personnalisées, 6 types de questions
+       • Matières & leçons  → 47 matières + personnalisées, 6 types de questions
        • Boutique & Succès  → 98 articles, 79 succès filtrés par filière, 9 quêtes
        • Membres            → comptes locaux (db.js, rôle élève/admin, XP/pièces/filière)
        • Réglages, IA & Crédits → feature flags, Multi-IA, export/import, reset
@@ -104,6 +104,10 @@
         { value: 'Image/ile/architecture_habitat.svg', label: 'Île d\'Architecture & Habitat Durable (STI2D / STD2A / MELEC)' },
         { value: 'Image/ile/llce.svg', label: 'Île de Langues & Cultures Étrangères (LLCE)' },
         { value: 'Image/ile/pse.svg', label: 'Île de Prévention, Santé & Environnement (PSE)' },
+        { value: 'Image/ile/snt.svg', label: 'Île des Sciences numériques & technologie (SNT, 2nde)' },
+        { value: 'Image/ile/ens_sci.svg', label: 'Île de l\'Enseignement scientifique (1re / Tle générale)' },
+        { value: 'Image/ile/eps.svg', label: 'Île de l\'EPS (Éducation physique & sportive)' },
+        { value: 'Image/ile/lca.svg', label: 'Île des Langues & cultures de l\'Antiquité (Latin & Grec)' },
     ];
 
     function renderSubjectIcon(icon, altText = '', extraClass = '') {
@@ -990,7 +994,7 @@
             : { ok: true, errors: [], warnings: [], stats: {} };
         const diagBanner = validation.ok
             ? `<div class="adm-note" style="border-left:3px solid #22c55e;">
-                <b>✓ Référentiel pédagogique cohérent</b> — ${esc(validation.stats.levels || 9)} niveaux, ${esc(validation.stats.filieres || count)} filières, ${esc(validation.stats.subjects || allSubs.length)} matières et ${esc(validation.stats.programs || 43)} programmes/chapitres officiels alignés.
+                <b>✓ Référentiel pédagogique cohérent</b> — ${esc(validation.stats.levels || 9)} niveaux, ${esc(validation.stats.filieres || count)} filières, ${esc(validation.stats.subjects || allSubs.length)} matières et ${esc(validation.stats.programs || 47)} programmes/chapitres officiels alignés.
                 ${validation.warnings && validation.warnings.length ? `<br><small style="color:#fbbf24;">Avertissements : ${validation.warnings.map(esc).join(' · ')}</small>` : ''}
                </div>`
             : `<div class="adm-note" style="border-left:3px solid #ef4444; color:#fecaca;">
@@ -1098,7 +1102,7 @@
         const open = list.find(x => x.id === S.subjectId) || null;
         const allFilieres = (typeof AdminStore !== 'undefined' && AdminStore.getFilieres) ? AdminStore.getFilieres() : [];
 
-        // Menu déroulant groupé par cycle (au lieu d'afficher les 43 matières)
+        // Menu déroulant groupé par cycle (au lieu d'afficher les 47 matières)
         const bandGroups = [
             { band: 'all', label: '🌐 Tous cycles' },
             { band: 'college', label: '🏫 Collège' },

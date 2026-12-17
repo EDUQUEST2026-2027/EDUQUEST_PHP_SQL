@@ -428,6 +428,58 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         }
     }
 
+    // 2 quater. Alignement des matières sur les programmes officiels (17/12/2026), exécuté UNE seule fois.
+    //          - Copie de sauvegarde intégrale de matieres_config dans configuration_globale avant tout
+    //            changement (clé sauvegarde_matieres_20261217, restaurable depuis cette copie JSON).
+    //          - Technologie retirée de la 6e (supprimée depuis la rentrée 2023, arrêté du 7 avril 2023),
+    //            uniquement si l'admin n'a jamais modifié la ligne : un choix fait en admin reste prioritaire.
+    //          - Aucune progression, question ni mission n'est supprimée : elles restent en base.
+    //          - Les 4 nouvelles matières (SNT, Enseignement scientifique, EPS, LCA) arrivent par
+    //            l'amorçage INSERT IGNORE de l'étape 5.
+    if (!$missingCritical) {
+        try {
+            $lockKey = 'migration_programme_officiel_2026_12';
+            $done = $pdo->prepare('SELECT 1 FROM configuration_globale WHERE cle = ?');
+            $done->execute([$lockKey]);
+            if ($done->fetchColumn() === false && isset($existingTables['matieres_config'])) {
+                $snapshot = $pdo->query('SELECT * FROM matieres_config')->fetchAll(PDO::FETCH_ASSOC);
+                $pdo->beginTransaction();
+                $bk = $pdo->prepare(
+                    'INSERT INTO configuration_globale (cle, valeur, modifie_le) VALUES (?, ?, ?) '
+                    . 'ON DUPLICATE KEY UPDATE cle = cle'
+                );
+                $bk->execute([
+                    'sauvegarde_matieres_20261217',
+                    json_encode(['at' => eq_now(), 'table' => 'matieres_config', 'rows' => $snapshot], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    eq_now(),
+                ]);
+                $upd = $pdo->prepare(
+                    "UPDATE matieres_config
+                     SET classes_json = ?, description = ?, modifie_le = ?
+                     WHERE id = 'techno' AND modifie_par_admin = 0 AND supprime = 0
+                       AND classes_json LIKE '%\"6eme\"%'"
+                );
+                $upd->execute([
+                    '["5eme","4eme","3eme"]',
+                    'Objets techniques, matériaux, énergie, capteurs et algorithmes (5e à 3e ; plus enseignée en 6e depuis 2023)',
+                    eq_now(),
+                ]);
+                $affected = $upd->rowCount();
+                $lock = $pdo->prepare('INSERT INTO configuration_globale (cle, valeur, modifie_le) VALUES (?, ?, ?)');
+                $lock->execute([$lockKey, json_encode(['at' => eq_now(), 'technoUpdated' => $affected, 'backupRows' => count($snapshot)]), eq_now()]);
+                $pdo->commit();
+                $log('Matières alignées sur les programmes officiels (sauvegarde de ' . count($snapshot)
+                    . ' matière(s) dans sauvegarde_matieres_20261217, Technologie 6e retirée : ' . $affected . ')');
+            }
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $report['ok'] = false;
+            $report['errors'][] = 'Alignement des matières sur les programmes officiels en échec : ' . $e->getMessage();
+        }
+    }
+
     // 3. Index additifs conditionnels
     $indexMigrations = [
         ['matieres_config', 'idx_matieres_ordre', 'ADD INDEX `idx_matieres_ordre` (`supprime`, `active`, `ordre`)'],

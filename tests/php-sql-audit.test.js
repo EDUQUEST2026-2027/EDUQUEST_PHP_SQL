@@ -555,7 +555,7 @@ test.describe('Intégration MariaDB 10.4.32 strict mode (ONLY_FULL_GROUP_BY) & e
             configuration_ia: 11,
             configuration_site: 7,
             filieres_config: 19,
-            matieres_config: 43,
+            matieres_config: 47,
             niveaux_config: 9,
         });
     });

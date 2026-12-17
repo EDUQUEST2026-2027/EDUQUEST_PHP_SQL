@@ -50,7 +50,8 @@ test('Curriculum Collège / Lycée — Exclusion stricte de SES, Philosophie et 
 
         for (const grade of ['6eme', '5eme', '4eme', '3eme']) {
             assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'maths'), grade), true, `Maths autorisée en ${grade}`);
-            assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'techno'), grade), true, `Techno autorisée en ${grade}`);
+            // Technologie : plus enseignée en 6e depuis la rentrée 2023 (arrêté du 7 avril 2023)
+            assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'techno'), grade), grade !== '6eme', `Techno ${grade === '6eme' ? 'retirée' : 'autorisée'} en ${grade}`);
             assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'ses'), grade), false, `SES INTERDITE en ${grade}`);
             assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'philo'), grade), false, `Philo INTERDITE en ${grade}`);
             assert.equal(AdminStore.isSubjectAllowedForNiveau(effective.find(s => s.id === 'nsi'), grade), false, `NSI INTERDITE en ${grade}`);

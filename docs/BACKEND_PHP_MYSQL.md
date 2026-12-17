@@ -145,7 +145,7 @@ Le script canonique [`sql/schema.sql`](../sql/schema.sql) crée de façon idempo
 | `donnees_joueur` | Blocs JSON : `streak`, `boosters_history`, `attempts` (anti-triche), `adaptive` (anti-répétition 240 signatures) |
 | `configuration_globale` | Blocs serveur JSON/secret : `admin_data`, `admin_security` (PIN hash + délai d'inactivité), `admin_audit`, `site_gate`, `sql_seed_state`, `remember_secret` (clé HMAC-SHA256 pour `EDUQUEST_REM`) |
 | `configuration_site`, `configuration_ia` | Paramètres site et configuration IA/n8n avec `modifie_par_admin` (push-safe, secrets protégés serveur) |
-| `niveaux_config`, `filieres_config`, `matieres_config` | Catalogue scolaire SQL prioritaire (9 niveaux, 19 filières, 43 matières officielles) avec `modifie_par_admin` et `supprime` |
+| `niveaux_config`, `filieres_config`, `matieres_config` | Catalogue scolaire SQL prioritaire (9 niveaux, 19 filières, 47 matières officielles) avec `modifie_par_admin` et `supprime` |
 | `succes_config`, `regles_jeu_config` | Référentiel SQL des 79+ succès et des règles/barèmes de jeu (`modifie_par_admin`, `supprime`) |
 | `medias` | Images téléversées en admin (`nom`, `type_mime`, `taille`, `donnees` `MEDIUMBLOB`, `joueur_id`), servies par `media.php?id=N` |
 | `questions_bank` | Banque de questions SQL prioritaire (6 types : `qcm`, `vrai_faux`, `reponse_courte`, `texte_a_trous`, `texte_a_choix`, `drag_and_drop`), `filiere`, `chapitre`, `difficulte`, `source` (`manual`/`n8n`/`ai`/`import_js`/`import_file`), `question_hash` (déduplication SHA-1), `actif` |

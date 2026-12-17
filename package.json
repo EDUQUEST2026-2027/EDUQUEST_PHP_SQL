@@ -1,7 +1,7 @@
 {
   "name": "eduquest-advanced",
   "version": "3.2.0",
-  "description": "EDUQUEST — application française de révision gamifiée PHP 8 / MySQL prioritaire (mode secours JS), IA n8n & PWA (Collège, Lycée & BTS · 19 filières · 43 matières officielles)",
+  "description": "EDUQUEST — application française de révision gamifiée PHP 8 / MySQL prioritaire (mode secours JS), IA n8n & PWA (Collège, Lycée & BTS · 19 filières · 47 matières officielles)",
   "private": true,
   "license": "GPL-3.0-or-later",
   "scripts": {

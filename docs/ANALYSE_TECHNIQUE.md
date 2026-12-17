@@ -13,7 +13,7 @@ Ce rapport synthétise l'analyse structurelle, algorithmique, sécuritaire et er
 | **Modules JavaScript applicatifs** | **38 fichiers** | 9 modules `js/`, 8 modules `js/admin/`, 9 modules `js/core/`, 2 modules `js/features/`, 9 modules `js/prof/`, 1 `service-worker.js` |
 | **Feuilles de styles CSS** | **5 fichiers** | `global.css`, `style.css`, `quests.css`, `admin.css`, `prof.css` |
 | **Base de données MySQL/MariaDB** | **29 tables, 0 vue** | Schéma idempotent dans [`sql/schema.sql`](../sql/schema.sql) (compatible MariaDB 10.4+ / MySQL 8.0+ strict `ONLY_FULL_GROUP_BY`) |
-| **Assets vectoriels & médias** | **77+ ressources** | `Image/logo.svg`, 43 îles SVG + 27 avatars SVG, polices WOFF2 (`Silkscreen`), 6 pistes MP3 |
+| **Assets vectoriels & médias** | **77+ ressources** | `Image/logo.svg`, 47 îles SVG + 27 avatars SVG, polices WOFF2 (`Silkscreen`), 6 pistes MP3 |
 | **Tests automatisés** | **24 suites `*.test.js`** | Exécution native `node:test` (`npm test`) + `tests/check-project.js` + `tests/test-helper.js`, 0 dépendance npm |
 | **Documentation** | **11 documents** | `README.md`, `CHANGELOG.md`, `llms.txt` + 8 guides dans `docs/` |
 
@@ -81,7 +81,7 @@ Tous les moteurs métier (`icons.js`, `game-rules.js`, `quiz-session.js`, `quiz-
 ### Points forts actuels
 - **Zéro dette de dépendance :** aucune vulnérabilité transitive npm/Composer, exécution instantanée sur PHP ≥ 8.1 + MySQL/MariaDB standard.
 - **Sécurité cohérente de bout en bout :** correction serveur, proxy IA anti-SSRF, anti-triche SQL, CSP stricte, double validation MIME + ré-encodage GD, rate-limiting, neutralisation CSV `eq_csv_cell()` et sessions persistantes HMAC sans table dédiée.
-- **Testabilité élevée :** **24 suites** de tests couvrant la logique métier, la sécurité, l'audit PHP/SQL, la cohérence pédagogique (43 matières × 19 filières × 9 classes) et les correctifs UI/CSS.
+- **Testabilité élevée :** **24 suites** de tests couvrant la logique métier, la sécurité, l'audit PHP/SQL, la cohérence pédagogique (47 matières × 19 filières × 9 classes) et les correctifs UI/CSS.
 
 ### Pistes d'évolution recommandées (futures versions)
 1. **Découpage modulaire de `js/app.js` et `js/admin.js` :** extraire des sous-modules dédiés (`js/views/*.js`) tout en conservant le chargement sans bundler.

@@ -42,7 +42,7 @@ EDUQUEST est une application web éducative **SQL-First (PHP ≥ 8.1 / MySQL ou 
 ```text
 eduquest/
 ├── index.php                    # Accueil, modale Options unifiée, Connexion / Inscription & Quitter
-├── dashboard.php                # Tableau de bord : classe/filière, Bilan & Compétences, missions, 43 matières, boutique (98), succès (79)
+├── dashboard.php                # Tableau de bord : classe/filière, Bilan & Compétences, missions, 47 matières, boutique (98), succès (79)
 ├── map.php                      # Carte d'aventure (niveaux 1 → 100), personnage, Options sur place, expulsion hors programme & quiz
 ├── credits.php                  # Page des 7 créateurs (synchronisée avec AdminStore + media.php)
 ├── admin.php                    # Console d'administration sécurisée (16 rubriques en 5 domaines, 8 modules js/admin/*)
@@ -50,7 +50,7 @@ eduquest/
 ├── legal.php                    # Mentions légales (LCEN), confidentialité RGPD (PHP/MySQL & local) et cookies CNIL
 ├── media.php                    # Service sécurisé d'images SQL (liste blanche MIME, contrôle portail/session, CSP sandbox, cache immutable)
 ├── service-worker.js            # PWA hors-ligne sécurisé (19 URLs précachées + Cache-First runtime médias, 0 fuite privée/CSRF)
-├── manifest.webmanifest         # Manifeste PWA (43 matières officielles, logo SVG)
+├── manifest.webmanifest         # Manifeste PWA (47 matières officielles, logo SVG)
 ├── robots.txt                   # Directives robots (exclut /admin.php, /api/, /includes/, /outils/, /media.php…)
 ├── sitemap.xml                  # Plan du site public (5 pages indexables)
 ├── llms.txt                     # Documentation normalisée llmstxt.org
@@ -108,7 +108,7 @@ eduquest/
 │   ├── app.js                   # Contrôleur principal (questions SQL en priorité #1 + mode sqlOnlyQuestions)
 │   ├── db.js                    # Persistance cloisonnée par compte, pont API PHP & sécurité admin locale
 │   ├── quiz-engine.js           # Rendu & notation des 6 types de quiz (Levenshtein, grille VF, drag & drop réversible)
-│   ├── question-bank.js         # Banque de secours JS (43 matières + générateurs procéduraux si SQL absent/complément)
+│   ├── question-bank.js         # Banque de secours JS (47 matières + générateurs procéduraux si SQL absent/complément)
 │   ├── admin-store.js           # Catalogue unifié SQL-First (mode secours JS si SQL absent, masquage secrets n8n)
 │   ├── admin.js                 # Console d'administration principale (16 rubriques, 5 domaines, badge SQL/Secours, config n8n)
 │   ├── ai-provider.js           # Orchestrateur n8n / Multi-IA (proxy serveur api/ai.php, repli local hors-ligne)
@@ -145,7 +145,7 @@ eduquest/
 │       ├── messages-view.js     # Annonces & messages
 │       ├── questions-view.js    # Questions SQL & signalements
 │       └── qr-svg.js            # Générateur QR Code SVG local
-├── fonts/, Image/, Musique/     # Polices locales, 43 îles SVG, 27 avatars SVG, logo SVG, photos équipe, 6 MP3
+├── fonts/, Image/, Musique/     # Polices locales, 47 îles SVG, 27 avatars SVG, logo SVG, photos équipe, 6 MP3
 ├── docs/                        # 8 guides techniques & reprise externe
 └── tests/                       # 24 suites *.test.js + check-project.js + test-helper.js
 ```
@@ -174,7 +174,7 @@ Les modules `js/core/*`, `js/features/daily-quests.js`, `js/db.js`, `js/question
 - API : `svg(name, opts)`, `fromEmoji(emoji, opts)`, `stars(earned, total, opts)`, `stripLeadingEmoji(text)`, `iconFromLabel(text, fallback, opts)`.
 
 ### `js/admin-store.js` — Référentiel pédagogique & Boutique
-- **9 niveaux** (`6eme` → `bts2`, 3 cycles : Collège, Lycée, BTS), **19 filières** avec `allowedNiveaux` stricts (`getFilieresForNiveau`, `resolveFiliereForNiveau`), **43 matières officielles** (`SUBJECT_DEFAULT_RULES`, `isSubjectAllowedForNiveau`, `isSubjectSpecialtyForFiliere`), **98 articles boutique** (dont 4 gratuits d'origine alignés sur `EQ_FREE_STARTER_ITEMS` côté PHP), **79 succès** (`isBadgeRelevantFor`), **9 quêtes** et **7 créateurs**.
+- **9 niveaux** (`6eme` → `bts2`, 3 cycles : Collège, Lycée, BTS), **19 filières** avec `allowedNiveaux` stricts (`getFilieresForNiveau`, `resolveFiliereForNiveau`), **47 matières officielles** (`SUBJECT_DEFAULT_RULES`, `isSubjectAllowedForNiveau`, `isSubjectSpecialtyForFiliere`), **98 articles boutique** (dont 4 gratuits d'origine alignés sur `EQ_FREE_STARTER_ITEMS` côté PHP), **79 succès** (`isBadgeRelevantFor`), **9 quêtes** et **7 créateurs**.
 
 ### `js/core/adaptive-engine.js` & `js/question-bank.js` — Anti-répétition & Génération
 - Mémoire FIFO de **240 signatures** par `(matière, classe)` (`MAX_SEEN_SIGNATURES = 240`), paliers dynamiques (`remediation` / `standard` / `approfondissement`) et reset sur question différente après échec.

@@ -5,7 +5,7 @@
    1. Intégrité du référentiel pédagogique (`Curriculum.validateCurriculum()`).
    2. Parité stricte entre `js/core/curriculum.js`, `js/admin-store.js` et
       `sql/schema.sql` (`matieres_config`).
-   3. Qualité complète de la banque de questions sur les 43 matières × classes
+   3. Qualité complète de la banque de questions sur les 47 matières × classes
       autorisées × 50 niveaux :
       - 0 leçon invalide (`AdminStore.validateLesson`)
       - 0 doublon de signature sur 50 niveaux
@@ -89,7 +89,7 @@ if (!/CREATE TABLE IF NOT EXISTS questions_bank/i.test(sqlSrc)) {
 }
 console.log('[2/3] Parité SQL sql/schema.sql :', sqlSubjects.size, 'matières vérifiées.');
 
-// 3. Audit qualité de la banque de questions (43 matières × classes autorisées × 300 questions)
+// 3. Audit qualité de la banque de questions (47 matières × classes autorisées × 300 questions)
 const TARGET_PER_PAIR = 300;
 const typeCounts = {};
 const diffCounts = { 1: 0, 2: 0, 3: 0 };
