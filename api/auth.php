@@ -514,16 +514,14 @@ switch ($action) {
             eq_fail('Accès réservé aux administrateurs.', 403);
         }
         if (!eq_admin_pin_enabled()) {
-            $_SESSION['admin_panel_ok'] = true;
-            $_SESSION['pin_ok'] = true;
-            $_SESSION['pin_ver'] = eq_admin_pin_version();
-            $_SESSION['admin_last_active'] = time();
-            eq_log_auth_event('pin_admin', true, [
+            // Sans PIN configuré, verify_pin ne prouve rien : on n'ouvre JAMAIS le panneau ici
+            // (une session admin volée suffirait). Le déverrouillage passe par unlock_admin (mot de passe exigé).
+            eq_log_auth_event('pin_admin', false, [
                 'email'  => (string)$user['email'],
                 'role'   => 'admin',
-                'reason' => 'pin_disabled',
+                'reason' => 'pin_not_configured',
             ]);
-            eq_json(['ok' => true, 'adminPanelUnlocked' => true]);
+            eq_fail('Code PIN non configuré : déverrouillez le panneau avec votre mot de passe.', 403);
         }
         $key = 'eq_pin:' . (int)$user['id'];
         // Réservation atomique avant vérification + plafond global (le PIN est partagé par tous les admins)

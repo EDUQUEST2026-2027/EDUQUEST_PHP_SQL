@@ -44,6 +44,33 @@ function eq_find_member(string $email): array
     return $row;
 }
 
+/**
+ * Exige que l'administrateur courant reconfirme SON mot de passe avant d'agir sur le mot de passe
+ * d'un autre administrateur (anti-mouvement latéral depuis une session admin volée).
+ * Limité à 5 essais / 15 min par admin ; tout refus est journalisé.
+ *
+ * @param array|null $me       Compte administrateur courant
+ * @param mixed      $password Mot de passe saisi par l'administrateur courant
+ * @param array      $target   Compte administrateur visé
+ */
+function eq_members_require_reauth(?array $me, $password, array $target): void
+{
+    $actor = $me ? (string)$me['email'] : 'admin';
+    $pw = is_string($password) ? $password : '';
+    if ($pw === '') {
+        eq_fail('Confirmez votre propre mot de passe pour modifier celui d\'un autre administrateur.', 403, ['reauthRequired' => true]);
+    }
+    if (!$me || eq_counter_hit('eq_admin_reauth:' . (int)$me['id'], 900) > 5) {
+        eq_append_server_audit($actor, 'password_reset_denied', 'Trop d\'essais de confirmation (cible : ' . $target['email'] . ')');
+        eq_fail('Trop d\'essais. Réessayez dans quelques minutes.', 429);
+    }
+    $hash = (string)eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [(int)$me['id']])->fetchColumn();
+    if ($hash === '' || strlen($pw) > EQ_PASSWORD_MAX_LEN || !password_verify($pw, $hash)) {
+        eq_append_server_audit($actor, 'password_reset_denied', 'Confirmation de mot de passe incorrecte (cible : ' . $target['email'] . ')');
+        eq_fail('Mot de passe de confirmation incorrect.', 403, ['reauthRequired' => true]);
+    }
+}
+
 /** Garde-fou : rejette la requête en HTTP 403 si l'appelant n'est pas administrateur actif. */
 function eq_require_admin_api(): void
 {
@@ -333,6 +360,11 @@ switch ($action) {
             if ($me && (int)$me['id'] === $uid) {
                 eq_fail('Modifiez votre propre mot de passe depuis votre profil (mot de passe actuel requis).', 403);
             }
+            // SÉCURITÉ : fixer le mot de passe d'un AUTRE administrateur exige de reconfirmer le sien
+            // (une session admin volée ne suffit pas à prendre le contrôle des autres comptes admin).
+            if (($target['role'] ?? '') === 'admin') {
+                eq_members_require_reauth($me, $patch['confirmPassword'] ?? null, $target);
+            }
             $pw = is_string($patch['password']) ? $patch['password'] : '';
             $minPw = function_exists('eq_min_password_length') ? eq_min_password_length() : EQ_PASSWORD_MIN_LEN;
             if (strlen($pw) < $minPw || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
@@ -356,7 +388,13 @@ switch ($action) {
             eq_sync_profil($uid);
         }
         if (!empty($patch['password'])) {
-            eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash((string)$patch['password'], PASSWORD_DEFAULT), $uid]);
+            $newHash = password_hash((string)$patch['password'], PASSWORD_DEFAULT);
+            if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
+                // Mot de passe connu de l'admin : l'utilisateur doit en choisir un nouveau à sa prochaine connexion
+                eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 1 WHERE id = ?', [$newHash, $uid]);
+            } else {
+                eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, $uid]);
+            }
             eq_append_server_audit($me ? $me['email'] : 'admin', 'password_reset', 'Mot de passe réinitialisé pour ' . $target['email']);
         }
         if (array_key_exists('role', $patch)) {
@@ -697,11 +735,22 @@ switch ($action) {
             // 10. Appartenance aux classes / groupes
             if (is_array($d['classIds'] ?? null) && eq_table_exists('classes_groupes') && eq_table_exists('classes_membres')) {
                 $cleanClassIds = array_values(array_unique(array_filter(array_map('intval', $d['classIds']), static fn($id) => $id > 0)));
-                eq_query('DELETE FROM classes_membres WHERE joueur_id = ?', [$uid]);
+                // SÉCURITÉ : on ne fait plus DELETE + INSERT global, qui effaçait le marqueur ajoute_par_prof
+                // des inscriptions existantes (un ajout par e-mail aurait alors donné un droit de reset au prof).
+                $existingIds = array_map('intval', eq_query('SELECT classe_id FROM classes_membres WHERE joueur_id = ?', [$uid])->fetchAll(PDO::FETCH_COLUMN));
+                foreach ($existingIds as $oldCid) {
+                    if (!in_array($oldCid, $cleanClassIds, true)) {
+                        eq_query('DELETE FROM classes_membres WHERE joueur_id = ? AND classe_id = ?', [$uid, $oldCid]);
+                    }
+                }
                 foreach ($cleanClassIds as $cid) {
+                    if (in_array($cid, $existingIds, true)) {
+                        continue; // inscription existante conservée telle quelle (marqueur inclus)
+                    }
                     $existsCls = eq_query('SELECT 1 FROM classes_groupes WHERE id = ? AND actif = 1', [$cid])->fetchColumn();
                     if ($existsCls) {
-                        eq_query('INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)', [$cid, $uid, $now]);
+                        // Ajout par l'admin : l'élève n'a pas consenti via un code => marqueur = 1 (sans effet si colonne absente)
+                        eq_class_member_add($cid, $uid, true, $now);
                     }
                 }
             }
@@ -798,6 +847,10 @@ switch ($action) {
         $uid = (int)$target['id'];
         if ($me && (int)$me['id'] === $uid) {
             eq_fail('Modifiez votre propre mot de passe depuis votre profil.', 403);
+        }
+        // SÉCURITÉ : réinitialiser un AUTRE administrateur exige de reconfirmer son propre mot de passe
+        if (($target['role'] ?? '') === 'admin') {
+            eq_members_require_reauth($me, $in['confirmPassword'] ?? null, $target);
         }
         $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
         $temp = 'Eq';

@@ -841,15 +841,17 @@ function eq_class_member_copy(int $fromClasseId, int $toClasseId, int $joueurId,
 /**
  * Un enseignant peut-il effectuer une action sensible (mot de passe temporaire) sur cet élève ?
  * Oui seulement si l'élève est dans l'une de ses classes via une inscription consentie
- * (code d'invitation, compte créé par l'enseignant ou ajout par un administrateur).
+ * (code d'invitation ou compte créé par l'enseignant). Un ajout par e-mail ou par un administrateur
+ * (fiche élève) ne vaut pas consentement : l'administrateur peut toujours réinitialiser lui-même.
  */
 function eq_teacher_trusts_student(int $teacherId, int $studentId): bool
 {
     if (!eq_teacher_owns_student($teacherId, $studentId)) {
         return false;
     }
+    // Échec FERMÉ : sans la colonne (migration non appliquée), on ne peut pas prouver le consentement
     if (!eq_column_exists('classes_membres', 'ajoute_par_prof')) {
-        return true;
+        return false;
     }
     $found = eq_query(
         'SELECT 1

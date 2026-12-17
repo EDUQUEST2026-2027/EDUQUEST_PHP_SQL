@@ -127,6 +127,44 @@ function eq_migrate_has_index(PDO $pdo, string $table, string $index): bool
 }
 
 /**
+ * Colonnes dont l'absence rend le code de sécurité inopérant ou permissif.
+ * Si l'une manque après les migrations, le déploiement doit échouer (retour arrière du workflow).
+ *
+ * @return array<string, string[]> table => colonnes
+ */
+function eq_migrate_critical_columns(): array
+{
+    return [
+        'classes_membres' => ['ajoute_par_prof'],               // consentement élève (reset mot de passe par un enseignant)
+        'joueurs'         => ['doit_changer_mdp', 'statut'],    // mot de passe temporaire, suspension de compte
+    ];
+}
+
+/**
+ * Retourne les colonnes critiques de sécurité absentes ("table.colonne").
+ *
+ * @param PDO $pdo Connexion PDO active
+ * @return string[] Liste vide si tout est présent
+ */
+function eq_migrate_missing_critical_columns(PDO $pdo): array
+{
+    $missing = [];
+    foreach (eq_migrate_critical_columns() as $table => $cols) {
+        foreach ($cols as $col) {
+            try {
+                $present = eq_migrate_has_column($pdo, $table, $col);
+            } catch (Throwable $e) {
+                $present = false;
+            }
+            if (!$present) {
+                $missing[] = "$table.$col";
+            }
+        }
+    }
+    return $missing;
+}
+
+/**
  * Lit le commit git déployé (12 caractères) sans lancer de processus, ou null hors clone git.
  *
  * @return string|null
@@ -342,6 +380,18 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
                 $warn("Ajout colonne $table.$col ignoré : " . $e->getMessage());
             }
         }
+    }
+
+    // 2 bis. Garde-fou : les colonnes critiques pour la sécurité DOIVENT exister (sinon échec explicite).
+    //        Le CLI sort alors en code 1 (deploy.yml revient au commit précédent) ; via l'API,
+    //        le rapport renvoie ok = false sans terminer le processus (la réponse JSON reste intacte).
+    $missingCritical = eq_migrate_missing_critical_columns($pdo);
+    if ($missingCritical) {
+        $report['ok'] = false;
+        $report['errors'][] = 'Colonnes critiques pour la sécurité absentes après migration : '
+            . implode(', ', $missingCritical) . ' (ALTER TABLE non appliqué : vérifier les droits SQL de l\'utilisateur).';
+    } else {
+        $log('Colonnes critiques de sécurité présentes');
     }
 
     // 3. Index additifs conditionnels

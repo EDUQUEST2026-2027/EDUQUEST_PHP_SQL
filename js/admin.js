@@ -4506,9 +4506,15 @@
                 currentPassword = prompt('Mot de passe ACTUEL de votre compte (confirmation) :') || '';
                 if (!currentPassword) return;
             }
+            let confirmPassword = '';
+            if (isAdminTarget && !(me && me.email === email)) {
+                // Sécurité : le serveur exige VOTRE mot de passe pour modifier celui d'un autre administrateur
+                confirmPassword = prompt('Confirmez VOTRE mot de passe administrateur :') || '';
+                if (!confirmPassword) return;
+            }
             const r = me && me.email === email
                 ? await DB.updateProfile({ password: pw, currentPassword })
-                : await DB.updateLocalMember(email, { password: pw });
+                : await DB.updateLocalMember(email, confirmPassword ? { password: pw, confirmPassword } : { password: pw });
             if (!r.ok) { toast(r.error || 'Modification impossible.', 'err'); }
             else {
                 if (DB.appendAdminAudit) DB.appendAdminAudit('password_reset', `Mot de passe réinitialisé pour ${email}`);
@@ -4537,8 +4543,17 @@
             const api = window.EduAdminApi;
             if (!api || !api.isSqlMode()) { toast('Nécessite le mode SQL.', 'err'); return; }
             if (!confirm(`Générer un mot de passe temporaire à usage unique pour ${email} ?`)) return;
+            const target = S.members.find(m => m.email === email);
+            let confirmPassword = '';
+            if (target && target.role === 'admin') {
+                // Sécurité : le serveur exige VOTRE mot de passe pour réinitialiser un autre administrateur
+                confirmPassword = prompt('Confirmez VOTRE mot de passe administrateur :') || '';
+                if (!confirmPassword) return;
+            }
             try {
-                const res = await api.post('members.php', { action: 'reset_temp_password', email });
+                const res = await api.post('members.php', confirmPassword
+                    ? { action: 'reset_temp_password', email, confirmPassword }
+                    : { action: 'reset_temp_password', email });
                 prompt(`Mot de passe temporaire généré pour ${email} (copiez-le maintenant, il ne sera plus affiché) :`, res.tempPassword || '');
                 toast('Mot de passe temporaire généré ✔', 'ok');
             } catch (err) {
