@@ -378,7 +378,7 @@
         { id: 'levels', group: 'pedagogie', icon: 'gradCap', label: 'Niveaux', desc: 'Organisez les niveaux scolaires (6e à BTS 2), leur ordre d\'affichage et leur cycle.', keywords: 'niveaux classes scolaires 6e terminale bts' },
         { id: 'filieres', group: 'pedagogie', icon: 'compass', label: 'Filières', desc: 'Configurez les 18 filières du lycée et du BTS et leurs niveaux compatibles.', keywords: 'filieres voies specialites ciel stmg sti2d sio' },
         { id: 'analytics', group: 'eleves', icon: 'chart', label: 'Suivi & Stats', desc: 'Suivez la réussite par matière, repérez les élèves à accompagner ou inactifs et exportez les résultats en CSV.', keywords: 'stats statistiques suivi pedagogique resultats csv difficulte' },
-        { id: 'classes', group: 'eleves', icon: 'school', label: 'Classes & Groupes', desc: 'Créez de vraies classes (ex. 2nde B, BTS CIEL 1) avec code d\'invitation et passage d\'année en 1 clic.', keywords: 'classes groupes code invitation promotion annee' },
+        { id: 'classes', group: 'eleves', icon: 'school', label: 'Classes & Profs', desc: 'Administrez toutes les classes, réaffectez les professeurs, gérez les élèves, missions et annonces ou ouvrez l\'Interface Prof.', keywords: 'classes groupes code invitation professeurs enseignants missions devoirs annonces messages promotion annee' },
         { id: 'members', group: 'eleves', icon: 'users', label: 'Membres', desc: 'Gérez les comptes élèves, enseignants et admins : rôles, suspension, mot de passe temporaire et passage de classe.', keywords: 'membres comptes utilisateurs eleves enseignants admins suspendre mot de passe' },
         { id: 'badges', group: 'gamification', icon: 'trophy', label: 'Succès', desc: 'Pilotez les accomplissements, leurs conditions de déblocage et leur ciblage par filière.', keywords: 'succes badges trophees accomplissements' },
         { id: 'shop', group: 'gamification', icon: 'shop', label: 'Boutique', desc: 'Ajustez les auras, personnages SVG, titres, thèmes visuels et potions de la boutique.', keywords: 'boutique skins avatars themes titres boosters pieces' },
@@ -739,6 +739,7 @@
                     </nav>
 
                     <div class="adm-sidebar-footer">
+                        <a class="adm-nav-action" href="prof.php" title="Ouvrir l'interface Enseignant en mode superviseur">🎓 Interface Prof</a>
                         <button type="button" class="adm-nav-action" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
                         <button type="button" class="adm-nav-action" onclick="ADM.lockPanel()" title="Verrouiller l'accès sans déconnecter le jeu">🔒 Verrouiller</button>
                         <button type="button" class="adm-nav-action is-danger" onclick="ADM.logout()" title="Déconnecter ${esc(userName)}">${ico('exit', 15)} Déconnexion</button>
@@ -749,6 +750,7 @@
                     <div class="adm-mobile-bar">
                         <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.toggleNav(true)">☰ Menu</button>
                         <span class="adm-mobile-current">${activeTabObj ? esc(activeTabObj.label) : 'Accueil'}</span>
+                        <a class="adm-ico-btn" href="prof.php" title="Interface Prof">🎓</a>
                         <button type="button" class="adm-ico-btn" onclick="ADM.openStudentPreview()" title="Aperçu Vue élève">👁️</button>
                     </div>
 

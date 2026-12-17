@@ -235,7 +235,28 @@
 
     function renderAccountTab(d) {
         const s = d.student || {};
-        return '<div class="prf-card" style="padding:15px;">'
+        const levels = api.getLevels();
+        const filieres = api.getFilieres();
+        return '<div style="display:flex; flex-direction:column; gap:12px;">'
+            + '<div class="prf-card" style="padding:15px;">'
+            + '<h4 style="color:var(--cyan); margin-bottom:6px;">🎓 Ajuster le niveau et la filière</h4>'
+            + '<p class="prf-hint" style="margin-bottom:10px;">Corrigez directement la classe ou la filière de <b>' + api.esc(s.username) + '</b> sans passer par un administrateur.</p>'
+            + '<form id="prfStuLevelForm" class="prf-grid-3">'
+            + '<select class="prf-select" id="prfStuNewLevel">'
+            + levels.map(function (l) {
+                return '<option value="' + api.esc(l.id) + '"' + (s.niveau === l.id ? ' selected' : '') + '>' + api.esc(l.label || l.id) + '</option>';
+            }).join('')
+            + '</select>'
+            + '<select class="prf-select" id="prfStuNewFiliere">'
+            + '<option value="generale"' + (!s.filiere || s.filiere === 'generale' ? ' selected' : '') + '>Tronc commun / Générale</option>'
+            + filieres.map(function (f) {
+                return '<option value="' + api.esc(f.id) + '"' + (s.filiere === f.id ? ' selected' : '') + '>' + api.esc(f.shortLabel || f.label || f.id) + '</option>';
+            }).join('')
+            + '</select>'
+            + '<button type="submit" class="prf-btn prf-btn-cyan">💾 Enregistrer</button>'
+            + '</form></div>'
+
+            + '<div class="prf-card" style="padding:15px;">'
             + '<h4 style="color:var(--gold-soft); margin-bottom:6px;">🔑 Dépannage mot de passe oublié</h4>'
             + '<p class="prf-hint" style="margin-bottom:12px;">Si <b>' + api.esc(s.username) + '</b> a oublié son mot de passe en classe, générez un mot de passe temporaire à usage immédiat. L\'élève devra obligatoirement choisir un nouveau mot de passe personnel dès sa connexion.</p>'
             + (s.mustChangePassword ? '<div class="prf-note warn" style="margin-bottom:10px;">Un changement de mot de passe obligatoire est déjà actif sur ce compte.</div>' : '')
@@ -247,7 +268,7 @@
                   + '</div>'
                 : '')
             + '<button type="button" class="prf-btn" id="prfResetPwBtn">🔑 Générer un mot de passe temporaire</button>'
-            + '</div>';
+            + '</div></div>';
     }
 
     function render() {
@@ -558,6 +579,29 @@
         });
 
         // Aide compte
+        const levelForm = document.getElementById('prfStuLevelForm');
+        if (levelForm) {
+            levelForm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                const niveau = (document.getElementById('prfStuNewLevel') || {}).value || '';
+                const filiere = (document.getElementById('prfStuNewFiliere') || {}).value || '';
+                if (!niveau) return;
+                try {
+                    await api.post('teacher.php', {
+                        action: 'student_update_level',
+                        joueurId: state.joueurId,
+                        niveau: niveau,
+                        filiere: filiere,
+                    });
+                    api.toast('Niveau et filière de l\'élève mis à jour ✔', 'ok');
+                    await reload();
+                    await refreshParentViews();
+                } catch (err) {
+                    api.toast((err && err.message) || 'Mise à jour impossible.', 'err');
+                }
+            });
+        }
+
         const rstPwBtn = document.getElementById('prfResetPwBtn');
         if (rstPwBtn) {
             rstPwBtn.addEventListener('click', async function () {

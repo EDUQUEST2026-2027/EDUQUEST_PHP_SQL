@@ -426,7 +426,18 @@
         }
         render();
         if (isStaffAuthorized(currentUser())) {
-            loadOverview();
+            loadOverview().then(function () {
+                try {
+                    const params = new URLSearchParams(window.location.search || '');
+                    const clsId = Number(params.get('classe') || 0);
+                    const tabParam = String(params.get('tab') || '').trim();
+                    if (clsId > 0) {
+                        PROF.openClass(clsId);
+                    } else if (['overview', 'classes', 'alerts', 'assignments', 'messages', 'questions'].includes(tabParam)) {
+                        PROF.go(tabParam);
+                    }
+                } catch (_e) { /* ignore */ }
+            });
         }
     });
 })();

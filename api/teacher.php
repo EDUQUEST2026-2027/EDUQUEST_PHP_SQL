@@ -280,9 +280,16 @@ switch ($action) {
             $filterNiveau = '';
         }
 
+        $hasStreakCols = eq_column_exists('joueurs', 'streak');
+        $streakSelect = $hasStreakCols ? 'j.streak, j.max_streak' : '0 AS streak, 0 AS max_streak';
+        $streakGroup = $hasStreakCols ? ', j.streak, j.max_streak' : '';
+        $hasJoinedCol = eq_column_exists('classes_membres', 'rejoint_le');
+        $joinedSelect = $hasJoinedCol ? 'cm.rejoint_le' : 'NULL AS rejoint_le';
+        $joinedGroup = $hasJoinedCol ? ', cm.rejoint_le' : '';
+
         $membersRaw = eq_query(
-            "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak,
-                    j.derniere_cnx, cm.rejoint_le,
+            "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, {$streakSelect},
+                    j.derniere_cnx, {$joinedSelect},
                     COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
                     COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis,
                     COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS niveaux_parfaits
@@ -290,7 +297,7 @@ switch ($action) {
              JOIN joueurs j ON j.id = cm.joueur_id
              LEFT JOIN progression p ON p.joueur_id = j.id
              WHERE cm.classe_id = ? AND j.role = 'eleve'
-             GROUP BY j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak, j.derniere_cnx, cm.rejoint_le
+             GROUP BY j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins{$streakGroup}, j.derniere_cnx{$joinedGroup}
              ORDER BY j.username ASC",
             [$classeId]
         )->fetchAll();
@@ -352,17 +359,23 @@ switch ($action) {
             $nivCond = ' AND p.niveau = ?';
             $progParams[] = $filterNiveau;
         }
-        $matrixRows = eq_query(
-            "SELECT p.joueur_id, p.matiere,
-                    COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS valides,
-                    ROUND(AVG(CASE WHEN p.etoiles > 0 THEN p.etoiles END), 2) AS moy_etoiles,
-                    MAX(CASE WHEN p.etoiles > 0 THEN p.niveau_num ELSE 0 END) AS max_niv
-             FROM classes_membres cm
-             JOIN progression p ON p.joueur_id = cm.joueur_id
-             WHERE cm.classe_id = ?{$nivCond}
-             GROUP BY p.joueur_id, p.matiere",
-            $progParams
-        )->fetchAll();
+        $matrixRows = [];
+        try {
+            $matrixRows = eq_query(
+                "SELECT p.joueur_id, p.matiere,
+                        COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS valides,
+                        ROUND(AVG(CASE WHEN p.etoiles > 0 THEN p.etoiles END), 2) AS moy_etoiles,
+                        MAX(CASE WHEN p.etoiles > 0 THEN p.niveau_num ELSE 0 END) AS max_niv
+                 FROM classes_membres cm
+                 JOIN progression p ON p.joueur_id = cm.joueur_id
+                 WHERE cm.classe_id = ?{$nivCond}
+                 GROUP BY p.joueur_id, p.matiere",
+                $progParams
+            )->fetchAll();
+        } catch (Throwable $e) {
+            error_log('[EDUQUEST] teacher class_dashboard matrixRows: ' . $e->getMessage());
+            $matrixRows = [];
+        }
 
         $matrix = [];
         $subjectStats = [];
@@ -409,24 +422,33 @@ switch ($action) {
             return ($b['completed'] <=> $a['completed']) ?: strcmp($a['matiere'], $b['matiere']);
         });
 
-        // Questions SQL les plus ratées par les élèves de cette classe
+        // Questions SQL les plus ratées par les élèves de cette classe (tolérant aux schémas anciens)
         $hardQuestions = [];
         if (eq_table_exists('questions_historique') && eq_table_exists('questions_bank')) {
-            $hardQuestions = eq_query(
-                "SELECT q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce,
-                        COUNT(h.id) AS tentatives,
-                        SUM(CASE WHEN h.correct = 1 THEN 1 ELSE 0 END) AS reussites,
-                        ROUND(100 * SUM(CASE WHEN h.correct = 1 THEN 1 ELSE 0 END) / COUNT(h.id), 1) AS taux_reussite
-                 FROM classes_membres cm
-                 JOIN questions_historique h ON h.user_id = cm.joueur_id
-                 JOIN questions_bank q ON q.id = h.question_id
-                 WHERE cm.classe_id = ?
-                 GROUP BY q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce
-                 HAVING COUNT(h.id) >= 2
-                 ORDER BY taux_reussite ASC, tentatives DESC
-                 LIMIT 12",
-                [$classeId]
-            )->fetchAll();
+            try {
+                $hasChap = eq_column_exists('questions_bank', 'chapitre');
+                $hasDiff = eq_column_exists('questions_bank', 'difficulte');
+                $chapSel = $hasChap ? 'MAX(q.chapitre) AS chapitre' : "'' AS chapitre";
+                $diffSel = $hasDiff ? 'MAX(q.difficulte) AS difficulte' : '2 AS difficulte';
+                $hardQuestions = eq_query(
+                    "SELECT q.id, MAX(q.matiere) AS matiere, MAX(q.level) AS level, {$chapSel}, {$diffSel}, MAX(q.enonce) AS enonce,
+                            COUNT(h.id) AS tentatives,
+                            SUM(CASE WHEN h.correct = 1 THEN 1 ELSE 0 END) AS reussites,
+                            ROUND(100 * SUM(CASE WHEN h.correct = 1 THEN 1 ELSE 0 END) / COUNT(h.id), 1) AS taux_reussite
+                     FROM classes_membres cm
+                     JOIN questions_historique h ON h.user_id = cm.joueur_id
+                     JOIN questions_bank q ON q.id = h.question_id
+                     WHERE cm.classe_id = ?
+                     GROUP BY q.id
+                     HAVING COUNT(h.id) >= 2
+                     ORDER BY taux_reussite ASC, tentatives DESC
+                     LIMIT 12",
+                    [$classeId]
+                )->fetchAll();
+            } catch (Throwable $e) {
+                error_log('[EDUQUEST] teacher class_dashboard hardQuestions: ' . $e->getMessage());
+                $hardQuestions = [];
+            }
         }
 
         $totalMembers = count($members);
@@ -544,10 +566,16 @@ switch ($action) {
         unset($st);
 
         // Données adaptatives & verrous de tentatives
-        $djRows = eq_query('SELECT cle, valeur FROM donnees_joueur WHERE joueur_id = ?', [$joueurId])->fetchAll();
         $dj = [];
-        foreach ($djRows as $dr) {
-            $dj[(string)$dr['cle']] = json_decode((string)$dr['valeur'], true);
+        if (eq_table_exists('donnees_joueur')) {
+            try {
+                $djRows = eq_query('SELECT cle, valeur FROM donnees_joueur WHERE joueur_id = ?', [$joueurId])->fetchAll();
+                foreach ($djRows as $dr) {
+                    $dj[(string)$dr['cle']] = json_decode((string)$dr['valeur'], true);
+                }
+            } catch (Throwable $e) {
+                error_log('[EDUQUEST] teacher student_detail donnees_joueur: ' . $e->getMessage());
+            }
         }
         $adaptiveRaw = is_array($dj['adaptive'] ?? null) ? $dj['adaptive'] : [];
         $adaptiveBuckets = [];
@@ -578,34 +606,49 @@ switch ($action) {
 
         // Quêtes du jour
         $dailyQuests = null;
-        $qRow = eq_query(
-            'SELECT date_quete, quetes_json, bonus_reclame FROM quetes_journalieres WHERE joueur_id = ? ORDER BY date_quete DESC LIMIT 1',
-            [$joueurId]
-        )->fetch();
-        if ($qRow) {
-            $qParsed = json_decode((string)$qRow['quetes_json'], true);
-            $dailyQuests = [
-                'date'         => (string)$qRow['date_quete'],
-                'bonusClaimed' => !empty($qRow['bonus_reclame']),
-                'quests'       => is_array($qParsed['quests'] ?? null) ? $qParsed['quests'] : [],
-            ];
+        if (eq_table_exists('quetes_journalieres')) {
+            try {
+                $qRow = eq_query(
+                    'SELECT date_quete, quetes_json, bonus_reclame FROM quetes_journalieres WHERE joueur_id = ? ORDER BY date_quete DESC LIMIT 1',
+                    [$joueurId]
+                )->fetch();
+                if ($qRow) {
+                    $qParsed = json_decode((string)$qRow['quetes_json'], true);
+                    $dailyQuests = [
+                        'date'         => (string)$qRow['date_quete'],
+                        'bonusClaimed' => !empty($qRow['bonus_reclame']),
+                        'quests'       => is_array($qParsed['quests'] ?? null) ? $qParsed['quests'] : [],
+                    ];
+                }
+            } catch (Throwable $e) {
+                error_log('[EDUQUEST] teacher student_detail dailyQuests: ' . $e->getMessage());
+            }
         }
 
         // Questions récemment ratées par cet élève
         $failedQuestions = [];
         if (eq_table_exists('questions_historique') && eq_table_exists('questions_bank')) {
-            $failedQuestions = eq_query(
-                "SELECT q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce,
-                        COUNT(h.id) AS echecs,
-                        MAX(h.cree_le) AS dernier_echec
-                 FROM questions_historique h
-                 JOIN questions_bank q ON q.id = h.question_id
-                 WHERE h.user_id = ? AND h.correct = 0
-                 GROUP BY q.id, q.matiere, q.level, q.chapitre, q.difficulte, q.enonce
-                 ORDER BY dernier_echec DESC, echecs DESC
-                 LIMIT 15",
-                [$joueurId]
-            )->fetchAll();
+            try {
+                $hasChap = eq_column_exists('questions_bank', 'chapitre');
+                $hasDiff = eq_column_exists('questions_bank', 'difficulte');
+                $chapSel = $hasChap ? 'MAX(q.chapitre) AS chapitre' : "'' AS chapitre";
+                $diffSel = $hasDiff ? 'MAX(q.difficulte) AS difficulte' : '2 AS difficulte';
+                $failedQuestions = eq_query(
+                    "SELECT q.id, MAX(q.matiere) AS matiere, MAX(q.level) AS level, {$chapSel}, {$diffSel}, MAX(q.enonce) AS enonce,
+                            COUNT(h.id) AS echecs,
+                            MAX(h.cree_le) AS dernier_echec
+                     FROM questions_historique h
+                     JOIN questions_bank q ON q.id = h.question_id
+                     WHERE h.user_id = ? AND h.correct = 0
+                     GROUP BY q.id
+                     ORDER BY dernier_echec DESC, echecs DESC
+                     LIMIT 15",
+                    [$joueurId]
+                )->fetchAll();
+            } catch (Throwable $e) {
+                error_log('[EDUQUEST] teacher student_detail failedQuestions: ' . $e->getMessage());
+                $failedQuestions = [];
+            }
         }
 
         // Notes pédagogiques privées (uniquement celles écrites par le membre du personnel courant)
@@ -1028,6 +1071,115 @@ switch ($action) {
         }
         eq_query('DELETE FROM notes_enseignant WHERE id = ? AND prof_id = ?', [$noteId, $staffId]);
         eq_json(['ok' => true, 'id' => $noteId]);
+        break;
+    }
+
+    case 'create_student': {
+        eq_require_capability('classes.manage');
+        $classeId = (int)($in['classeId'] ?? 0);
+        $cls = eq_teacher_assert_class($staff, $classeId);
+        if (!$isAdmin && eq_counter_hit('eq_tch_create_stu:' . $staffId, 3600) > 40) {
+            eq_fail('Limite atteinte : maximum 40 comptes élèves créés par heure.', 429);
+        }
+        $username = eq_clean_username((string)($in['username'] ?? ''));
+        $email = eq_normalize_email((string)($in['email'] ?? ''));
+        if ($username === '' || eq_str_len($username) < 2 || eq_str_len($username) > 100) {
+            eq_fail('Saisissez un prénom / pseudo valide (2 à 100 caractères).', 400);
+        }
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
+            eq_fail('Saisissez une adresse e-mail valide pour cet élève.', 400);
+        }
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        $tempPw = 'Eq';
+        for ($i = 0; $i < 8; $i++) {
+            $tempPw .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        $tempPw .= (string)random_int(10, 99);
+
+        $created = eq_create_account($email, $username, $tempPw, 'eleve');
+        if (is_string($created)) {
+            eq_fail($created, 409);
+        }
+        $newId = (int)$created;
+        $nowCr = eq_now();
+        if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
+            eq_query('UPDATE joueurs SET doit_changer_mdp = 1 WHERE id = ?', [$newId]);
+        }
+        if (!empty($cls['niveau_defaut'])) {
+            $nivDef = (string)$cls['niveau_defaut'];
+            eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $newId]);
+            eq_upsert('parametres', [
+                'joueur_id'   => $newId,
+                'cle'         => 'niveau_actuel',
+                'valeur'      => $nivDef,
+                'type_valeur' => 'string',
+                'modifie_le'  => $nowCr,
+            ], ['joueur_id', 'cle']);
+        }
+        if (!empty($cls['filiere_defaut'])) {
+            $filDef = (string)$cls['filiere_defaut'];
+            eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [$filDef, $newId]);
+            eq_upsert('parametres', [
+                'joueur_id'   => $newId,
+                'cle'         => 'filiere_actuelle',
+                'valeur'      => $filDef,
+                'type_valeur' => 'string',
+                'modifie_le'  => $nowCr,
+            ], ['joueur_id', 'cle']);
+        }
+        eq_query(
+            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
+            [$classeId, $newId, $nowCr]
+        );
+        eq_sync_profil($newId);
+        eq_log_audit_event($staffEmail, 'teacher_create_student', "Création compte élève {$email} dans classe « {$cls['nom']} »", 'joueurs:' . $newId);
+        eq_json([
+            'ok'           => true,
+            'student'      => [
+                'id'       => $newId,
+                'username' => $username,
+                'email'    => $email,
+                'niveau'   => $cls['niveau_defaut'] ?? '6eme',
+                'filiere'  => $cls['filiere_defaut'] ?? 'generale',
+            ],
+            'tempPassword' => $tempPw,
+        ]);
+        break;
+    }
+
+    case 'student_update_level': {
+        eq_require_capability('students.help');
+        $joueurId = (int)($in['joueurId'] ?? 0);
+        $student = eq_assert_teacher_student_access($staff, $joueurId);
+        $niveau = trim((string)($in['niveau'] ?? ''));
+        $filiere = strtolower(trim((string)($in['filiere'] ?? '')));
+        if ($niveau === '' || !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau)) {
+            eq_fail('Niveau scolaire invalide.', 400);
+        }
+        if ($filiere !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $filiere)) {
+            $filiere = '';
+        }
+        $nowUpd = eq_now();
+        eq_query('UPDATE joueurs SET niveau = ?, filiere = ? WHERE id = ?', [$niveau, $filiere !== '' ? $filiere : ($student['filiere'] ?? 'generale'), $joueurId]);
+        eq_upsert('parametres', [
+            'joueur_id'   => $joueurId,
+            'cle'         => 'niveau_actuel',
+            'valeur'      => $niveau,
+            'type_valeur' => 'string',
+            'modifie_le'  => $nowUpd,
+        ], ['joueur_id', 'cle']);
+        if ($filiere !== '') {
+            eq_upsert('parametres', [
+                'joueur_id'   => $joueurId,
+                'cle'         => 'filiere_actuelle',
+                'valeur'      => $filiere,
+                'type_valeur' => 'string',
+                'modifie_le'  => $nowUpd,
+            ], ['joueur_id', 'cle']);
+        }
+        eq_sync_profil($joueurId);
+        eq_log_audit_event($staffEmail, 'teacher_update_student_level', "Niveau élève {$student['email']} → {$niveau}" . ($filiere !== '' ? " ({$filiere})" : ''), 'joueurs:' . $joueurId);
+        eq_json(['ok' => true, 'niveau' => $niveau, 'filiere' => $filiere]);
         break;
     }
 

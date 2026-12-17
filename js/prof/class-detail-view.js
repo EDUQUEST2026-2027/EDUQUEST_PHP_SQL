@@ -26,6 +26,8 @@
         bulkAction: 'unlock_level', // 'unlock_level' | 'set_adaptive_tier' | 'encourage_bonus' | 'transfer'
         batchOpen: false,
         batchResult: null,
+        createStuOpen: false,
+        createdCreds: null, // { username, email, tempPassword }
     };
 
     function selectedIdList() {
@@ -41,6 +43,7 @@
         if (nextId !== state.classeId) {
             state.selectedIds = {};
             state.batchResult = null;
+            state.createdCreds = null;
         }
         state.classeId = nextId;
         state.loading = true;
@@ -215,8 +218,37 @@
             + '<label class="prf-hint" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;" title="Optionnel : laisse intact le niveau personnel de l\'élève si décoché">'
             + '<input type="checkbox" id="prfAddStuAlign"> Aligner niveau/filière</label>'
             + '<button type="submit" class="prf-btn prf-btn-ok prf-btn-sm">+ Ajouter</button>'
-            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm prf-right" id="prfToggleBatchBtn">' + (state.batchOpen ? '✕ Fermer import lot' : '📥 Import par lot (e-mails)') + '</button>'
+            + '<div class="prf-right" style="display:flex; gap:6px; flex-wrap:wrap;">'
+            + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" id="prfToggleCreateStuBtn">' + (state.createStuOpen ? '✕ Fermer création' : '👤 + Créer un compte élève') + '</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfToggleBatchBtn">' + (state.batchOpen ? '✕ Fermer import lot' : '📥 Import par lot') + '</button>'
+            + '</div>'
             + '</form>'
+
+            + (state.createStuOpen
+                ? '<form id="prfCreateStudentForm" class="prf-card prf-card-gold" style="margin-top:10px; padding:14px;">'
+                  + '<h4 style="color:var(--gold-soft); margin-bottom:4px;">👤 Créer un compte élève directement dans « ' + api.esc(cls.nom) + ' »</h4>'
+                  + '<p class="prf-hint" style="margin-bottom:10px;">Sans passer par un administrateur : créez un compte élève prêt à l\'emploi avec un mot de passe temporaire (l\'élève devra le changer à sa première connexion).</p>'
+                  + '<div class="prf-grid-3">'
+                  + '<div class="prf-field"><label for="prfNewStuName">Prénom / Pseudo *</label>'
+                  + '<input class="prf-input" id="prfNewStuName" maxlength="100" required placeholder="Ex. Lucas Martin"></div>'
+                  + '<div class="prf-field"><label for="prfNewStuEmail">Adresse e-mail *</label>'
+                  + '<input class="prf-input" type="email" id="prfNewStuEmail" maxlength="191" required placeholder="lucas.martin@ecole.fr"></div>'
+                  + '<div class="prf-field" style="justify-content:flex-end;">'
+                  + '<button type="submit" class="prf-btn prf-btn-ok">✨ Créer et inscrire</button></div>'
+                  + '</div>'
+                  + (state.createdCreds
+                      ? '<div class="prf-note ok" style="margin-top:10px;">'
+                        + '<div><b>Compte créé et inscrit dans la classe ✔</b> (affiché une seule fois) :</div>'
+                        + '<div style="margin:6px 0; font-family:ui-monospace,Consolas,monospace;">'
+                        + 'Élève : <b>' + api.esc(state.createdCreds.username) + '</b> · '
+                        + 'E-mail : <b>' + api.esc(state.createdCreds.email) + '</b> · '
+                        + 'Mot de passe temporaire : <b style="color:var(--gold-soft); font-size:1.1rem;">' + api.esc(state.createdCreds.tempPassword) + '</b>'
+                        + '</div>'
+                        + '<button type="button" class="prf-btn prf-btn-sm" id="prfCopyCreatedCreds">📋 Copier les identifiants</button>'
+                        + '</div>'
+                      : '')
+                  + '</form>'
+                : '')
 
             + (state.batchOpen
                 ? '<form id="prfBatchAddForm" class="prf-card" style="margin-top:10px; padding:14px; background:rgba(8,13,32,0.75);">'
@@ -701,6 +733,52 @@
                 } catch (err) {
                     api.toast((err && err.message) || 'Ajout impossible.', 'err');
                 }
+            });
+        }
+
+        const toggleCreateStuBtn = document.getElementById('prfToggleCreateStuBtn');
+        if (toggleCreateStuBtn) {
+            toggleCreateStuBtn.addEventListener('click', function () {
+                state.createStuOpen = !state.createStuOpen;
+                window.PROF.rerender();
+            });
+        }
+
+        const createStuForm = document.getElementById('prfCreateStudentForm');
+        if (createStuForm) {
+            createStuForm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                const username = String((document.getElementById('prfNewStuName') || {}).value || '').trim();
+                const email = String((document.getElementById('prfNewStuEmail') || {}).value || '').trim();
+                if (!username || !email) return;
+                try {
+                    const res = await api.post('teacher.php', {
+                        action: 'create_student',
+                        classeId: state.classeId,
+                        username: username,
+                        email: email,
+                    });
+                    state.createdCreds = {
+                        username: (res.student && res.student.username) || username,
+                        email: (res.student && res.student.email) || email,
+                        tempPassword: String(res.tempPassword || ''),
+                    };
+                    api.toast('Compte élève créé et inscrit ✔', 'ok');
+                    await load(state.classeId);
+                    await window.PROF.reloadOverview();
+                } catch (err) {
+                    api.toast((err && err.message) || 'Création impossible.', 'err');
+                }
+            });
+        }
+
+        const copyCredsBtn = document.getElementById('prfCopyCreatedCreds');
+        if (copyCredsBtn && state.createdCreds) {
+            copyCredsBtn.addEventListener('click', function () {
+                const txt = 'EduQuest — ' + state.createdCreds.username
+                    + ' | Email : ' + state.createdCreds.email
+                    + ' | Mot de passe temporaire : ' + state.createdCreds.tempPassword;
+                api.copyText(txt, 'Identifiants copiés ✔');
             });
         }
 

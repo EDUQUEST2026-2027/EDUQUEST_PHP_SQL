@@ -218,3 +218,50 @@ test('Panel Enseignant V3 : gestion avancée des classes, actions groupées, que
     assert.match(teacherHubJs, /action:\s*'leave'/);
     assert.match(teacherHubJs, /if \(asgnCount === 0 && msgCount === 0 && clsCount === 0\) return '';/);
 });
+
+test('Supervision Admin → Interface Prof : accès direct, attribution prof et cockpit complet dans admin.php', () => {
+    const adminPhp = read('admin.php');
+    const adminJs = read('js/admin.js');
+    const classesPanelJs = read('js/admin/classes-panel.js');
+    const classesApi = read('api/classes.php');
+    const profApp = read('js/prof/prof-app.js');
+
+    // Accès direct à prof.php depuis le header et le menu latéral admin
+    assert.match(adminPhp, /href="prof\.php"/);
+    assert.match(adminJs, /href="prof\.php"/);
+
+    // Deep-link prof.php?classe=ID et ?tab=...
+    assert.match(profApp, /params\.get\('classe'\)/);
+    assert.match(profApp, /params\.get\('tab'\)/);
+
+    // Attribution / réaffectation d'enseignant réservée à l'admin côté PHP
+    assert.match(classesApi, /case 'teachers':/);
+    assert.match(classesApi, /eq_is_admin\(\$staff\) && !empty\(\$in\['profId'\]\)/);
+    assert.match(classesApi, /eq_is_admin\(\$staff\) && array_key_exists\('profId', \$in\)/);
+
+    // Cockpit admin complet : classes, profs, missions & annonces
+    assert.match(classesPanelJs, /prof\.php\?classe=/);
+    assert.match(classesPanelJs, /assignments\.php/);
+    assert.match(classesPanelJs, /teacher-messages\.php/);
+    assert.match(classesPanelJs, /add_members_batch/);
+    assert.match(classesPanelJs, /transfer_member/);
+});
+
+test('Autonomie complète Enseignant & tolérance SQL (zéro crash 500 sur class_dashboard)', () => {
+    const teacherApi = read('api/teacher.php');
+    const classDetailJs = read('js/prof/class-detail-view.js');
+    const studentDrawerJs = read('js/prof/student-drawer.js');
+
+    // Création autonome de compte élève + édition niveau/filière par le prof
+    assert.match(teacherApi, /case 'create_student':/);
+    assert.match(teacherApi, /eq_create_account\(\$email, \$username, \$tempPw, 'eleve'\)/);
+    assert.match(teacherApi, /case 'student_update_level':/);
+    assert.match(classDetailJs, /create_student/);
+    assert.match(studentDrawerJs, /student_update_level/);
+
+    // Protection contre les schémas partiellement migrés dans class_dashboard & student_detail
+    assert.match(teacherApi, /teacher class_dashboard hardQuestions/);
+    assert.match(teacherApi, /teacher class_dashboard matrixRows/);
+    assert.match(teacherApi, /teacher student_detail failedQuestions/);
+    assert.match(teacherApi, /eq_column_exists\('classes_membres', 'rejoint_le'\)/);
+});

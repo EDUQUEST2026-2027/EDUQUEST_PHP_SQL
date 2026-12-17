@@ -39,6 +39,7 @@ require __DIR__ . '/includes/bootstrap.php';
         </div>
         <div class="adm-top-right">
             <span class="adm-mode" id="admMode"></span>
+            <a class="adm-btn" href="prof.php" title="Ouvrir l'interface Enseignant complète (classes, suivi, missions, annonces)">🎓 Interface Prof</a>
             <a class="adm-btn adm-btn-ghost" href="index.php" title="Revenir au jeu"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> Retour au jeu</a>
         </div>
     </header>

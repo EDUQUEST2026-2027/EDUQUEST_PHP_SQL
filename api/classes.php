@@ -178,6 +178,29 @@ switch ($action) {
         break;
     }
 
+    case 'teachers': {
+        $staff = eq_require_capability('classes.manage');
+        if (!eq_is_admin($staff)) {
+            eq_json([
+                'ok'    => true,
+                'items' => [[
+                    'id'       => (int)$staff['id'],
+                    'username' => (string)$staff['username'],
+                    'email'    => (string)$staff['email'],
+                    'role'     => (string)$staff['role'],
+                ]],
+            ]);
+        }
+        $rows = eq_query(
+            "SELECT id, username, email, role
+             FROM joueurs
+             WHERE role IN ('enseignant', 'admin')
+             ORDER BY (role = 'enseignant') DESC, username ASC"
+        )->fetchAll();
+        eq_json(['ok' => true, 'items' => $rows]);
+        break;
+    }
+
     case 'create': {
         $staff = eq_require_capability('classes.manage');
         $nom = eq_str_sub(trim((string)($in['nom'] ?? '')), 0, 100);
@@ -201,17 +224,25 @@ switch ($action) {
         if ($annee !== '' && !preg_match('/^[0-9A-Za-z\/ -]{1,20}$/', $annee)) {
             $annee = '';
         }
+        $ownerId = (int)$staff['id'];
+        if (eq_is_admin($staff) && !empty($in['profId'])) {
+            $candId = (int)$in['profId'];
+            $cand = eq_query("SELECT id FROM joueurs WHERE id = ? AND role IN ('enseignant', 'admin') LIMIT 1", [$candId])->fetchColumn();
+            if ($cand !== false) {
+                $ownerId = $candId;
+            }
+        }
         $code = eq_generate_class_code($nom);
         $now = eq_now();
         if (eq_column_exists('classes_groupes', 'archivee')) {
             eq_query(
                 'INSERT INTO classes_groupes (nom, code_invitation, niveau_defaut, filiere_defaut, matiere_principale, description, annee_scolaire, prof_id, actif, archivee, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)',
-                [$nom, $code, $niv ?: null, $fil ?: null, $mat ?: null, $desc !== '' ? $desc : null, $annee !== '' ? $annee : null, (int)$staff['id'], $now, $now]
+                [$nom, $code, $niv ?: null, $fil ?: null, $mat ?: null, $desc !== '' ? $desc : null, $annee !== '' ? $annee : null, $ownerId, $now, $now]
             );
         } else {
             eq_query(
                 'INSERT INTO classes_groupes (nom, code_invitation, niveau_defaut, filiere_defaut, prof_id, actif, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
-                [$nom, $code, $niv ?: null, $fil ?: null, (int)$staff['id'], $now, $now]
+                [$nom, $code, $niv ?: null, $fil ?: null, $ownerId, $now, $now]
             );
         }
         $id = (int)eq_pdo()->lastInsertId();
@@ -237,6 +268,14 @@ switch ($action) {
             $fil = '';
         }
         $actif = !array_key_exists('actif', $in) || !empty($in['actif']);
+        $ownerId = (int)($existing['prof_id'] ?? $staff['id']);
+        if (eq_is_admin($staff) && array_key_exists('profId', $in) && (int)$in['profId'] > 0) {
+            $candId = (int)$in['profId'];
+            $cand = eq_query("SELECT id FROM joueurs WHERE id = ? AND role IN ('enseignant', 'admin') LIMIT 1", [$candId])->fetchColumn();
+            if ($cand !== false) {
+                $ownerId = $candId;
+            }
+        }
         if (eq_column_exists('classes_groupes', 'archivee')) {
             $mat = array_key_exists('matierePrincipale', $in)
                 ? strtolower(trim((string)($in['matierePrincipale'] ?? '')))
@@ -255,13 +294,13 @@ switch ($action) {
             }
             $archivee = array_key_exists('archivee', $in) ? (!empty($in['archivee']) ? 1 : 0) : (int)($existing['archivee'] ?? 0);
             eq_query(
-                'UPDATE classes_groupes SET nom = ?, niveau_defaut = ?, filiere_defaut = ?, matiere_principale = ?, description = ?, annee_scolaire = ?, actif = ?, archivee = ?, modifie_le = ? WHERE id = ?',
-                [$nom, $niv ?: null, $fil ?: null, $mat ?: null, $desc !== '' ? $desc : null, $annee !== '' ? $annee : null, $actif ? 1 : 0, $archivee, eq_now(), $id]
+                'UPDATE classes_groupes SET nom = ?, niveau_defaut = ?, filiere_defaut = ?, matiere_principale = ?, description = ?, annee_scolaire = ?, prof_id = ?, actif = ?, archivee = ?, modifie_le = ? WHERE id = ?',
+                [$nom, $niv ?: null, $fil ?: null, $mat ?: null, $desc !== '' ? $desc : null, $annee !== '' ? $annee : null, $ownerId, $actif ? 1 : 0, $archivee, eq_now(), $id]
             );
         } else {
             eq_query(
-                'UPDATE classes_groupes SET nom = ?, niveau_defaut = ?, filiere_defaut = ?, actif = ?, modifie_le = ? WHERE id = ?',
-                [$nom, $niv ?: null, $fil ?: null, $actif ? 1 : 0, eq_now(), $id]
+                'UPDATE classes_groupes SET nom = ?, niveau_defaut = ?, filiere_defaut = ?, prof_id = ?, actif = ?, modifie_le = ? WHERE id = ?',
+                [$nom, $niv ?: null, $fil ?: null, $ownerId, $actif ? 1 : 0, eq_now(), $id]
             );
         }
         eq_log_audit_event((string)$staff['email'], 'class_updated', "Mise à jour classe #{$id} ({$nom})", 'classes_groupes:' . $id);
