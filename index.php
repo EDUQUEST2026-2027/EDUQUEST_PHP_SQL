@@ -445,6 +445,9 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                         <path d="M15 16l4-4-4-4M19 12H9" />
                     </svg> SE DÉCONNECTER</button>
                 <button type="button" class="option-button" id="logoutAllBtn" style="margin-top:8px;" title="Ferme aussi les sessions « rester connecté » des autres ordinateurs, tablettes et téléphones">📴 Déconnecter tous mes appareils</button>
+                <button type="button" class="option-button" id="exportMyDataBtn" style="margin-top:8px;" title="Télécharge un fichier JSON avec toutes les données de ton compte">📦 Exporter mes données</button>
+                <button type="button" class="option-button danger" id="deleteMyAccountBtn" style="margin-top:8px;" title="Supprime définitivement ton compte et ses données (mot de passe demandé)">🗑️ Supprimer mon compte</button>
+                <p class="login-description-text" style="font-size:.8em;opacity:.8;margin-top:8px;"><a href="legal.php#confidentialite" style="color:inherit;">Politique de confidentialité</a></p>
             </div>
 
             <div class="login-tabs" id="loginTabs">
@@ -500,6 +503,8 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                 <label class="sr-only" for="regConfirm">Confirmer le mot de passe</label>
                 <input type="password" id="regConfirm" name="password_confirm" placeholder="Confirmer le mot de passe" class="login-input"
                     autocomplete="new-password" required>
+
+                <p class="login-description-text" id="regPrivacyNotice" style="font-size:.82em;opacity:.85">Ton e-mail, ton pseudo et ta progression ne servent qu'au fonctionnement du jeu et du suivi de ta classe. Tu peux les exporter ou supprimer ton compte à tout moment. <a href="legal.php#confidentialite" style="color:inherit;">Politique de confidentialité</a></p>
 
                 <div class="options-buttons">
                     <button type="submit" class="option-button" id="registerBtn"><svg class="eq-icon eq-icon--gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

@@ -5,6 +5,11 @@
    PHP/MySQL et repli local), gestion des cookies CNIL et crédits dynamiques.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+// Durées de conservation réellement appliquées (réglables dans Admin → Réglages du site)
+$eqLegalLogDays = eq_log_retention_days();
+$eqLegalInactiveMonths = eq_inactive_purge_months();
+$eqLegalMsgDays = eq_teacher_message_retention_days();
+$eqLegalIpTrunc = eq_log_ip_truncation_enabled();
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -82,6 +87,8 @@ require __DIR__ . '/includes/bootstrap.php';
         .legal-credits a { color: var(--cyan); }
         .legal-credits em { color: var(--muted); font-style: italic; }
         .adm-hint { color: var(--muted); font-size: 13px; line-height: 1.6; }
+        /* Marqueur d'information juridique que l'éditeur doit renseigner avant la mise en ligne */
+        .legal-todo { background: rgba(255, 193, 7, 0.14); border: 1px dashed #ffc107; border-radius: 6px; padding: 1px 6px; color: #ffe08a; font-weight: 600; }
     </style>
     <link rel="manifest" href="manifest.webmanifest">
 </head>
@@ -176,6 +183,25 @@ require __DIR__ . '/includes/bootstrap.php';
                     <td>Confort d'utilisation et accessibilité</td>
                     <td>Table <code>parametres</code> et clé <code>eduquest_opts_*</code></td>
                     <td>Jusqu'à modification ou suppression du compte</td></tr>
+                <tr><td>Journaux de sécurité : date et heure, adresse IP<?= $eqLegalIpTrunc ? ' <i>(tronquée : IPv4 /24, IPv6 /48)</i>' : '' ?>, navigateur (user-agent), e-mail saisi lors d'une tentative de connexion ou d'inscription, résultat</td>
+                    <td>Sécurité du service : détection des attaques par force brute, blocage des abus, investigation d'incidents</td>
+                    <td>Tables MySQL <code>logs_connexion</code> et <code>logs_audit</code> (actions d'administration) ; fichier de secours <code>storage/logs</code> uniquement si la base est injoignable</td>
+                    <td><b><?= (int)$eqLegalLogDays ?> jours</b>, puis suppression automatique (durée réglée par l'administrateur, de 30 à 730 jours) ; supprimés avec le compte lorsqu'ils sont rattachés à celui-ci</td></tr>
+                <tr><td>Compteurs de limitation de débit (clé chiffrée irréversiblement à partir de l'e-mail ou de l'IP, nombre d'essais)</td>
+                    <td>Limiter les essais de connexion et d'inscription</td>
+                    <td>Table MySQL <code>kv_counters</code></td>
+                    <td>De quelques minutes à 30 jours (expiration automatique)</td></tr>
+                <tr><td>Messages et annonces d'un enseignant, devoirs, historique des réponses aux questions, signalements de questions envoyés par l'élève</td>
+                    <td>Suivi pédagogique de la classe, échanges enseignant-élève, amélioration des questions</td>
+                    <td>Tables <code>messages_prof</code>, <code>devoirs_missions</code>, <code>devoirs_suivi</code>, <code>questions_historique</code>, <code>signalements_questions</code></td>
+                    <td>Jusqu'à suppression du compte.
+                    <?= $eqLegalMsgDays > 0 ? 'Les messages des enseignants sont supprimés après <b>' . (int)$eqLegalMsgDays . ' jours</b>.' : 'Les messages des enseignants ne sont pas supprimés automatiquement tant que le compte existe (durée réglable par l\'administrateur).' ?></td></tr>
+                <tr><td>Compte élève inactif</td>
+                    <td>Limitation de la conservation</td>
+                    <td>Table <code>joueurs</code> et tables liées</td>
+                    <td><?= $eqLegalInactiveMonths > 0
+                        ? 'Suppression automatique des comptes <b>élèves</b> sans activité depuis <b>' . (int)$eqLegalInactiveMonths . ' mois</b> (jamais les comptes enseignants ni administrateurs).'
+                        : 'Aucune suppression automatique n\'est activée à ce jour : le compte est conservé jusqu\'à sa suppression (par l\'élève ou l\'administrateur). L\'administrateur peut activer une durée d\'inactivité.' ?></td></tr>
                 <tr><td>Configuration d'administration (niveaux, matières, crédits, médias)</td>
                     <td>Personnalisation pédagogique par l'administrateur</td>
                     <td>Tables <code>configuration_globale</code>, <code>medias</code> et clé <code>eduquest_admin_data</code> (secrets IA jamais renvoyés au navigateur)</td>
@@ -194,18 +220,28 @@ require __DIR__ . '/includes/bootstrap.php';
             local hors-ligne, les comptes utilisent <b>PBKDF2-SHA256 salé</b> (100 000 itérations).</p>
 
             <div class="legal-note">
-                <b>Mode établissement / mise en ligne publique :</b> les données de comptes et de
-                progression des utilisateurs connectés sont hébergées dans la base MySQL configurée
-                par l'éditeur. Avant toute ouverture au public ou en établissement scolaire, complétez
-                les mentions d'hébergement, la base légale et le contact du délégué à la protection
-                des données (DPO) dans la section « Mentions légales ».
+                <b>Responsable de traitement, base légale et délégué à la protection des données.</b><br>
+                Responsable de traitement : <span class="legal-todo">[À COMPLÉTER : nom, adresse et contact du responsable de traitement]</span><br>
+                Délégué à la protection des données (DPO) : <span class="legal-todo">[À COMPLÉTER : nom et contact du DPO, ou « sans objet »]</span><br>
+                Base légale du traitement : <span class="legal-todo">[À COMPLÉTER : par exemple mission d'intérêt public d'un établissement scolaire, ou consentement ; choix à documenter par le responsable de traitement]</span><br>
+                Utilisateurs de moins de 15 ans : <span class="legal-todo">[À COMPLÉTER : modalités d'information et, si la base légale est le consentement, d'accord d'un titulaire de l'autorité parentale]</span><br>
+                Hébergeur et lieu d'hébergement des données : voir « Mentions légales » ci-dessus.
             </div>
 
-            <h3>Absence de partage</h3>
-            <p>Aucun service tiers n'est sollicité : pas de réseau publicitaire, pas de réseau social,
-            pas d'outil de statistiques. La seule requête externe éventuelle est le chargement des
-            polices de caractères (Google Fonts) par les feuilles de style ; aucune donnée de jeu ne
-            lui est transmise.</p>
+            <h3>Destinataires et sous-traitants</h3>
+            <ul>
+                <li><b>Enseignants</b> : uniquement pour les élèves de leurs propres classes, après adhésion de l'élève à la classe (code ou invitation acceptée) : pseudo, progression, statistiques et messages. Ils ne reçoivent pas l'e-mail des élèves dans les statistiques et exports.</li>
+                <li><b>Administrateurs du site</b> : gestion des comptes, modération et journaux de sécurité.</li>
+                <li><b>Hébergeur</b> (AlwaysData SAS) : hébergement de la base de données et des fichiers.</li>
+                <li><b>Services d'intelligence artificielle et n8n</b> (si l'administrateur les a activés) : pour générer et corriger des questions, le serveur transmet à un workflow n8n et/ou à un fournisseur d'IA (par exemple Google Gemini ou OpenAI, selon la configuration) le contexte pédagogique de la question (matière, niveau, chapitre, difficulté, énoncés à éviter) et, pour la correction d'une question générée, la réponse saisie. Le serveur n'y envoie ni e-mail, ni pseudo, ni identifiant de compte. Si l'administrateur a configuré un appel direct depuis le navigateur (mode de secours), l'adresse IP de l'utilisateur est visible du fournisseur. Pays de traitement, contrat de sous-traitance et durée de conservation chez ces prestataires : <span class="legal-todo">[À COMPLÉTER : prestataires effectivement utilisés, localisation, garanties]</span>.</li>
+                <li><b>Aucun</b> réseau publicitaire, réseau social ni outil de mesure d'audience. Les polices de caractères sont hébergées par le site lui-même : aucune requête vers Google Fonts.</li>
+            </ul>
+
+            <h3>Sécurité</h3>
+            <p>Mots de passe hachés, protection contre les essais répétés, séparation des rôles, journalisation des
+            connexions et des actions d'administration (voir tableau ci-dessus pour les durées). Les adresses IP des
+            nouvelles lignes de journal sont tronquées. Un incident de sécurité affectant des données personnelles
+            sera traité conformément aux articles 33 et 34 du RGPD : <span class="legal-todo">[À COMPLÉTER : procédure et contact]</span>.</p>
         </section>
 
         <!-- ================================================================
@@ -246,18 +282,25 @@ require __DIR__ . '/includes/bootstrap.php';
             et d'opposition sur vos données personnelles. Dans EDUQUEST, vous les exercez
             directement depuis l'application :</p>
             <ul>
-                <li><b>Accès &amp; rectification</b> : connectez-vous et ouvrez la page « Options »,
-                ou demandez à l'administrateur (panneau → onglet « Membres »).</li>
-                <li><b>Effacement</b> : l'administrateur peut supprimer un compte depuis le panneau
-                (onglet « Membres »). Pour effacer <i>toutes</i> les données de cet appareil, effacez
-                les données de site du navigateur ou utilisez la réinitialisation dans le panneau
-                (onglet « Réglages »).</li>
-                <li><b>Portabilité</b> : la configuration d'administration est exportable en JSON
-                (panneau → onglet « Réglages »).</li>
+                <li><b>Accès &amp; portabilité</b> : connecté, ouvrez la fenêtre « Compte » (page d'accueil) puis
+                <b>« Exporter mes données »</b> : vous téléchargez un fichier JSON avec toutes les données de votre compte
+                (profil sans mot de passe, progression, historique, classes, messages reçus, signalements, journaux de
+                connexion vous concernant). Les notes pédagogiques privées d'un enseignant ne sont pas incluses : demandez-les
+                au responsable de traitement.</li>
+                <li><b>Rectification</b> : votre pseudo et votre mot de passe se modifient depuis le jeu ; pour l'e-mail ou une
+                autre donnée, contactez l'administrateur.</li>
+                <li><b>Effacement</b> : fenêtre « Compte » puis <b>« Supprimer mon compte »</b> (mot de passe demandé). Le compte,
+                la progression, l'historique, les signalements et les journaux rattachés sont supprimés définitivement ; votre
+                e-mail est retiré du journal d'audit. L'administrateur peut aussi supprimer un compte. Pour effacer les données
+                de cet appareil, la déconnexion les supprime ; sinon effacez les données de site du navigateur. Le dernier
+                compte administrateur ne peut pas être supprimé.</li>
+                <li><b>Limitation et opposition</b> : contactez le responsable de traitement.</li>
                 <li><b>Réclamation</b> : vous pouvez saisir la CNIL (cnil.fr) si vous estimez que vos
                 droits ne sont pas respectés.</li>
             </ul>
             <p id="legalDroitContact" class="adm-hint"></p>
+            <p class="adm-hint">Contact pour l'exercice des droits (responsable de traitement ou DPO) :
+            <span class="legal-todo">[À COMPLÉTER : adresse e-mail ou postale dédiée]</span></p>
         </section>
 
         <!-- ================================================================

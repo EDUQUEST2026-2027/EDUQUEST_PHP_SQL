@@ -37,7 +37,7 @@ if (!eq_gate_is_allowed($user)) {
     eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
 }
 
-$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1(eq_client_ip_bucket()));
+$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . eq_counter_hash(eq_client_ip_bucket()));
 if (!eq_is_admin($user) && eq_counter_hit('eq_quiz:' . $rlId, EQ_QUIZ_RL_WINDOW) > EQ_QUIZ_RL_MAX) {
     eq_fail('Trop de requêtes de quiz. Ralentissez quelques secondes.', 429);
 }
@@ -82,6 +82,18 @@ switch ($action) {
         $graded = eq_bank_grade_answer($bankId, $answer);
         if ($graded === null) {
             eq_fail('Question indisponible ou inactive.', 404);
+        }
+        // V-16 : le corrigé n'est renvoyé qu'APRÈS une réponse réellement soumise. Sans réponse (champ absent,
+        // null, chaîne vide, tableau vide), on ne révèle ni la clé ni la correction et rien n'est enregistré.
+        $hasAnswer = !($answer === null || $answer === '' || $answer === [] || (is_string($answer) && trim($answer) === ''));
+        if (!$hasAnswer) {
+            eq_json([
+                'ok'          => true,
+                'isCorrect'   => false,
+                'explanation' => '',
+                'answerKey'   => new stdClass(),
+                'noAnswer'    => true,
+            ]);
         }
 
         // Enregistre la réponse dans questions_historique (table canonique, exploitée par l'Espace Enseignant et Suivi & Stats)

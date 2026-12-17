@@ -25,10 +25,12 @@ $action = (string)($in['action'] ?? '');
 const EQ_AI_RL_WINDOW = 60;
 const EQ_AI_RL_MAX = 30;
 const EQ_AI_MAX_PENDING = 50;
+const EQ_AI_MAX_PROVIDER_ATTEMPTS = 2;      // V-31 : au plus 2 fournisseurs essayés par demande (au lieu de tous)
+const EQ_AI_GLOBAL_DAILY_DEFAULT = 2000;    // V-31 : générations par jour, tous élèves confondus (réglage admin aiDailyGlobalQuota ; 0 = illimité)
 
 $user = eq_current_user();
 $isAdmin = eq_is_admin($user);
-$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . sha1(eq_client_ip_bucket()));
+$rlId = $user ? ('u_' . (int)$user['id']) : ('ip_' . eq_counter_hash(eq_client_ip_bucket()));
 if (!$isAdmin && eq_counter_hit('eq_ai:' . $rlId, EQ_AI_RL_WINDOW) > EQ_AI_RL_MAX) {
     eq_fail('Trop de requêtes IA. Réessayez dans une minute.', 429);
 }
@@ -62,6 +64,11 @@ switch ($action) {
         if (!$isAdmin && eq_counter_hit('eq_ai_day:u_' . (int)$user['id'], 86400) > 300) {
             eq_json(['ok' => false, 'fallback' => true, 'error' => 'Quota quotidien de questions IA atteint.']);
         }
+        // Quota global journalier (tous comptes non-admin) : borne le coût des API IA payantes (V-31)
+        $globalQuota = eq_privacy_int('aiDailyGlobalQuota', EQ_AI_GLOBAL_DAILY_DEFAULT, 0, 100000);
+        if (!$isAdmin && $globalQuota > 0 && eq_counter_hit('eq_ai_day_global:' . gmdate('Ymd'), 86400) > $globalQuota) {
+            eq_json(['ok' => false, 'fallback' => true, 'error' => 'Quota quotidien global de questions IA atteint. Réessayez demain.']);
+        }
         $cfg = eq_n8n_get_active_providers();
         $providers = $cfg['providers'];
         if (!$providers) {
@@ -88,7 +95,13 @@ switch ($action) {
             'salt'           => max(0, (int)($in['salt'] ?? 0)),
         ];
 
+        $attempts = 0;
         foreach ($providers as $provider) {
+            // Arrêt dès le premier fournisseur qui répond (eq_json termine la requête) et après
+            // EQ_AI_MAX_PROVIDER_ATTEMPTS échecs : plus de boucle sur tous les fournisseurs payants.
+            if (++$attempts > EQ_AI_MAX_PROVIDER_ATTEMPTS) {
+                break;
+            }
             $res = eq_n8n_invoke_provider($provider, $ctx, $cfg['timeout'], $cfg['aiConfig'], 1);
             if (!$res || empty($res['lesson']) || !is_array($res['lesson'])) {
                 continue;
@@ -111,7 +124,10 @@ switch ($action) {
                     'chapitre'   => $ctx['chapitre'] !== '' ? $ctx['chapitre'] : null,
                     'difficulte' => eq_ai_tier_to_difficulty($ctx['difficultyTier']),
                     'source'     => ($pType === 'n8n_webhook' || $pType === 'make_webhook') ? 'n8n' : 'ai',
-                    'cree_par'   => $user ? (string)$user['email'] : 'system',
+                    // V-18 : identifiant interne (« eleve#12 ») au lieu de l'e-mail, visible de tout le personnel
+                    'cree_par'   => $user
+                        ? (($isAdmin || eq_is_teacher($user)) ? (string)$user['email'] : ('eleve#' . (int)$user['id']))
+                        : 'system',
                     // SÉCURITÉ : une question générée à la demande d'un élève (contexte influençable
                     // côté client) reste inactive jusqu'à validation par un administrateur.
                     'actif'      => $isAdmin ? 1 : 0,
@@ -169,6 +185,10 @@ switch ($action) {
         $answer = $in['answer'] ?? null;
         if ($qid === '' || !isset($_SESSION['ai_pending'][$qid]) || !is_array($_SESSION['ai_pending'][$qid])) {
             eq_fail('Question IA expirée ou inconnue.', 404);
+        }
+        // V-16 : sans réponse soumise, ni corrigé ni consommation de la question
+        if ($answer === null || $answer === '' || $answer === [] || (is_string($answer) && trim($answer) === '')) {
+            eq_json(['ok' => true, 'isCorrect' => false, 'explanation' => '', 'answerKey' => new stdClass(), 'noAnswer' => true]);
         }
         $entry = $_SESSION['ai_pending'][$qid];
         unset($_SESSION['ai_pending'][$qid]); // usage unique

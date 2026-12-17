@@ -32,6 +32,7 @@ require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
 require_once __DIR__ . '/totp.php'; // double authentification admin (option)
 require_once __DIR__ . '/teacher-policy.php'; // droits & limites de l'Espace Enseignant pilotés en admin
+require_once __DIR__ . '/privacy.php'; // export, effacement complet, conservation (lot 6)
 
 require_once __DIR__ . '/version.php'; // EQ_VERSION
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
@@ -131,6 +132,48 @@ function eq_str_sub(string $s, int $start, ?int $length = null): string
     }
     return $length === null ? substr($s, $start) : substr($s, $start, $length);
 }
+
+/**
+ * V-26 : redirige HTTP → HTTPS (301 en GET/HEAD, 308 sinon) pour tout hôte public. Jamais pour localhost,
+ * une adresse IP, un nom en .localhost ou .test, ni le serveur PHP intégré (développement, CI).
+ * Même détection que eq_is_https() (X-Forwarded-Proto accepté seulement d'un proxy privé). Garde anti-boucle :
+ * derrière un proxy qui n'envoie AUCUN en-tête de protocole, on ne redirige pas (on ne peut pas savoir).
+ * Désactivable avec `"forceHttps": false` dans config.local.json / config.local.php.
+ */
+function eq_enforce_https(): void
+{
+    if (PHP_SAPI === 'cli' || PHP_SAPI === 'cli-server' || headers_sent() || eq_is_https()) {
+        return;
+    }
+    $cfg = eq_config();
+    if (array_key_exists('forceHttps', $cfg) && !filter_var($cfg['forceHttps'], FILTER_VALIDATE_BOOLEAN)) {
+        return;
+    }
+    $host = strtolower((string)preg_replace('/:\d+$/', '', trim((string)($_SERVER['HTTP_HOST'] ?? ''))));
+    if (
+        $host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.test')
+        || str_starts_with($host, '[') || filter_var($host, FILTER_VALIDATE_IP) !== false
+        || preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/', $host) !== 1
+    ) {
+        return;
+    }
+    $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $viaProxy = filter_var($remote, FILTER_VALIDATE_IP) !== false
+        && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+    $fwd = strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+    if ($viaProxy && $fwd !== 'http') {
+        return; // proxy sans information fiable sur le protocole : pas de risque de boucle de redirection
+    }
+    $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+    $uri = ($uri !== '' && $uri[0] === '/') ? (string)preg_replace('/[\x00-\x1F\x7F\s]+/', '', $uri) : '/';
+    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    http_response_code(in_array($method, ['GET', 'HEAD'], true) ? 301 : 308);
+    header('Location: https://' . $host . $uri);
+    header('Cache-Control: no-store');
+    exit;
+}
+
+eq_enforce_https();
 
 if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
     $secure = eq_is_https();

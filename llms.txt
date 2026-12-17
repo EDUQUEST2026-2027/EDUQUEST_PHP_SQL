@@ -7,11 +7,11 @@ Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, ide
 ## Principes d'architecture
 
 - **SQL Prioritaire #1, JS en Mode Secours uniquement** : quand MySQL/MariaDB répond (`dbMode === 'sql'`), toutes les données dynamiques (comptes, progression, niveaux, filières, matières, banque de questions, classes, missions et messages enseignants, réglages site & IA/n8n, journaux) sont servies depuis SQL (**29 tables, 0 vue** dans `sql/schema.sql`). Les fichiers JS statiques (`js/core/curriculum.js`, `js/question-bank.js`, `js/admin-store.js`) ne servent qu'en mode secours si SQL est inaccessible.
-- **Sessions persistantes sans table dédiée & Verrou admin isolé** : session PHP `EDUQUESTSID` + cookie persistant HttpOnly sans état `EDUQUEST_REM` signé HMAC-SHA256 (`remember_secret` dans `configuration_globale`, révocation automatique par empreinte de mot de passe `pwfp` et `statut`). L'expiration d'inactivité verrouille uniquement `admin_panel_ok`/`pin_ok` sans déconnecter du jeu.
+- **Comptes & sessions** : connexion par e-mail et mot de passe, session « rester connecté » facultative ; l'accès à l'administration est protégé séparément (détails d'implémentation non publiés).
 - **Persistance Push-Safe** : les tables de configuration (`niveaux_config`, `filieres_config`, `matieres_config`, `succes_config`, `regles_jeu_config`, `configuration_site`, `configuration_ia`, `evenements_config`) portent `modifie_par_admin` et/ou `supprime` (soft-delete). Les migrations (`outils/migrate.php`, exécutées en déploiement ou depuis l'admin) sont strictement additives (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE`, `INSERT IGNORE`) et n'écrasent jamais une modification faite depuis `admin.php`.
 - **IA & Automatisation 100 % n8n** : le proxy serveur `includes/n8n-client.php` + `api/ai.php` appelle un workflow **n8n** (Webhook POST JSON) avec en-tête secret configurable (`n8nAuthHeader`, défaut `X-N8N-Token` + `n8nAuthToken` protégé serveur), plus connecteurs OpenAI-compatibles et Gemini en option. Les questions générées (quiz en direct ou lots admin 1–20) sont persistées automatiquement dans `questions_bank` avec déduplication SHA-1 (`question_hash`).
-- **Sécurité & Journaux Anti-Brute-Force** : toute tentative d'authentification (succès et échec : élève, admin, PIN, inscription, portail privé, HTTP 429) est journalisée dans `logs_connexion` (repli `storage/logs/auth-fallback.log`), et toute action admin dans `logs_audit`. Les routes `api/*.php` exigent `POST` + `Origin/Referer` + `X-CSRF-Token` (vérifié avant toute élévation ou lecture complète du corps) et contrôle RBAC (`eq_is_admin()` / `eq_require_capability()`).
-- **Optimisation AlwaysData & PWA** : compression Gzip/Brotli, cache immuable sur les assets statiques, `no-store` sur les pages PHP/API, protection `.htaccess` sur `sql/`, `storage/`, `includes/`, `outils/`, `tests/`, `docs/`, lazy-loading des **8** modules admin (`js/admin/*.js`).
+- **Sécurité & vie privée** : protections applicatives standard, journalisation limitée et durées de conservation documentées dans la [politique de confidentialité](legal.php). Le détail de l'architecture de sécurité n'est volontairement pas publié ici.
+- **Optimisation AlwaysData & PWA** : compression Gzip/Brotli, cache sur les assets statiques, lazy-loading des **8** modules admin (`js/admin/*.js`).
 
 ## Arborescence clé (44 fichiers PHP · 29 tables SQL)
 
@@ -31,8 +31,8 @@ Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, ide
 
 - `includes/` (**10 modules + `config.local.example.php`**) : `config.php`, `db.php`, `bootstrap.php`, `accounts.php`, `catalog.php`, `gate.php`, `n8n-client.php`, `questions.php`, `security-log.php`, `state.php`.
 - `api/` (**16 routes**) :
-  - [api/auth.php](api/auth.php) : Connexion élève/enseignant/admin, inscription, `unlock_admin`, `ping_admin`, `lock_admin`, profil, PIN admin, rate-limit & logs.
-  - [api/session.php](api/session.php) : Reprise silencieuse (`GET`) de session via `EDUQUEST_REM` et rafraîchissement du jeton CSRF.
+  - [api/auth.php](api/auth.php) : Connexion, inscription, profil, export et suppression de ses propres données.
+  - [api/session.php](api/session.php) : Reprise de session et rafraîchissement du jeton de formulaire.
   - [api/quiz.php](api/quiz.php) : Liste des questions SQL actives (`list`), correction serveur (`check`) et signalements élèves (`report_question`).
   - [api/ai.php](api/ai.php) : Proxy IA/n8n (`fetch`, `validate`, `test`) avec auto-persistance dans `questions_bank` (`source`, `mode`, `count`, `subjectId`, `niveau`, `difficultyTier`, `avoidQuestions`).
   - [api/questions.php](api/questions.php) : API admin/enseignant CRUD `questions_bank`, génération en lot n8n (`generate_n8n`), import JS/fichier (`import_batch`, `import_file`), export CSV/JSON et modération des signalements.
@@ -42,8 +42,8 @@ Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, ide
   - [api/teacher.php](api/teacher.php) : Espace Enseignant (`overview`, `class_dashboard`, `student_detail`, `student_help`, `class_bulk_help`, carnet privé, `create_student`, `student_update_level`, mot de passe temporaire, `export_class_csv`).
   - [api/assignments.php](api/assignments.php) : Missions & devoirs (prof : `list`, `create`, `update`, `delete`, `progress` ; élève : `my_assignments`, `claim_reward`).
   - [api/teacher-messages.php](api/teacher-messages.php) : Annonces & messages (prof : `list`, `send`, `toggle_pin`, `delete` ; élève : `inbox`, `mark_read`).
-  - [api/logs.php](api/logs.php) : Consultation `logs_connexion` / `logs_audit`, alertes brute-force, déblocage, purge et export CSV neutralisé.
-  - [api/gate.php](api/gate.php), [api/members.php](api/members.php), [api/sync.php](api/sync.php), [api/upload.php](api/upload.php) : Portail privé, gestion membres & édition de progression (`get_game_data`/`save_game_data`/`promote_batch`), sync joueur et médias.
+  - [api/logs.php](api/logs.php) : Journaux d'administration (réservé aux administrateurs).
+  - [api/gate.php](api/gate.php), [api/members.php](api/members.php), [api/sync.php](api/sync.php), [api/upload.php](api/upload.php) : Portail d'accès, gestion membres & édition de progression (`get_game_data`/`save_game_data`/`promote_batch`), sync joueur et médias.
 
 ## Front-end, Admin Modulaire & Tests
 
@@ -60,7 +60,7 @@ Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, ide
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : Architecture SQL-first, mode secours JS, persistance push-safe et arborescence.
 - [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) : Schéma des 29 tables, migrations, 16 routes `api/*.php` et contrat webhook n8n.
 - [docs/ESPACE_ENSEIGNANT.md](docs/ESPACE_ENSEIGNANT.md) : Espace Enseignant (fonctionnalités, API, tables, cloisonnement, tests).
-- [docs/SECURITE.md](docs/SECURITE.md) : Modèle de menaces, anti-brute-force, CSRF, anti-SSRF n8n et journaux SQL.
+- [docs/SECURITE.md](docs/SECURITE.md) : Notes de sécurité à l'usage des mainteneurs.
 - [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) : Contrat de synchronisation client/serveur et protection push-safe.
 - [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) : Déploiement GitHub Actions SSH sur AlwaysData et procédures d'exploitation.
 - [docs/ANALYSE_TECHNIQUE.md](docs/ANALYSE_TECHNIQUE.md) : Métriques du dépôt, algorithmes clés et pistes d'évolution.

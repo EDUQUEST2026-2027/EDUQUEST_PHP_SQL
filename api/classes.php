@@ -240,7 +240,7 @@ switch ($action) {
         }
         // V-24 : limite par IP des codes ERRONÉS (les essais réussis ne comptent pas : une classe
         // entière derrière la même IP d'établissement peut rejoindre sans être bloquée).
-        $joinIpKey = 'eq_cls_join_ip:' . sha1(eq_client_ip_bucket());
+        $joinIpKey = 'eq_cls_join_ip:' . eq_counter_hash(eq_client_ip_bucket());
         if (eq_counter_get($joinIpKey) >= 40) {
             eq_fail('Trop de codes erronés depuis ce réseau. Réessayez dans quelques minutes.', 429);
         }

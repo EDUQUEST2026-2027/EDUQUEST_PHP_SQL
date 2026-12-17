@@ -9,6 +9,7 @@
  *   - `{ action: 'list_audit', filters?, limit?, offset? }`
  *   - `{ action: 'unblock', ip?, email? }`
  *   - `{ action: 'purge', days? }`
+ *   - `{ action: 'retention_preview' }` / `{ action: 'retention_run' }` : durées de conservation réglées dans l'admin (lot 6)
  *   - `{ action: 'export_csv', kind: 'auth' | 'audit', filters?, limit? }`
  *
  * @package EduQuest\API
@@ -92,6 +93,24 @@ switch ($action) {
             'logs'
         );
         eq_json(['ok' => true, 'days' => $days, 'deleted' => $deleted]);
+        break;
+    }
+
+    case 'retention_preview': {
+        // Conservation (V-12, V-29) : compte ce que la purge supprimerait avec les réglages du site, sans rien supprimer
+        eq_json(['ok' => true, 'preview' => eq_retention_preview()]);
+        break;
+    }
+
+    case 'retention_run': {
+        $deleted = eq_retention_run();
+        eq_log_audit_event(
+            $adminEmail,
+            'retention_purge',
+            'Purge de conservation manuelle : ' . json_encode($deleted, JSON_UNESCAPED_UNICODE),
+            'logs'
+        );
+        eq_json(['ok' => true, 'deleted' => $deleted]);
         break;
     }
 

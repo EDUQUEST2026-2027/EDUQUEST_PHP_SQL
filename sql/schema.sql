@@ -257,7 +257,8 @@ CREATE TABLE IF NOT EXISTS questions_bank (
     UNIQUE KEY uq_qbank_hash (question_hash),
     INDEX idx_qbank_lookup (matiere, level, actif, difficulte),
     INDEX idx_qbank_chapitre (matiere, level, chapitre),
-    INDEX idx_qbank_source (source, actif)
+    INDEX idx_qbank_source (source, actif),
+    INDEX idx_qbank_cree_par (cree_par)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -322,7 +323,8 @@ CREATE TABLE IF NOT EXISTS logs_connexion (
     INDEX idx_log_cnx_ip_date (ip, cree_le),
     INDEX idx_log_cnx_email_date (email_tente, cree_le),
     INDEX idx_log_cnx_succes_date (succes, cree_le),
-    INDEX idx_log_cnx_event (evenement, cree_le)
+    INDEX idx_log_cnx_event (evenement, cree_le),
+    INDEX idx_log_cnx_joueur (joueur_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -395,7 +397,8 @@ CREATE TABLE IF NOT EXISTS signalements_questions (
     traite_le        DATETIME     DEFAULT NULL,
     INDEX idx_sig_statut (statut, cree_le),
     INDEX idx_sig_question (question_id),
-    INDEX idx_sig_matiere (matiere_id, niveau)
+    INDEX idx_sig_matiere (matiere_id, niveau),
+    INDEX idx_sig_joueur (joueur_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -554,7 +557,8 @@ CREATE TABLE IF NOT EXISTS messages_prof (
     FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
     INDEX idx_msgprof_classe (classe_id, epingle, cree_le),
     INDEX idx_msgprof_prof (prof_id, cree_le),
-    INDEX idx_msgprof_joueur (joueur_id, cree_le)
+    INDEX idx_msgprof_joueur (joueur_id, cree_le),
+    INDEX idx_msgprof_cree (cree_le)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

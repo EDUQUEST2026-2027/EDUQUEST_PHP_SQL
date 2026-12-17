@@ -3,9 +3,9 @@
  * API/AUTH.PHP — EDUQUEST v3.3.0 — Authentification, profil, PIN & journalisation sécurité
  *
  * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
- *   { action: 'login' | 'register' | 'logout' | 'logout_everywhere' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }
+ *   { action: 'login' | 'register' | 'logout' | 'logout_everywhere' | 'export_my_data' | 'delete_my_account' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }
  * Sécurité :
- *   - Limitation anti-force brute via `kv_counters` (8/e-mail, 30/IP, 10 inscriptions/IP, 5 PIN)
+ *   - Limitation anti-force brute via `kv_counters` (8 par couple e-mail+IP, 100/IP réglable, 30 inscriptions/IP/h réglable, 5 PIN)
  *   - Journalisation systématique de TOUTES les tentatives (succès, échecs, HTTP 429) dans `logs_connexion`
  *     (aucun mot de passe ni code PIN n'est jamais enregistré)
  *   - Régénération d'ID de session + rotation CSRF à chaque connexion/déconnexion
@@ -29,9 +29,9 @@ $action = (string)($in['action'] ?? '');
 const EQ_LOGIN_WINDOW = 900;        // 15 minutes
 const EQ_LOGIN_MAX_PER_EMAIL = 8;          // par couple (e-mail, IP)
 const EQ_LOGIN_MAX_PER_EMAIL_GLOBAL = 40;  // par e-mail, toutes IP confondues
-const EQ_LOGIN_MAX_PER_IP = 30;
+const EQ_LOGIN_MAX_PER_IP = 100;           // par IP (échecs) : relevé pour les NAT d'établissement (V-25) ; réglage admin loginMaxPerIp
 const EQ_REGISTER_WINDOW = 3600;    // 1 heure
-const EQ_REGISTER_MAX_PER_IP = 10;
+const EQ_REGISTER_MAX_PER_IP = 30;         // inscriptions par IP et par heure ; réglage admin registerMaxPerIpPerHour (V-25)
 const EQ_PROFILE_WINDOW = 900;      // 15 minutes
 const EQ_PROFILE_MAX_PER_USER = 15;
 
@@ -83,6 +83,9 @@ function eq_auth_success(int $uid, string $event = 'login'): void
         $_SESSION['admin_panel_ok'] = true;
         $_SESSION['admin_last_active'] = time();
         eq_append_server_audit($email, 'login_ok', 'Connexion administrateur (serveur)');
+    }
+    if ($role === 'admin') {
+        eq_retention_maybe_run(); // purge de conservation planifiée (au plus 1 fois / 20 h, avec verrou)
     }
     $isAdminUnlocked = (bool)($user && eq_is_admin($user));
     eq_json([
@@ -171,19 +174,23 @@ switch ($action) {
         $ipBucket = eq_client_ip_bucket();
         // Verrou par couple (e-mail, IP) : un tiers ne peut plus bloquer le compte d'autrui depuis
         // sa propre IP ; un plafond global par e-mail (plus large) freine l'attaque distribuée.
-        $keyMail = 'eq_login_mail:' . sha1($email) . ':' . sha1($ipBucket); // préfixe effaçable par l'admin
-        $keyMailGlobal = 'eq_login_mailg:' . sha1($email);
-        $keyIp = 'eq_login_ip:' . sha1($ipBucket);
+        $keyMail = 'eq_login_mail:' . eq_counter_hash($email) . ':' . eq_counter_hash($ipBucket); // préfixe effaçable par l'admin
+        $keyMailGlobal = 'eq_login_mailg:' . eq_counter_hash($email);
+        $keyIp = 'eq_login_ip:' . eq_counter_hash($ipBucket);
         // IP « connue » (connexion réussie récente pour cet e-mail) : exemptée du plafond global par
         // e-mail, afin qu'un attaquant distribué ne puisse pas verrouiller le titulaire légitime.
-        $keyKnown = 'eq_login_known:' . sha1($email) . ':' . sha1($ipBucket);
+        $keyKnown = 'eq_login_known:' . eq_counter_hash($email) . ':' . eq_counter_hash($ipBucket);
         $isKnownIp = eq_counter_get($keyKnown) > 0;
 
+        // V-25 : le verrou par COUPLE (e-mail, IP) est le seuil principal (réglage loginMaxAttempts). Le plafond
+        // par IP seule (loginMaxPerIp) ne sert plus qu'à freiner un balayage de nombreux e-mails ; il est
+        // relevé (100 par défaut) pour qu'un établissement derrière une seule IP (NAT) ne soit pas bloqué.
         $maxPerEmail = min(30, max(3, (int)eq_site_config('loginMaxAttempts', EQ_LOGIN_MAX_PER_EMAIL)));
+        $maxPerIp = eq_privacy_int('loginMaxPerIp', EQ_LOGIN_MAX_PER_IP, 30, 1000);
         $cntMail = eq_counter_get($keyMail);
         $cntMailGlobal = $isKnownIp ? 0 : eq_counter_get($keyMailGlobal);
         $cntIp = eq_counter_get($keyIp);
-        if ($cntMail >= $maxPerEmail || $cntIp >= EQ_LOGIN_MAX_PER_IP || $cntMailGlobal >= EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
+        if ($cntMail >= $maxPerEmail || $cntIp >= $maxPerIp || $cntMailGlobal >= EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => $email,
                 'role'    => 'eleve',
@@ -304,10 +311,10 @@ switch ($action) {
             ]);
             eq_fail('Les inscriptions sont temporairement fermées par l\'administrateur.', 403);
         }
-        $keyReg = 'eq_reg_ip:' . sha1(eq_client_ip_bucket());
+        $keyReg = 'eq_reg_ip:' . eq_counter_hash(eq_client_ip_bucket());
         // Réservation atomique avant création (anti requêtes parallèles)
         $cntReg = eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
-        if ($cntReg > EQ_REGISTER_MAX_PER_IP) {
+        if ($cntReg > eq_privacy_int('registerMaxPerIpPerHour', EQ_REGISTER_MAX_PER_IP, 1, 500)) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => $normEmail,
                 'role'    => 'eleve',
@@ -323,13 +330,20 @@ switch ($action) {
             'eleve'
         );
         if (is_string($res)) {
+            $exists = ($res === 'Cet e-mail est déjà utilisé.');
             eq_log_auth_event('register', false, [
                 'email'   => $normEmail,
                 'role'    => 'eleve',
-                'reason'  => $res === 'Cet e-mail est déjà utilisé.' ? 'email_exists' : 'invalid_input',
+                'reason'  => $exists ? 'email_exists' : 'invalid_input',
                 'counter' => $cntReg,
             ]);
-            eq_fail($res, $res === 'Cet e-mail est déjà utilisé.' ? 409 : 400);
+            if ($exists) {
+                // V-15 : ni code 409 ni message « déjà utilisé » pour un visiteur anonyme (énumération des e-mails).
+                // Le coût d'un bcrypt est payé aussi dans ce cas : la durée de réponse ne trahit plus l'existence.
+                password_hash(is_string($in['password'] ?? null) ? substr($in['password'], 0, EQ_PASSWORD_MAX_LEN) : '', PASSWORD_DEFAULT);
+                eq_fail('Impossible de créer ce compte avec ces informations. Si vous avez déjà un compte, connectez-vous.', 400);
+            }
+            eq_fail($res, 400);
         }
         // Autorise la migration initiale unique de la progression invité vers ce nouveau compte (120 s max)
         $_SESSION['eq_guest_migration_uid'] = $res;
@@ -413,7 +427,7 @@ switch ($action) {
             eq_fail('Utilisez l\'adresse e-mail de votre session administrateur active.', 401);
         }
         $ipBucket = eq_client_ip_bucket();
-        $keyUnlock = 'eq_login_mail:' . sha1($email) . ':' . sha1($ipBucket);
+        $keyUnlock = 'eq_login_mail:' . eq_counter_hash($email) . ':' . eq_counter_hash($ipBucket);
         $maxUnlock = min(30, max(3, (int)eq_site_config('loginMaxAttempts', EQ_LOGIN_MAX_PER_EMAIL)));
         if (eq_counter_hit($keyUnlock, EQ_LOGIN_WINDOW) > $maxUnlock) {
             eq_log_auth_event('rate_limit', false, [
@@ -653,6 +667,33 @@ switch ($action) {
         break;
     }
 
+    case 'export_my_data': {
+        // V-12 : droit d'accès et de portabilité. Toutes les données du compte connecté, sans hash ni secret.
+        if (!eq_gate_is_allowed()) {
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+        }
+        $user = eq_current_user();
+        if (!$user) {
+            eq_fail('Aucune session active.', 401);
+        }
+        if (eq_counter_hit('eq_export:' . (int)$user['id'], 3600) > 10) {
+            eq_fail('Trop d\'exports de données. Réessayez plus tard.', 429);
+        }
+        $export = eq_export_account_data($user);
+        eq_log_auth_event('export_data', true, [
+            'email'  => (string)$user['email'],
+            'role'   => (string)$user['role'],
+            'userId' => (int)$user['id'],
+            'reason' => 'user_request',
+        ]);
+        eq_json([
+            'ok'       => true,
+            'filename' => 'eduquest-mes-donnees-' . gmdate('Ymd-His') . '.json',
+            'data'     => $export,
+        ]);
+        break;
+    }
+
     case 'totp_setup': {
         // Prépare un secret (en session) : il n'est enregistré qu'après vérification d'un premier code
         $user = eq_current_user();
@@ -722,6 +763,52 @@ switch ($action) {
         eq_totp_save((int)$target['id'], null);
         eq_append_server_audit((string)$user['email'], 'totp_reset', 'Double authentification réinitialisée pour ' . $targetEmail);
         eq_json(['ok' => true, 'enabled' => false]);
+        break;
+    }
+
+    case 'delete_my_account': {
+        // V-12 : droit à l'effacement. Mot de passe actuel ET confirmation explicite exigés ; le dernier
+        // administrateur ne peut pas se supprimer. Même routine d'effacement que l'admin (eq_erase_account).
+        $user = eq_current_user();
+        if (!$user) {
+            eq_fail('Aucune session active.', 401);
+        }
+        $uid = (int)$user['id'];
+        if (eq_counter_hit('eq_delself:' . $uid, EQ_PROFILE_WINDOW) > 8) {
+            eq_fail('Trop de tentatives. Réessayez dans quelques minutes.', 429);
+        }
+        $pw = is_string($in['password'] ?? null) ? $in['password'] : '';
+        $row = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
+        $rehash = false;
+        if ($pw === '' || !$row || !eq_check_password($pw, (string)$row['password_hash'], $rehash)) {
+            usleep(300000);
+            eq_fail('Mot de passe actuel requis et valide pour supprimer le compte.', 401);
+        }
+        if (($in['confirm'] ?? null) !== true) {
+            eq_fail('Confirmation requise pour supprimer définitivement le compte.', 400);
+        }
+        if ($user['role'] === 'admin') {
+            $admins = (int)eq_query("SELECT COUNT(*) FROM joueurs WHERE role = 'admin'")->fetchColumn();
+            if ($admins <= 1) {
+                eq_fail('Impossible de supprimer le dernier administrateur.', 409);
+            }
+        }
+        try {
+            eq_erase_account($user);
+        } catch (Throwable $e) {
+            error_log('[EDUQUEST delete_my_account] ' . $e->getMessage());
+            eq_fail('Impossible de supprimer le compte.', 500);
+        }
+        eq_append_server_audit('compte-supprime', 'account_self_deleted', 'Suppression du compte #' . $uid . ' à la demande de son titulaire');
+        eq_log_auth_event('account_deleted', true, ['role' => (string)$user['role'], 'reason' => 'self_service']);
+        eq_clear_remember_cookie($uid, true);
+        unset(
+            $_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'],
+            $_SESSION['admin_last_active'], $_SESSION['sid_refreshed_at'], $_SESSION['ai_pending'], $_SESSION['auth_at'], $_SESSION['sess_gen']
+        );
+        session_regenerate_id(true);
+        $csrf = eq_rotate_csrf();
+        eq_json(['ok' => true, 'deleted' => true, 'csrf' => $csrf]);
         break;
     }
 

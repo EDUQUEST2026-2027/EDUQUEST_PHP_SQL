@@ -13,7 +13,7 @@
 declare(strict_types=1);
 
 const EQ_AUTH_FALLBACK_LOG_MAX_BYTES = 2097152; // 2 Mo max pour le fichier de secours
-const EQ_LOG_RETENTION_DAYS = 365;              // Rétention max des journaux de sécurité (RGPD / recommandations CNIL)
+const EQ_LOG_RETENTION_DAYS = 365;              // Rétention PAR DÉFAUT des journaux de sécurité (réglage admin logRetentionDays : 30 à 730 jours)
 
 /**
  * Résout l'adresse IP cliente réelle (compatible AlwaysData reverse proxy & local).
@@ -146,7 +146,9 @@ function eq_log_auth_event(string $event, bool $success, array $ctx = []): void
     $role = isset($ctx['role']) && $ctx['role'] !== '' ? $sub(trim((string)$ctx['role']), 20) : null;
     $email = isset($ctx['email']) && $ctx['email'] !== '' ? $sub(strtolower(trim((string)$ctx['email'])), 191) : null;
     $userId = isset($ctx['userId']) && (int)$ctx['userId'] > 0 ? (int)$ctx['userId'] : null;
+    // V-29 : IP tronquée (IPv4 /24, IPv6 /48) dans les nouvelles lignes ; réglage admin logTruncateIp
     $ip = isset($ctx['ip']) && $ctx['ip'] !== '' ? substr(trim((string)$ctx['ip']), 0, 45) : eq_client_ip();
+    $ip = substr(function_exists('eq_log_ip') ? eq_log_ip($ip) : $ip, 0, 45);
     $ua = isset($ctx['userAgent']) ? $sub(trim((string)$ctx['userAgent']), 255) : eq_client_user_agent();
     $reason = isset($ctx['reason']) && $ctx['reason'] !== '' ? $sub(trim((string)$ctx['reason']), 120) : ($success ? 'ok' : null);
     $counter = isset($ctx['counter']) && $ctx['counter'] !== null ? max(0, (int)$ctx['counter']) : null;
@@ -159,10 +161,10 @@ function eq_log_auth_event(string $event, bool $success, array $ctx = []): void
             . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$now, $cleanEvent, $success ? 1 : 0, $role, $email, $userId, $ip, $ua, $reason, $counter]
         );
-        // RGPD (limitation de conservation) : purge automatique probabiliste (~1 écriture sur 500)
-        // des journaux plus anciens que la durée de rétention, sans dépendre d'un cron.
-        if (mt_rand(1, 500) === 1) {
-            eq_purge_old_logs(EQ_LOG_RETENTION_DAYS);
+        // RGPD (limitation de conservation) : purge planifiée (au plus une fois par 20 h, avec verrou),
+        // déclenchée par ~1 écriture sur 25 ou par la connexion d'un admin ; durées réglables en admin.
+        if (mt_rand(1, 25) === 1 && function_exists('eq_retention_maybe_run')) {
+            eq_retention_maybe_run();
         }
     } catch (Throwable $e) {
         eq_log_auth_fallback_file([
@@ -201,7 +203,7 @@ function eq_log_audit_sql_only(string $actor, string $action, string $detail = '
                 $sub(trim($action) ?: 'event', 60),
                 $target !== null && $target !== '' ? $sub(trim($target), 120) : null,
                 $sub(trim($detail), 2000),
-                eq_client_ip(),
+                function_exists('eq_log_ip') ? eq_log_ip(eq_client_ip()) : eq_client_ip(),
             ]
         );
     } catch (Throwable $e) {
@@ -448,7 +450,7 @@ function eq_clear_bruteforce_lock(?string $ip = null, ?string $email = null): in
     $keys = [];
     $prefixes = [];
     if ($ip !== null && trim($ip) !== '') {
-        $h = sha1(eq_ip_bucket_of(trim($ip)));
+        $h = eq_counter_hash(eq_ip_bucket_of(trim($ip)));
         $keys[] = 'eq_login_ip:' . $h;
         $keys[] = 'eq_reg_ip:' . $h;
         $keys[] = 'eq_gate_ip:' . $h;
@@ -459,9 +461,10 @@ function eq_clear_bruteforce_lock(?string $ip = null, ?string $email = null): in
     }
     if ($email !== null && trim($email) !== '') {
         $mail = strtolower(trim($email));
-        $h = sha1($mail);
+        $h = eq_counter_hash($mail);
         $keys[] = 'eq_login_mailg:' . $h;
         $prefixes[] = 'eq_login_mail:' . $h . ':';
+        $prefixes[] = 'eq_login_known:' . $h . ':';
         try {
             $uid = eq_query('SELECT id FROM joueurs WHERE email = ?', [$mail])->fetchColumn();
             if ($uid !== false) {

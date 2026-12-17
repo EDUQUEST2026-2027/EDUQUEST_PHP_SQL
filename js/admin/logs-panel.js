@@ -224,6 +224,7 @@
                         <button type="button" class="adm-btn adm-btn-ghost" data-log-act="refresh" ${state.loading ? 'disabled' : ''}>🔄 Actualiser</button>
                         <button type="button" class="adm-btn adm-btn-ghost" data-log-act="export_csv" ${state.busy ? 'disabled' : ''}>⬇️ Export CSV</button>
                         <button type="button" class="adm-btn adm-btn-danger" data-log-act="purge" ${state.busy ? 'disabled' : ''}>🧹 Purger &gt; 90 j</button>
+                        <button type="button" class="adm-btn adm-btn-danger" data-log-act="retention" ${state.busy ? 'disabled' : ''} title="Applique les durées de conservation réglées dans Réglages du site (journaux, comptes élèves inactifs, messages enseignants)">🗓️ Lancer la purge de conservation…</button>
                     </div>
                 </div>
 
@@ -378,6 +379,34 @@
                 api.toast(`Export CSV généré (${res.count || 0} ligne(s)) ✔`, 'ok');
             } catch (err) {
                 api.toast((err && err.message) || 'Export CSV impossible.', 'err');
+            } finally {
+                state.busy = '';
+                render();
+            }
+            return;
+        }
+        if (act === 'retention') {
+            state.busy = 'retention';
+            render();
+            try {
+                const pv = (await api.post('logs.php', { action: 'retention_preview' })).preview || {};
+                const lines = [
+                    `Journaux de connexion > ${pv.logRetentionDays} j : ${pv.logsConnexion || 0} ligne(s)`,
+                    `Journal d'audit > ${pv.logRetentionDays} j : ${pv.logsAudit || 0} ligne(s)`,
+                    pv.inactiveStudentPurgeMonths > 0
+                        ? `Comptes élèves inactifs depuis ${pv.inactiveStudentPurgeMonths} mois : ${pv.inactiveStudents || 0} compte(s) (suppression définitive)`
+                        : 'Comptes élèves inactifs : purge désactivée',
+                    pv.teacherMessageRetentionDays > 0
+                        ? `Messages enseignants > ${pv.teacherMessageRetentionDays} j : ${pv.teacherMessages || 0} message(s)`
+                        : 'Messages enseignants : conservation illimitée',
+                ];
+                if (!confirm('Aperçu de la purge (les durées se règlent dans Réglages du site) :\n\n' + lines.join('\n') + '\n\nLancer la purge maintenant ? Cette action est définitive.')) return;
+                const res = await api.post('logs.php', { action: 'retention_run' });
+                const d = res.deleted || {};
+                api.toast(`Purge terminée : ${d.logsConnexion || 0} connexion(s), ${d.logsAudit || 0} audit(s), ${d.inactiveStudents || 0} compte(s) élève(s), ${d.teacherMessages || 0} message(s) ✔`, 'ok');
+                await loadLogs();
+            } catch (err) {
+                api.toast((err && err.message) || 'Purge impossible.', 'err');
             } finally {
                 state.busy = '';
                 render();

@@ -120,7 +120,7 @@ function eq_clean_username(string $username): string
     if ($clean === null) {
         $clean = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $username) ?? '';
     }
-    if (class_exists('Normalizer')) {
+    if (class_exists('Normalizer') && function_exists('normalizer_normalize')) { // V-47 : extension intl facultative
         $clean = Normalizer::normalize($clean, Normalizer::FORM_KC) ?: $clean;
     }
     return trim(preg_replace('/\s{2,}/u', ' ', $clean) ?? $clean);

@@ -545,6 +545,24 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $warn('Relèvement de minPasswordLength (V-21) ignoré : ' . $e->getMessage());
     }
 
+    // 2 quinquies. Minimisation (lot 6, V-18) : une question générée par l'IA à la demande d'un ÉLÈVE portait son
+    //   e-mail dans `cree_par`, visible de tout le personnel. On le remplace par « eleve#<id> » (idempotent : plus
+    //   aucune ligne ne correspond après le premier passage ; les questions d'enseignants et d'admins sont intactes).
+    if (!$missingCritical) {
+        try {
+            $pseudo = (int)$pdo->exec(
+                "UPDATE questions_bank qb JOIN joueurs j ON j.email = qb.cree_par
+                 SET qb.cree_par = CONCAT('eleve#', j.id)
+                 WHERE j.role = 'eleve'"
+            );
+            if ($pseudo > 0) {
+                $log("Questions générées par des élèves : e-mail remplacé par un identifiant dans cree_par ({$pseudo})");
+            }
+        } catch (Throwable $e) {
+            $warn('Pseudonymisation de cree_par (V-18) ignorée : ' . $e->getMessage());
+        }
+    }
+
     // 2 ter. Reprise UNIQUE des inscriptions antérieures au marqueur de consentement (audit 17/12/2026, V-01).
     //        Avant l'ajout de `ajoute_par_prof`, rien ne distinguait un élève ajouté par e-mail par un
     //        enseignant (sans consentement) d'un élève ayant rejoint par code : la colonne a donc reçu 0
@@ -639,6 +657,11 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         ['questions_bank',  'idx_qbank_chapitre', 'ADD INDEX `idx_qbank_chapitre` (`matiere`, `level`, `chapitre`)'],
         ['questions_bank',  'idx_qbank_source',   'ADD INDEX `idx_qbank_source` (`source`, `actif`)'],
         ['classes_groupes', 'idx_classes_archivee', 'ADD INDEX `idx_classes_archivee` (`archivee`, `actif`)'],
+        // Lot 6 (V-09, V-12, V-29) : effacement, export et purge par identifiant ou par date sans balayage de table
+        ['logs_connexion',  'idx_log_cnx_joueur', 'ADD INDEX `idx_log_cnx_joueur` (`joueur_id`)'],
+        ['signalements_questions', 'idx_sig_joueur', 'ADD INDEX `idx_sig_joueur` (`joueur_id`)'],
+        ['questions_bank',  'idx_qbank_cree_par', 'ADD INDEX `idx_qbank_cree_par` (`cree_par`)'],
+        ['messages_prof',   'idx_msgprof_cree',   'ADD INDEX `idx_msgprof_cree` (`cree_le`)'],
     ];
     foreach ($indexMigrations as [$table, $idx, $alterClause]) {
         try {

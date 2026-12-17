@@ -28,6 +28,9 @@ function eq_member_select_cols(string $prefix = ''): string
     return $base;
 }
 
+/** V-48 : plafond de lignes d'une liste de comptes (très au-delà de tout établissement ; évite une réponse sans borne). */
+const EQ_MEMBERS_LIST_MAX = 20000;
+
 /** Retourne le nombre total de comptes possédant le rôle `admin` en base. */
 function eq_admin_count(): int
 {
@@ -277,8 +280,8 @@ switch ($action) {
         $isAdm = eq_is_admin();
         $isTch = !$isAdm && eq_is_teacher();
         if (!$isAdm && !$isTch) {
-            // Ne divulgue pas le nombre exact d'administrateurs : indique seulement si un admin existe (0 ou 1)
-            eq_json(['ok' => true, 'data' => [], 'adminCount' => eq_admin_count() > 0 ? 1 : 0]);
+            // V-34 : un visiteur ou un élève n'apprend rien sur les comptes administrateurs (ni nombre ni existence)
+            eq_json(['ok' => true, 'data' => []]);
         }
         if ($isTch && !eq_gate_is_allowed($me)) {
             eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
@@ -298,7 +301,8 @@ switch ($action) {
              FROM joueurs j
              LEFT JOIN parametres p ON p.joueur_id = j.id AND p.cle = 'dash_badges'
              {$whereSql}
-             ORDER BY j.cree_le, j.id",
+             ORDER BY j.cree_le, j.id
+             LIMIT " . EQ_MEMBERS_LIST_MAX,
             $listParams
         )->fetchAll();
         $data = array_map('eq_member_row', $rows);
@@ -784,29 +788,14 @@ switch ($action) {
             eq_fail('Impossible de supprimer le dernier administrateur.');
         }
         $uid = (int)$target['id'];
-        $pdo = eq_pdo();
-        $pdo->beginTransaction();
         try {
-            // Effacement RGPD : les tables liées sont vidées par ON DELETE CASCADE
-            eq_query('DELETE FROM joueurs WHERE id = ?', [$uid]);
-            $pdo->commit();
+            // Effacement RGPD complet (routine commune, includes/privacy.php) : tables liées par
+            // ON DELETE CASCADE, signalements, journaux, e-mail dans l'audit, compteurs, tables n8n.
+            eq_erase_account($target);
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
             error_log('[EDUQUEST members delete] ' . $e->getMessage());
             eq_fail('Impossible de supprimer le compte.', 500);
         }
-        // Tables n8n optionnelles (hors transaction pour ne jamais bloquer l'effacement si absentes)
-        foreach (['profils', 'questions_historique'] as $n8nTable) {
-            try {
-                eq_query('DELETE FROM ' . eq_sql_ident($n8nTable) . ' WHERE user_id = ?', [(string)$uid]);
-            } catch (Throwable $e) {
-                // Table n8n facultative
-            }
-        }
-        // RGPD : effacement des journaux de connexion liés au compte supprimé
-        eq_erase_account_logs($uid, (string)$target['email']);
         eq_append_server_audit($me ? $me['email'] : 'admin', 'member_deleted', 'Suppression du compte #' . $uid);
         $self = $me && (int)$me['id'] === $uid;
         if ($self) {
@@ -934,7 +923,7 @@ switch ($action) {
             $params[] = strtolower($filiere);
         }
         $ids = eq_query(
-            'SELECT j.id FROM joueurs j' . $join . ' WHERE ' . implode(' AND ', $where),
+            'SELECT j.id FROM joueurs j' . $join . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY j.id LIMIT ' . EQ_MEMBERS_LIST_MAX,
             $params
         )->fetchAll(PDO::FETCH_COLUMN);
         $promoted = 0;

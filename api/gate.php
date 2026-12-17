@@ -63,7 +63,7 @@ switch ($action) {
             eq_fail('L\'accès par code testeur est désactivé. Connectez-vous via le panneau administrateur.', 403);
         }
 
-        $rlKey = 'eq_gate_ip:' . sha1(eq_client_ip_bucket());
+        $rlKey = 'eq_gate_ip:' . eq_counter_hash(eq_client_ip_bucket());
         // SÉCURITÉ : incrément atomique AVANT la vérification (empêche le contournement par requêtes
         // parallèles) + plafond global toutes IP confondues (résiste à la rotation d'adresses).
         // Le plafond global ne compte que les ÉCHECS d'IP non bloquées (une seule IP ne peut plus

@@ -130,7 +130,7 @@ test('V-24 : codes de 8 caractères aléatoires ; limite par compte ET par IP su
     assert.doesNotMatch(gen, /mt_rand|rand\(|bin2hex/);
     const join = caseBlock(classes, 'join');
     assert.match(join, /eq_counter_hit\('eq_cls_join:' \. \(int\)\$user\['id'\], 900\) > 15/, 'limite par compte conservée');
-    assert.match(join, /\$joinIpKey = 'eq_cls_join_ip:' \. sha1\(eq_client_ip_bucket\(\)\);/);
+    assert.match(join, /\$joinIpKey = 'eq_cls_join_ip:' \. eq_counter_hash\(eq_client_ip_bucket\(\)\);/);
     assert.match(join, /eq_counter_get\(\$joinIpKey\) >= 40/);
     assert.match(join, /eq_counter_hit\(\$joinIpKey, 900\);\s*eq_fail\('Aucune classe active/);
     // Les anciens codes restent valides : recherche exacte inchangée

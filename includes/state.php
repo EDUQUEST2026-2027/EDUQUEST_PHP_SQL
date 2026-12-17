@@ -686,6 +686,34 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
             $coins = $oldCoins;
             $opts->dash_coins = (string)$oldCoins;
         }
+        // V-17 : plafond JOURNALIER (par compte) de XP et de pièces gagnés via la synchronisation, en plus du
+        // plafond par synchronisation. Réglages admin maxXpPerDay / maxCoinsPerDay (valeurs généreuses : un vrai
+        // joueur ne les atteint pas). L'excédent est ramené au reste disponible du jour, jamais refusé en bloc.
+        if (!$isGuestMigration) {
+            $dayKey = date('Ymd');
+            $capXp = eq_privacy_int('maxXpPerDay', 20000, 1000, 1000000);
+            $capCoins = eq_privacy_int('maxCoinsPerDay', 10000, 500, 1000000);
+            if ($xp > $oldXp) {
+                $roomXp = max(0, $capXp - eq_counter_get('eq_day_xp:' . $uid . ':' . $dayKey));
+                if ($xp - $oldXp > $roomXp) {
+                    $xp = $oldXp + $roomXp;
+                    $opts->dash_xp = (string)$xp;
+                }
+                if ($xp > $oldXp) {
+                    eq_counter_add('eq_day_xp:' . $uid . ':' . $dayKey, $xp - $oldXp, 172800);
+                }
+            }
+            if ($coins > $oldCoins) {
+                $roomCoins = max(0, $capCoins - eq_counter_get('eq_day_coins:' . $uid . ':' . $dayKey));
+                if ($coins - $oldCoins > $roomCoins) {
+                    $coins = $oldCoins + $roomCoins;
+                    $opts->dash_coins = (string)$coins;
+                }
+                if ($coins > $oldCoins) {
+                    eq_counter_add('eq_day_coins:' . $uid . ':' . $dayKey, $coins - $oldCoins, 172800);
+                }
+            }
+        }
     }
 
     // Vérification des articles de boutique possédés (empêche le déblocage gratuit massif)
@@ -828,6 +856,44 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
 }
 
 /**
+ * La matière et la classe d'une ligne de progression existent-elles dans le catalogue ? Référentiel SQL
+ * (`matieres_config`, `niveaux_config`, y compris les entrées masquées) complété par les matières
+ * personnalisées de l'ancien blob `admin_data`. Catalogue SQL vide (base non migrée) : seul le format est contrôlé.
+ */
+function eq_progress_target_known(string $matiere, string $niveau): bool
+{
+    static $known = null;
+    if ($known === null) {
+        $subjects = [];
+        $levels = [];
+        if (function_exists('eq_catalog_get_subjects')) {
+            foreach (eq_catalog_get_subjects(true) as $r) {
+                $subjects[(string)$r['id']] = true;
+            }
+            foreach (eq_catalog_get_levels(true) as $r) {
+                $levels[(string)$r['id']] = true;
+            }
+        }
+        $ad = eq_get_global_json('admin_data');
+        if (is_array($ad) && isset($ad['subjects']) && is_array($ad['subjects'])) {
+            foreach ((is_array($ad['subjects']['customs'] ?? null) ? $ad['subjects']['customs'] : []) as $c) {
+                if (is_array($c) && isset($c['id'])) {
+                    $subjects[(string)$c['id']] = true;
+                }
+            }
+            foreach (array_keys(is_array($ad['subjects']['overrides'] ?? null) ? $ad['subjects']['overrides'] : []) as $k) {
+                $subjects[(string)$k] = true;
+            }
+        }
+        $known = ['subjects' => $subjects, 'levels' => $levels];
+    }
+    if (!$known['subjects'] || !$known['levels']) {
+        return preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $matiere) === 1 && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau) === 1;
+    }
+    return isset($known['subjects'][$matiere]) && isset($known['levels'][$niveau]);
+}
+
+/**
  * Enregistre la progression d'une matière pour une classe (`eduquest_prog_<scope>_<matiere>_<niveau>`).
  * Impose côté serveur : saut maximal par sync (EQ_MAX_LEVEL_JUMP_PER_SYNC), continuité des niveaux
  * (niveau N-1 réussi avant N) et monotonie des étoiles (un élève ne peut pas réduire ses étoiles).
@@ -852,6 +918,10 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
         }
         eq_query('DELETE FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ?', [$uid, $matiere, $niveau]);
         return true;
+    }
+    // V-17 : matière et classe doivent exister dans le catalogue (aucune ligne de progression inventée)
+    if (!$isAdmin && !eq_progress_target_known($matiere, $niveau)) {
+        return false;
     }
     if (strlen($value) > 65536) {
         return false;

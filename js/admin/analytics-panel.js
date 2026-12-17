@@ -105,7 +105,7 @@
                             <thead><tr><th>Élève</th><th>Classe</th><th>Niv. validés</th><th>Moy. ★ / XP</th></tr></thead>
                             <tbody>
                                 ${struggling.slice(0, 12).map(u => `<tr>
-                                    <td><b>${api.esc(u.username)}</b><br><small>${api.esc(u.email)}</small></td>
+                                    <td><b>${api.esc(u.username)}</b>${u.email ? `<br><small>${api.esc(u.email)}</small>` : ''}</td>
                                     <td>${api.esc(u.niveau)}</td>
                                     <td>${api.esc(u.done)}</td>
                                     <td>${u.done > 0 ? (api.esc(u.avgStars) + ' ★') : '0 niv.'} · ${api.esc(u.xp)} XP</td>

@@ -2707,6 +2707,57 @@
                         </div>
                     </div>
 
+                    <h3 style="margin:18px 0 8px;">🔒 Données personnelles, conservation et quotas</h3>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <label>Conservation des journaux de sécurité (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteLogDays" min="30" max="730" value="${siteCfg.logRetentionDays ?? 365}">
+                            <span class="adm-hint">Connexions et audit : 30 à 730 jours (180 par défaut). Purge automatique ; aperçu et lancement manuel dans Logs &amp; Sécurité.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Adresses IP des journaux</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteLogTruncIp" ${siteCfg.logTruncateIp !== false ? 'checked' : ''}> ✂️ Tronquer les nouvelles IP (IPv4 /24, IPv6 /48)</label>
+                            <span class="adm-hint">Recommandé. Ne modifie pas les lignes déjà enregistrées.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Purge des comptes élèves inactifs (mois)</label>
+                            <input class="adm-input" type="number" id="admSiteInactiveMonths" min="0" max="120" value="${siteCfg.inactiveStudentPurgeMonths ?? 0}">
+                            <span class="adm-hint">0 = jamais (défaut). Sinon, un compte ÉLÈVE sans aucune activité depuis N mois (6 minimum) est supprimé définitivement. Jamais les enseignants ni les administrateurs.</span>
+                        </div>
+                    </div>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <label>Conservation des messages enseignants (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteMsgDays" min="0" max="3650" value="${siteCfg.teacherMessageRetentionDays ?? 0}">
+                            <span class="adm-hint">0 = illimitée (défaut) ; sinon 30 jours minimum.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Plafond journalier d'XP par compte</label>
+                            <input class="adm-input" type="number" id="admSiteMaxXpDay" min="1000" max="1000000" step="1000" value="${siteCfg.maxXpPerDay ?? 20000}">
+                            <span class="adm-hint">En plus du plafond par synchronisation. Valeur généreuse : un vrai joueur ne l'atteint pas.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Plafond journalier de pièces par compte</label>
+                            <input class="adm-input" type="number" id="admSiteMaxCoinsDay" min="500" max="1000000" step="500" value="${siteCfg.maxCoinsPerDay ?? 10000}">
+                        </div>
+                    </div>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <label>Quota IA global par jour</label>
+                            <input class="adm-input" type="number" id="admSiteAiQuota" min="0" max="100000" step="100" value="${siteCfg.aiDailyGlobalQuota ?? 2000}">
+                            <span class="adm-hint">Questions générées par l'IA / n8n pour l'ensemble des élèves (0 = illimité). Les administrateurs ne sont pas limités.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Échecs de connexion max par IP (15 min)</label>
+                            <input class="adm-input" type="number" id="admSiteLoginMaxIp" min="30" max="1000" value="${siteCfg.loginMaxPerIp ?? 100}">
+                            <span class="adm-hint">À relever pour un établissement dont tous les élèves partagent une même adresse IP.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Inscriptions max par IP et par heure</label>
+                            <input class="adm-input" type="number" id="admSiteRegMaxIp" min="1" max="500" value="${siteCfg.registerMaxPerIpPerHour ?? 30}">
+                        </div>
+                    </div>
+
                     <div class="adm-grid-2">
                         <div class="adm-field">
                             <label>Volume des effets sonores par défaut (%)</label>
@@ -4672,6 +4723,15 @@
             const loginMaxAttempts = parseInt((document.getElementById('admSiteLoginMax') || {}).value, 10);
             const tempPasswordTtlHours = parseInt((document.getElementById('admSiteTempPwTtl') || {}).value, 10);
             const teacherEmailAddRequiresConsent = Boolean((document.getElementById('admSiteTeacherEmailConsent') || {}).checked);
+            const logRetentionDays = parseInt((document.getElementById('admSiteLogDays') || {}).value, 10);
+            const logTruncateIp = Boolean((document.getElementById('admSiteLogTruncIp') || {}).checked);
+            const inactiveStudentPurgeMonths = parseInt((document.getElementById('admSiteInactiveMonths') || {}).value, 10);
+            const teacherMessageRetentionDays = parseInt((document.getElementById('admSiteMsgDays') || {}).value, 10);
+            const maxXpPerDay = parseInt((document.getElementById('admSiteMaxXpDay') || {}).value, 10);
+            const maxCoinsPerDay = parseInt((document.getElementById('admSiteMaxCoinsDay') || {}).value, 10);
+            const aiDailyGlobalQuota = parseInt((document.getElementById('admSiteAiQuota') || {}).value, 10);
+            const loginMaxPerIp = parseInt((document.getElementById('admSiteLoginMaxIp') || {}).value, 10);
+            const registerMaxPerIpPerHour = parseInt((document.getElementById('admSiteRegMaxIp') || {}).value, 10);
             const maxXpDeltaPerSync = parseInt((document.getElementById('admSiteMaxXpDelta') || {}).value, 10);
             const maxCoinsDeltaPerSync = parseInt((document.getElementById('admSiteMaxCoinsDelta') || {}).value, 10);
             const sfxVol = parseInt((document.getElementById('admSiteSfxVol') || {}).value, 10);
@@ -4718,6 +4778,8 @@
                 xpMultiplier, coinMultiplier,
                 minPasswordLength, loginMaxAttempts, maxXpDeltaPerSync, maxCoinsDeltaPerSync,
                 tempPasswordTtlHours, teacherEmailAddRequiresConsent,
+                logRetentionDays, logTruncateIp, inactiveStudentPurgeMonths, teacherMessageRetentionDays,
+                maxXpPerDay, maxCoinsPerDay, aiDailyGlobalQuota, loginMaxPerIp, registerMaxPerIpPerHour,
                 sfxVolume: isNaN(sfxVol) ? 0.6 : sfxVol / 100,
                 musicVolume: isNaN(musVol) ? 0.35 : musVol / 100,
                 allowRegistration, allowGuestMode, allowClassSwitch, allowClassJoin, allowQuestionReporting,
