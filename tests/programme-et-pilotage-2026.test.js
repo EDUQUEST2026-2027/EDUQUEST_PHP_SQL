@@ -177,3 +177,28 @@ function hasPhp() {
         return false;
     }
 }
+
+test.describe('Corrections du bilan de tests en production (17/12/2026)', () => {
+    test('les titres de séquence affichent le libellé du chapitre, jamais « [object Object] »', () => {
+        const app = read('js/app.js');
+        const src = app.match(/function _seqLabel\(t\) \{[\s\S]*?\n\}/);
+        assert.ok(src, '_seqLabel() doit exister dans js/app.js');
+        const seqLabel = new Function(src[0] + '\nreturn _seqLabel;')();
+        const chapters = Curriculum.getProgramChapters('maths', '2nde');
+        assert.equal(typeof chapters[0], 'object', 'getProgramChapters renvoie des objets { id, label }');
+        assert.equal(seqLabel(chapters[0]), chapters[0].label);
+        assert.equal(seqLabel('Déjà un texte'), 'Déjà un texte');
+        assert.equal(seqLabel(null), '');
+        assert.match(app, /const seqTitle = seqCount > 0 \? _seqLabel\(seqTitles\[seqIdx - 1\]\) : '';/);
+        assert.doesNotMatch(app, /\(\$\{lMeta\.lessonOrder\}\/\$\{lMeta\.sequenceTotal\}\)`\s*\n\s*: `Niveau/,
+            'l\'info-bulle de la carte ne doit plus afficher « (undefined/undefined) »');
+    });
+
+    test('prof.php reçoit la liste des matières (portée « menu » du catalogue)', () => {
+        const catalog = read('includes/catalog.php');
+        const menu = catalog.match(/if \(\$scope === 'menu'\) \{[\s\S]*?\];/);
+        assert.ok(menu, 'bloc de portée menu introuvable');
+        assert.match(menu[0], /'subjects'\s*=>\s*eq_catalog_get_subjects\(false\)/);
+        assert.match(read('prof.php'), /eq_head_bridge\(false, null, null, 'menu'\)/);
+    });
+});

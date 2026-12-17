@@ -7,6 +7,8 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 ## [Non publié]
 
 ### Corrigé
+- **« [object Object] » à la place du titre de séquence** (cartes matières du tableau de bord, titre du quiz, info-bulles de la carte) : `Curriculum.getProgramChapters()` renvoie des chapitres `{ id, label }` que `padSubjectSlots()` (`js/app.js`) recopiait tels quels. Seul le libellé est désormais gardé (`_seqLabel()`), et l'info-bulle de la carte n'affiche plus « (undefined/undefined) ».
+- **Espace Enseignant limité à 2 matières** (missions, questions, classes) : `prof.php` charge le catalogue en portée « menu », qui ne contenait pas les matières ; seules les matières personnalisées apparaissaient. La portée « menu » de `eq_catalog_public_payload()` inclut maintenant la liste légère des matières (sans leçons).
 - **Historique des réponses jamais enregistré en production** : `questions_historique` existait déjà sous un ancien format (table n8n homonyme), `CREATE TABLE IF NOT EXISTS` la laissait en place et chaque écriture de `api/quiz.php` échouait en silence (0 ligne). Les statistiques « questions les plus ratées » (Espace Enseignant, Suivi & Stats) restaient donc vides. `outils/migrate.php` renomme désormais l'ancienne table en `questions_historique_ancienne_AAAAMMJJ` (données conservées, jamais supprimées) et recrée la table au bon format ; l'échec d'écriture est journalisé ; `outils/diagnostic.php` vérifie le format et liste les tables hors schéma.
 
 ---

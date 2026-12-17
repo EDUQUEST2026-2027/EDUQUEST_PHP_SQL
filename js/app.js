@@ -3338,7 +3338,7 @@ function initMap() {
             const initLocked = i > 1;
             const lMeta = (carteSubject && Array.isArray(carteSubject.lessons)) ? carteSubject.lessons[i - 1] : null;
             const seqTooltip = (lMeta && lMeta.sequenceTitle)
-                ? `Niveau ${i} · Séquence ${lMeta.sequenceIndex} — ${lMeta.sequenceTitle} (${lMeta.lessonOrder}/${lMeta.sequenceTotal})`
+                ? `Niveau ${i} · Séquence ${lMeta.sequenceIndex} — ${_seqLabel(lMeta.sequenceTitle)}${(lMeta.lessonOrder && lMeta.sequenceTotal) ? ` (${lMeta.lessonOrder}/${lMeta.sequenceTotal})` : ''}`
                 : `Niveau ${i}`;
             const seqBanner = seqStartMap.get(i);
             if (seqBanner) {
@@ -4246,7 +4246,7 @@ function initMap() {
             const openedLesson = (carteSubject && Array.isArray(carteSubject.lessons)) ? carteSubject.lessons[currentModalLevel - 1] : null;
             const seqTotalCount = (carteSubject && Array.isArray(carteSubject.sequences)) ? carteSubject.sequences.length : 0;
             const titleStr = (openedLesson && openedLesson.sequenceTitle)
-                ? `Niveau ${currentModalLevel} · Séq. ${openedLesson.sequenceIndex}${seqTotalCount ? '/' + seqTotalCount : ''} — ${openedLesson.sequenceTitle}`
+                ? `Niveau ${currentModalLevel} · Séq. ${openedLesson.sequenceIndex}${seqTotalCount ? '/' + seqTotalCount : ''} — ${_seqLabel(openedLesson.sequenceTitle)}`
                 : ('Niveau ' + currentModalLevel);
             document.getElementById('modal-title').textContent = titleStr;
             stopMapTimer();
@@ -4804,6 +4804,15 @@ function _bandForNiveauSafe(v) {
  * Les vraies questions SQL ou de base restent en tête ; les emplacements différés sont
  * marqués `_lazyPlaceholder: true` et résolus à la demande par `AiProvider.fetchQuestion()`.
  */
+/**
+ * `Curriculum.getProgramChapters()` renvoie des chapitres `{ id, label }` :
+ * on n'affiche que le libellé (sinon « [object Object] » à l'écran).
+ */
+function _seqLabel(t) {
+    if (t && typeof t === 'object') return String(t.label || t.title || t.id || '');
+    return t == null ? '' : String(t);
+}
+
 function padSubjectSlots(subjectObj, total = 100, niveau = '6eme') {
     if (!subjectObj) return subjectObj;
     const existing = Array.isArray(subjectObj.lessons) ? subjectObj.lessons.slice(0, total) : [];
@@ -4817,9 +4826,12 @@ function padSubjectSlots(subjectObj, total = 100, niveau = '6eme') {
     const lessons = new Array(total);
     for (let i = 0; i < total; i++) {
         const seqIdx = seqCount > 0 ? Math.min(seqCount, Math.floor(i / perSeq) + 1) : 0;
-        const seqTitle = seqCount > 0 ? seqTitles[seqIdx - 1] : '';
+        const seqTitle = seqCount > 0 ? _seqLabel(seqTitles[seqIdx - 1]) : '';
         if (i < existing.length && existing[i]) {
             const item = { ...existing[i] };
+            if (item.sequenceTitle && typeof item.sequenceTitle === 'object') {
+                item.sequenceTitle = _seqLabel(item.sequenceTitle);
+            }
             if (!item.sequenceTitle && seqTitle) {
                 item.sequenceIndex = seqIdx;
                 item.sequenceTitle = seqTitle;
@@ -6517,7 +6529,7 @@ function initDashboard() {
                 ? s.lessons[Math.min(done, s.lessons.length - 1)]
                 : null;
             const seqInfoHtml = (curLesson && curLesson.sequenceTitle)
-                ? `<div class="dash-subject-seq" title="Séquence ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} : ${escapeHtml(curLesson.sequenceTitle)}">Séq. ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} · ${escapeHtml(curLesson.sequenceTitle)}</div>`
+                ? `<div class="dash-subject-seq" title="Séquence ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} : ${escapeHtml(_seqLabel(curLesson.sequenceTitle))}">Séq. ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} · ${escapeHtml(_seqLabel(curLesson.sequenceTitle))}</div>`
                 : '';
 
             return `<div class="dash-subject-card ${s._isSpecialty ? 'is-specialty' : ''}" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)" tabindex="0" role="button" aria-label="${escapeHtml(s.name)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._dashOpenMap(this.dataset.subjectId);}">
@@ -7105,7 +7117,7 @@ function initDashboard() {
             document.body.appendChild(overlay);
         }
         const seqEyebrow = (lesson && lesson.sequenceTitle)
-            ? `Séquence ${lesson.sequenceIndex} · ${lesson.sequenceTitle}`
+            ? `Séquence ${lesson.sequenceIndex} · ${_seqLabel(lesson.sequenceTitle)}`
             : (lesson ? lesson.title : '');
         overlay.dataset.quizKey = quizKey || '';
         const reportBtnHtml = (lesson && lesson.q && (!siteCfg || siteCfg.allowQuestionReporting !== false))
