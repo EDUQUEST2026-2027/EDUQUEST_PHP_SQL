@@ -20,6 +20,13 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [Non publié] — pilotage admin des classes et des élèves
+
+### Ajouté
+- **Attribution des classes** (admin) : sélecteur « Responsable » directement dans la liste (« Aucun » possible, classes sans responsable signalées), carte « Répartition des enseignants » (classes et élèves par enseignant) et transfert de toutes les classes d'un enseignant vers un autre (`api/classes.php` : `set_teacher`, `reassign_all`).
+- **Sous-onglet « 👥 Élèves & classes »** (`js/admin/students-classes-panel.js`) : recherche, filtre « sans classe » / par classe / par niveau, sélection multiple puis déplacer, ajouter ou retirer, avec alignement du niveau/filière (`admin_students`, `admin_students_apply`, transaction + journal d'audit).
+- **Consentement** : un déplacement garde l'origine de l'inscription (code = consentie, e-mail/admin = non consentie, marquée ✉) ; un ajout par l'admin est non consenti.
+
 ## [Non publié] — panneau admin (PR #13)
 
 ### Chapitres des questions

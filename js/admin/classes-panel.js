@@ -7,13 +7,17 @@
      simple & par lot, transfert entre classes, export CSV et passage d'année)
    - Sous-onglet 2 : Supervision globale des Missions & Devoirs (`api/assignments.php`)
    - Sous-onglet 3 : Modération globale des Annonces & Messages (`api/teacher-messages.php`)
+   - Sous-onglet 4 (admin) : Élèves & classes, déplacements manuels (`js/admin/students-classes-panel.js`)
+   - Admin : attribution d'une classe en un clic (colonne Responsable, « Aucun » possible) et
+     carte « Répartition des enseignants » (charge par enseignant, transfert de toutes ses classes)
    ============================================================================= */
 
 (function () {
     'use strict';
 
     const state = {
-        subTab: 'classes', // 'classes' | 'assignments' | 'messages'
+        subTab: 'classes', // 'classes' | 'assignments' | 'messages' | 'students'
+        teachersOpen: false,
         loaded: false,
         loading: false,
         error: '',
@@ -121,6 +125,62 @@
         `;
     }
 
+    /** Colonne « Responsable » : sélecteur direct pour l'admin, simple texte pour un enseignant. */
+    function renderTeacherCell(api, c, admin) {
+        if (!admin || state.teachers.length === 0) {
+            return `${api.esc(c.prof_nom || '—')}${c.prof_email ? `<br><small class="adm-hint">${api.esc(c.prof_email)}</small>` : ''}`;
+        }
+        const pid = Number(c.prof_id) || 0;
+        return `<select class="adm-select" data-cls-setprof="${Number(c.id)}" style="min-width:160px; width:auto;${pid ? '' : ' border-color:rgba(255,183,77,0.7);'}" title="Attribuer la classe à un enseignant">
+            <option value="0"${pid ? '' : ' selected'}>⚠️ Aucun responsable</option>
+            ${state.teachers.map(t => `<option value="${Number(t.id)}"${pid === Number(t.id) ? ' selected' : ''}>${api.esc(t.username)}${t.role === 'admin' ? ' (Admin)' : ''}</option>`).join('')}
+        </select>`;
+    }
+
+    /** Carte admin : charge de chaque enseignant + transfert de toutes ses classes (départ, remplacement). */
+    function renderTeachersCard(api) {
+        if (state.teachers.length === 0) return '';
+        const active = state.items.filter(c => !Number(c.archivee));
+        const orphan = active.filter(c => !Number(c.prof_id));
+        const stats = state.teachers.map(t => {
+            const mine = active.filter(c => Number(c.prof_id) === Number(t.id));
+            return { t, nb: mine.length, eleves: mine.reduce((sum, c) => sum + (Number(c.nb_eleves) || 0), 0) };
+        });
+        const opts = sel => state.teachers.map(t => `<option value="${Number(t.id)}"${sel === Number(t.id) ? ' selected' : ''}>${api.esc(t.username)}${t.role === 'admin' ? ' (Admin)' : ''}</option>`).join('');
+        return `
+            <div class="adm-card" style="margin-top:14px;">
+                <div class="adm-toolbar">
+                    <h3 style="margin:0;">🎓 Répartition des enseignants</h3>
+                    ${orphan.length ? `<span class="adm-note warn" style="margin:0; padding:4px 10px;">⚠️ ${orphan.length} classe(s) active(s) sans responsable</span>` : ''}
+                    <button type="button" class="adm-btn adm-btn-ghost adm-right" data-cls-act="toggle_teachers">${state.teachersOpen ? '▲ Masquer' : '▼ Afficher'}</button>
+                </div>
+                ${state.teachersOpen ? `
+                    <div class="adm-table-wrap" style="margin-top:10px;"><table class="adm-table">
+                        <thead><tr><th>Enseignant</th><th>Classes actives</th><th>Élèves suivis</th><th></th></tr></thead>
+                        <tbody>
+                            ${stats.map(x => `<tr>
+                                <td><b>${api.esc(x.t.username)}</b> <small class="adm-hint">${api.esc(x.t.email)}${x.t.role === 'admin' ? ' · Admin' : ''}</small></td>
+                                <td>${x.nb}</td>
+                                <td>${x.eleves}</td>
+                                <td>${x.nb ? `<button type="button" class="adm-btn adm-btn-ghost" data-cls-filterprof="${Number(x.t.id)}">Voir ses classes</button>` : ''}</td>
+                            </tr>`).join('')}
+                        </tbody>
+                    </table></div>
+                    <div class="adm-toolbar" style="margin-top:10px; padding-top:10px; border-top:1px solid rgba(145,173,255,0.16);">
+                        <strong style="font-size:0.9rem;">🔁 Transférer toutes les classes actives de</strong>
+                        <select class="adm-select" id="admReassignFrom" style="width:auto; min-width:160px;"><option value="0">— enseignant —</option>${opts(0)}</select>
+                        <strong style="font-size:0.9rem;">vers</strong>
+                        <select class="adm-select" id="admReassignTo" style="width:auto; min-width:160px;"><option value="0">— enseignant —</option>${opts(0)}</select>
+                        <label class="adm-hint" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+                            <input type="checkbox" id="admReassignArch"> y compris archivées
+                        </label>
+                        <button type="button" class="adm-btn adm-btn-ok adm-right" data-cls-act="reassign_all">Transférer</button>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }
+
     function renderClassesTab(api) {
         const levels = getLevels();
         const admin = isAdminUser();
@@ -142,6 +202,7 @@
 
         return `
             ${renderClassForm(api)}
+            ${admin ? renderTeachersCard(api) : ''}
 
             <div class="adm-card" style="margin-top:14px;">
                 <div class="adm-toolbar">
@@ -169,7 +230,7 @@
                                 const isArch = Boolean(Number(c.archivee));
                                 return `<tr${isArch ? ' style="opacity:0.7;"' : ''}>
                                     <td><b>${api.esc(c.nom)}</b>${c.annee_scolaire ? ` <small class="adm-hint">(${api.esc(c.annee_scolaire)})</small>` : ''}${c.description ? `<br><small class="adm-hint">${api.esc(c.description)}</small>` : ''}</td>
-                                    <td>${api.esc(c.prof_nom || '—')}${c.prof_email ? `<br><small class="adm-hint">${api.esc(c.prof_email)}</small>` : ''}</td>
+                                    <td>${renderTeacherCell(api, c, admin)}</td>
                                     <td><code style="font-size:0.95rem; color:#ffd166;">${api.esc(c.code_invitation)}</code></td>
                                     <td>${api.esc(c.niveau_defaut || '—')}${c.filiere_defaut ? ' · ' + api.esc(c.filiere_defaut) : ''}${c.matiere_principale ? `<br><small class="adm-hint">${api.esc(c.matiere_principale)}</small>` : ''}</td>
                                     <td><b>${api.esc(c.nb_eleves || 0)}</b></td>
@@ -348,9 +409,16 @@
             return;
         }
 
+        const studentsMod = window.EduAdminStudentsClasses;
+        const canStudents = isAdminUser() && Boolean(studentsMod);
+        if (state.subTab === 'students' && !canStudents) state.subTab = 'classes';
         const bodyHtml = state.subTab === 'assignments'
             ? renderAssignmentsTab(api)
-            : (state.subTab === 'messages' ? renderMessagesTab(api) : renderClassesTab(api));
+            : (state.subTab === 'messages'
+                ? renderMessagesTab(api)
+                : (state.subTab === 'students'
+                    ? studentsMod.render({ api, classes: state.items, levels: getLevels(), rerender: render, reloadClasses: loadList })
+                    : renderClassesTab(api)));
 
         root.innerHTML = `
             <div class="adm-card">
@@ -369,12 +437,14 @@
                     <button type="button" class="adm-btn ${state.subTab === 'classes' ? '' : 'adm-btn-ghost'}" data-cls-subtab="classes">🏫 Classes &amp; Groupes (${state.items.length})</button>
                     <button type="button" class="adm-btn ${state.subTab === 'assignments' ? '' : 'adm-btn-ghost'}" data-cls-subtab="assignments">🎯 Missions &amp; Devoirs</button>
                     <button type="button" class="adm-btn ${state.subTab === 'messages' ? '' : 'adm-btn-ghost'}" data-cls-subtab="messages">💬 Annonces &amp; Messages</button>
+                    ${canStudents ? `<button type="button" class="adm-btn ${state.subTab === 'students' ? '' : 'adm-btn-ghost'}" data-cls-subtab="students">👥 Élèves &amp; classes</button>` : ''}
                 </div>
             </div>
             ${bodyHtml}
         `;
 
         bindEvents(root);
+        if (state.subTab === 'students' && studentsMod) studentsMod.bind(root);
     }
 
     function bindEvents(root) {
@@ -401,6 +471,12 @@
             });
         }
 
+        root.querySelectorAll('[data-cls-setprof]').forEach(sel => sel.addEventListener('change', () => setTeacher(parseInt(sel.getAttribute('data-cls-setprof'), 10), Number(sel.value) || 0)));
+        root.querySelectorAll('[data-cls-filterprof]').forEach(b => b.addEventListener('click', () => {
+            state.filterProfId = Number(b.getAttribute('data-cls-filterprof')) || 0;
+            state.showArchived = false;
+            render();
+        }));
         root.querySelectorAll('[data-cls-open]').forEach(b => b.addEventListener('click', () => openMembers(parseInt(b.getAttribute('data-cls-open'), 10))));
         root.querySelectorAll('[data-cls-edit]').forEach(b => b.addEventListener('click', () => {
             const id = parseInt(b.getAttribute('data-cls-edit'), 10);
@@ -502,6 +578,41 @@
             state.invitations = [];
         }
         render();
+    }
+
+    async function setTeacher(id, profId) {
+        const api = getApi();
+        const cls = state.items.find(c => Number(c.id) === id);
+        const t = state.teachers.find(x => Number(x.id) === profId);
+        if (!profId && !confirm('Laisser « ' + (cls ? cls.nom : '') + ' » sans enseignant responsable ? Seuls les administrateurs pourront la gérer.')) {
+            render();
+            return;
+        }
+        try {
+            await api.post('classes.php', { action: 'set_teacher', id, profId });
+            api.toast('« ' + (cls ? cls.nom : 'Classe') + ' » → ' + (t ? t.username : 'aucun responsable') + ' ✔', 'ok');
+            await loadList();
+        } catch (err) {
+            api.toast((err && err.message) || 'Attribution impossible.', 'err');
+            render();
+        }
+    }
+
+    async function reassignAll() {
+        const api = getApi();
+        const from = Number((document.getElementById('admReassignFrom') || {}).value) || 0;
+        const to = Number((document.getElementById('admReassignTo') || {}).value) || 0;
+        const includeArchived = Boolean((document.getElementById('admReassignArch') || {}).checked);
+        if (!from || !to || from === to) { api.toast('Choisissez deux enseignants différents.', 'err'); return; }
+        const name = id => ((state.teachers.find(t => Number(t.id) === id) || {}).username || '#' + id);
+        if (!confirm(`Transférer toutes les classes${includeArchived ? '' : ' actives'} de ${name(from)} vers ${name(to)} ?`)) return;
+        try {
+            const res = await api.post('classes.php', { action: 'reassign_all', fromProfId: from, toProfId: to, includeArchived });
+            api.toast(`${res.updated || 0} classe(s) transférée(s) à ${name(to)} ✔`, 'ok');
+            await loadList();
+        } catch (err) {
+            api.toast((err && err.message) || 'Transfert impossible.', 'err');
+        }
     }
 
     async function copyJoinLink(code) {
@@ -690,6 +801,16 @@
             await loadList();
             if (state.subTab === 'assignments') await loadAssignments();
             if (state.subTab === 'messages') await loadMessages();
+            if (state.subTab === 'students' && window.EduAdminStudentsClasses) { window.EduAdminStudentsClasses.reload(); render(); }
+            return;
+        }
+        if (act === 'toggle_teachers') {
+            state.teachersOpen = !state.teachersOpen;
+            render();
+            return;
+        }
+        if (act === 'reassign_all') {
+            await reassignAll();
             return;
         }
         if (act === 'open_create') {

@@ -1697,3 +1697,93 @@ test('CSP stricte en observation : en-tête Report-Only sur les pages, rapports 
         await setSiteConfig(admin, { cspReportOnly: true });
     }
 });
+
+test('Admin : attribution des classes, transfert des classes d\'un enseignant, déplacement manuel des élèves avec consentement', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const { client: prof1 } = await login('ci-prof1@example.test');
+    const { client: prof2 } = await login('ci-prof2@example.test');
+
+    const teachers = (await admin.call('classes', { action: 'teachers' })).json.items;
+    const idOf = email => Number(teachers.find(t => t.email === email).id);
+    const p1 = idOf('ci-prof1@example.test');
+    const p2 = idOf('ci-prof2@example.test');
+    const a2 = idOf('ci-admin2@example.test');
+
+    const clsA = (await prof1.call('classes', { action: 'create', nom: `CI attrib A ${uniq}`, niveauDefaut: '5eme' })).json;
+    const clsB = (await prof2.call('classes', { action: 'create', nom: `CI attrib B ${uniq}`, niveauDefaut: '4eme', filiereDefaut: '' })).json;
+    assert.ok(clsA.id > 0 && clsB.id > 0);
+
+    // Réservé à l'admin
+    for (const [action, extra] of [
+        ['set_teacher', { id: clsA.id, profId: p2 }],
+        ['reassign_all', { fromProfId: p1, toProfId: p2 }],
+        ['admin_students', {}],
+        ['admin_students_apply', { op: 'remove', joueurIds: [1] }],
+    ]) {
+        const r = await prof1.call('classes', { action, ...extra });
+        assert.equal(r.status, 403, `${action} doit être refusé à un enseignant : ${r.text.slice(0, 160)}`);
+    }
+
+    // Attribution directe : la classe A passe à prof2 (prof1 perd l'accès), puis sans responsable, puis revient
+    assert.equal((await admin.call('classes', { action: 'set_teacher', id: clsA.id, profId: p2 })).status, 200);
+    assert.equal((await prof2.call('classes', { action: 'members', classeId: clsA.id })).status, 200);
+    assert.equal((await prof1.call('classes', { action: 'members', classeId: clsA.id })).status, 403);
+    assert.equal((await admin.call('classes', { action: 'set_teacher', id: clsA.id, profId: 0 })).status, 200);
+    let list = (await admin.call('classes', { action: 'list', includeArchived: 1 })).json.items;
+    assert.equal(list.find(c => Number(c.id) === clsA.id).prof_id, null, 'classe sans responsable');
+    assert.equal((await admin.call('classes', { action: 'set_teacher', id: clsA.id, profId: 999999999 })).status, 404);
+    assert.equal((await admin.call('classes', { action: 'set_teacher', id: clsA.id, profId: p1 })).status, 200);
+
+    // Transfert de toutes les classes de prof2 vers admin2, puis retour (archivées comprises)
+    const out = await admin.call('classes', { action: 'reassign_all', fromProfId: p2, toProfId: a2, includeArchived: true });
+    assert.equal(out.status, 200, out.text);
+    assert.ok(out.json.updated >= 1);
+    assert.equal((await prof2.call('classes', { action: 'members', classeId: clsB.id })).status, 403);
+    const back = await admin.call('classes', { action: 'reassign_all', fromProfId: a2, toProfId: p2, includeArchived: true });
+    assert.equal(back.json.updated, out.json.updated, 'retour à l\'identique');
+    assert.equal((await admin.call('classes', { action: 'reassign_all', fromProfId: p2, toProfId: p2 })).status, 400);
+
+    // Deux élèves : l'un rejoint A avec le code (consenti), l'autre n'a aucune classe
+    const e1 = `ci-move1-${uniq}@example.test`;
+    const e2 = `ci-move2-${uniq}@example.test`;
+    const c1 = new Client();
+    assert.equal((await c1.call('auth', { action: 'register', email: e1, username: `CiMove1${uniq}`, password: PASSWORD })).status, 200);
+    assert.equal((await new Client().call('auth', { action: 'register', email: e2, username: `CiMove2${uniq}`, password: PASSWORD })).status, 200);
+    assert.equal((await c1.call('classes', { action: 'join', code: clsA.code })).status, 200);
+
+    const none = await admin.call('classes', { action: 'admin_students', filter: 'none', q: `ci-move2-${uniq}` });
+    assert.equal(none.status, 200, none.text);
+    assert.equal(none.json.items.length, 1, 'élève sans classe trouvé');
+    const id2 = Number(none.json.items[0].id);
+    const inA = await admin.call('classes', { action: 'admin_students', filter: 'class', classeId: clsA.id });
+    const s1 = inA.json.items.find(s => s.email === e1);
+    assert.ok(s1 && s1.classes.some(c => c.id === clsA.id && c.parProf === false), 'inscription par code = consentie');
+    const id1 = Number(s1.id);
+
+    // Déplacement A -> B avec alignement du niveau : le consentement suit l'élève
+    const mv = await admin.call('classes', { action: 'admin_students_apply', op: 'move', joueurIds: [id1], toClasseId: clsB.id, fromClasseId: 0, alignLevel: true });
+    assert.equal(mv.status, 200, mv.text);
+    assert.equal(mv.json.processed, 1);
+    const after1 = (await admin.call('classes', { action: 'admin_students', q: e1 })).json.items[0];
+    assert.deepEqual(after1.classes.map(c => [c.id, c.parProf]), [[clsB.id, false]]);
+    assert.equal(after1.niveau, '4eme', 'niveau aligné sur la classe d\'arrivée');
+    assert.equal((await prof2.call('teacher', { action: 'student_reset_temp_password', joueurId: id1 })).status, 200, 'consentement conservé');
+
+    // Ajout manuel par l'admin : inscription non consentie, l'enseignant ne peut pas réinitialiser
+    const add = await admin.call('classes', { action: 'admin_students_apply', op: 'add', joueurIds: [id2], toClasseId: clsB.id });
+    assert.equal(add.json.processed, 1);
+    const after2 = (await admin.call('classes', { action: 'admin_students', q: e2 })).json.items[0];
+    assert.deepEqual(after2.classes.map(c => [c.id, c.parProf]), [[clsB.id, true]]);
+    assert.equal((await prof2.call('teacher', { action: 'student_reset_temp_password', joueurId: id2 })).status, 403);
+    // Déplacé ensuite vers A : reste non consenti
+    await admin.call('classes', { action: 'admin_students_apply', op: 'move', joueurIds: [id2], toClasseId: clsA.id, fromClasseId: clsB.id });
+    const after3 = (await admin.call('classes', { action: 'admin_students', q: e2 })).json.items[0];
+    assert.deepEqual(after3.classes.map(c => [c.id, c.parProf]), [[clsA.id, true]]);
+
+    // Retrait de toutes les classes ; un compte non élève est ignoré
+    const rm = await admin.call('classes', { action: 'admin_students_apply', op: 'remove', joueurIds: [id1, id2, p1], fromClasseId: 0 });
+    assert.equal(rm.json.processed, 2);
+    const left = await admin.call('classes', { action: 'admin_students', filter: 'none', q: `ci-move` });
+    assert.ok([id1, id2].every(id => left.json.items.some(s => Number(s.id) === id)), 'plus aucune classe');
+    assert.equal((await admin.call('classes', { action: 'admin_students_apply', op: 'move', joueurIds: [id1] })).status, 404, 'classe d\'arrivée obligatoire');
+});

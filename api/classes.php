@@ -25,10 +25,11 @@
  *       `{ action: 'delete', id }`
  *       `{ action: 'members', classeId }`
  *       `{ action: 'remove_member', classeId, joueurId }`
- *       `{ action: 'cancel_invitation', classeId, invitationId }`
- *   Ajout par e-mail d'un compte existant (`add_member`, `add_members_batch`) par un enseignant :
- *   INVITATION en attente que l'élève accepte (audit 17/12/2026, V-04 ; réglage admin
- *   `teacherEmailAddRequiresConsent`, activé par défaut). L'admin ajoute directement.
+ *   - Administrateur uniquement :
+ *       `{ action: 'set_teacher', id, profId }`                      (profId 0 = aucun responsable)
+ *       `{ action: 'reassign_all', fromProfId, toProfId, includeArchived? }`
+ *       `{ action: 'admin_students', q?, filter?: 'all'|'none'|'class', classeId?, niveau?, limit?, offset? }`
+ *       `{ action: 'admin_students_apply', op: 'add'|'move'|'remove', joueurIds, toClasseId?, fromClasseId?, alignLevel? }`
  *   Un enseignant n'agit que sur les classes dont il est `prof_id` ; un admin agit sur toutes.
  *
  * @package EduQuest\API
@@ -139,6 +140,16 @@ function eq_assert_can_create_class(array $staff): void
     if ($owned >= $maxClasses) {
         eq_fail("Limite atteinte : {$maxClasses} classe(s) active(s) maximum par enseignant (réglage administrateur). Archivez une classe pour en créer une autre.", 403);
     }
+}
+
+/** Administrateur uniquement (panneau déverrouillé) : pilotage global des classes. */
+function eq_tools_require_admin_staff(): array
+{
+    $staff = eq_require_capability('classes.manage');
+    if (!eq_is_admin($staff)) {
+        eq_fail('Réservé aux administrateurs.', 403);
+    }
+    return $staff;
 }
 
 switch ($action) {
@@ -839,6 +850,213 @@ switch ($action) {
         eq_assert_class_access($staff, $classeId);
         eq_query('DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?', [$classeId, $joueurId]);
         eq_json(['ok' => true]);
+        break;
+    }
+
+    /* ------------------------------------------------------------------
+       PILOTAGE ADMINISTRATEUR : attribution des classes et élèves
+       ------------------------------------------------------------------ */
+
+    case 'set_teacher': {
+        // Attribue une classe à un enseignant (ou à personne avec profId = 0), sans rouvrir tout le formulaire
+        $staff = eq_tools_require_admin_staff();
+        $id = (int)($in['id'] ?? 0);
+        $cls = eq_assert_class_access($staff, $id);
+        $profId = (int)($in['profId'] ?? 0);
+        $profName = '—';
+        if ($profId > 0) {
+            $prof = eq_query("SELECT id, username FROM joueurs WHERE id = ? AND role IN ('enseignant', 'admin') LIMIT 1", [$profId])->fetch();
+            if (!$prof) {
+                eq_fail('Enseignant introuvable.', 404);
+            }
+            $profName = (string)$prof['username'];
+        }
+        eq_query('UPDATE classes_groupes SET prof_id = ?, modifie_le = ? WHERE id = ?', [$profId > 0 ? $profId : null, eq_now(), $id]);
+        eq_log_audit_event((string)$staff['email'], 'class_teacher_set', "Classe « {$cls['nom']} » attribuée à {$profName}", 'classes_groupes:' . $id);
+        eq_json(['ok' => true, 'id' => $id, 'profId' => $profId]);
+        break;
+    }
+
+    case 'reassign_all': {
+        // Départ ou remplacement d'un enseignant : toutes ses classes passent à un autre
+        $staff = eq_tools_require_admin_staff();
+        $from = (int)($in['fromProfId'] ?? 0);
+        $to = (int)($in['toProfId'] ?? 0);
+        if ($from <= 0 || $to <= 0 || $from === $to) {
+            eq_fail('Choisissez deux enseignants différents.', 400);
+        }
+        $names = [];
+        foreach ([$from, $to] as $pid) {
+            $row = eq_query("SELECT username FROM joueurs WHERE id = ? AND role IN ('enseignant', 'admin') LIMIT 1", [$pid])->fetch();
+            if (!$row) {
+                eq_fail('Enseignant introuvable.', 404);
+            }
+            $names[] = (string)$row['username'];
+        }
+        $archCond = (empty($in['includeArchived']) && eq_column_exists('classes_groupes', 'archivee')) ? ' AND archivee = 0' : '';
+        $n = eq_query('UPDATE classes_groupes SET prof_id = ?, modifie_le = ? WHERE prof_id = ?' . $archCond, [$to, eq_now(), $from])->rowCount();
+        eq_log_audit_event((string)$staff['email'], 'class_teacher_reassign', "{$n} classe(s) de {$names[0]} transférée(s) à {$names[1]}", 'classes_groupes');
+        eq_json(['ok' => true, 'updated' => $n]);
+        break;
+    }
+
+    case 'admin_students': {
+        // Élèves avec leurs classes, pour les déplacer à la main (recherche, sans classe, par classe, par niveau)
+        $staff = eq_tools_require_admin_staff();
+        $where = ["j.role = 'eleve'"];
+        $params = [];
+        $q = trim((string)($in['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = '(j.username LIKE ? OR j.email LIKE ?)';
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], eq_str_sub($q, 0, 80)) . '%';
+            $params[] = $like;
+            $params[] = $like;
+        }
+        $niv = trim((string)($in['niveau'] ?? ''));
+        if ($niv !== '' && preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niv)) {
+            $where[] = 'j.niveau = ?';
+            $params[] = $niv;
+        }
+        $filter = (string)($in['filter'] ?? 'all');
+        if ($filter === 'none') {
+            $where[] = 'NOT EXISTS (SELECT 1 FROM classes_membres cm0 WHERE cm0.joueur_id = j.id)';
+        } elseif ($filter === 'class' && (int)($in['classeId'] ?? 0) > 0) {
+            $where[] = 'EXISTS (SELECT 1 FROM classes_membres cm1 WHERE cm1.joueur_id = j.id AND cm1.classe_id = ?)';
+            $params[] = (int)$in['classeId'];
+        }
+        $limit = max(1, min(300, (int)($in['limit'] ?? 150)));
+        $offset = max(0, (int)($in['offset'] ?? 0));
+        $whereSql = implode(' AND ', $where);
+        $total = (int)eq_query("SELECT COUNT(*) FROM joueurs j WHERE {$whereSql}", $params)->fetchColumn();
+        $rows = eq_query(
+            "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.derniere_cnx FROM joueurs j WHERE {$whereSql} ORDER BY j.username ASC LIMIT {$limit} OFFSET {$offset}",
+            $params
+        )->fetchAll();
+        $ids = array_map(static fn($r) => (int)$r['id'], $rows);
+        $byStudent = [];
+        if ($ids) {
+            $place = implode(',', array_fill(0, count($ids), '?'));
+            $flagCol = eq_column_exists('classes_membres', 'ajoute_par_prof') ? 'cm.ajoute_par_prof' : '0';
+            $mem = eq_query(
+                "SELECT cm.joueur_id, cg.id, cg.nom, {$flagCol} AS par_prof FROM classes_membres cm JOIN classes_groupes cg ON cg.id = cm.classe_id WHERE cm.joueur_id IN ({$place}) ORDER BY cg.nom",
+                $ids
+            )->fetchAll();
+            foreach ($mem as $m) {
+                $byStudent[(int)$m['joueur_id']][] = ['id' => (int)$m['id'], 'nom' => (string)$m['nom'], 'parProf' => (int)$m['par_prof'] === 1];
+            }
+        }
+        foreach ($rows as &$r) {
+            $r['classes'] = $byStudent[(int)$r['id']] ?? [];
+        }
+        unset($r);
+        eq_json(['ok' => true, 'items' => $rows, 'total' => $total]);
+        break;
+    }
+
+    case 'admin_students_apply': {
+        // Ajout / déplacement / retrait manuel d'élèves.
+        // CONSENTEMENT : un déplacement garde l'origine de l'inscription (code d'invitation = consentie,
+        // ajout par e-mail ou par l'admin = non consentie) ; un nouvel ajout par l'admin est non consenti
+        // (l'enseignant ne peut pas réinitialiser le mot de passe de cet élève, l'admin le peut).
+        $staff = eq_tools_require_admin_staff();
+        $op = (string)($in['op'] ?? '');
+        if (!in_array($op, ['add', 'move', 'remove'], true)) {
+            eq_fail('Opération invalide.', 400);
+        }
+        $ids = [];
+        foreach ((array)($in['joueurIds'] ?? []) as $raw) {
+            $i = (int)$raw;
+            if ($i > 0) {
+                $ids[$i] = $i;
+            }
+        }
+        $ids = array_slice(array_values($ids), 0, 300);
+        if (!$ids) {
+            eq_fail('Aucun élève sélectionné.', 400);
+        }
+        $toId = (int)($in['toClasseId'] ?? 0);
+        $fromId = (int)($in['fromClasseId'] ?? 0); // 0 = toutes ses classes (déplacer / retirer)
+        $toCls = null;
+        if ($op !== 'remove') {
+            $toCls = eq_assert_class_access($staff, $toId);
+        }
+        if ($fromId > 0) {
+            eq_assert_class_access($staff, $fromId);
+        }
+        $hasFlag = eq_column_exists('classes_membres', 'ajoute_par_prof');
+        $now = eq_now();
+        $done = 0;
+        $pdo = eq_pdo();
+        $pdo->beginTransaction();
+        try {
+            foreach ($ids as $sid) {
+                $isEleve = eq_query("SELECT 1 FROM joueurs WHERE id = ? AND role = 'eleve' LIMIT 1", [$sid])->fetchColumn();
+                if ($isEleve === false) {
+                    continue;
+                }
+                if ($op === 'add') {
+                    $already = eq_query('SELECT 1 FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1', [$toId, $sid])->fetchColumn();
+                    if ($already === false) {
+                        eq_class_member_add($toId, $sid, true, $now);
+                        $done++;
+                    }
+                    continue;
+                }
+                $srcSql = 'SELECT classe_id' . ($hasFlag ? ', ajoute_par_prof' : ', 0 AS ajoute_par_prof') . ' FROM classes_membres WHERE joueur_id = ?';
+                $srcParams = [$sid];
+                if ($fromId > 0) {
+                    $srcSql .= ' AND classe_id = ?';
+                    $srcParams[] = $fromId;
+                }
+                $sources = eq_query($srcSql, $srcParams)->fetchAll();
+                if ($op === 'remove') {
+                    foreach ($sources as $src) {
+                        eq_query('DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?', [(int)$src['classe_id'], $sid]);
+                    }
+                    $done += $sources ? 1 : 0;
+                    continue;
+                }
+                // move : l'inscription d'arrivée n'est « consentie » que si toutes celles de départ l'étaient
+                $consented = (bool)$sources;
+                foreach ($sources as $src) {
+                    if ((int)$src['ajoute_par_prof'] === 1) {
+                        $consented = false;
+                    }
+                }
+                $already = eq_query('SELECT 1 FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1', [$toId, $sid])->fetchColumn();
+                if ($already === false) {
+                    eq_class_member_add($toId, $sid, !$consented, $now);
+                }
+                foreach ($sources as $src) {
+                    if ((int)$src['classe_id'] !== $toId) {
+                        eq_query('DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?', [(int)$src['classe_id'], $sid]);
+                    }
+                }
+                $done++;
+            }
+            if ($op !== 'remove' && !empty($in['alignLevel']) && $toCls && !empty($toCls['niveau_defaut'])) {
+                foreach ($ids as $sid) {
+                    eq_query("UPDATE joueurs SET niveau = ? WHERE id = ? AND role = 'eleve'", [(string)$toCls['niveau_defaut'], $sid]);
+                    eq_upsert('parametres', ['joueur_id' => $sid, 'cle' => 'niveau_actuel', 'valeur' => (string)$toCls['niveau_defaut'], 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
+                    if (!empty($toCls['filiere_defaut'])) {
+                        eq_query("UPDATE joueurs SET filiere = ? WHERE id = ? AND role = 'eleve'", [(string)$toCls['filiere_defaut'], $sid]);
+                        eq_upsert('parametres', ['joueur_id' => $sid, 'cle' => 'filiere_actuelle', 'valeur' => (string)$toCls['filiere_defaut'], 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        $label = ['add' => 'Ajout', 'move' => 'Déplacement', 'remove' => 'Retrait'][$op];
+        eq_log_audit_event(
+            (string)$staff['email'],
+            'class_students_' . $op,
+            "{$label} de {$done} élève(s)" . ($toCls ? ' vers « ' . $toCls['nom'] . ' »' : '') . ($fromId > 0 ? " (depuis la classe #{$fromId})" : ''),
+            'classes_groupes:' . ($toId ?: $fromId)
+        );
+        eq_json(['ok' => true, 'processed' => $done]);
         break;
     }
 

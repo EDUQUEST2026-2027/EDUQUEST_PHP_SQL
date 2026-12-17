@@ -66,3 +66,19 @@ test('Création de compte par l\'enseignant : e-mail facultatif, identifiant gé
     assert.match(teacher, /'generatedLogin' => \$generatedLogin/);
     assert.doesNotMatch(read('js/prof/class-detail-view.js'), /if \(!username \|\| !email\) return;/);
 });
+
+test('Pilotage admin des classes : actions réservées à l\'admin, consentement conservé lors d\'un déplacement', () => {
+    const classes = read('api/classes.php');
+    for (const action of ['set_teacher', 'reassign_all', 'admin_students', 'admin_students_apply']) {
+        const block = classes.slice(classes.indexOf(`case '${action}'`));
+        assert.match(block.slice(0, 700), /eq_tools_require_admin_staff\(\)/, `${action} doit être réservé à l'admin`);
+    }
+    const apply = classes.slice(classes.indexOf("case 'admin_students_apply'"));
+    assert.match(apply, /eq_class_member_add\(\$toId, \$sid, true, \$now\)/, 'ajout par l\'admin = inscription non consentie');
+    assert.match(apply, /eq_class_member_add\(\$toId, \$sid, !\$consented, \$now\)/, 'déplacement = origine conservée');
+    assert.match(apply, /beginTransaction/);
+    assert.match(read('admin.php'), /js\/admin\/students-classes-panel\.js/);
+    const panel = read('js/admin/classes-panel.js');
+    assert.match(panel, /data-cls-setprof/);
+    assert.match(panel, /action: 'reassign_all'/);
+});
