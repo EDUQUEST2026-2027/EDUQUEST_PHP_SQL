@@ -204,6 +204,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
                 <div id="modal-quiz-body" class="dash-quiz-body"></div>
                 <div id="modal-quiz-feedback"></div>
                 <div id="modal-quiz-actions" class="dash-modal-actions"></div>
+                <div id="modal-quiz-report-slot"></div>
             </div>
 
             <!-- ============================================================

@@ -4906,6 +4906,10 @@ body.no-animations *::after {
     transition: opacity 0.35s ease;
 }
 
+.map-expel-overlay[hidden] {
+    display: none;
+}
+
 .map-expel-overlay.visible {
     opacity: 1;
     pointer-events: auto;

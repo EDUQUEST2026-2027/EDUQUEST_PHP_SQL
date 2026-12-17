@@ -136,7 +136,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
                 <tr><th style="width:190px;">Éditeur du site</th>
                     <td id="legalEditeur">L'équipe EDUQUEST</td></tr>
                 <tr><th>Contact</th>
-                    <td id="legalContact">À compléter par l'éditeur (panneau d'administration → onglet « Crédits »)</td></tr>
+                    <td id="legalContact"><a href="mailto:contact@eduquest.alwaysdata.net">contact@eduquest.alwaysdata.net</a></td></tr>
                 <tr><th>Site web de l'éditeur</th>
                     <td id="legalSite">—</td></tr>
                 <tr><th>Dépôt GitHub du projet</th>

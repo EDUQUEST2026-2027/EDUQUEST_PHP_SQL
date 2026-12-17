@@ -4048,6 +4048,7 @@ function initMap() {
         const body       = document.getElementById('modal-quiz-body');
         const feedbackEl = document.getElementById('modal-quiz-feedback');
         const actionsEl  = document.getElementById('modal-quiz-actions');
+        const reportEl   = document.getElementById('modal-quiz-report-slot');
 
         const chronoEnabled = (typeof QuizTimer !== 'undefined') ? QuizTimer.isEnabled() : (getOption('modeChrono') === 'true');
         const chronoDuration = (typeof QuizTimer !== 'undefined') ? QuizTimer.getConfiguredDuration() : 45;
@@ -4064,6 +4065,7 @@ function initMap() {
             questionEl.textContent = 'Génération de la question…';
             body.innerHTML = `<div class="dash-feedback">${eqIcon('hourglass', 15, 'gold')} Préparation d'une question adaptée pour le niveau ${currentModalLevel}…</div>`;
             feedbackEl.innerHTML = '';
+            if (reportEl) reportEl.innerHTML = '';
             actionsEl.innerHTML = `<button type="button" class="dash-btn-ghost" id="modal-quiz-cancel">Annuler</button>`;
             document.getElementById('modal-quiz-cancel').addEventListener('click', () => {
                 stopMapTimer();
@@ -4132,6 +4134,7 @@ function initMap() {
                     </div>` : '';
             }
             feedbackEl.innerHTML = '';
+            if (reportEl) reportEl.innerHTML = '';
             actionsEl.innerHTML = `<button type="button" class="dash-btn-ghost" id="modal-quiz-cancel">Annuler</button>`;
             document.getElementById('modal-quiz-cancel').addEventListener('click', () => {
                 stopMapTimer();
@@ -4209,6 +4212,51 @@ function initMap() {
                     await loadQuestionForAttempt(currentAttempt, currentModalLevel, { excludeProviderId: prevProviderId, excludePersonaId: prevPersonaId });
                 });
             }
+        }
+
+        if (reportEl) {
+            const allowReport = getSiteConfigSafe().allowQuestionReporting !== false;
+            if (lesson && lesson.q && allowReport && !checking) {
+                reportEl.innerHTML = `<button type="button" class="dash-quiz-report-btn" id="modal-quiz-report-btn" title="Signaler une erreur sur cette question">🚩 Signaler un problème</button>`;
+                const reportBtn = document.getElementById('modal-quiz-report-btn');
+                if (reportBtn) reportBtn.addEventListener('click', _mapReportQuestion);
+            } else {
+                reportEl.innerHTML = '';
+            }
+        }
+    }
+
+    async function _mapReportQuestion() {
+        if (!currentAttempt || !currentAttempt.lesson) return;
+        if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
+            showNotification('Le signalement nécessite une connexion au serveur SQL.', 'error');
+            return;
+        }
+        const motifChoice = prompt(
+            'Quel problème as-tu repéré ?\n1 = Erreur de réponse\n2 = Faute d\'orthographe\n3 = Hors programme\n4 = Bug d\'affichage\n(Saisis un chiffre 1 à 4 ou décris directement)',
+            '1'
+        );
+        if (motifChoice === null) return;
+        const motifMap = { '1': 'erreur_reponse', '2': 'faute', '3': 'hors_programme', '4': 'bug_affichage' };
+        const trimmed = String(motifChoice).trim();
+        const motif = motifMap[trimmed] || 'autre';
+        const commentaire = motifMap[trimmed]
+            ? (prompt('Précision facultative (tu peux laisser vide) :', '') || '')
+            : trimmed;
+        try {
+            const lesson = currentAttempt.lesson;
+            await window.EduSync.postApi('quiz.php', {
+                action: 'report_question',
+                questionId: (lesson && lesson.bankId) || currentAttempt.bankId || (Number.isInteger(currentAttempt.questionId) ? currentAttempt.questionId : null),
+                matiereId: effectiveSubjectId || '',
+                niveau: niveauActuel || '',
+                questionText: String(lesson.q || '').slice(0, 300),
+                motif,
+                commentaire: String(commentaire || '').slice(0, 600),
+            });
+            showNotification('Merci ! Ton signalement a été transmis aux enseignants.');
+        } catch (err) {
+            showNotification((err && err.message) || 'Impossible d\'envoyer le signalement.', 'error');
         }
     }
 
@@ -5878,6 +5926,18 @@ function initDashboard() {
             ? '<b>EDU</b><span>QUEST</span>'
             : `<b>${escapeHtml(brandTitle)}</b>`;
 
+        const canJoinClassDash = Boolean(
+            user &&
+            siteCfg.allowClassJoin !== false &&
+            window.EduSync &&
+            typeof window.EduSync.postApi === 'function' &&
+            window.EDUQUEST_SERVER &&
+            window.EDUQUEST_SERVER.dbMode === 'sql'
+        );
+        const joinClassBtnHtml = canJoinClassDash
+            ? `<button type="button" class="dash-hud-bilan-btn" id="dashJoinClassBtn" onclick="window._dashJoinClassByCode()" title="Rejoindre une classe avec le code donné par ton enseignant">${eqIcon('school', 13, 'gold')} Code classe</button>`
+            : '';
+
         return `<header class="dash-header">
             <div class="dash-header-left">
                 <div class="dash-brand" title="${escapeHtml(brandTitle)}">${brandHtml}</div>
@@ -5886,6 +5946,7 @@ function initDashboard() {
                         ${optionsHtml}
                     </select>
                     ${lockGradeByAdmin ? filiereSelectHtml.replace('<select ', '<select disabled title="Changement de filière verrouillé par votre établissement" ') : filiereSelectHtml}
+                    ${joinClassBtnHtml}
                 </div>
             </div>
             ${greeting}
@@ -6518,7 +6579,7 @@ function initDashboard() {
             const islandSrc = getSubjectIslandSrc(s);
             const iconHtml = islandSrc
                 ? `<div class="dash-subject-island-wrap">
-                     <img src="${escapeHtml(islandSrc)}" alt="${escapeHtml(s.name)}" class="dash-subject-island" loading="lazy" decoding="async">
+                     <img src="${escapeHtml(islandSrc)}" alt="${escapeHtml(s.name)}" class="dash-subject-island" width="120" height="120" loading="lazy" decoding="async">
                    </div>`
                 : `<div class="dash-subject-icon">${eqEmoji(s.icon || 'book', 24, 'gold')}</div>`;
             const specBadge = s._isSpecialty
@@ -7423,6 +7484,40 @@ function initDashboard() {
         });
         render();
         await loadDashQuestion(state.quiz);
+    };
+
+    window._dashJoinClassByCode = async function () {
+        if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
+            showNotification('Fonction disponible uniquement en mode connecté SQL.', 'error');
+            return;
+        }
+        const raw = prompt('Saisis le code de classe à 8 caractères donné par ton enseignant (ex. CIEL-4829) :', '');
+        if (raw === null) return;
+        const code = String(raw).trim().toUpperCase();
+        if (!code) {
+            showNotification('Saisis le code donné par ton enseignant.', 'error');
+            return;
+        }
+        try {
+            const res = await window.EduSync.postApi('classes.php', { action: 'join', code });
+            if (res && res.classe) {
+                if (res.classe.niveau && typeof DB !== 'undefined' && typeof DB.setNiveau === 'function') {
+                    DB.setNiveau(res.classe.niveau);
+                }
+                if (res.classe.filiere && typeof DB !== 'undefined' && typeof DB.setFiliere === 'function') {
+                    const niv = (res.classe.niveau || (DB.getNiveau && DB.getNiveau()) || '2nde');
+                    const normFil = (typeof AdminStore !== 'undefined' && typeof AdminStore.normalizeFiliereId === 'function')
+                        ? AdminStore.normalizeFiliereId(res.classe.filiere, niv)
+                        : res.classe.filiere;
+                    DB.setFiliere(normFil);
+                }
+            }
+            showNotification('Classe rejointe : ' + ((res && res.classe && res.classe.nom) || code) + ' !');
+            window.dispatchEvent(new CustomEvent('eduquest:class-joined', { detail: (res && res.classe) || null }));
+            if (typeof render === 'function') render();
+        } catch (err) {
+            showNotification((err && err.message) || 'Code de classe invalide.', 'error');
+        }
     };
 
     window._dashReportQuestion = async function () {
