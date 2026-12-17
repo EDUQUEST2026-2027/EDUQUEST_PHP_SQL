@@ -1,0 +1,109 @@
+name: Tests (CI)
+
+# Vérifie chaque pull request et chaque branche de travail AVANT la production :
+#   1. Syntaxe PHP / JS / JSON (npm run check)
+#   2. Tests unitaires JS (npm test)
+#   3. Tests d'intégration : vraie base MariaDB, migration sql/schema.sql à vide,
+#      serveur PHP réel et appels de toutes les API (tests/integration/)
+# Aussi appelé par deploy.yml (workflow_call) : un échec bloque le déploiement.
+
+on:
+  pull_request:
+  push:
+    branches-ignore:
+      - main
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: eduquest_ci
+          MARIADB_USER: eduquest_ci
+          MARIADB_PASSWORD: ci-only-password
+          MARIADB_ROOT_PASSWORD: ci-only-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      EDUQUEST_DB_HOST: 127.0.0.1
+      EDUQUEST_DB_PORT: 3306
+      EDUQUEST_DB_NAME: eduquest_ci
+      EDUQUEST_DB_USER: eduquest_ci
+      EDUQUEST_DB_PASS: ci-only-password
+      EQ_BASE_URL: http://127.0.0.1:8099
+      EQ_TEST_PASSWORD: CiOnly-Passw0rd-2026!
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          extensions: pdo_mysql, mbstring, intl, curl, sodium
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntaxe PHP, JS et JSON
+        run: npm run check
+
+      - name: Tests unitaires JS
+        run: npm test
+
+      - name: Migration SQL sur base vide (doit réussir)
+        run: php outils/migrate.php
+
+      - name: Migration rejouée (doit rester idempotente)
+        run: php outils/migrate.php
+
+      - name: Diagnostic de liaison à la base
+        run: php outils/diagnostic.php
+
+      - name: Comptes de test
+        run: php tests/integration/seed-accounts.php "$EQ_TEST_PASSWORD"
+
+      - name: Démarrer le serveur PHP
+        run: |
+          php -d display_errors=0 -d log_errors=1 -d error_log="$RUNNER_TEMP/php-errors.log" \
+            -S 127.0.0.1:8099 outils/dev-router.php > "$RUNNER_TEMP/php-server.log" 2>&1 &
+          for i in $(seq 1 20); do
+            curl -sf "$EQ_BASE_URL/api/session.php" > /dev/null && exit 0
+            sleep 0.5
+          done
+          echo "::error::Le serveur PHP n'a pas démarré"
+          cat "$RUNNER_TEMP/php-server.log"
+          exit 1
+
+      - name: Tests d'intégration des API
+        run: node --test tests/integration/
+
+      - name: Aucune erreur PHP pendant les tests
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/php-errors.log" ]; then
+            echo "::error::Erreurs PHP relevées pendant les tests :"
+            cat "$RUNNER_TEMP/php-errors.log"
+            exit 1
+          fi
+          echo "Aucune erreur PHP."
