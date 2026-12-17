@@ -107,7 +107,6 @@ body {
     /* Rajdhani comme police principale, avec fallbacks système */
 
     overflow-x: clip;   /* Empêche tout scroll horizontal sans casser position: sticky */
-    overflow-y: auto;   /* Scroll vertical autorisé si le contenu dépasse */
     background: var(--c-night); /* Couleur de fond de secours si le CSS .background rate */
     min-height: 100vh;  /* Assure que le body occupe au moins tout l'écran */
     min-height: 100dvh; /* Gère dynamiquement les barres d'adresse mobiles iOS/Android */
@@ -688,6 +687,25 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     background: rgba(7, 11, 26, 0.35);
 }
 .legal-links a:hover { color: #e6cf8a; background: rgba(200, 168, 75, 0.25); }
+
+/* Dashboard (tous formats) : footer & liens légaux dans le flux sous le bouton RETOUR AU MENU */
+body:has(#dashboardPage) #dashboardPage {
+    padding-bottom: 32px;
+}
+body:has(#dashboardPage) .footer,
+body:has(#dashboardPage) .legal-links {
+    position: static;
+    transform: none;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    display: block;
+    margin: 6px auto 10px;
+    text-align: center;
+}
+body:has(#dashboardPage) > footer {
+    padding: 4px 16px 28px;
+}
 
 /* --------------------------------------------------------------------------
    6a. RESPONSIVE TABLETTE PARTAGÉ (681px → 1280px)
