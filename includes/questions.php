@@ -196,6 +196,34 @@ function eq_bank_json($raw): ?array
 }
 
 /**
+ * Énoncé SQL d'une question à trous / à choix.
+ *
+ * Le texte à trous seul (« Résultat exact : ___. ») perdait la consigne du générateur
+ * (« Simplifie √45… ») : 9 questions vides étaient arrivées ainsi en production. Quand le
+ * texte à trous n'a presque pas de contexte et ne reprend pas la consigne, on garde les deux.
+ *
+ * @param string $q   Consigne (`q`) de la leçon
+ * @param string $twb Texte à trous (`textWithBlanks`)
+ * @return string Énoncé à enregistrer
+ */
+function eq_bank_blank_enonce(string $q, string $twb): string
+{
+    $q = trim($q);
+    $twb = trim($twb);
+    if ($twb === '') {
+        return $q;
+    }
+    if ($q === '' || mb_stripos($twb, $q) !== false) {
+        return $twb;
+    }
+    $context = trim((string)preg_replace('/_{2,}|[\s.:;,!?…-]+/u', ' ', $twb));
+    if (mb_strlen($context) < 40) {
+        return $q . ' — ' . $twb;
+    }
+    return $twb;
+}
+
+/**
  * Calcule l'empreinte SHA-1 anti-doublon d'une question (`matiere|level|enonce_normalise`).
  *
  * @param string $matiere Identifiant de matière
@@ -533,7 +561,7 @@ function eq_bank_lesson_to_row(array $lesson, array $meta = []): ?array
         if (!$blanks) {
             return null;
         }
-        $enonce = eq_str_sub(trim((string)($sanitized['textWithBlanks'] ?? $enonce)), 0, 4000);
+        $enonce = eq_str_sub(eq_bank_blank_enonce($enonce, (string)($sanitized['textWithBlanks'] ?? '')), 0, 4000);
         $bonneReponseSql = json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $distractors = is_array($sanitized['distractors'] ?? null) ? array_values($sanitized['distractors']) : [];
         $optionsSql = $distractors ? json_encode($distractors, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
@@ -543,7 +571,7 @@ function eq_bank_lesson_to_row(array $lesson, array $meta = []): ?array
         if (!$choices || count($choices) !== count($blanks)) {
             return null;
         }
-        $enonce = eq_str_sub(trim((string)($sanitized['textWithBlanks'] ?? $enonce)), 0, 4000);
+        $enonce = eq_str_sub(eq_bank_blank_enonce($enonce, (string)($sanitized['textWithBlanks'] ?? '')), 0, 4000);
         $optionsSql = json_encode($choices, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $bonneReponseSql = json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     } elseif ($type === 'drag_and_drop') {

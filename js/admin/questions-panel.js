@@ -601,6 +601,8 @@
 
             ${renderEditor()}
 
+            ${window.EduAdminChaptersRecalc ? window.EduAdminChaptersRecalc.renderCard() : ''}
+
             <!-- Liste filtrable & CRUD -->
             <div class="adm-card">
                 <div class="adm-toolbar">
@@ -755,6 +757,7 @@
     }
 
     function bindEvents(root) {
+        if (window.EduAdminChaptersRecalc) window.EduAdminChaptersRecalc.bind();
         root.querySelectorAll('[data-q-act]').forEach(btn => {
             btn.addEventListener('click', () => handleAction(btn.getAttribute('data-q-act')));
         });

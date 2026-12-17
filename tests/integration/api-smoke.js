@@ -450,3 +450,38 @@ test('Matières alignées sur le programme officiel (SQL)', { skip }, async () =
     const techno = subjects.find(s => s.id === 'techno');
     assert.ok(techno && !techno.allowedNiveaux.includes('6eme'), 'Technologie retirée de la 6e');
 });
+
+test('Recalcul des chapitres : lecture, application avec sauvegarde, restauration', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const old = 'Arithmétique et nombres premiers · 3/12';
+    const created = await admin.call('questions', { action: 'create', question: {
+        matiere: 'maths', level: '3eme', type: 'qcm', chapitre: old,
+        q: `Résous l'équation 3x + 6 = 15 (${uniq}). Que vaut x ?`, opts: ['3', '5', '7'], correct: 0,
+    } });
+    assert.equal(created.status, 200, created.text.slice(0, 200));
+    const id = created.json.id;
+
+    const src = await admin.call('questions', { action: 'recalc_chapters_source', source: 'manual', matiere: 'maths', afterId: id - 1, limit: 5 });
+    assert.equal(src.status, 200, src.text.slice(0, 200));
+    const row = src.json.items.find(r => r.id === id);
+    assert.ok(row, 'la question créée doit être lue');
+    assert.equal(row.chapitre, old);
+
+    const applied = await admin.call('questions', { action: 'recalc_chapters_apply', changes: [{ id, chapitre: 'Développement, factorisation et équations' }] });
+    assert.equal(applied.status, 200, applied.text.slice(0, 200));
+    assert.equal(applied.json.updated, 1);
+    assert.match(applied.json.backup, /^chapitres-\d{8}-\d{6}-[0-9a-f]{6}\.json$/);
+
+    const after = await admin.call('questions', { action: 'recalc_chapters_source', source: 'manual', afterId: id - 1, limit: 1 });
+    assert.equal(after.json.items[0].chapitre, 'Développement, factorisation et équations');
+
+    const restored = await admin.call('questions', { action: 'recalc_chapters_restore', backup: applied.json.backup });
+    assert.equal(restored.json.restored, 1);
+    const back = await admin.call('questions', { action: 'recalc_chapters_source', source: 'manual', afterId: id - 1, limit: 1 });
+    assert.equal(back.json.items[0].chapitre, old);
+
+    // Un enseignant n'a pas accès au recalcul ; un nom de sauvegarde forgé est refusé
+    const { client: prof } = await login('ci-prof1@example.test');
+    assert.equal((await prof.call('questions', { action: 'recalc_chapters_apply', changes: [{ id, chapitre: 'x' }] })).status, 403);
+    assert.equal((await admin.call('questions', { action: 'recalc_chapters_restore', backup: '../../includes/config.local.json' })).status, 400);
+});
