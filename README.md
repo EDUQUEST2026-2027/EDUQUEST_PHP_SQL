@@ -2,7 +2,7 @@
 
 Application web française open source d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa **classe** (`6e → Terminale`, `BTS 1 & 2`) et, dès le lycée, sa **filière** parmi **19 voies officielles filtrées par niveau** (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), explore **47 îles du savoir** conformes aux programmes officiels (dont **Allemand** de la 6e au BTS 2), répond à **6 formats de quiz interactifs**, suit sa **synthèse de niveau & compétences (radar à 5 piliers)**, accomplit des missions quotidiennes, gagne de l'XP, des pièces et **79 succès**, et personnalise son avatar dans une boutique de **98 articles** (100 % icônes & illustrations **SVG** sur thème unifié *Astral & Or*).
 
-**Version 3.3.0 : matières alignées sur les programmes officiels 2026 (SNT, Enseignement scientifique, EPS, LCA ; Technologie retirée de la 6e), droits et limites de l'Espace Enseignant réglables depuis l'admin, sauvegarde SQL automatique avant chaque déploiement.** **Version 3.2.0 : nouvel Espace Enseignant (`prof.php`) avec gestion des classes, suivi individuel, missions & devoirs et annonces, en plus de l'architecture SQL-First (MySQL/MariaDB prioritaire, JS en mode secours uniquement), sessions persistantes 30 jours sans table dédiée (`EDUQUESTSID` + cookie HMAC `EDUQUEST_REM`) + verrouillage isolé du panneau admin, RBAC Enseignant, classes réelles, suivi pédagogique, événements planifiés, IA 100 % n8n et pilotage intégral depuis le panneau admin.** Les comptes, classes, missions et messages enseignants, signalements, événements, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), progression, quêtes, inventaire et médias sont stockés dans **MySQL / MariaDB** (**29 tables, 0 vue**, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
+**Version 3.3.0 : matières alignées sur les programmes officiels 2026 (SNT, Enseignement scientifique, EPS, LCA ; Technologie retirée de la 6e), droits et limites de l'Espace Enseignant réglables depuis l'admin, sauvegarde SQL automatique avant chaque déploiement, 2FA admin (TOTP), contrôle qualité & chapitres des questions, durcissements sécurité & RGPD (invitations de classe, sessions révocables, export/suppression de compte, CSP en observation).** **Version 3.2.0 : nouvel Espace Enseignant (`prof.php`) avec gestion des classes, suivi individuel, missions & devoirs et annonces, en plus de l'architecture SQL-First (MySQL/MariaDB prioritaire, JS en mode secours uniquement), sessions persistantes 30 jours (`EDUQUESTSID` + `sessions_appareils` / cookie `EDUQUEST_REM`) + verrouillage isolé du panneau admin, RBAC Enseignant, classes réelles, suivi pédagogique, événements planifiés, IA 100 % n8n et pilotage intégral depuis le panneau admin.** Les comptes, classes, invitations, missions et messages enseignants, signalements, événements, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), rapports CSP (`csp_rapports`), progression, quêtes, inventaire et médias sont stockés dans **MySQL / MariaDB** (**32 tables, 0 vue**, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
 
 ---
 
@@ -12,13 +12,13 @@ Application web française open source d'apprentissage et de révision sous form
 |---|---|
 | [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) | **Guide de reprise externe & mise en production** : prérequis serveur, déploiement AlwaysData/manuel, checklist pré-prod, optimisation disque/musiques et carte de maintenance |
 | [docs/ESPACE_ENSEIGNANT.md](docs/ESPACE_ENSEIGNANT.md) | **Espace Enseignant** (`prof.php`) : accès et rôles, classes, fiche élève, coups de pouce, missions, messages, API, 6 tables et cloisonnement |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.2, modules UMD, modules admin et enseignant, flux de quiz |
-| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP ≥ 8.1, schéma SQL (29 tables, 0 vue dans `sql/schema.sql`), 16 routes API, contrat n8n, AlwaysData & XAMPP |
-| [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, sessions persistantes vs verrou admin, RBAC, `logs_connexion`, proxy n8n anti-SSRF, CSRF, CSP/HSTS & PIN |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture SQL-First + mode secours JS, arborescence v3.3, modules UMD, modules admin et enseignant, flux de quiz |
+| [docs/BACKEND_PHP_MYSQL.md](docs/BACKEND_PHP_MYSQL.md) | Serveur PHP ≥ 8.1, schéma SQL (32 tables, 0 vue dans `sql/schema.sql`), 18 routes API, contrat n8n, AlwaysData & XAMPP |
+| [docs/SECURITE.md](docs/SECURITE.md) | Modèle de menace, sessions révocables vs verrou admin, 2FA TOTP, RBAC, RGPD, `logs_connexion`, proxy n8n anti-SSRF, CSRF, CSP/HSTS & PIN |
 | [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Priorité SQL sur `localStorage`, reprise silencieuse 419, protection push-safe (`modifie_par_admin`/`supprime`) & `AdminStore` |
 | [docs/ANALYSE_TECHNIQUE.md](docs/ANALYSE_TECHNIQUE.md) | Analyse technique complète du dépôt : métriques, algorithmes (SkillsSummary, AdaptiveEngine, QuestionBank), responsive & QA |
 | [docs/GUIDE_CONTRIBUTION.md](docs/GUIDE_CONTRIBUTION.md) | Installation locale (VS Code + XAMPP), tests, ajout de questions/matières, standards PHPDoc/JSDoc, règle du numéro de version |
-| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.2.0` |
+| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.3.0` |
 
 ---
 
@@ -46,7 +46,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 
 ---
 
-## ✨ Fonctionnalités clés (`v3.2.0`)
+## ✨ Fonctionnalités clés (`v3.3.0`)
 
 - **🎓 Espace Enseignant (`prof.php`) — nouveau en v3.2.0 :**
   - Classes avec code d'invitation, lien direct et **QR Code SVG local** à projeter ; ajout, création, transfert et retrait d'élèves ; archivage et duplication.
@@ -60,8 +60,8 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 - **🤖 Connecteur IA 100 % n8n & Auto-persistance SQL (`includes/n8n-client.php`, `api/ai.php`, `api/questions.php`) :**
   - Webhook POST JSON vers **n8n** sécurisé par en-tête secret configurable (`X-N8N-Token` par défaut) et protection anti-SSRF côté serveur (OpenAI-compatible & Gemini également supportés).
   - Auto-enregistrement des questions générées (en quiz live ou par lots de 1 à 20 en admin) dans `questions_bank` avec déduplication SHA-1 (`question_hash`) + mode optionnel **100 % SQL** (`sqlOnlyQuestions`).
-- **🛡️ Console Admin Modulaire (16 rubriques groupées, 8 modules `js/admin/*.js`) & RBAC (`admin` / `enseignant`) :**
-  - Navigation latérale par domaines avec recherche instantanée, page d'accueil récapitulative, aperçu Vue Élève, **Suivi & Stats** (`api/analytics.php`), **Classes & Profs** (supervision de toutes les classes, réaffectation des enseignants, missions et annonces, `api/classes.php`), **Événements planifiés**, **Banque SQL & n8n** (CRUD, import/export CSV/JSON, file de signalements élèves), **Logs & Sécurité**, **Système & SQL** (santé 29 tables, corbeille/restauration, snapshot JSON), **éditeur complet de progression & suivi des comptes** (hors données personnelles) et pilotage de tous les paramètres de jeu, d'économie, de sessions et de sécurité.
+- **🛡️ Console Admin Modulaire (14 modules `js/admin/*.js`) & RBAC (`admin` / `enseignant`) :**
+  - Navigation latérale par domaines avec recherche instantanée, page d'accueil récapitulative, aperçu Vue Élève, **Suivi & Stats** (`api/analytics.php`), **Classes & Profs** (supervision de toutes les classes, réaffectation des enseignants, missions et annonces, `api/classes.php`), **Événements planifiés**, **Banque SQL & n8n** (CRUD, import/export CSV/JSON, recalcul des chapitres, contrôle qualité, file de signalements élèves), **Logs & Sécurité** (CSP en observation, rétention RGPD, 2FA TOTP), **Système & SQL** (santé 32 tables, sauvegardes SQL, corbeille/restauration, snapshot JSON), **éditeur complet de progression & suivi des comptes** (hors données personnelles) et pilotage de tous les paramètres de jeu, d'économie, de sessions, des droits enseignants et de sécurité.
 
 - **📊 Synthèse de niveau & Bilan des compétences (`js/core/skills-summary.js`) :**
   - Onglet dédié dans le tableau de bord calculant en temps réel le **rang global** (6 paliers d'*Apprenti Explorateur* à *Maître du Savoir*), la **maîtrise globale (`/100 %`)**, les **KPIs clés** et un **diagramme radar SVG à 5 piliers** (*Progression*, *Précision*, *Régularité*, *Polyvalence*, *Maîtrise*).
@@ -88,26 +88,27 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 ## 🗂️ Vue synthétique de l'arborescence
 
 ```text
-├── index.php, dashboard.php, map.php, credits.php, admin.php, prof.php, legal.php, media.php
+├── index.php, dashboard.php, map.php, credits.php, admin.php, prof.php, legal.php, media.php, questions-data.php, robots.php, sitemap.php
 ├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt
-├── .htaccess, package.json, README.md, CHANGELOG.md
+├── .htaccess, .user.ini, package.json, README.md, CHANGELOG.md
 ├── .vscode/   → settings.json, tasks.json, launch.json, extensions.json
-├── sql/       → schema.sql (29 tables, 0 vue), .htaccess
+├── sql/       → schema.sql (32 tables, 0 vue), .htaccess
 ├── storage/   → logs/ (repli auth-fallback.log), .htaccess
-├── includes/  → config.php, config.local.example.php, db.php, accounts.php, bootstrap.php, state.php, questions.php, catalog.php, n8n-client.php, security-log.php, gate.php
-├── api/       → auth.php, members.php, sync.php, quiz.php, ai.php, upload.php, gate.php, questions.php, catalog.php, logs.php, analytics.php, classes.php, session.php, teacher.php, assignments.php, teacher-messages.php
-├── outils/    → dev-router.php, diagnostic.php, migrate.php
-├── css/       → global.css, style.css, quests.css, admin.css, prof.css
+├── includes/  → config.php, config.local.example.php, db.php, accounts.php, bootstrap.php, state.php, questions.php, catalog.php, n8n-client.php, security-log.php, gate.php, privacy.php, csp.php, teacher-policy.php, admin-tools.php, backup.php, totp.php, common-passwords.php, version.php
+├── api/       → auth.php, members.php, sync.php, quiz.php, ai.php, upload.php, gate.php, questions.php, catalog.php, logs.php, analytics.php, classes.php, session.php, teacher.php, assignments.php, teacher-messages.php, admin-tools.php, csp-report.php
+├── outils/    → dev-router.php, diagnostic.php, migrate.php, create-admin.php, sauvegarde.php, audit-curriculum-and-bank.js, optimize-media.ps1
+├── css/       → fonts.css, global.css, style.css, quests.css, admin.css, prof.css
 ├── js/        → server-sync.js, app.js, db.js, quiz-engine.js, question-bank.js, admin.js, admin-store.js, ai-provider.js, cookies.js
-│   ├── admin/    → analytics-panel.js, classes-panel.js, events-panel.js, js-sql-importer.js, logs-panel.js, member-data-modal.js, questions-panel.js, system-panel.js
-│   ├── core/     → icons.js, curriculum.js, question-expander.js, audio-manager.js, quiz-timer.js, adaptive-engine.js, game-rules.js, quiz-session.js, skills-summary.js
-│   ├── features/ → daily-quests.js, teacher-hub.js
+│   ├── admin/    → analytics-panel.js, bank-health-panel.js, chapters-recalc.js, classes-panel.js, csp-panel.js, events-panel.js, js-sql-importer.js, logs-panel.js, member-data-modal.js, questions-panel.js, system-panel.js, system-tools-panel.js, teacher-policy-panel.js, totp-panel.js
+│   ├── core/     → icons.js, curriculum.js, question-expander.js, audio-manager.js, quiz-timer.js, adaptive-engine.js, game-rules.js, quiz-session.js, skills-summary.js, force-password.js, server-bridge.js
+│   ├── features/ → daily-quests.js, forgot-password.js, teacher-hub.js
+│   ├── pages/    → credits-page.js, gate-page.js, legal-page.js
 │   └── prof/     → prof-api.js, prof-app.js, classes-view.js, class-detail-view.js, student-drawer.js, assignments-view.js, messages-view.js, questions-view.js, qr-svg.js
 ├── Image/     → logo.svg, ile/ (47 SVG), personnages/ (27 SVG), team/ (photos créateurs)
-├── fonts/     → Silkscreen (.woff2, 17 Ko — doublons .ttf et polices inutilisées supprimés)
+├── fonts/     → Cinzel, Rajdhani, Silkscreen (.woff2 hébergées localement, RGPD)
 ├── Musique/   → music1.mp3 … music6.mp3
 ├── docs/      → REPRISE_ET_DEPLOIEMENT.md, ESPACE_ENSEIGNANT.md, ARCHITECTURE.md, BACKEND_PHP_MYSQL.md, SECURITE.md, API_PERSISTENCE.md, ANALYSE_TECHNIQUE.md, GUIDE_CONTRIBUTION.md
-└── tests/     → 28 suites *.test.js + check-project.js + test-helper.js
+└── tests/     → 34 suites *.test.js + check-project.js + test-helper.js + integration/
 ```
 
 ---
@@ -128,7 +129,7 @@ npm run check:all
 php outils/migrate.php
 php outils/diagnostic.php
 
-# Vérifier la syntaxe des 44 fichiers PHP (PHP >= 8.1 requis)
+# Vérifier la syntaxe des 53 fichiers PHP (PHP >= 8.1 requis)
 php -l index.php   # ou boucle PowerShell / tâche VS Code « PHP : Vérifier la syntaxe (php -l) »
 ```
 

@@ -878,6 +878,8 @@
             window.EduAdminLogsPanel.mount();
         } else if (S.tab === 'system_sql' && window.EduAdminSystemPanel && typeof window.EduAdminSystemPanel.mount === 'function') {
             window.EduAdminSystemPanel.mount();
+        } else if (S.tab === 'settings' && window.EduAdminTotp && typeof window.EduAdminTotp.bind === 'function') {
+            window.EduAdminTotp.bind();
         }
     }
 
@@ -3139,6 +3141,8 @@
                     `;
             })()}
             </div>
+
+            ${window.EduAdminTotp ? window.EduAdminTotp.renderCard() : ''}
 
             <div class="adm-card">
                 <h2 style="color:#ffab91;">☢️ Zone sensible &amp; Réinitialisations</h2>

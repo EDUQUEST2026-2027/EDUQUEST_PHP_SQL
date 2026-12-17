@@ -44,3 +44,15 @@ test('la 2FA active bloque l\'ouverture du panneau sans code', () => {
     assert.match(auth, /eq_totp_check_user\(\(int\)\$user\['id'\], \$totp\)/, 'unlock_admin exige le code');
     assert.match(auth, /Double authentification activée : déverrouillez avec mot de passe et code/, 'verify_pin refuse');
 });
+
+test('admin.php charge totp-panel.js + qr-svg.js et expose la carte TOTP dans Réglages et Système', () => {
+    const adminPhp = fs.readFileSync(path.join(ROOT, 'admin.php'), 'utf8');
+    const adminJs = fs.readFileSync(path.join(ROOT, 'js/admin.js'), 'utf8');
+    const totpJs = fs.readFileSync(path.join(ROOT, 'js/admin/totp-panel.js'), 'utf8');
+    assert.match(adminPhp, /js\/prof\/qr-svg\.js/, 'admin.php doit charger qr-svg.js pour le QR code TOTP');
+    assert.match(adminPhp, /js\/admin\/totp-panel\.js/, 'admin.php doit charger totp-panel.js');
+    assert.match(adminJs, /EduAdminTotp\.renderCard\(\)/, 'la carte TOTP est affichée dans Réglages');
+    assert.match(adminJs, /EduAdminTotp\.bind\(\)/, 'la carte TOTP est initialisée dans Réglages');
+    assert.match(totpJs, /data-totp-act="setup"/, 'bouton d\'activation TOTP présent');
+    assert.match(totpJs, /data-totp-act="disable"/, 'bouton de désactivation TOTP présent');
+});

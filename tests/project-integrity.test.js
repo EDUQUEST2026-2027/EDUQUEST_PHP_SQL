@@ -4,7 +4,7 @@
    réel du projet (SQL, PHP, JS, panneau admin, sécurité, PWA et assets).
 
    CONTRÔLES AUTOMATISÉS :
-   1. Parité 1-à-1 des 29 tables canoniques entre sql/schema.sql, includes/db.php
+   1. Parité 1-à-1 des 32 tables canoniques entre sql/schema.sql, includes/db.php
       (`eq_db_health`) et outils/diagnostic.php ; absence de tables/vues mortes
       (`sessions_persistantes`, `lecons_manuelles`, vues inutilisées) et du
       doublon `creation_tables.txt`.

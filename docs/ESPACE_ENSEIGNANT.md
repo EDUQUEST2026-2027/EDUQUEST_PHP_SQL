@@ -191,7 +191,7 @@ Voir l'en-tête du fichier pour la liste complète. Actions élève : `my_classe
 
 ---
 
-## 7. Schéma SQL : 6 tables ajoutées (29 tables au total)
+## 7. Schéma SQL : 6 tables Espace Enseignant (32 tables au total)
 
 | Table | Rôle | Clés importantes |
 |---|---|---|

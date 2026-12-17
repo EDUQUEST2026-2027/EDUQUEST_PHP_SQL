@@ -7,17 +7,6 @@
     const grid = document.getElementById('creatorsGrid');
     if (!grid) return;
 
-    // N'afficher les raccourcis d'édition Admin que pour un administrateur vérifié
-    const isAdmin = (window.DB && typeof window.DB.verifyAdminSession === 'function') ?
-        window.DB.verifyAdminSession().ok :
-        Boolean(window.DB && window.DB.getCurrentUser && (window.DB.getCurrentUser() || {}).role === 'admin');
-    if (isAdmin) {
-        const topBtn = document.getElementById('creditsAdminTopBtn');
-        const bannerBtn = document.getElementById('creditsAdminBannerBtn');
-        if (topBtn) topBtn.hidden = false;
-        if (bannerBtn) bannerBtn.hidden = false;
-    }
-
     const FALLBACK_CREDITS = {
         studioName: 'EDUQUEST',
         tagline: 'Apprendre en s’amusant',

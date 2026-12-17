@@ -12,7 +12,7 @@ require __DIR__ . '/includes/bootstrap.php';
   CREDITS.PHP — EDUQUEST v3.3.0 (PHP + MySQL)
   Page dédiée aux crédits des 7 créateurs d'EDUQUEST :
   Clément Amisse, Raphaël Grados, Sacha Siegel, François Lucas,
-  Lucas Delferriere, Théo Piou & Aimane Toure — pilotable depuis le panel admin.
+  Lucas Delferriere, Théo Piou & Aimane Toure.
 -->
 
 <head>
@@ -419,12 +419,6 @@ require __DIR__ . '/includes/bootstrap.php';
                 </svg>
                 Retour au jeu
             </a>
-            <a class="adm-btn adm-btn-ghost" id="creditsAdminTopBtn" href="admin.php#credits" title="Personnaliser dans l'administration" hidden>
-                <svg class="eq-icon eq-icon--gold" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.18" />
-                </svg>
-                Panel Admin
-            </a>
         </div>
     </header>
 
@@ -450,12 +444,6 @@ require __DIR__ . '/includes/bootstrap.php';
             <div class="credits-banner-actions">
                 <a class="credits-banner-btn ghost" href="legal.php">Mentions légales</a>
                 <a class="credits-banner-btn ghost" href="dashboard.php">Tableau de bord</a>
-                <a class="credits-banner-btn" id="creditsAdminBannerBtn" href="admin.php#credits" hidden>
-                    <svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                    </svg>
-                    Modifier les photos dans l'Admin
-                </a>
             </div>
         </section>
     </main>
