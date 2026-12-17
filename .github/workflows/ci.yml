@@ -96,7 +96,7 @@ jobs:
           exit 1
 
       - name: Tests d'intégration des API
-        run: node --test tests/integration/
+        run: node --test tests/integration/api-smoke.js
 
       - name: Aucune erreur PHP pendant les tests
         if: always()

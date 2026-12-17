@@ -6,7 +6,7 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "test:integration": "node --test tests/integration/",
+    "test:integration": "node --test tests/integration/api-smoke.js",
     "check": "node tests/check-project.js",
     "check:js": "node tests/check-project.js --js-only",
     "check:php": "node tests/check-project.js --php-only",

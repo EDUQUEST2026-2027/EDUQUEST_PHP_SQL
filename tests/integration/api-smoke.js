@@ -18,7 +18,7 @@
      - php outils/migrate.php sur une base de test
      - php tests/integration/seed-accounts.php "$EQ_TEST_PASSWORD"
      - php -S 127.0.0.1:8099 outils/dev-router.php
-   Usage : EQ_BASE_URL=http://127.0.0.1:8099 EQ_TEST_PASSWORD=... node --test tests/integration/
+   Usage : EQ_BASE_URL=http://127.0.0.1:8099 EQ_TEST_PASSWORD=... npm run test:integrationapi-smoke.js
    ============================================================================= */
 
 'use strict';
