@@ -746,6 +746,85 @@ function eq_teacher_owns_student(int $teacherId, int $studentId): bool
 }
 
 /**
+ * Inscrit un élève dans une classe en mémorisant l'origine de l'inscription.
+ *
+ * SÉCURITÉ : `ajoute_par_prof = 1` signale qu'un enseignant a ajouté un compte EXISTANT par son
+ * e-mail, sans consentement de l'élève. Ces inscriptions donnent accès au suivi mais pas aux
+ * actions sensibles (mot de passe temporaire). Un élève qui rejoint ensuite avec le code de la
+ * classe (`$byStaff = false`) efface ce marqueur.
+ */
+function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?string $now = null): void
+{
+    $now = $now ?? eq_now();
+    if (!eq_column_exists('classes_membres', 'ajoute_par_prof')) {
+        eq_query(
+            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
+            [$classeId, $joueurId, $now]
+        );
+        return;
+    }
+    if ($byStaff) {
+        eq_query(
+            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le, ajoute_par_prof) VALUES (?, ?, ?, 1)',
+            [$classeId, $joueurId, $now]
+        );
+        return;
+    }
+    eq_query(
+        'INSERT INTO classes_membres (classe_id, joueur_id, rejoint_le, ajoute_par_prof) VALUES (?, ?, ?, 0)
+         ON DUPLICATE KEY UPDATE ajoute_par_prof = 0',
+        [$classeId, $joueurId, $now]
+    );
+}
+
+/**
+ * Copie l'inscription d'un élève d'une classe vers une autre en conservant son origine
+ * (un ajout par e-mail reste un ajout par e-mail après transfert ou duplication).
+ */
+function eq_class_member_copy(int $fromClasseId, int $toClasseId, int $joueurId, ?string $now = null): void
+{
+    $byStaff = false;
+    if (eq_column_exists('classes_membres', 'ajoute_par_prof')) {
+        $byStaff = (int)eq_query(
+            'SELECT ajoute_par_prof FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1',
+            [$fromClasseId, $joueurId]
+        )->fetchColumn() === 1;
+    }
+    if ($byStaff) {
+        eq_class_member_add($toClasseId, $joueurId, true, $now);
+        return;
+    }
+    eq_query(
+        'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
+        [$toClasseId, $joueurId, $now ?? eq_now()]
+    );
+}
+
+/**
+ * Un enseignant peut-il effectuer une action sensible (mot de passe temporaire) sur cet élève ?
+ * Oui seulement si l'élève est dans l'une de ses classes via une inscription consentie
+ * (code d'invitation, compte créé par l'enseignant ou ajout par un administrateur).
+ */
+function eq_teacher_trusts_student(int $teacherId, int $studentId): bool
+{
+    if (!eq_teacher_owns_student($teacherId, $studentId)) {
+        return false;
+    }
+    if (!eq_column_exists('classes_membres', 'ajoute_par_prof')) {
+        return true;
+    }
+    $found = eq_query(
+        'SELECT 1
+         FROM classes_membres cm
+         JOIN classes_groupes cg ON cg.id = cm.classe_id
+         WHERE cm.joueur_id = ? AND cg.prof_id = ? AND cm.ajoute_par_prof = 0
+         LIMIT 1',
+        [$studentId, $teacherId]
+    )->fetchColumn();
+    return $found !== false;
+}
+
+/**
  * Charge un compte élève et vérifie que le membre du personnel ($staff) a le droit d'y accéder :
  * - `admin` : accès autorisé à tout compte `eleve`.
  * - `enseignant` : accès autorisé uniquement si l'élève est inscrit dans l'une de ses classes.
@@ -942,6 +1021,25 @@ function eq_api_init(?int $maxBytes = null): void
     $GLOBALS['eq_api_max_bytes'] = $limit;
     // 3. Contrôle de taille (413) et validité JSON (400) sous le plafond résolu.
     eq_input($limit);
+    // 4. Mot de passe temporaire : tant qu'il n'est pas remplacé, seules les routes de compte répondent.
+    eq_enforce_password_change();
+}
+
+/**
+ * Bloque les routes API pour un compte dont le mot de passe temporaire doit être changé
+ * (`joueurs.doit_changer_mdp = 1`, posé par un admin ou un enseignant). Seules restent
+ * ouvertes les routes nécessaires pour changer de mot de passe ou se déconnecter.
+ */
+function eq_enforce_password_change(): void
+{
+    $script = basename(str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '')));
+    if (in_array($script, ['auth.php', 'session.php', 'gate.php'], true)) {
+        return;
+    }
+    $user = eq_current_user();
+    if ($user && !empty($user['doit_changer_mdp'])) {
+        eq_fail('Choisissez un nouveau mot de passe personnel avant de continuer.', 403, ['mustChangePassword' => true]);
+    }
 }
 
 /** Horodatage serveur en millisecondes (sert à détecter une page en cache périmée). */
@@ -1038,4 +1136,8 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
     );
     echo '<script>window.EDUQUEST_SERVER = ' . $json . ";</script>\n";
     echo '    <script src="' . eq_asset('js/server-sync.js') . "\"></script>\n";
+    if ($user && !empty($user['doit_changer_mdp'])) {
+        // Mot de passe temporaire : fenêtre bloquante de changement obligatoire sur toutes les pages
+        echo '    <script src="' . eq_asset('js/core/force-password.js') . "\" defer></script>\n";
+    }
 }

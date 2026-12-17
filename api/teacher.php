@@ -742,6 +742,7 @@ switch ($action) {
                 'createdAt'          => $student['cree_le'] ?? null,
                 'lastLogin'          => $student['derniere_cnx'] ?? null,
                 'mustChangePassword' => !empty($student['doit_changer_mdp']),
+                'canResetPassword'   => $isAdmin || eq_teacher_trusts_student($staffId, $joueurId),
                 'totalCompleted'     => $totalDoneAll,
                 'totalStars'         => $totalStarsAll,
                 'avgStars'           => $avgAll,
@@ -1187,10 +1188,7 @@ switch ($action) {
                 'modifie_le'  => $nowCr,
             ], ['joueur_id', 'cle']);
         }
-        eq_query(
-            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
-            [$classeId, $newId, $nowCr]
-        );
+        eq_class_member_add($classeId, $newId, false, $nowCr);
         eq_sync_profil($newId);
         eq_log_audit_event($staffEmail, 'teacher_create_student', "Création compte élève {$email} dans classe « {$cls['nom']} »", 'joueurs:' . $newId);
         eq_json([
@@ -1247,6 +1245,11 @@ switch ($action) {
         eq_require_capability('students.help');
         $joueurId = (int)($in['joueurId'] ?? 0);
         $student = eq_assert_teacher_student_access($staff, $joueurId);
+        // SÉCURITÉ : un élève ajouté par simple e-mail (sans code ni création par l'enseignant)
+        // ne peut pas voir son mot de passe réinitialisé par l'enseignant (prise de contrôle de compte).
+        if (!$isAdmin && !eq_teacher_trusts_student($staffId, $joueurId)) {
+            eq_fail('Cet élève a été ajouté par e-mail : seul un administrateur peut réinitialiser son mot de passe. Il peut aussi rejoindre la classe avec son code.', 403);
+        }
         if (!$isAdmin && eq_counter_hit('eq_tch_pwreset:' . $staffId, 3600) > 15) {
             eq_fail('Trop de réinitialisations de mot de passe cette heure-ci. Réessayez plus tard.', 429);
         }

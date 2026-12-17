@@ -480,6 +480,9 @@ switch ($action) {
             if (!$storedRow || !eq_check_password($currentPw, (string)$storedRow['password_hash'], $rehash)) {
                 eq_fail('Mot de passe actuel requis et valide pour modifier le mot de passe.', 401);
             }
+            if (!empty($user['doit_changer_mdp']) && hash_equals($currentPw, $pw)) {
+                eq_fail('Le nouveau mot de passe doit être différent du mot de passe temporaire.');
+            }
             $newHash = password_hash($pw, PASSWORD_DEFAULT);
             if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
                 eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 0 WHERE id = ?', [$newHash, (int)$user['id']]);

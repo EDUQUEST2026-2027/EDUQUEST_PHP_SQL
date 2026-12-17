@@ -267,7 +267,9 @@
                   + '<button type="button" class="prf-btn prf-btn-sm" id="prfCopyTempPw">📋 Copier le mot de passe</button>'
                   + '</div>'
                 : '')
-            + '<button type="button" class="prf-btn" id="prfResetPwBtn">🔑 Générer un mot de passe temporaire</button>'
+            + (s.canResetPassword === false
+                ? '<div class="prf-note warn">Cet élève a été ajouté à votre classe par son e-mail. Pour protéger son compte, seul un administrateur peut lui générer un mot de passe temporaire (ou l\'élève peut rejoindre la classe avec son code).</div>'
+                : '<button type="button" class="prf-btn" id="prfResetPwBtn">🔑 Générer un mot de passe temporaire</button>')
             + '</div></div>';
     }
 

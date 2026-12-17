@@ -101,10 +101,7 @@ switch ($action) {
         if (!$cls || !empty($cls['archivee'])) {
             eq_fail('Aucune classe active ne correspond à ce code.', 404);
         }
-        eq_query(
-            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
-            [(int)$cls['id'], (int)$user['id'], eq_now()]
-        );
+        eq_class_member_add((int)$cls['id'], (int)$user['id'], false);
         // Aligne optionnellement la classe/filière de l'élève si la classe a des valeurs par défaut
         $nowJoin = eq_now();
         if (!empty($cls['niveau_defaut'])) {
@@ -342,10 +339,7 @@ switch ($action) {
         }
         $studentId = (int)$target['id'];
         $nowAdd = eq_now();
-        eq_query(
-            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
-            [$classeId, $studentId, $nowAdd]
-        );
+        eq_class_member_add($classeId, $studentId, !eq_is_admin($staff), $nowAdd);
         if (!empty($in['alignLevel']) && !empty($cls['niveau_defaut'])) {
             $nivDef = (string)$cls['niveau_defaut'];
             eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $studentId]);
@@ -439,10 +433,7 @@ switch ($action) {
                 $already[] = $em;
                 continue;
             }
-            eq_query(
-                'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
-                [$classeId, $sid, $nowBatch]
-            );
+            eq_class_member_add($classeId, $sid, !eq_is_admin($staff), $nowBatch);
             $existingIds[$sid] = true;
             if ($alignLevel && !empty($cls['niveau_defaut'])) {
                 $nivDef = (string)$cls['niveau_defaut'];
@@ -526,10 +517,7 @@ switch ($action) {
                 [$sourceId]
             )->fetchAll(PDO::FETCH_COLUMN);
             foreach ($mIds as $mid) {
-                eq_query(
-                    'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
-                    [$newId, (int)$mid, $now]
-                );
+                eq_class_member_copy($sourceId, $newId, (int)$mid, $now);
                 $copiedCount++;
             }
         }
@@ -578,10 +566,7 @@ switch ($action) {
             if ($inSrc === false) {
                 continue;
             }
-            eq_query(
-                'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
-                [$toClasseId, $sid, $nowTr]
-            );
+            eq_class_member_copy($fromClasseId, $toClasseId, $sid, $nowTr);
             if ($mode === 'move') {
                 eq_query(
                     'DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?',

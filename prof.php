@@ -11,6 +11,16 @@
        Mot de passe temporaire (cloisonnement strict aux classes de l'enseignant)
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+
+// Page réservée au personnel : un visiteur ou un élève est renvoyé vers l'accueil
+// (les routes api/teacher*.php refusent déjà tout accès non autorisé côté serveur).
+if (eq_db_ready()) {
+    $eqProfUser = eq_current_user();
+    if (!$eqProfUser || (!eq_is_teacher($eqProfUser) && !eq_has_admin_role($eqProfUser))) {
+        header('Location: index.php', true, 302);
+        exit;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="fr">
