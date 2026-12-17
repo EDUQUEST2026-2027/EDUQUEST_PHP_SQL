@@ -276,12 +276,12 @@
             + (state.createStuOpen
                 ? '<form id="prfCreateStudentForm" class="prf-card prf-card-gold" style="margin-top:10px; padding:14px;">'
                   + '<h4 style="color:var(--gold-soft); margin-bottom:4px;">👤 Créer un compte élève directement dans « ' + api.esc(cls.nom) + ' »</h4>'
-                  + '<p class="prf-hint" style="margin-bottom:10px;">Sans passer par un administrateur : créez un compte élève prêt à l\'emploi avec un mot de passe temporaire (l\'élève devra le changer à sa première connexion).</p>'
+                  + '<p class="prf-hint" style="margin-bottom:10px;">Sans passer par un administrateur : créez un compte élève prêt à l\'emploi avec un mot de passe temporaire (l\'élève devra le changer à sa première connexion). Laissez l\'e-mail vide pour générer un identifiant de connexion : vous n\'avez pas besoin de l\'adresse personnelle de l\'élève.</p>'
                   + '<div class="prf-grid-3">'
                   + '<div class="prf-field"><label for="prfNewStuName">Prénom / Pseudo *</label>'
                   + '<input class="prf-input" id="prfNewStuName" maxlength="100" required placeholder="Ex. Lucas Martin"></div>'
-                  + '<div class="prf-field"><label for="prfNewStuEmail">Adresse e-mail *</label>'
-                  + '<input class="prf-input" type="email" id="prfNewStuEmail" maxlength="191" required placeholder="lucas.martin@ecole.fr"></div>'
+                  + '<div class="prf-field"><label for="prfNewStuEmail">Adresse e-mail (facultatif)</label>'
+                  + '<input class="prf-input" type="email" id="prfNewStuEmail" maxlength="191" placeholder="Vide = identifiant généré"></div>'
                   + '<div class="prf-field" style="justify-content:flex-end;">'
                   + '<button type="submit" class="prf-btn prf-btn-ok">✨ Créer et inscrire</button></div>'
                   + '</div>'
@@ -290,7 +290,7 @@
                         + '<div><b>Compte créé et inscrit dans la classe ✔</b> (affiché une seule fois) :</div>'
                         + '<div style="margin:6px 0; font-family:ui-monospace,Consolas,monospace;">'
                         + 'Élève : <b>' + api.esc(state.createdCreds.username) + '</b> · '
-                        + 'E-mail : <b>' + api.esc(state.createdCreds.email) + '</b> · '
+                        + 'Identifiant (e-mail) : <b>' + api.esc(state.createdCreds.email) + '</b> · '
                         + 'Mot de passe temporaire : <b style="color:var(--gold-soft); font-size:1.1rem;">' + api.esc(state.createdCreds.tempPassword) + '</b>'
                         + '</div>'
                         + '<button type="button" class="prf-btn prf-btn-sm" id="prfCopyCreatedCreds">📋 Copier les identifiants</button>'
@@ -799,7 +799,7 @@
                 e.preventDefault();
                 const username = String((document.getElementById('prfNewStuName') || {}).value || '').trim();
                 const email = String((document.getElementById('prfNewStuEmail') || {}).value || '').trim();
-                if (!username || !email) return;
+                if (!username) return;
                 try {
                     const res = await api.post('teacher.php', {
                         action: 'create_student',

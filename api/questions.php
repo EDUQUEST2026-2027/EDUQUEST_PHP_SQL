@@ -28,6 +28,21 @@ if (!$admin || !eq_user_can('questions.manage', $admin)) {
     eq_fail('Accès réservé aux administrateurs et enseignants.', 403);
 }
 $adminEmail = (string)$admin['email'];
+$isFullAdmin = eq_is_admin($admin);
+
+/**
+ * SÉCURITÉ : un enseignant ne peut modifier, (dés)activer ou supprimer QUE les questions qu'il a
+ * créées (`cree_par` = son e-mail). La banque commune reste sous la responsabilité des admins
+ * (un compte enseignant compromis ne peut plus vider ni altérer toute la banque).
+ */
+function eq_qapi_can_edit(int $id, bool $isFullAdmin, string $email): bool
+{
+    if ($isFullAdmin) {
+        return true;
+    }
+    $owner = eq_query('SELECT cree_par FROM questions_bank WHERE id = ? LIMIT 1', [$id])->fetchColumn();
+    return is_string($owner) && $owner !== '' && hash_equals(eq_normalize_email($owner), eq_normalize_email($email));
+}
 
 $in = eq_input(524288);
 $action = (string)($in['action'] ?? '');
@@ -172,6 +187,9 @@ switch ($action) {
         if ($id <= 0) {
             eq_fail('Identifiant de question invalide.', 400);
         }
+        if (!eq_qapi_can_edit($id, $isFullAdmin, $adminEmail)) {
+            eq_fail('Vous ne pouvez modifier que les questions que vous avez créées.', 403);
+        }
         $payload = is_array($in['question'] ?? null) ? $in['question'] : $in;
         $meta = [
             'matiere'    => (string)($payload['matiere'] ?? $payload['subjectId'] ?? ''),
@@ -222,9 +240,15 @@ switch ($action) {
         }
         $deleted = 0;
         foreach ($ids as $id) {
+            if (!eq_qapi_can_edit($id, $isFullAdmin, $adminEmail)) {
+                continue;
+            }
             if (eq_bank_delete_question($id)) {
                 $deleted++;
             }
+        }
+        if ($deleted === 0 && !$isFullAdmin) {
+            eq_fail('Vous ne pouvez supprimer que les questions que vous avez créées.', 403);
         }
         eq_log_audit_event(
             $adminEmail,
@@ -242,6 +266,9 @@ switch ($action) {
             eq_fail('Identifiant de question invalide.', 400);
         }
         $actif = !empty($in['actif']);
+        if (!eq_qapi_can_edit($id, $isFullAdmin, $adminEmail)) {
+            eq_fail('Vous ne pouvez activer ou désactiver que les questions que vous avez créées.', 403);
+        }
         if (!eq_bank_toggle_question($id, $actif)) {
             eq_fail('Question introuvable.', 404);
         }
@@ -256,6 +283,10 @@ switch ($action) {
     }
 
     case 'generate_n8n': {
+        // Chaque génération consomme des crédits IA : quota horaire pour les enseignants
+        if (!$isFullAdmin && eq_counter_hit('eq_qgen:' . (int)$admin['id'], 3600) > 20) {
+            eq_fail('Limite atteinte : 20 générations par heure. Réessayez plus tard.', 429);
+        }
         $matiere = trim((string)($in['matiere'] ?? $in['subjectId'] ?? ''));
         $level = trim((string)($in['level'] ?? $in['niveau'] ?? '6eme'));
         if ($matiere === '') {

@@ -749,6 +749,7 @@ switch ($action) {
                 'createdAt'          => $student['cree_le'] ?? null,
                 'lastLogin'          => $student['derniere_cnx'] ?? null,
                 'mustChangePassword' => !empty($student['doit_changer_mdp']),
+                'canResetPassword'   => $isAdmin || eq_teacher_trusts_student($staffId, $joueurId),
                 'totalCompleted'     => $totalDoneAll,
                 'totalStars'         => $totalStarsAll,
                 'avgStars'           => $avgAll,
@@ -1153,8 +1154,29 @@ switch ($action) {
         if ($username === '' || eq_str_len($username) < 2 || eq_str_len($username) > 100) {
             eq_fail('Saisissez un prénom / pseudo valide (2 à 100 caractères).', 400);
         }
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
-            eq_fail('Saisissez une adresse e-mail valide pour cet élève.', 400);
+        // E-mail facultatif : sans adresse, on génère un identifiant de connexion interne sur le
+        // domaine réservé « .invalid » (RFC 2606). L'enseignant n'a donc plus besoin de saisir
+        // l'adresse personnelle d'un élève, ce qui évite aussi de « réserver » l'e-mail d'un tiers.
+        $generatedLogin = false;
+        if ($email === '') {
+            $base = strtolower((string)preg_replace('/[^a-z0-9]+/i', '.', (function_exists('iconv') ? (string)@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $username) : $username)));
+            $base = trim(substr($base, 0, 30), '.') ?: 'eleve';
+            for ($try = 0; $try < 6; $try++) {
+                $candidate = $base . '.' . random_int(1000, 9999) . '@eleves.eduquest.invalid';
+                if (!eq_query('SELECT 1 FROM joueurs WHERE email = ?', [$candidate])->fetchColumn()) {
+                    $email = $candidate;
+                    break;
+                }
+            }
+            if ($email === '') {
+                eq_fail('Impossible de générer un identifiant unique. Réessayez.', 503);
+            }
+            $generatedLogin = true;
+        } else {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
+                eq_fail('Saisissez une adresse e-mail valide pour cet élève (ou laissez le champ vide).', 400);
+            }
+            eq_teacher_consume_email_lookups($staff, 1);
         }
         $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
         $tempPw = 'Eq';
@@ -1165,6 +1187,9 @@ switch ($action) {
 
         $created = eq_create_account($email, $username, $tempPw, 'eleve');
         if (is_string($created)) {
+            if (str_contains($created, 'déjà utilisé')) {
+                eq_fail('Un compte existe déjà avec cette adresse : demandez à l\'élève de rejoindre la classe avec son code, ou laissez le champ e-mail vide pour créer un identifiant.', 409);
+            }
             eq_fail($created, 409);
         }
         $newId = (int)$created;
@@ -1194,10 +1219,7 @@ switch ($action) {
                 'modifie_le'  => $nowCr,
             ], ['joueur_id', 'cle']);
         }
-        eq_query(
-            'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
-            [$classeId, $newId, $nowCr]
-        );
+        eq_class_member_add($classeId, $newId, false, $nowCr);
         eq_sync_profil($newId);
         eq_log_audit_event($staffEmail, 'teacher_create_student', "Création compte élève {$email} dans classe « {$cls['nom']} »", 'joueurs:' . $newId);
         eq_json([
@@ -1210,6 +1232,7 @@ switch ($action) {
                 'filiere'  => $cls['filiere_defaut'] ?? 'generale',
             ],
             'tempPassword' => $tempPw,
+            'generatedLogin' => $generatedLogin,
         ]);
         break;
     }
@@ -1254,6 +1277,11 @@ switch ($action) {
         eq_require_capability('students.help');
         $joueurId = (int)($in['joueurId'] ?? 0);
         $student = eq_assert_teacher_student_access($staff, $joueurId);
+        // SÉCURITÉ : un élève ajouté par simple e-mail (sans code ni création par l'enseignant)
+        // ne peut pas voir son mot de passe réinitialisé par l'enseignant (prise de contrôle de compte).
+        if (!$isAdmin && !eq_teacher_trusts_student($staffId, $joueurId)) {
+            eq_fail('Cet élève a été ajouté par e-mail : seul un administrateur peut réinitialiser son mot de passe. Il peut aussi rejoindre la classe avec son code.', 403);
+        }
         if (!$isAdmin && eq_counter_hit('eq_tch_pwreset:' . $staffId, 3600) > 15) {
             eq_fail('Trop de réinitialisations de mot de passe cette heure-ci. Réessayez plus tard.', 429);
         }

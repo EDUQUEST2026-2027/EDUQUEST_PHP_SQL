@@ -230,6 +230,9 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             'motif_suspension' => 'ADD COLUMN `motif_suspension` VARCHAR(255) DEFAULT NULL',
             'doit_changer_mdp' => 'ADD COLUMN `doit_changer_mdp` TINYINT(1) NOT NULL DEFAULT 0',
         ],
+        'classes_membres' => [
+            'ajoute_par_prof' => 'ADD COLUMN `ajoute_par_prof` TINYINT(1) NOT NULL DEFAULT 0',
+        ],
         'configuration_site' => [
             'description'       => 'ADD COLUMN `description` VARCHAR(255) DEFAULT NULL',
             'modifie_par_admin' => 'ADD COLUMN `modifie_par_admin` TINYINT(1) NOT NULL DEFAULT 0',

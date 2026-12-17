@@ -399,6 +399,7 @@ CREATE TABLE IF NOT EXISTS classes_membres (
     classe_id   INT      NOT NULL,
     joueur_id   INT      NOT NULL,
     rejoint_le  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ajoute_par_prof TINYINT(1) NOT NULL DEFAULT 0, -- 1 = ajouté par e-mail par un enseignant (sans code)
     FOREIGN KEY (classe_id) REFERENCES classes_groupes(id) ON DELETE CASCADE,
     FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
     UNIQUE KEY uq_classe_joueur (classe_id, joueur_id),
