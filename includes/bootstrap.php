@@ -46,6 +46,17 @@ if (!empty($eqCfgBoot['debug'])) {
     @ini_set('display_errors', '1');
 }
 
+// Journal d'erreurs lisible depuis le panneau admin (Système → Journal des erreurs PHP) :
+// si l'hébergeur n'en définit pas, les erreurs vont dans storage/logs/php-errors.log (interdit en HTTP).
+if (PHP_SAPI !== 'cli' && (string)ini_get('error_log') === '') {
+    $eqLogDir = dirname(__DIR__) . '/storage/logs';
+    if (is_dir($eqLogDir) && is_writable($eqLogDir)) {
+        @ini_set('log_errors', '1');
+        @ini_set('error_log', $eqLogDir . '/php-errors.log');
+    }
+    unset($eqLogDir);
+}
+
 // Filet de sécurité global : toute exception non interceptée est journalisée côté serveur et
 // produit une réponse générique (jamais de trace, de requête SQL ni de DSN côté client).
 if (PHP_SAPI !== 'cli') {

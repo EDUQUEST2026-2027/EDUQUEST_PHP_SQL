@@ -485,3 +485,50 @@ test('Recalcul des chapitres : lecture, application avec sauvegarde, restauratio
     assert.equal((await prof.call('questions', { action: 'recalc_chapters_apply', changes: [{ id, chapitre: 'x' }] })).status, 403);
     assert.equal((await admin.call('questions', { action: 'recalc_chapters_restore', backup: '../../includes/config.local.json' })).status, 400);
 });
+
+test('Qualité & système : couverture, contrôle qualité, schéma, sauvegardes, journal d\'erreurs', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+
+    const cov = await admin.call('admin-tools', { action: 'coverage' });
+    assert.equal(cov.status, 200, cov.text.slice(0, 200));
+    assert.ok(Array.isArray(cov.json.cells) && Array.isArray(cov.json.gaps));
+    assert.ok(cov.json.gaps.some(g => g.matiere === 'snt'), 'une matière sans question SQL doit apparaître dans les trous');
+
+    // Question défectueuse : chapitre hérité « · n/m » de l'ancien import
+    const bad = await admin.call('questions', { action: 'create', question: {
+        matiere: 'maths', level: '4eme', type: 'qcm', chapitre: 'Théorème de Pythagore · 2/9',
+        q: `CI qualité ${uniq} : combien font 2 + 2 ?`, opts: ['4', '3', '5'], correct: 0,
+    } });
+    assert.equal(bad.status, 200, bad.text.slice(0, 200));
+    const scan = await admin.call('admin-tools', { action: 'quality_scan', matiere: 'maths', level: '4eme', issue: 'chapitre_herite' });
+    assert.equal(scan.status, 200, scan.text.slice(0, 200));
+    assert.ok(scan.json.items.some(i => i.id === bad.json.id), 'la question défectueuse doit être signalée');
+
+    const dis = await admin.call('admin-tools', { action: 'quality_bulk', op: 'disable', ids: [bad.json.id] });
+    assert.equal(dis.json.affected, 1);
+    const ch = await admin.call('admin-tools', { action: 'quality_bulk', op: 'chapter', ids: [bad.json.id], chapitre: 'Théorème de Pythagore' });
+    assert.equal(ch.json.affected, 1);
+
+    const schema = await admin.call('admin-tools', { action: 'schema_report' });
+    assert.equal(schema.status, 200, schema.text.slice(0, 200));
+    assert.deepEqual(schema.json.missingTables, []);
+    assert.deepEqual(schema.json.columnDiffs, [], 'une base migrée doit correspondre exactement à sql/schema.sql');
+
+    assert.equal((await admin.call('admin-tools', { action: 'backup_create' })).status, 403, 'mot de passe obligatoire');
+    const created = await admin.call('admin-tools', { action: 'backup_create', confirmPassword: PASSWORD });
+    assert.equal(created.status, 200, created.text.slice(0, 200));
+    const list = await admin.call('admin-tools', { action: 'backups_list' });
+    assert.ok(list.json.backups.some(b => b.name === created.json.name));
+    const dl = await admin.call('admin-tools', { action: 'backup_download', name: created.json.name, confirmPassword: PASSWORD });
+    assert.equal(dl.status, 200);
+    assert.equal(dl.json, null, 'le téléchargement est un flux binaire');
+    assert.equal((await admin.call('admin-tools', { action: 'backup_download', name: '../includes/config.php', confirmPassword: PASSWORD })).status, 404);
+
+    const log = await admin.call('admin-tools', { action: 'error_log', lines: 20 });
+    assert.equal(log.status, 200, log.text.slice(0, 200));
+    assert.ok(Array.isArray(log.json.lines));
+
+    const { client: prof } = await login('ci-prof1@example.test');
+    assert.equal((await prof.call('admin-tools', { action: 'coverage' })).status, 403, 'réservé aux admins');
+    await admin.call('admin-tools', { action: 'quality_bulk', op: 'delete', ids: [bad.json.id] });
+});

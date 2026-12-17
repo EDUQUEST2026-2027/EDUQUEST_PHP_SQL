@@ -463,7 +463,10 @@
                 </div>
                 ${state.snapshotResult ? `<div class="adm-note ${state.snapshotResult.ok ? 'ok' : 'warn'}" style="margin-top:10px;">${api.esc(state.snapshotResult.message)}</div>` : ''}
             </div>
+
+            ${window.EduAdminSystemTools ? window.EduAdminSystemTools.renderCard() : ''}
         `;
+        if (window.EduAdminSystemTools) window.EduAdminSystemTools.bind();
 
         root.querySelectorAll('[data-sys-act]').forEach(btn => {
             btn.addEventListener('click', () => handleAction(btn.getAttribute('data-sys-act')));
