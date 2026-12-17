@@ -4,6 +4,20 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [Non publié] — revue de nuit du 17/12/2026
+
+### Corrigé
+- **Feuilles CSS manquantes après le découpage v3.4** : `index.php`, `dashboard.php` et `map.php` rechargent les 5 feuilles `css/pages/*.css` (modales de l'accueil affichées dans le flux, boutons du quiz de la carte sans style). Cache PWA `eduquest-cache-v3.3.1`.
+- **Admin mobile** : la barre du haut ne recouvre plus le menu latéral ni les modales (`css/admin.css`). **Espace Enseignant mobile** : contenu de nouveau sur une seule colonne pleine largeur (`css/prof.css`).
+- **`admin_students_apply`** (`api/classes.php`) : l'alignement niveau/filière ne touche que les comptes élèves, refus des classes archivées et des déplacements vers la même classe, lectures groupées (plus de requêtes par élève), journal d'audit plus précis.
+- **Anti-SSRF n8n** (`includes/n8n-client.php`) : refus des plages IPv6 de traduction (NAT64, 6to4, Teredo), multicast et réservées IPv4.
+- **Messagerie enseignant** : « tout marquer comme lu » en une seule requête.
+
+### Tests
+- `tests/front-split-regressions.test.js`, `tests/revue-back-2026-12.test.js` et nouveaux cas d'intégration (`tests/integration/api-smoke.js`).
+
+---
+
 ## [Non publié]
 
 ### Sécurité & Confidentialité
