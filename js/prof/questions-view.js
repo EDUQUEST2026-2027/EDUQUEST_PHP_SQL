@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/QUESTIONS-VIEW.JS — EDUQUEST v3.4.0
+   JS/PROF/QUESTIONS-VIEW.JS — EDUQUEST v3.2.0
    Vue « Questions & Signalements » intégrée dans l'Espace Enseignant (prof.php) :
    - Consultation, filtrage, création, édition, activation/désactivation et
      suppression de questions SQL (`api/questions.php`, capacité `questions.manage`)

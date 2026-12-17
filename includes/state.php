@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   STATE.PHP — EDUQUEST v3.0.0 — Correspondance clés localStorage ⇄ tables SQL
+   STATE.PHP — EDUQUEST v3.2.0 — Correspondance clés localStorage ⇄ tables SQL
    -----------------------------------------------------------------------------
    SÉCURITÉ & ANTI-TRICHE :
    - Les clés API et webhooks IA privés ne sont JAMAIS renvoyés aux élèves / visiteurs

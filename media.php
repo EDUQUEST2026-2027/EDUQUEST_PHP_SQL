@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   MEDIA.PHP — EDUQUEST v2.1.2 — Service sécurisé d'images depuis la table `medias`
+   MEDIA.PHP — EDUQUEST v3.2.0 — Service sécurisé d'images depuis la table `medias`
    -----------------------------------------------------------------------------
    Utilisation : <img src="media.php?id=12">
    Sécurité :

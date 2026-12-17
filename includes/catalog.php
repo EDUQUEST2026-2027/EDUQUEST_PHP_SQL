@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   CATALOG.PHP — EDUQUEST v3.0.0 — Référentiel SQL-Prioritaire & Push-Safe
+   CATALOG.PHP — EDUQUEST v3.2.0 — Référentiel SQL-Prioritaire & Push-Safe
    -----------------------------------------------------------------------------
    Source de vérité SQL n° 1 pour l'ensemble du catalogue et des réglages :
      - `niveaux_config`     (niveaux scolaires 6ème → BTS 2 + custom)

@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/COOKIES.TEST.JS — EDUQUEST v2.1.2
+   TESTS/COOKIES.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : gestion du consentement RGPD / CNIL des traceurs.
 
    MODULE TESTÉ :

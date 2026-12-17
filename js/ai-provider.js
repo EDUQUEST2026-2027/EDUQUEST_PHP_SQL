@@ -1,5 +1,5 @@
 /* =============================================================================
-   AI-PROVIDER.JS — EDUQUEST v3.0.0
+   AI-PROVIDER.JS — EDUQUEST v3.2.0
    Orchestrateur Multi-IA (n8n + LLM via proxy serveur api/ai.php) & Mode Secours.
 
    CAPACITÉS :

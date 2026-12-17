@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/SITE-GATE.TEST.JS — EDUQUEST v2.1.7
+   TESTS/SITE-GATE.TEST.JS — EDUQUEST v3.2.0
    Tests de sécurité et d'intégration du portail d'accès privé (mode tests).
 
    MODULES & FICHIERS TESTÉS :

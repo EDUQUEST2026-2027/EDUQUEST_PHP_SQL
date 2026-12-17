@@ -1,6 +1,6 @@
 /* =============================================================================
-   TESTS/FILIERES-AND-IMPROVEMENTS.TEST.JS — EDUQUEST v2.1.2
-   Suite exhaustive : 18 filières officielles, 43 matières (Collège, Lycée & BTS),
+   TESTS/FILIERES-AND-IMPROVEMENTS.TEST.JS — EDUQUEST v3.2.0
+   Suite exhaustive : 19 filières officielles, 43 matières (Collège, Lycée & BTS),
    anti-répétition, assets SVG / PWA, filtrage des succès et non-régressions.
 
    MODULES & FICHIERS TESTÉS :
@@ -10,7 +10,7 @@
      service-worker.js, Image/logo.svg, Image/ile/*.svg (43), Image/personnages/*.svg (27)
 
    CAS COUVERTS :
-   1. Persistance/isolation de la filière et règles officielles des 18 filières & 43 matières.
+   1. Persistance/isolation de la filière et règles officielles des 19 filières & 43 matières.
    2. Intégrité QuestionBank (25 niveaux × 43 matières + Maths BTS1/BTS2, zéro doublon).
    3. Anti-répétition sur 16 niveaux consécutifs pour 38 couples matière/classe.
    4. Validation XML/SVG et pré-cache PWA du logo, des 43 îles et des 27 avatars (0 `.webp`).
@@ -68,7 +68,7 @@ function resetStorage() {
     if (typeof AdminStore.invalidateCache === 'function') AdminStore.invalidateCache();
 }
 
-test.describe('Filières (18 voies officielles) & Programme officiel', () => {
+test.describe('Filières (19 voies officielles) & Programme officiel', () => {
     test('DB.getFiliere / DB.setFiliere persiste la filière, migre le mode invité à l\'inscription et isole les comptes', async () => {
         resetStorage();
         assert.equal(DB.getFiliere(), 'generale');

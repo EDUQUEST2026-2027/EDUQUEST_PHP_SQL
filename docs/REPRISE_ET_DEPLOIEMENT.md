@@ -1,4 +1,4 @@
-# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.1
+# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.2.0
 
 Ce guide est destiné à **toute personne externe** (développeur, enseignant, administrateur système ou repreneur) qui récupère le dépôt EDUQUEST pour l'installer, le déployer sur un serveur, le maintenir ou le faire évoluer en toute autonomie.
 
@@ -7,7 +7,7 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 ## 1. Vue rapide en 2 minutes
 
 - **Stack technique :** PHP **≥ 8.1** (testé en 8.2.12), MySQL **8.0+** / MariaDB **10.4+** (mode strict `ONLY_FULL_GROUP_BY`), HTML5 / CSS3 / Vanilla JS ES6+ (**0 framework, 0 build step, 0 dépendance npm/Composer**).
-- **Mode de fonctionnement (v3.0.0) :**
+- **Mode de fonctionnement (v3.2.0) :**
   - **SQL Prioritaire (`🟢 SQL Prioritaire`) :** toutes les données (comptes, catalogue scolaire, `questions_bank`, réglages site & n8n, logs `logs_connexion` / `logs_audit`, médias) vivent en MySQL et sont modifiables depuis `admin.php` sans toucher au code ; chaque modification admin est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push`.
   - **Mode Secours JS (`🟠 Mode Secours JS`) :** repli automatique transparent via PWA (`service-worker.js`) et fichiers JS statiques uniquement si MySQL est indisponible.
 - **Licence :** GNU GPL v3 ou ultérieure ([LICENSE](../LICENSE)).
@@ -40,7 +40,7 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 ### Option B — Déploiement manuel (FTP / SSH / Serveur dédié)
 1. Copier les fichiers du projet sur le serveur **en excluant** les fichiers dev non nécessaires en prod : `.git/`, `.github/`, `.vscode/`, `tests/`, `docs/`, `package.json` *(note : même s'ils restent présents, `.htaccess`, `sql/.htaccess` et `storage/.htaccess` interdisent tout accès HTTP)*.
 2. Créer `includes/config.local.php` à partir de [`includes/config.local.example.php`](../includes/config.local.example.php) avec vos identifiants MySQL et `debug => false` (permissions `chmod 600` recommandées).
-3. Importer [`sql/schema.sql`](../sql/schema.sql) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **23 tables** (0 vue) sans écraser les données existantes.
+3. Importer [`sql/schema.sql`](../sql/schema.sql) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **29 tables** (0 vue) sans écraser les données existantes.
 4. Créer le **premier compte administrateur** (une seule fois en SQL) :
    ```sql
    INSERT INTO joueurs (email, username, password_hash, role)
@@ -62,7 +62,7 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 - [ ] **Premier admin connecté** (mot de passe migré en bcrypt) + **Code PIN administrateur activé** dans `admin.php` → onglet *Sécurité*.
 - [ ] **Mentions légales complétées** : dans `admin.php` → onglet *Crédits*, renseigner éditeur, contact DPO et site ; compléter la ligne « Hébergement » dans `legal.php`.
 - [ ] **Test d'accès bloqués** : vérifier que `https://votre-domaine.fr/includes/config.php`, `/sql/schema.sql`, `/storage/logs/auth-fallback.log`, `/outils/diagnostic.php`, `/package.json` et `/.git/HEAD` retournent **HTTP 403** (ou **404**).
-- [ ] **Vérification SQL & n8n** : ouvrir `admin.php → Système & SQL` (vérifier `🟢 SQL Prioritaire` et 23/23 tables), configurer le webhook **n8n** dans *Réglages → Pool Multi-IA*, tester la génération vers SQL dans *Banque SQL & n8n*, et contrôler les journaux dans *Logs & Sécurité*.
+- [ ] **Vérification SQL & n8n** : ouvrir `admin.php → Système & SQL` (vérifier `🟢 SQL Prioritaire` et 29/29 tables), configurer le webhook **n8n** dans *Réglages → Pool Multi-IA*, tester la génération vers SQL dans *Banque SQL & n8n*, et contrôler les journaux dans *Logs & Sécurité*.
 
 ---
 
@@ -90,6 +90,8 @@ done
 |---|---|
 | Ajouter / modifier une matière, un niveau ou une filière | **Sans toucher au code :** `admin.php` (persisté en SQL avec `modifie_par_admin = 1`) ; mode secours JS : `js/core/curriculum.js`, `js/admin-store.js`, `sql/schema.sql` |
 | Ajouter, corriger ou générer des questions via n8n | **Sans toucher au code :** `admin.php → Banque SQL & n8n` (`api/questions.php`, `questions_bank`) ; secours JS : `js/question-bank.js` |
+| Créer un compte enseignant ou gérer ses classes | `admin.php → Membres` (rôle `enseignant`) puis `prof.php` ; supervision globale dans `admin.php → Classes & Profs` (voir [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md)) |
+| Modifier l'Espace Enseignant (classes, fiche élève, missions, messages) | `prof.php`, `js/prof/*.js`, `css/prof.css`, `api/teacher.php`, `api/assignments.php`, `api/teacher-messages.php`, `api/classes.php` |
 | Surveiller les connexions / brute-force / débloquer une IP | `admin.php → Logs & Sécurité` (`api/logs.php`, `includes/security-log.php`) |
 | Diagnostiquer la BDD ou lancer une migration SQL | `admin.php → Système & SQL` (`api/catalog.php`, `outils/migrate.php`, `outils/diagnostic.php`) |
 | Configurer le connecteur IA / n8n | `admin.php → Réglages → Pool Multi-IA` (`includes/n8n-client.php`, `api/ai.php`, `js/ai-provider.js`) |
@@ -99,7 +101,7 @@ done
 | Ajuster les bornes anti-triche ou la synchro SQL | `includes/state.php` (constantes `EQ_MAX_*`, `EQ_ALLOWED_OPTION_KEYS`), `js/server-sync.js` |
 | Modifier la CSP, session ou en-têtes HTTP | `includes/bootstrap.php`, `.htaccess`, `outils/dev-router.php` |
 | Configurer le proxy Multi-IA (n8n / LLM) | `admin.php` → onglet *Réglages (Pool Multi-IA)*, `includes/n8n-client.php`, `api/ai.php` (anti-SSRF), `js/ai-provider.js` |
-| Ajuster le thème visuel ou le responsive mobile | `css/global.css`, `css/style.css`, `css/quests.css`, `css/admin.css` |
+| Ajuster le thème visuel ou le responsive mobile | `css/global.css`, `css/style.css`, `css/quests.css`, `css/admin.css`, `css/prof.css` |
 
 ---
 
@@ -112,16 +114,16 @@ mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --ro
 
 ### Commandes de contrôle avant chaque mise à jour
 ```bash
-# 1. Contrôle syntaxique complet (JS + JSON + tous les 34 fichiers PHP si `php` est dans le PATH)
+# 1. Contrôle syntaxique complet (JS + JSON + tous les 38 fichiers PHP si `php` est dans le PATH)
 node tests/check-project.js
 
-# 2. Exécution des 23 suites de tests Node.js (Windows PowerShell : npm.cmd test)
+# 2. Exécution des 24 suites de tests Node.js (Windows PowerShell : npm.cmd test)
 npm test
 
-# 3. Contrôle syntaxique explicite des 34 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
+# 3. Contrôle syntaxique explicite des 38 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
 find . -name "*.php" -exec php -l {} \;
 
-# 4. Migration push-safe + vérification de la connexion et des 23 tables sur AlwaysData
+# 4. Migration push-safe + vérification de la connexion et des 29 tables sur AlwaysData
 php outils/migrate.php
 php outils/diagnostic.php
 ```
@@ -136,7 +138,8 @@ php outils/diagnostic.php
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Architecture globale, modules UMD et flux de quiz
 - [BACKEND_PHP_MYSQL.md](BACKEND_PHP_MYSQL.md) — Schéma SQL, routes API, VS Code/XAMPP et AlwaysData
 - [SECURITE.md](SECURITE.md) — Modèle de menace, anti-triche, anti-SSRF, CSP, upload GD & audit
+- [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md) — Espace Enseignant `prof.php` : fonctionnalités, API, tables et cloisonnement
 - [API_PERSISTENCE.md](API_PERSISTENCE.md) — Clés `localStorage`, schéma `AdminStore` et synchro
 - [ANALYSE_TECHNIQUE.md](ANALYSE_TECHNIQUE.md) — Analyse détaillée des algorithmes, métriques et pistes d'évolution
-- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 23 suites de tests et ajout de contenus
+- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 24 suites de tests, numéro de version et ajout de contenus
 - [CHANGELOG.md](../CHANGELOG.md) — Historique complet des versions

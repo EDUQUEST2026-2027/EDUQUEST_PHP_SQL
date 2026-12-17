@@ -1,5 +1,5 @@
 /* =============================================================================
-   QUESTION-EXPANDER.JS — EDUQUEST v2.3.0
+   QUESTION-EXPANDER.JS — EDUQUEST v3.2.0
    Moteur d'extension massive de la banque de questions (>= 300 questions
    distinctes, variées et non répétitives pour CHAQUE couple matière × niveau,
    soit > 60 900 exercices uniques sur les 43 matières officielles).

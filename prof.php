@@ -9,6 +9,9 @@
      - Alertes automatiques (élèves en difficulté ou inactifs)
      - Fiche Élève détaillée + Coups de pouce pédagogiques + Carnet privé +
        Mot de passe temporaire (cloisonnement strict aux classes de l'enseignant)
+     - Missions & Devoirs (api/assignments.php), Annonces & Messages
+       (api/teacher-messages.php) et Questions & Signalements (api/questions.php)
+   Documentation complète : docs/ESPACE_ENSEIGNANT.md
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
 ?>

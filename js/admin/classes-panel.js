@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/CLASSES-PANEL.JS — EDUQUEST v3.4.0
+   JS/ADMIN/CLASSES-PANEL.JS — EDUQUEST v3.2.0
    Cockpit « Classes, Profs, Missions & Annonces » (Admin superviseur & Enseignants) :
    - Sous-onglet 1 : Toutes les classes (création/édition complète, réaffectation
      d'enseignant responsable, archivage, duplication, régénération de code,

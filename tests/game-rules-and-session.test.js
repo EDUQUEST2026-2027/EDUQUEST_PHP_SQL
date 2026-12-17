@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/GAME-RULES-AND-SESSION.TEST.JS — EDUQUEST v2.1.2
+   TESTS/GAME-RULES-AND-SESSION.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : règles de notation (étoiles, combos, récompenses) et
    pipeline de soumission de réponse avec consommation des boosters.
 

@@ -1,11 +1,11 @@
 /* =============================================================================
-   ADMIN.JS — EDUQUEST v2.1.2
+   ADMIN.JS — EDUQUEST v3.2.0
    Interface du panneau d'administration (admin.php).
 
    PRINCIPE :
    - Accès PROTÉGÉ : le panneau exige un compte avec le rôle « admin ».
    - Onglets (pilotage intégral) :
-       • Niveaux & Filières → 9 niveaux (6e → BTS 2) et 18 filières cohérentes par niveau (AdminStore)
+       • Niveaux & Filières → 9 niveaux (6e → BTS 2) et 19 filières cohérentes par niveau (AdminStore)
        • Matières & leçons  → 43 matières + personnalisées, 6 types de questions
        • Boutique & Succès  → 98 articles, 79 succès filtrés par filière, 9 quêtes
        • Membres            → comptes locaux (db.js, rôle élève/admin, XP/pièces/filière)
@@ -376,7 +376,7 @@
         { id: 'subjects', group: 'pedagogie', icon: 'book', label: 'Matières & leçons', desc: 'Créez, modifiez ou masquez les matières, leurs classes/filières et leurs leçons manuelles.', keywords: 'matieres cours lecons chapitres specialites' },
         { id: 'questions_sql', group: 'pedagogie', icon: 'clipboard', label: 'Banque SQL & n8n', desc: 'Gérez la banque de questions MySQL, générez des lots via n8n, importez en CSV/JSON et traitez les signalements élèves.', keywords: 'questions quiz sql n8n ia csv json import export signalements moderation' },
         { id: 'levels', group: 'pedagogie', icon: 'gradCap', label: 'Niveaux', desc: 'Organisez les niveaux scolaires (6e à BTS 2), leur ordre d\'affichage et leur cycle.', keywords: 'niveaux classes scolaires 6e terminale bts' },
-        { id: 'filieres', group: 'pedagogie', icon: 'compass', label: 'Filières', desc: 'Configurez les 18 filières du lycée et du BTS et leurs niveaux compatibles.', keywords: 'filieres voies specialites ciel stmg sti2d sio' },
+        { id: 'filieres', group: 'pedagogie', icon: 'compass', label: 'Filières', desc: 'Configurez les 19 filières du lycée et du BTS et leurs niveaux compatibles.', keywords: 'filieres voies specialites ciel stmg sti2d sio' },
         { id: 'analytics', group: 'eleves', icon: 'chart', label: 'Suivi & Stats', desc: 'Suivez la réussite par matière, repérez les élèves à accompagner ou inactifs et exportez les résultats en CSV.', keywords: 'stats statistiques suivi pedagogique resultats csv difficulte' },
         { id: 'classes', group: 'eleves', icon: 'school', label: 'Classes & Profs', desc: 'Administrez toutes les classes, réaffectez les professeurs, gérez les élèves, missions et annonces ou ouvrez l\'Interface Prof.', keywords: 'classes groupes code invitation professeurs enseignants missions devoirs annonces messages promotion annee' },
         { id: 'members', group: 'eleves', icon: 'users', label: 'Membres', desc: 'Gérez les comptes élèves, enseignants et admins : rôles, suspension, mot de passe temporaire et passage de classe.', keywords: 'membres comptes utilisateurs eleves enseignants admins suspendre mot de passe' },

@@ -1,5 +1,5 @@
 /* =============================================================================
-   AUDIO-MANAGER.JS — EDUQUEST v2.1.2
+   AUDIO-MANAGER.JS — EDUQUEST v3.2.0
    Gestionnaire audio global (musique de fond continue + bruitages Web Audio).
 
    CORRECTIFS MAJEURS (v1.27.0) :

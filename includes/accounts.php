@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   ACCOUNTS.PHP — EDUQUEST v2.1.2 — Gestion sécurisée des comptes utilisateurs
+   ACCOUNTS.PHP — EDUQUEST v3.2.0 — Gestion sécurisée des comptes utilisateurs
    -----------------------------------------------------------------------------
    - E-mail et pseudo : stockés en clair (visibles dans phpMyAdmin et admin.php).
    - Mot de passe : haché via password_hash() (bcrypt), jamais conservé en clair.

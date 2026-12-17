@@ -1,5 +1,5 @@
 /* =============================================================================
-   ADMIN-STORE.JS — EDUQUEST v2.1.2
+   ADMIN-STORE.JS — EDUQUEST v3.2.0
    Couche de configuration centrale et référentiels officiels (admin.php / app.js).
 
    RÔLE ARCHITECTURAL :
@@ -7,7 +7,7 @@
    d'EDUQUEST ainsi que pour toutes les surcharges effectuées dans le panneau
    d'administration, sans muter directement le moteur de jeu :
      - 9 niveaux scolaires (`DEFAULT_LEVELS`, 6ème → BTS 2)
-     - 18 filières officielles (`DEFAULT_FILIERES` avec `allowedNiveaux` stricts)
+     - 19 filières officielles (`DEFAULT_FILIERES` avec `allowedNiveaux` stricts)
      - 43 matières officielles (`SUBJECT_DEFAULT_RULES` : cycle, classes, filières,
        spécialités phares) + leçons manuelles & aperçus procéduraux
      - 98 articles de boutique (`DEFAULT_SHOP_ITEMS` : 24 halos, 27 avatars SVG,
@@ -1112,7 +1112,7 @@ const AdminStore = (() => {
     /* =======================================================================
        6. FILIÈRES / VOIES D'ÉTUDES & MATRICE D'AUTORISATION PAR MATIÈRE
        =======================================================================
-       Centralise les 18 filières officielles (avec `allowedNiveaux` et
+       Centralise les 19 filières officielles (avec `allowedNiveaux` et
        passerelles de bascule Lycée ↔ BTS), ainsi que la source unique de
        vérité `isSubjectAllowedForNiveau(subject, niveauId, filiereId)` qui
        empêche toute incohérence de programme (ex. SES/Philo au collège).
@@ -1393,7 +1393,7 @@ const AdminStore = (() => {
     }
 
     /**
-     * Restaure les 18 filières officielles par défaut.
+     * Restaure les 19 filières officielles par défaut.
      * @returns {{ok: true, filieres: Array<Object>}}
      */
     function resetFilieres() {

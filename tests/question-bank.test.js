@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/QUESTION-BANK.TEST.JS — EDUQUEST v2.1.2
+   TESTS/QUESTION-BANK.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : déterminisme du PRNG, bandes scolaires et extension à 100 niveaux.
 
    MODULE TESTÉ :

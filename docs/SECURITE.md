@@ -1,4 +1,4 @@
-# Architecture & Audit de Sécurité — EDUQUEST v3.1.0
+# Architecture & Audit de Sécurité — EDUQUEST v3.2.0
 
 Ce document décrit le modèle de menace, les protections en place sur toutes les couches (serveur PHP, base MySQL, sessions persistantes 30 j découplées du verrou admin, RBAC `enseignant`/`admin`, proxy IA, téléversements, front-end, PWA et Apache/dev-router) ainsi que les règles à respecter lors de toute évolution du code.
 
@@ -73,7 +73,15 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
 | `api/quiz.php` | 60 corrections / utilisateur ou IP | 60 s | `429` |
 | `api/ai.php` | 30 requêtes / utilisateur ou IP (hors admin) | 60 s | `429` |
 | `api/gate.php` → `unlock` | 10 tentatives / IP | 15 min | `429` |
-| `api/questions.php`, `api/catalog.php`, `api/logs.php`, `api/analytics.php` | Réservés aux administrateurs authentifiés + PIN (`eq_is_admin`) ou capacités RBAC enseignant (`eq_require_capability`) | — | `403` |
+| `api/classes.php` → `join` | 15 essais / élève | 15 min | `429` |
+| `api/classes.php` → `add_member` / `add_members_batch` | 30 ajouts / 10 lots par personnel (lots : hors admin) | 10 min | `429` |
+| `api/teacher.php` → `encourage_bonus` | 3 bonus / élève (individuel), 2 bonus collectifs / classe — hors admin | 24 h | `429` |
+| `api/teacher.php` → `create_student` / `student_reset_temp_password` | 40 créations / 15 réinitialisations par enseignant (hors admin) | 1 heure | `429` |
+| `api/assignments.php` → `create` / `update` | 40 modifications / enseignant (hors admin) | 1 heure | `429` |
+| `api/teacher-messages.php` → `send` | 50 envois / enseignant (hors admin) | 1 heure | `429` |
+| `api/questions.php`, `api/catalog.php`, `api/logs.php`, `api/analytics.php`, `api/teacher.php` | Réservés aux administrateurs authentifiés + PIN (`eq_is_admin`) ou capacités RBAC enseignant (`eq_require_capability`) | — | `403` |
+
+**Cloisonnement de l'Espace Enseignant (`prof.php`) :** un enseignant n'agit que sur les classes dont il est `prof_id` (`eq_teacher_assert_class`) et sur les élèves inscrits dans ces classes (`eq_teacher_owns_student`, `eq_assert_teacher_student_access`) ; aucune action ne peut viser un compte `admin` ou `enseignant`. Sans filtre de classe, `api/analytics.php` et `api/members.php` ne lui renvoient que ses propres élèves. Détails : [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md#8-sécurité-et-cloisonnement).
 
 **Bornes de taille des requêtes (`eq_input`) :** `512 Ko` pour un utilisateur standard (`EQ_MAX_API_BYTES_USER`), `4 Mo` pour un administrateur validé après CSRF (`EQ_MAX_API_BYTES_ADMIN`), réponse `413 Payload Too Large` en cas de dépassement.
 
@@ -118,8 +126,9 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
 
 ## 8. Couverture par tests automatisés de sécurité
 
-Les garde-fous ci-dessus sont vérifiés en continu par les suites dédiées (`23` suites `tests/*.test.js` au total) :
+Les garde-fous ci-dessus sont vérifiés en continu par les suites dédiées (`24` suites `tests/*.test.js` au total) :
 - `tests/security-hardening-and-ui.test.js` : CSP, anti-triche serveur, `api/quiz.php`, `api/ai.php` anti-SSRF, `api/upload.php`, `service-worker.js`, échappement XSS et anti-débordement UI.
 - `tests/security-options-themes.test.js` : PBKDF2-SHA256, politique mot de passe admin, `verifyAdminSession`, verrouillage d'onglet `sessionStorage`, anti-force brute, PIN et journal d'audit.
 - `tests/security-audit-2026.test.js` & `tests/php-sql-audit.test.js` : neutralisation CSV `eq_csv_cell()`, `eq_save_progress()`, `eq_input()`, `api/classes.php` strict-mode, `api/analytics.php` cloisonnement enseignant, `media.php` et contrats JS-PHP.
+- `tests/teacher-panel.test.js` : RBAC `teacher.panel`, cloisonnement enseignant (`api/teacher.php`, `api/classes.php`, `api/analytics.php`, `api/members.php`), migrations des tables enseignant et QR Code SVG local.
 - `tests/audit-fixes.test.js` : alignement `EQ_FREE_STARTER_ITEMS`, CSP `worker-src`/`manifest-src`, `robots.txt` et non-régressions de sécurité/UX.

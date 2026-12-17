@@ -11,10 +11,17 @@
  *
  * Actions supportées :
  *   - `overview`                    : Vue d'ensemble des classes du prof, KPIs et alertes prioritaires
+ *                                     (un admin superviseur voit toutes les classes)
  *   - `class_dashboard`             : Tableau de bord complet d'une classe + matrice Élèves × Matières
  *   - `student_detail`              : Fiche individuelle d'un élève (progression, erreurs, notes privées)
- *   - `student_help`                : Coups de pouce pédagogiques (palier adaptatif, verrou 3★, bonus)
+ *   - `student_help`                : Coups de pouce individuels (`helpType` : set_adaptive_tier,
+ *                                     clear_attempts, reset_adaptive, unlock_level, encourage_bonus)
+ *   - `class_bulk_help`             : Mêmes coups de pouce appliqués à une sélection d'élèves
+ *                                     d'une classe (80 élèves max par appel)
  *   - `note_save` / `note_delete`   : Carnet de suivi pédagogique privé (invisible pour l'élève)
+ *   - `create_student`              : Création d'un compte élève inscrit directement dans la classe
+ *                                     (mot de passe temporaire, 40 créations / heure max)
+ *   - `student_update_level`        : Changement de niveau scolaire / filière d'un élève
  *   - `student_reset_temp_password` : Mot de passe temporaire pour un élève de sa classe
  *   - `export_class_csv`            : Export CSV sécurisé (UTF-8 BOM, anti-injection de formules)
  *

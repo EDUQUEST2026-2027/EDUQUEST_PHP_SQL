@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/TEST-HELPER.JS — EDUQUEST v2.1.2
+   TESTS/TEST-HELPER.JS — EDUQUEST v3.2.0
    Utilitaire de simulation d'environnement navigateur pour les tests Node.js.
 
    RÔLE ARCHITECTURAL :
