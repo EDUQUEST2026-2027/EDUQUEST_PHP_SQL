@@ -341,6 +341,66 @@ const QuestionBank = (() => {
     /* --- 1.1 Tronc commun Collège & Lycée --- */
 
     /**
+     * Correspondance explicite « type d'exercice procédural (kind) → chapitre officiel »
+     * pour les Mathématiques, par classe. Chaque question générée porte ainsi son
+     * `sequenceId` : plus aucune attribution tournante (`index % nbChapitres`).
+     * Les identifiants renvoient à `Curriculum.PROGRAMS.maths[classe][].id`.
+     */
+    const MATH_KIND_CHAPTERS = Object.freeze({
+        '6eme': {
+            add: 'nombres-decimaux', sub: 'nombres-decimaux', mul: 'nombres-decimaux', div: 'nombres-decimaux',
+            fraction_part: 'fractions-partage', perimetre: 'aires-perimetres', aire_rect: 'aires-perimetres',
+            conversion_m: 'aires-perimetres',
+        },
+        '5eme': {
+            relatifs_add: 'priorites-relatifs', relatifs_sub: 'priorites-relatifs', priorites: 'priorites-relatifs',
+            fraction_same: 'priorites-relatifs', aire_triangle: 'angles-triangles', angle_triangle: 'angles-triangles',
+            symetrie: 'angles-triangles',
+        },
+        '4eme': {
+            puissances: 'puissances-fractions', relatifs_mul: 'puissances-fractions', pythagore: 'pythagore',
+            distributivite: 'equations-1er', racine_carree: 'pythagore', vitesse: 'vitesse-volumes',
+            cosinus: 'thales-cosinus',
+        },
+        '3eme': {
+            equation: 'identites-equations', developpement: 'identites-equations', pourcentage: 'fonctions-lineaires',
+            fonction_affine: 'fonctions-lineaires', probabilites: 'probabilites-brevet', thales: 'trigonometrie-thales',
+            arithmetique: 'arithmetique-pgcd',
+        },
+        '2nde': {
+            fonction_image: 'fonctions-ref', equation_produit: 'fonctions-ref', evolution_taux: 'statistiques-probas',
+            milieu_coord: 'vecteurs-droites', vecteur_coord: 'vecteurs-droites', simplif_racine: 'ensembles-intervalles',
+            inequation: 'ensembles-intervalles',
+        },
+        '1ere': {
+            discriminant: 'second-degre', nombre_racines: 'second-degre', derivee_poly: 'derivation',
+            suite_arith: 'suites-numeriques', suite_geom: 'suites-numeriques', produit_scalaire: 'probas-conditionnelles',
+            cercle_trigo: 'exponentielle-trigo',
+        },
+        terminale: {
+            exponentielle: 'limites-continuite', limite_ref: 'limites-continuite', logarithme: 'logarithme-primitives',
+            derivee_exp_ln: 'logarithme-primitives', primitive: 'logarithme-primitives', proba_cond: 'loi-binomiale',
+            loi_binomiale: 'loi-binomiale',
+        },
+        bts1: {
+            det_2x2: 'matrices-systemes', complex_mod: 'fonctions-derivation-bts', modulo_arith: 'logique-boole-graphes',
+            esperance_bin: 'stats-probas-bts', derivee_poly_bts: 'fonctions-derivation-bts',
+            integrale_simple: 'fonctions-derivation-bts', taux_evol_bts: 'stats-probas-bts',
+        },
+        bts2: {
+            det_2x2: 'optimisation-fiabilite', complex_mod: 'fourier-signal', modulo_arith: 'fourier-signal',
+            esperance_bin: 'lois-continues', derivee_poly_bts: 'calcul-integral-laplace',
+            integrale_simple: 'calcul-integral-laplace', taux_evol_bts: 'optimisation-fiabilite',
+        },
+    });
+
+    /** Renvoie l'identifiant de chapitre officiel associé à un type d'exercice de maths ('' si inconnu). */
+    function mathChapterIdForKind(norm, kind) {
+        const map = MATH_KIND_CHAPTERS[norm];
+        return (map && kind && map[kind]) ? map[kind] : '';
+    }
+
+    /**
      * Générateur procédural complet pour les Mathématiques (matière 100 % procédurale).
      * Adapte strictement le programme aux 7 paliers scolaires :
      * - 6ème : opérations, fractions, périmètre/aire rectangle, conversions
@@ -361,10 +421,12 @@ const QuestionBank = (() => {
         const norm = normalizeNiveau(niveau);
         const rng = seededRng(hashSeed('maths:' + norm + ':' + index + ':v' + variant));
         let q = '', correct = 0, wrongCandidates = [], allowNegative = false, exp = '';
+        let mathKind = '';
 
         if (norm === '6eme') {
             const kinds = ['add', 'sub', 'mul', 'div', 'fraction_part', 'perimetre', 'aire_rect', 'conversion_m'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             switch (kind) {
                 case 'add': {
                     const a = 12 + Math.floor(rng() * 85), b = 14 + Math.floor(rng() * 85);
@@ -435,6 +497,7 @@ const QuestionBank = (() => {
         } else if (norm === '5eme') {
             const kinds = ['relatifs_add', 'relatifs_sub', 'priorites', 'fraction_same', 'aire_triangle', 'angle_triangle', 'symetrie'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             allowNegative = true;
             switch (kind) {
                 case 'relatifs_add': {
@@ -516,6 +579,7 @@ const QuestionBank = (() => {
         } else if (norm === '4eme') {
             const kinds = ['puissances', 'relatifs_mul', 'pythagore', 'distributivite', 'racine_carree', 'vitesse', 'cosinus'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             allowNegative = true;
             switch (kind) {
                 case 'puissances': {
@@ -599,6 +663,7 @@ const QuestionBank = (() => {
         } else if (norm === '3eme') {
             const kinds = ['equation', 'pourcentage', 'probabilites', 'developpement', 'thales', 'fonction_affine', 'arithmetique'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             allowNegative = true;
             switch (kind) {
                 case 'equation': {
@@ -677,6 +742,7 @@ const QuestionBank = (() => {
         } else if (norm === '2nde') {
             const kinds = ['fonction_image', 'evolution_taux', 'equation_produit', 'milieu_coord', 'simplif_racine', 'vecteur_coord', 'inequation'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             allowNegative = true;
             switch (kind) {
                 case 'fonction_image': {
@@ -754,6 +820,7 @@ const QuestionBank = (() => {
         } else if (norm === '1ere') {
             const kinds = ['discriminant', 'nombre_racines', 'derivee_poly', 'suite_arith', 'suite_geom', 'produit_scalaire', 'cercle_trigo'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             allowNegative = true;
             switch (kind) {
                 case 'discriminant': {
@@ -837,6 +904,7 @@ const QuestionBank = (() => {
             // BTS (Maths appliquées : matrices, nombres complexes, modulo, probas, dérivées, intégrales, finances)
             const kinds = ['det_2x2', 'complex_mod', 'modulo_arith', 'esperance_bin', 'derivee_poly_bts', 'integrale_simple', 'taux_evol_bts'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             allowNegative = true;
             switch (kind) {
                 case 'det_2x2': {
@@ -908,6 +976,7 @@ const QuestionBank = (() => {
             // Terminale
             const kinds = ['exponentielle', 'logarithme', 'derivee_exp_ln', 'primitive', 'limite_ref', 'proba_cond', 'loi_binomiale'];
             const kind = kinds[(index * 3 + variant) % kinds.length];
+            mathKind = kind;
             allowNegative = true;
             switch (kind) {
                 case 'exponentielle': {
@@ -999,6 +1068,9 @@ const QuestionBank = (() => {
             opts,
             correct: correctIndex,
             exp: exp || `La bonne réponse est ${correct}.`,
+            // Chapitre explicite porté par le générateur (plus d'attribution tournante)
+            kind: mathKind,
+            sequenceId: mathChapterIdForKind(norm, mathKind),
         };
     }
 
@@ -6158,29 +6230,150 @@ const QuestionBank = (() => {
             .filter(w => w.length >= 4);
     }
 
-    /** Associe une leçon au chapitre officiel le plus pertinent de `Curriculum.PROGRAMS`. */
-    function resolveChapterForLesson(subjectId, niveau, lesson, index) {
-        if (lesson && typeof lesson.chapter === 'string' && lesson.chapter.trim()) {
-            return lesson.chapter.trim();
+    /**
+     * Racine simplifiée d'un mot français (pluriels et suffixes courants) pour que
+     * « équations », « équation » et « équationnel » se rejoignent. Volontairement
+     * grossière : elle ne sert qu'à rapprocher un énoncé d'un intitulé de chapitre.
+     */
+    function _stemFr(word) {
+        const w = String(word || '');
+        const cut = w.replace(/(ements|ement|ations|ation|iques|ique|ites|ite|eurs|euse|eur|aux|ales|ale|es|s|e)$/, '');
+        return (cut.length >= 4 ? cut : w).slice(0, 7);
+    }
+
+    /** Mots trop génériques pour départager deux chapitres. */
+    const CHAPTER_STOPWORDS = new Set(['dans', 'avec', 'pour', 'leurs', 'entre', 'quel', 'quelle', 'quels', 'quelles',
+        'niveau', 'cette', 'sont', 'comment', 'appelle', 'reponse', 'bonne', 'vrai', 'faux', 'affirmation', 'parmi',
+        'suivant', 'suivante', 'notion', 'notions', 'theme', 'exact', 'exacte', 'proposee', 'introduction', 'base', 'bases']);
+
+    /**
+     * Mots-clés supplémentaires par identifiant de chapitre (`Curriculum.PROGRAMS`),
+     * pour les chapitres dont l'intitulé officiel ne contient pas le vocabulaire des
+     * énoncés (ex. « Résous l'équation » → chapitre « Développement, factorisation et équations »).
+     */
+    const CHAPTER_HINTS = Object.freeze({
+        'nombres-decimaux': ['combien font', 'addition', 'soustraction', 'multiplication', 'division', 'decimal', 'arrondi'],
+        'fractions-partage': ['fraction', 'quart', 'moitie', 'tiers', 'numerateur', 'denominateur'],
+        'aires-perimetres': ['perimetre', 'aire', 'volume', 'centimetre', 'metre', 'conversion'],
+        'priorites-relatifs': ['relatif', 'priorite', 'calcule', 'oppose'],
+        'angles-triangles': ['triangle', 'angle', 'symetrique', 'symetrie'],
+        'puissances-fractions': ['puissance', 'produit', 'notation scientifique'],
+        'pythagore': ['hypotenuse', 'pythagore', 'racine carree', 'rectangle'],
+        'equations-1er': ['developpe', 'distributivite', 'equation', 'litteral'],
+        'thales-cosinus': ['cosinus', 'thales', 'semblable'],
+        'vitesse-volumes': ['vitesse', 'km/h', 'debit', 'volume'],
+        'identites-equations': ['equation', 'resous', 'developpe', 'factorise', 'identite remarquable', 'solution'],
+        'fonctions-lineaires': ['fonction', 'affine', 'lineaire', 'image', 'pourcentage', 'remise', 'coefficient directeur'],
+        'trigonometrie-thales': ['thales', 'cosinus', 'sinus', 'tangente', 'trigonometrie'],
+        'arithmetique-pgcd': ['premier', 'diviseur', 'pgcd', 'multiple', 'divisible', 'decomposition'],
+        'probabilites-brevet': ['probabilite', 'statistique', 'moyenne', 'mediane', 'tirage', 'urne', 'sphere', 'pyramide'],
+        'fonctions-ref': ['fonction', 'image', 'carre', 'inverse', 'variation', 'produit nul'],
+        'statistiques-probas': ['evolution', 'taux', 'probabilite', 'echantillon', 'frequence'],
+        'vecteurs-droites': ['vecteur', 'milieu', 'coordonnee', 'droite', 'colineaire'],
+        'ensembles-intervalles': ['intervalle', 'inequation', 'racine', 'valeur absolue', 'reel', '√'],
+        'second-degre': ['discriminant', 'trinome', 'second degre', 'racines'],
+        'derivation': ['derivee', 'tangente', 'derivation', 'nombre derive'],
+        'suites-numeriques': ['suite', 'raison', 'terme'],
+        'exponentielle-trigo': ['cercle trigonometrique', 'exponentielle', 'cosinus', 'sinus', 'radian'],
+        'probas-conditionnelles': ['conditionnelle', 'produit scalaire', 'arbre'],
+        'limites-continuite': ['limite', 'continuite', 'exponentielle', 'asymptote'],
+        'logarithme-primitives': ['logarithme', 'primitive', 'integrale', 'ln(', 'e^(', 'derivee'],
+        'loi-binomiale': ['binomiale', 'p_a(b)', 'p(a ∩', 'coefficient binomial', 'parmi', 'conditionnelle', 'combinaison'],
+        'matrices-systemes': ['matrice', 'determinant', 'systeme'],
+        'stats-probas-bts': ['esperance', 'capital', 'valeur acquise', 'binomiale', 'taux', 'evolution', 'statistique'],
+        'logique-boole-graphes': ['modulo', 'booleen', 'graphe', 'congru'],
+        'fonctions-derivation-bts': ['derivee', 'integrale', 'complexe', 'module'],
+        'fourier-signal': ['modulo', 'complexe', 'module |z|', 'frequence', 'signal'],
+        'optimisation-fiabilite': ['capital', 'taux', 'fiabilite', 'determinant', 'matrice'],
+        'lois-continues': ['esperance', 'binomiale', 'loi normale', 'intervalle de confiance'],
+        'calcul-integral-laplace': ['integrale', 'primitive', 'derivee', 'differentielle'],
+    });
+
+    /** Ensemble des racines d'un texte, sans mots vides. */
+    function _stemSet(str) {
+        const out = new Set();
+        for (const t of _normTokens(str)) {
+            if (!CHAPTER_STOPWORDS.has(t)) out.add(_stemFr(t));
         }
-        if (!_Curriculum || typeof _Curriculum.getProgramChapters !== 'function') return '';
-        const chapters = _Curriculum.getProgramChapters(subjectId, niveau);
-        if (!Array.isArray(chapters) || chapters.length === 0) return '';
-        const textTokens = new Set(_normTokens([lesson && lesson.title, lesson && lesson.q, lesson && lesson.exp].join(' ')));
+        return out;
+    }
+
+    /** Libellé de la séquence de repli pour les questions qu'aucun chapitre ne reconnaît. */
+    const REVISION_MIXTE = Object.freeze({ id: 'revision-mixte', label: 'Révision mixte' });
+
+    /** Retire le suffixe de numérotation « · n/m » hérité des anciens imports. */
+    function stripChapterNumbering(label) {
+        return String(label || '').replace(/\s*·\s*\d+\s*\/\s*\d+\s*$/, '').trim();
+    }
+
+    /**
+     * Classe une leçon/question dans un chapitre officiel de la classe.
+     *
+     * Ordre : `sequenceId` explicite → intitulé de chapitre exact → mots-clés (racines
+     * françaises + `CHAPTER_HINTS`). Sans aucun indice, renvoie `null` plutôt
+     * qu'un chapitre au hasard.
+     *
+     * @param {string} subjectId - Matière.
+     * @param {string} niveau - Classe.
+     * @param {Object} lesson - Leçon (`q`, `exp`, `title`, `opts`, `items`, `sequenceId`, `chapter`).
+     * @param {{ ignoreChapter?: boolean }} [options] - `ignoreChapter` : ne pas faire confiance au chapitre déjà présent (recalcul).
+     * @returns {{ id: string, label: string, score: number, method: string }|null}
+     */
+    function classifyChapter(subjectId, niveau, lesson, options = null) {
+        if (!_Curriculum || typeof _Curriculum.getProgramChapters !== 'function') return null;
+        const chapters = _Curriculum.getProgramChapters(canonicalSubjectId(subjectId), normalizeNiveau(niveau));
+        if (!Array.isArray(chapters) || chapters.length === 0 || !lesson) return null;
+        const ignoreChapter = Boolean(options && options.ignoreChapter);
+
+        if (lesson.sequenceId) {
+            const sid = String(lesson.sequenceId).toLowerCase();
+            const hit = chapters.find(ch => String(ch.id).toLowerCase() === sid);
+            if (hit) return { id: hit.id, label: hit.label, score: 100, method: 'sequenceId' };
+        }
+        if (!ignoreChapter && typeof lesson.chapter === 'string' && lesson.chapter.trim()) {
+            const key = stripChapterNumbering(lesson.chapter).toLowerCase();
+            const hit = chapters.find(ch => String(ch.label).toLowerCase().trim() === key);
+            if (hit) return { id: hit.id, label: hit.label, score: 100, method: 'label' };
+        }
+
+        const parts = [lesson.title && !/^Niveau \d+$/i.test(lesson.title) ? stripChapterNumbering(lesson.title) : '', lesson.q, lesson.exp];
+        if (Array.isArray(lesson.opts)) parts.push(lesson.opts.join(' '));
+        if (Array.isArray(lesson.items)) parts.push(lesson.items.join(' '));
+        const raw = parts.join(' ');
+        const textStems = _stemSet(raw);
+        const flat = ' ' + raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9/√()∩_]+/g, ' ') + ' ';
+
         let best = null;
         let bestScore = 0;
         for (const ch of chapters) {
-            const chTokens = _normTokens(ch.label + ' ' + ch.id);
             let score = 0;
-            for (const t of chTokens) {
-                if (textTokens.has(t)) score++;
+            for (const st of _stemSet(ch.label + ' ' + String(ch.id).replace(/-/g, ' '))) {
+                if (textStems.has(st)) score += 2;
+            }
+            const hints = CHAPTER_HINTS[ch.id];
+            if (hints) {
+                for (const h of hints) {
+                    if (flat.includes(' ' + h)) score += 3;
+                }
             }
             if (score > bestScore) {
                 bestScore = score;
                 best = ch;
             }
         }
-        return (best || chapters[Math.abs(index || 0) % chapters.length]).label;
+        return best ? { id: best.id, label: best.label, score: bestScore, method: 'keywords' } : null;
+    }
+
+    /** Associe une leçon au chapitre officiel le plus pertinent, ou à « Révision mixte » à défaut. */
+    function resolveChapterForLesson(subjectId, niveau, lesson) {
+        if (lesson && typeof lesson.chapter === 'string' && lesson.chapter.trim() && !lesson.sequenceId) {
+            return stripChapterNumbering(lesson.chapter);
+        }
+        if (!_Curriculum || typeof _Curriculum.getProgramChapters !== 'function') return '';
+        const chapters = _Curriculum.getProgramChapters(subjectId, niveau);
+        if (!Array.isArray(chapters) || chapters.length === 0) return '';
+        const found = classifyChapter(subjectId, niveau, lesson);
+        return found ? found.label : REVISION_MIXTE.label;
     }
 
     /** Calibre la difficulté (1 = Fondamentaux, 2 = Application, 3 = Approfondissement). */
@@ -6234,7 +6427,7 @@ const QuestionBank = (() => {
         if (!lesson || typeof lesson !== 'object') return lesson;
         const out = { ...lesson };
         out.difficulty = computeLessonDifficulty(out, index, targetDifficulty);
-        out.chapter = resolveChapterForLesson(subjectId, niveau, out, index);
+        out.chapter = resolveChapterForLesson(subjectId, niveau, out);
         if (!out.title || /^Niveau \d+$/.test(out.title)) {
             out.title = out.chapter ? `${out.chapter}` : ('Niveau ' + (index + 1));
         }
@@ -6534,6 +6727,10 @@ const QuestionBank = (() => {
                     exp: `Résultats vérifiés : ${triples.map(t => `${t.item} = ${t.target}`).join(' ; ')}.`,
                 };
             }
+        }
+        // Conserve le chapitre explicite du générateur quel que soit le format final
+        if (chosen !== baseLesson && baseLesson.sequenceId && !chosen.sequenceId) {
+            chosen = { ...chosen, kind: baseLesson.kind, sequenceId: baseLesson.sequenceId };
         }
         return enrichLesson(chosen, 'maths', norm, index, targetDifficulty);
     }
@@ -6892,9 +7089,12 @@ const QuestionBank = (() => {
         const rawChapters = (_Curriculum && typeof _Curriculum.getProgramChapters === 'function')
             ? _Curriculum.getProgramChapters(canonId, norm)
             : [];
+        // Séquence finale « Révision mixte » pour les questions qu'aucun chapitre ne reconnaît
+        // (retirée plus bas si elle reste vide) : jamais d'attribution au hasard.
         const chapters = (Array.isArray(rawChapters) && rawChapters.length > 0)
-            ? rawChapters
+            ? rawChapters.concat([REVISION_MIXTE])
             : [{ id: 'seq_1', label: 'Parcours général' }];
+        const mixteIdx = chapters.length - 1;
 
         const chapterById = new Map();
         const chapterByLabel = new Map();
@@ -6914,10 +7114,10 @@ const QuestionBank = (() => {
                 const labelKey = String(lesson.chapter).toLowerCase().trim();
                 if (chapterByLabel.has(labelKey)) return chapterByLabel.get(labelKey);
             }
-            const resolvedLabel = resolveChapterForLesson(canonId, norm, lesson, origIdx);
+            const resolvedLabel = resolveChapterForLesson(canonId, norm, lesson);
             const rKey = String(resolvedLabel || '').toLowerCase().trim();
             if (chapterByLabel.has(rKey)) return chapterByLabel.get(rKey);
-            return Math.abs(origIdx) % chapters.length;
+            return mixteIdx;
         };
 
         const tagged = list.map((lesson, origIdx) => {
@@ -7000,6 +7200,11 @@ const QuestionBank = (() => {
         getQuestionsForNiveau,
         questionSignature,
         organizeInSequences,
+        classifyChapter,
+        stripChapterNumbering,
+        mathChapterIdForKind,
+        MATH_KIND_CHAPTERS,
+        REVISION_MIXTE,
 
         /**
          * Retourne le découpage en séquences officielles (avec leurs leçons/questions

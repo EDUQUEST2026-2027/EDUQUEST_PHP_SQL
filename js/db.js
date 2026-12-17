@@ -1824,15 +1824,17 @@ const DB = (() => {
      * @param {string} email - Adresse e-mail de l'administrateur connecté.
      * @param {string} password - Mot de passe administrateur.
      * @param {string} [pin=''] - Code PIN si activé.
+     * @param {string} [totp=''] - Code de double authentification (TOTP) si l'admin l'a activée.
      * @returns {Promise<{ok: boolean, error?: string|null}>}
      */
-    async function unlockAdminPanel(email, password, pin = '') {
+    async function unlockAdminPanel(email, password, pin = '', totp = '') {
         if (SERVER) {
             const res = await serverRequest('auth.php', {
                 action: 'unlock_admin',
                 email: String(email || '').trim().toLowerCase(),
                 password: String(password || ''),
                 pin: String(pin || '').trim(),
+                totp: String(totp || '').replace(/\s+/g, ''),
             });
             if (!res.ok) return { ok: false, error: res.error || 'Déverrouillage refusé.' };
             if (res.data && res.data.state && typeof window !== 'undefined' && window.EduSync) {

@@ -50,6 +50,12 @@
         fileImportResult: null,
     };
 
+    /** Vrai pour un administrateur (les cartes de contrôle de la banque sont réservées aux admins). */
+    function isFullAdminUi() {
+        const me = (typeof DB !== 'undefined' && DB.getCurrentUser) ? DB.getCurrentUser() : null;
+        return Boolean(me && me.role === 'admin');
+    }
+
     function getApi() {
         return window.EduAdminApi;
     }
@@ -601,6 +607,10 @@
 
             ${renderEditor()}
 
+            ${isFullAdminUi() && window.EduAdminBankHealth ? window.EduAdminBankHealth.renderCard() : ''}
+
+            ${isFullAdminUi() && window.EduAdminChaptersRecalc ? window.EduAdminChaptersRecalc.renderCard() : ''}
+
             <!-- Liste filtrable & CRUD -->
             <div class="adm-card">
                 <div class="adm-toolbar">
@@ -755,6 +765,8 @@
     }
 
     function bindEvents(root) {
+        if (window.EduAdminChaptersRecalc) window.EduAdminChaptersRecalc.bind();
+        if (window.EduAdminBankHealth) window.EduAdminBankHealth.bind();
         root.querySelectorAll('[data-q-act]').forEach(btn => {
             btn.addEventListener('click', () => handleAction(btn.getAttribute('data-q-act')));
         });

@@ -87,7 +87,8 @@ test.describe('Données SQL : migration sûre et sauvegardes', () => {
     });
 
     test('outils/sauvegarde.php : CLI uniquement, fichier en 600, rotation et écriture atomique', () => {
-        const src = read('outils/sauvegarde.php');
+        // La fonction de sauvegarde vit dans includes/backup.php (partagée avec le panneau admin)
+        const src = read('outils/sauvegarde.php') + read('includes/backup.php');
         assert.match(src, /PHP_SAPI !== 'cli'/);
         assert.match(src, /chmod\(\$file, 0600\)/);
         assert.match(src, /\.part/);

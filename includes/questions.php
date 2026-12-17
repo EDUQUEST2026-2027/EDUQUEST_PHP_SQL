@@ -196,6 +196,34 @@ function eq_bank_json($raw): ?array
 }
 
 /**
+ * Énoncé SQL d'une question à trous / à choix.
+ *
+ * Le texte à trous seul (« Résultat exact : ___. ») perdait la consigne du générateur
+ * (« Simplifie √45… ») : 9 questions vides étaient arrivées ainsi en production. Quand le
+ * texte à trous n'a presque pas de contexte et ne reprend pas la consigne, on garde les deux.
+ *
+ * @param string $q   Consigne (`q`) de la leçon
+ * @param string $twb Texte à trous (`textWithBlanks`)
+ * @return string Énoncé à enregistrer
+ */
+function eq_bank_blank_enonce(string $q, string $twb): string
+{
+    $q = trim($q);
+    $twb = trim($twb);
+    if ($twb === '') {
+        return $q;
+    }
+    if ($q === '' || mb_stripos($twb, $q) !== false) {
+        return $twb;
+    }
+    $context = trim((string)preg_replace('/_{2,}|[\s.:;,!?…-]+/u', ' ', $twb));
+    if (mb_strlen($context) < 40) {
+        return $q . ' — ' . $twb;
+    }
+    return $twb;
+}
+
+/**
  * Calcule l'empreinte SHA-1 anti-doublon d'une question (`matiere|level|enonce_normalise`).
  *
  * @param string $matiere Identifiant de matière
@@ -414,6 +442,40 @@ function eq_lesson_to_public(array $lesson): array
 }
 
 /**
+ * Empreinte courte des questions publiques d'une matière / classe (cache de questions-data.php).
+ * Change dès qu'une question est ajoutée, modifiée, (dés)activée ou supprimée, ou que le code change.
+ *
+ * @param string|null $matiere Matière (ou null pour toutes)
+ * @param string|null $level   Classe (ou null pour toutes)
+ * @return string 16 caractères hexadécimaux
+ */
+function eq_bank_public_fingerprint(?string $matiere, ?string $level): string
+{
+    $where = ['1=1'];
+    $params = [];
+    if ($matiere !== null && $matiere !== '') {
+        $where[] = 'matiere = ?';
+        $params[] = $matiere;
+    }
+    if ($level !== null && $level !== '') {
+        $where[] = 'level = ?';
+        $params[] = $level;
+    }
+    $sig = '';
+    try {
+        // Toutes les lignes (actives ou non) : une désactivation change SUM(actif) ou MAX(modifie_le)
+        $r = eq_query(
+            'SELECT COUNT(*) AS n, SUM(actif) AS a, MAX(id) AS mx, MAX(modifie_le) AS mod_le FROM questions_bank WHERE ' . implode(' AND ', $where),
+            $params
+        )->fetch();
+        $sig = implode('|', array_map('strval', $r ?: []));
+    } catch (Throwable $e) {
+        $sig = 'err';
+    }
+    return substr(sha1(EQ_VERSION . '|' . (string)@filemtime(__FILE__) . '|' . $matiere . '|' . $level . '|' . $sig), 0, 16);
+}
+
+/**
  * Retourne les questions actives de `questions_bank` prêtes pour le navigateur
  * (SANS aucune bonne réponse ni explication), avec filtrage optionnel pour limiter la bande passante.
  *
@@ -533,7 +595,7 @@ function eq_bank_lesson_to_row(array $lesson, array $meta = []): ?array
         if (!$blanks) {
             return null;
         }
-        $enonce = eq_str_sub(trim((string)($sanitized['textWithBlanks'] ?? $enonce)), 0, 4000);
+        $enonce = eq_str_sub(eq_bank_blank_enonce($enonce, (string)($sanitized['textWithBlanks'] ?? '')), 0, 4000);
         $bonneReponseSql = json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $distractors = is_array($sanitized['distractors'] ?? null) ? array_values($sanitized['distractors']) : [];
         $optionsSql = $distractors ? json_encode($distractors, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
@@ -543,7 +605,7 @@ function eq_bank_lesson_to_row(array $lesson, array $meta = []): ?array
         if (!$choices || count($choices) !== count($blanks)) {
             return null;
         }
-        $enonce = eq_str_sub(trim((string)($sanitized['textWithBlanks'] ?? $enonce)), 0, 4000);
+        $enonce = eq_str_sub(eq_bank_blank_enonce($enonce, (string)($sanitized['textWithBlanks'] ?? '')), 0, 4000);
         $optionsSql = json_encode($choices, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $bonneReponseSql = json_encode($blanks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     } elseif ($type === 'drag_and_drop') {

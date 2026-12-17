@@ -463,7 +463,10 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                 <label class="sr-only" for="loginPassword">Mot de passe</label>
                 <input type="password" id="loginPassword" name="password" placeholder="Mot de passe" class="login-input"
                     autocomplete="current-password" required>
-                <p class="login-description-text" style="font-size:.85em;opacity:.8">Mot de passe oublié ? Demande à ton enseignant de t'en générer un temporaire, ou contacte l'administrateur (voir Mentions légales).</p>
+                <p class="login-description-text" style="font-size:.85em;opacity:.8">Mot de passe oublié ? Saisis ton e-mail ci-dessus puis
+                    <button type="button" class="link-button" id="forgotPasswordBtn" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;">préviens un administrateur</button> :
+                    il (ou ton enseignant) te donnera un mot de passe temporaire.</p>
+                <p class="login-description-text" id="forgotPasswordMsg" role="status" aria-live="polite" style="font-size:.85em" hidden></p>
 
                 <div class="options-buttons">
                     <button type="submit" class="option-button" id="classicLogin"><svg class="eq-icon eq-icon--emerald" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -539,6 +542,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="<?= eq_asset('js/app.js') ?>"></script>
     <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/features/forgot-password.js') ?>"></script>
 </body>
 
 </html>

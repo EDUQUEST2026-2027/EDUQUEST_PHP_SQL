@@ -30,6 +30,7 @@ require_once __DIR__ . '/n8n-client.php';
 require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
+require_once __DIR__ . '/totp.php'; // double authentification admin (option)
 require_once __DIR__ . '/teacher-policy.php'; // droits & limites de l'Espace Enseignant pilotés en admin
 
 require_once __DIR__ . '/version.php'; // EQ_VERSION
@@ -44,6 +45,17 @@ date_default_timezone_set('Europe/Paris');
 $eqCfgBoot = eq_config();
 if (!empty($eqCfgBoot['debug'])) {
     @ini_set('display_errors', '1');
+}
+
+// Journal d'erreurs lisible depuis le panneau admin (Système → Journal des erreurs PHP) :
+// si l'hébergeur n'en définit pas, les erreurs vont dans storage/logs/php-errors.log (interdit en HTTP).
+if (PHP_SAPI !== 'cli' && (string)ini_get('error_log') === '') {
+    $eqLogDir = dirname(__DIR__) . '/storage/logs';
+    if (is_dir($eqLogDir) && is_writable($eqLogDir)) {
+        @ini_set('log_errors', '1');
+        @ini_set('error_log', $eqLogDir . '/php-errors.log');
+    }
+    unset($eqLogDir);
 }
 
 // Filet de sécurité global : toute exception non interceptée est journalisée côté serveur et
@@ -1172,14 +1184,24 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
         'version'            => EQ_VERSION,
         'hasServerAi'        => $isFull ? eq_has_server_ai() : false,
         'gate'               => $isFull ? eq_gate_public_config($isAdmin) : null,
-        // Questions publiques de questions_bank (SANS correct / accepted / exp)
-        'questions'          => $includeQuestions ? eq_bank_questions_public($onlySubject, $onlyLevel) : [],
+        // Questions publiques de questions_bank (SANS correct / accepted / exp) : servies par
+        // questions-data.php (fichier JS cachable, ETag) au lieu d'être recopiées dans chaque page.
+        'questions'          => [],
     ];
     $json = json_encode(
         $payload,
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
     );
     echo '<script>window.EDUQUEST_SERVER = ' . $json . ";</script>\n";
+    if ($includeQuestions) {
+        // Script classique (bloquant) : les questions sont en place avant app.js, comme avant
+        $qs = http_build_query(array_filter([
+            'm' => $onlySubject,
+            'l' => $onlyLevel,
+            'h' => eq_bank_public_fingerprint($onlySubject, $onlyLevel),
+        ], static fn($v) => $v !== null && $v !== ''));
+        echo '    <script src="questions-data.php?' . eq_e($qs) . "\"></script>\n";
+    }
     echo '    <script src="' . eq_asset('js/server-sync.js') . "\"></script>\n";
     if ($user && !empty($user['doit_changer_mdp'])) {
         // Mot de passe temporaire : fenêtre bloquante de changement obligatoire sur toutes les pages

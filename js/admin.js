@@ -342,6 +342,8 @@
                             ${secCfg.pinEnabled ? `
                             <div class="adm-field"><label for="admLoginPin">🔐 Code PIN d'accès administrateur</label>
                                 <input class="adm-input" id="admLoginPin" name="pin" type="password" autocomplete="one-time-code" placeholder="Code PIN requis" ${lockout.locked ? 'disabled' : ''} required></div>` : ''}
+                            <div class="adm-field"><label for="admLoginTotp">📱 Code de double authentification <small>(seulement si vous l'avez activée)</small></label>
+                                <input class="adm-input" id="admLoginTotp" name="totp" type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" placeholder="6 chiffres" ${lockout.locked ? 'disabled' : ''}></div>
                             <div class="adm-error" id="admLoginErr"></div>
                             <button type="submit" class="adm-btn" ${lockout.locked ? 'disabled' : ''}>Déverrouiller le panneau</button>
                         </form>
@@ -3259,6 +3261,7 @@
             const email = ((document.getElementById('admLoginEmail') || {}).value || '').trim();
             const pass = (document.getElementById('admLoginPass') || {}).value || '';
             const pin = (document.getElementById('admLoginPin') || {}).value || '';
+            const totp = ((document.getElementById('admLoginTotp') || {}).value || '').replace(/\s+/g, '');
             if (!email || !pass) { setError('admLoginErr', 'Renseignez l\'e-mail et le mot de passe.'); return; }
 
             const existingGameUser = DB.getCurrentUser ? DB.getCurrentUser() : null;
@@ -3272,7 +3275,7 @@
 
             if (isSameAdminUnlock) {
                 // Déverrouillage direct du panneau admin sans jamais déconnecter la session jeu
-                const ur = await DB.unlockAdminPanel(email, pass, pin);
+                const ur = await DB.unlockAdminPanel(email, pass, pin, totp);
                 if (!ur.ok) {
                     const st = DB.recordAdminLoginFailure ? DB.recordAdminLoginFailure(email) : null;
                     await new Promise(res => setTimeout(res, 300));
@@ -3293,6 +3296,16 @@
                 }
                 const loggedUser = DB.getCurrentUser ? DB.getCurrentUser() : null;
                 const isTeacherLogin = Boolean(loggedUser && loggedUser.role === 'enseignant');
+                // Double authentification : la connexion ouvre le jeu ; le panneau s'ouvre avec mot de passe + PIN + code
+                let totpUnlocked = false;
+                if (!isTeacherLogin && totp && typeof DB.unlockAdminPanel === 'function') {
+                    const ur = await DB.unlockAdminPanel(email, pass, pin, totp);
+                    if (!ur.ok) {
+                        setError('admLoginErr', ur.error || 'Code de double authentification refusé.');
+                        return;
+                    }
+                    totpUnlocked = true;
+                }
                 const verified = isTeacherLogin
                     ? { ok: true }
                     : (DB.verifyAdminSession ? DB.verifyAdminSession() : { ok: Boolean(loggedUser && loggedUser.role === 'admin') });
@@ -3303,7 +3316,7 @@
                     setError('admLoginErr', 'Ce compte n\'est ni administrateur ni enseignant.');
                     return;
                 }
-                if (!isTeacherLogin && DB.getAdminSecurityConfig && DB.getAdminSecurityConfig().pinEnabled) {
+                if (!isTeacherLogin && !totpUnlocked && DB.getAdminSecurityConfig && DB.getAdminSecurityConfig().pinEnabled) {
                     const pinCheck = await DB.verifyAdminPin(pin);
                     if (!pinCheck.ok) {
                         if (DB.lockAdminPanelSession) DB.lockAdminPanelSession(true);

@@ -450,3 +450,180 @@ test('Matières alignées sur le programme officiel (SQL)', { skip }, async () =
     const techno = subjects.find(s => s.id === 'techno');
     assert.ok(techno && !techno.allowedNiveaux.includes('6eme'), 'Technologie retirée de la 6e');
 });
+
+test('Recalcul des chapitres : lecture, application avec sauvegarde, restauration', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const old = 'Arithmétique et nombres premiers · 3/12';
+    const created = await admin.call('questions', { action: 'create', question: {
+        matiere: 'maths', level: '3eme', type: 'qcm', chapitre: old,
+        q: `Résous l'équation 3x + 6 = 15 (${uniq}). Que vaut x ?`, opts: ['3', '5', '7'], correct: 0,
+    } });
+    assert.equal(created.status, 200, created.text.slice(0, 200));
+    const id = created.json.id;
+
+    const src = await admin.call('questions', { action: 'recalc_chapters_source', source: 'manual', matiere: 'maths', afterId: id - 1, limit: 5 });
+    assert.equal(src.status, 200, src.text.slice(0, 200));
+    const row = src.json.items.find(r => r.id === id);
+    assert.ok(row, 'la question créée doit être lue');
+    assert.equal(row.chapitre, old);
+
+    const applied = await admin.call('questions', { action: 'recalc_chapters_apply', changes: [{ id, chapitre: 'Développement, factorisation et équations' }] });
+    assert.equal(applied.status, 200, applied.text.slice(0, 200));
+    assert.equal(applied.json.updated, 1);
+    assert.match(applied.json.backup, /^chapitres-\d{8}-\d{6}-[0-9a-f]{6}\.json$/);
+
+    const after = await admin.call('questions', { action: 'recalc_chapters_source', source: 'manual', afterId: id - 1, limit: 1 });
+    assert.equal(after.json.items[0].chapitre, 'Développement, factorisation et équations');
+
+    const restored = await admin.call('questions', { action: 'recalc_chapters_restore', backup: applied.json.backup });
+    assert.equal(restored.json.restored, 1);
+    const back = await admin.call('questions', { action: 'recalc_chapters_source', source: 'manual', afterId: id - 1, limit: 1 });
+    assert.equal(back.json.items[0].chapitre, old);
+
+    // Un enseignant n'a pas accès au recalcul ; un nom de sauvegarde forgé est refusé
+    const { client: prof } = await login('ci-prof1@example.test');
+    assert.equal((await prof.call('questions', { action: 'recalc_chapters_apply', changes: [{ id, chapitre: 'x' }] })).status, 403);
+    assert.equal((await admin.call('questions', { action: 'recalc_chapters_restore', backup: '../../includes/config.local.json' })).status, 400);
+});
+
+test('Qualité & système : couverture, contrôle qualité, schéma, sauvegardes, journal d\'erreurs', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+
+    const cov = await admin.call('admin-tools', { action: 'coverage' });
+    assert.equal(cov.status, 200, cov.text.slice(0, 200));
+    assert.ok(Array.isArray(cov.json.cells) && Array.isArray(cov.json.gaps));
+    assert.ok(cov.json.gaps.some(g => g.matiere === 'snt'), 'une matière sans question SQL doit apparaître dans les trous');
+
+    // Question défectueuse : chapitre hérité « · n/m » de l'ancien import
+    const bad = await admin.call('questions', { action: 'create', question: {
+        matiere: 'maths', level: '4eme', type: 'qcm', chapitre: 'Théorème de Pythagore · 2/9',
+        q: `CI qualité ${uniq} : combien font 2 + 2 ?`, opts: ['4', '3', '5'], correct: 0,
+    } });
+    assert.equal(bad.status, 200, bad.text.slice(0, 200));
+    const scan = await admin.call('admin-tools', { action: 'quality_scan', matiere: 'maths', level: '4eme', issue: 'chapitre_herite' });
+    assert.equal(scan.status, 200, scan.text.slice(0, 200));
+    assert.ok(scan.json.items.some(i => i.id === bad.json.id), 'la question défectueuse doit être signalée');
+
+    const dis = await admin.call('admin-tools', { action: 'quality_bulk', op: 'disable', ids: [bad.json.id] });
+    assert.equal(dis.json.affected, 1);
+    const ch = await admin.call('admin-tools', { action: 'quality_bulk', op: 'chapter', ids: [bad.json.id], chapitre: 'Théorème de Pythagore' });
+    assert.equal(ch.json.affected, 1);
+
+    const schema = await admin.call('admin-tools', { action: 'schema_report' });
+    assert.equal(schema.status, 200, schema.text.slice(0, 200));
+    assert.deepEqual(schema.json.missingTables, []);
+    assert.deepEqual(schema.json.columnDiffs, [], 'une base migrée doit correspondre exactement à sql/schema.sql');
+
+    assert.equal((await admin.call('admin-tools', { action: 'backup_create' })).status, 403, 'mot de passe obligatoire');
+    const created = await admin.call('admin-tools', { action: 'backup_create', confirmPassword: PASSWORD });
+    assert.equal(created.status, 200, created.text.slice(0, 200));
+    const list = await admin.call('admin-tools', { action: 'backups_list' });
+    assert.ok(list.json.backups.some(b => b.name === created.json.name));
+    const dl = await admin.call('admin-tools', { action: 'backup_download', name: created.json.name, confirmPassword: PASSWORD });
+    assert.equal(dl.status, 200);
+    assert.equal(dl.json, null, 'le téléchargement est un flux binaire');
+    assert.equal((await admin.call('admin-tools', { action: 'backup_download', name: '../includes/config.php', confirmPassword: PASSWORD })).status, 404);
+
+    const log = await admin.call('admin-tools', { action: 'error_log', lines: 20 });
+    assert.equal(log.status, 200, log.text.slice(0, 200));
+    assert.ok(Array.isArray(log.json.lines));
+
+    const { client: prof } = await login('ci-prof1@example.test');
+    assert.equal((await prof.call('admin-tools', { action: 'coverage' })).status, 403, 'réservé aux admins');
+    await admin.call('admin-tools', { action: 'quality_bulk', op: 'delete', ids: [bad.json.id] });
+});
+
+/** Code TOTP (RFC 6238, SHA-1, 30 s, 6 chiffres) calculé comme une application d'authentification. */
+function totpCode(secretB32, counter) {
+    const crypto = require('node:crypto');
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    let bits = '';
+    for (const ch of secretB32.replace(/\s+/g, '')) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
+    const bytes = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    const msg = Buffer.alloc(8);
+    msg.writeUInt32BE(counter, 4);
+    const h = crypto.createHmac('sha1', Buffer.from(bytes)).update(msg).digest();
+    const o = h[19] & 0x0f;
+    const num = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+    return String(num % 1000000).padStart(6, '0');
+}
+
+test('Double authentification admin : activation, connexion avec code, anti-rejeu, désactivation', { skip }, async () => {
+    const email = 'ci-admin3@example.test';
+    const { client: a } = await login(email);
+    assert.equal((await a.call('auth', { action: 'totp_status' })).json.enabled, false);
+    const setup = await a.call('auth', { action: 'totp_setup' });
+    assert.equal(setup.status, 200, setup.text.slice(0, 200));
+    assert.match(setup.json.uri, /^otpauth:\/\/totp\/EduQuest/);
+    const t = Math.floor(Date.now() / 1000 / 30);
+    assert.equal((await a.call('auth', { action: 'totp_enable', code: '000000' })).status, 400);
+    const en = await a.call('auth', { action: 'totp_enable', code: totpCode(setup.json.secret, t) });
+    assert.equal(en.status, 200, en.text.slice(0, 200));
+
+    // Nouvelle connexion : le jeu s'ouvre, pas le panneau
+    const c = new Client();
+    const r = await c.call('auth', { action: 'login', email, password: PASSWORD });
+    assert.equal(r.status, 200, r.text.slice(0, 200));
+    assert.equal(r.json.totpRequired, true);
+    assert.equal(r.json.adminPanelUnlocked, false);
+    assert.equal((await c.call('admin-tools', { action: 'coverage' })).status, 403, 'panneau fermé sans code');
+    assert.equal((await c.call('auth', { action: 'verify_pin', pin: '1234' })).status, 403, 'le PIN seul ne suffit plus');
+    const noCode = await c.call('auth', { action: 'unlock_admin', email, password: PASSWORD });
+    assert.equal(noCode.status, 401);
+    assert.equal(noCode.json.totpRequired, true);
+    // Le code de la période t a servi à l'activation : rejoué, il est refusé
+    assert.equal((await c.call('auth', { action: 'unlock_admin', email, password: PASSWORD, totp: totpCode(setup.json.secret, t) })).status, 401, 'anti-rejeu');
+    const ok = await c.call('auth', { action: 'unlock_admin', email, password: PASSWORD, totp: totpCode(setup.json.secret, t + 1) });
+    assert.equal(ok.status, 200, ok.text.slice(0, 200));
+    assert.equal((await c.call('admin-tools', { action: 'coverage' })).status, 200, 'panneau ouvert avec le code');
+
+    // Un autre admin la réinitialise (mot de passe exigé), le compte revient à la normale
+    const { client: other } = await login('ci-admin4@example.test');
+    assert.equal((await other.call('auth', { action: 'totp_disable', email, confirmPassword: 'faux' })).status, 403);
+    assert.equal((await other.call('auth', { action: 'totp_disable', email, confirmPassword: PASSWORD })).status, 200);
+    const again = await new Client().call('auth', { action: 'login', email, password: PASSWORD });
+    assert.equal(again.json.totpRequired, false);
+});
+
+test('Mot de passe oublié : demande tracée, visible par l\'admin, mot de passe temporaire puis clôture', { skip }, async () => {
+    const anon = new Client();
+    const unknown = await anon.call('auth', { action: 'forgot_password', email: `inconnu-${uniq}@example.test` });
+    const known = await anon.call('auth', { action: 'forgot_password', email: 'ci-prof2@example.test' });
+    assert.equal(unknown.status, 200, unknown.text.slice(0, 200));
+    assert.equal(known.status, 200, known.text.slice(0, 200));
+    assert.equal(unknown.json.message, known.json.message, 'aucun indice sur l\'existence du compte');
+
+    const { client: admin } = await login('ci-admin@example.test');
+    const list = await admin.call('admin-tools', { action: 'reset_requests' });
+    const req = list.json.items.find(i => i.email === 'ci-prof2@example.test');
+    assert.ok(req, 'la demande doit apparaître dans le panneau');
+    const close = await admin.call('admin-tools', { action: 'reset_request_close', cible: req.cible });
+    assert.equal(close.status, 200);
+    const after = await admin.call('admin-tools', { action: 'reset_requests' });
+    assert.ok(!after.json.items.some(i => i.email === 'ci-prof2@example.test'), 'demande close');
+    assert.equal((await admin.call('admin-tools', { action: 'reset_request_close', cible: '1 OR 1=1' })).status, 400);
+});
+
+test('Questions SQL des pages servies par questions-data.php (cache ETag, sans réponses)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    await admin.call('questions', { action: 'create', question: {
+        matiere: 'maths', level: '5eme', type: 'qcm', q: `CI cache ${uniq} : combien font 3 + 4 ?`, opts: ['7', '6', '8'], correct: 0,
+    } });
+    const page = await admin.get('/map.php?matiere=maths');
+    assert.equal(page.status, 200);
+    const m = page.text.match(/<script src="(questions-data\.php\?[^"]+)"><\/script>/);
+    assert.ok(m, 'map.php doit charger questions-data.php');
+    assert.ok(!/"questions":\[\{/.test(page.text), 'plus de questions recopiées dans la page');
+    const url = '/' + m[1].replace(/&amp;/g, '&');
+    const res = await fetch(BASE + url, { headers: { Cookie: admin.cookieHeader() } });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('cache-control') || '', /private, max-age=/);
+    const etag = res.headers.get('etag');
+    const body = await res.text();
+    assert.match(body, /^window\.EDUQUEST_SERVER = /);
+    assert.ok(body.includes(`CI cache ${uniq}`), 'la question active est servie');
+    assert.ok(!/"correct"|"accepted"|"exp"/.test(body), 'aucune bonne réponse ni explication');
+    const again = await fetch(BASE + url, { headers: { Cookie: admin.cookieHeader(), 'If-None-Match': etag } });
+    assert.equal(again.status, 304, 'revalidation sans retéléchargement');
+});

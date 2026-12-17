@@ -12,6 +12,7 @@
  *   - `{ action: 'toggle', id, actif }`
  *   - `{ action: 'generate_n8n', matiere, level, filiere?, chapitre?, difficultyTier?, type?, count?, providerId? }`
  *   - `{ action: 'import_batch', items[], matiere?, level?, filiere? }`
+ *   - `{ action: 'recalc_chapters_source' | 'recalc_chapters_apply' | 'recalc_chapters_restore' | 'recalc_chapters_backups' }`
  *
  * @package EduQuest\API
  */
@@ -666,6 +667,146 @@ switch ($action) {
         }
         eq_log_audit_event($adminEmail, 'questions_import_file', "Import fichier : {$inserted} ajoutée(s), {$duplicates} doublon(s), {$rejected} rejetée(s)", 'questions_bank');
         eq_json(['ok' => true, 'inserted' => $inserted, 'duplicates' => $duplicates, 'rejected' => $rejected, 'errors' => $errors]);
+        break;
+    }
+
+    case 'recalc_chapters_source': {
+        // Lot de questions à re-chapitrer, lu par le panneau (le classement est fait côté navigateur
+        // avec le même moteur que le jeu : QuestionBank.classifyChapter). Admin uniquement.
+        if (!$isFullAdmin) {
+            eq_fail('Réservé aux administrateurs.', 403);
+        }
+        $limit = max(1, min(1000, (int)($in['limit'] ?? 500)));
+        $afterId = max(0, (int)($in['afterId'] ?? 0));
+        $where = ['id > ?'];
+        $params = [$afterId];
+        foreach (['matiere', 'level', 'source'] as $k) {
+            $v = trim((string)($in[$k] ?? ''));
+            if ($v !== '') {
+                $where[] = "{$k} = ?";
+                $params[] = $v;
+            }
+        }
+        $rows = eq_query(
+            'SELECT id, matiere, level, chapitre, type, enonce, options, bonne_reponse, explication FROM questions_bank WHERE '
+            . implode(' AND ', $where) . ' ORDER BY id ASC LIMIT ' . $limit,
+            $params
+        )->fetchAll();
+        $items = [];
+        foreach ($rows as $r) {
+            $opts = eq_bank_json($r['options'] ?? null);
+            $flat = [];
+            if (is_array($opts)) {
+                array_walk_recursive($opts, static function ($v) use (&$flat) {
+                    $flat[] = (string)$v;
+                });
+            }
+            $items[] = [
+                'id'       => (int)$r['id'],
+                'matiere'  => (string)$r['matiere'],
+                'level'    => (string)$r['level'],
+                'chapitre' => (string)($r['chapitre'] ?? ''),
+                'type'     => (string)$r['type'],
+                'q'        => (string)$r['enonce'],
+                'opts'     => array_slice($flat, 0, 12),
+                'exp'      => eq_str_sub((string)($r['explication'] ?? ''), 0, 600),
+            ];
+        }
+        $lastId = $items ? $items[count($items) - 1]['id'] : $afterId;
+        eq_json(['ok' => true, 'items' => $items, 'lastId' => $lastId, 'done' => count($items) < $limit]);
+        break;
+    }
+
+    case 'recalc_chapters_apply': {
+        // Applique un lot de nouveaux chapitres. Les anciennes valeurs sont d'abord écrites dans
+        // storage/backups/chapitres-*.json (restauration possible via 'recalc_chapters_restore').
+        if (!$isFullAdmin) {
+            eq_fail('Réservé aux administrateurs.', 403);
+        }
+        $changes = is_array($in['changes'] ?? null) ? array_slice($in['changes'], 0, 2000) : [];
+        $clean = [];
+        foreach ($changes as $c) {
+            $id = (int)($c['id'] ?? 0);
+            $ch = eq_str_sub(trim((string)($c['chapitre'] ?? '')), 0, 150);
+            if ($id > 0 && $ch !== '') {
+                $clean[$id] = $ch;
+            }
+        }
+        if (!$clean) {
+            eq_fail('Aucun changement valide.', 400);
+        }
+        $ids = array_keys($clean);
+        $place = implode(',', array_fill(0, count($ids), '?'));
+        $old = eq_query("SELECT id, chapitre FROM questions_bank WHERE id IN ({$place})", $ids)->fetchAll();
+        $backup = [];
+        foreach ($old as $r) {
+            $backup[] = ['id' => (int)$r['id'], 'chapitre' => $r['chapitre']];
+        }
+        $dir = dirname(__DIR__) . '/storage/backups';
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            eq_fail('Impossible de créer storage/backups : aucun changement appliqué.', 500);
+        }
+        $name = 'chapitres-' . date('Ymd-His') . '-' . bin2hex(random_bytes(3)) . '.json';
+        $json = json_encode(['date' => date('c'), 'par' => $adminEmail, 'lignes' => $backup], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($json === false || @file_put_contents($dir . '/' . $name, $json, LOCK_EX) === false) {
+            eq_fail('Sauvegarde des anciens chapitres impossible : aucun changement appliqué.', 500);
+        }
+        @chmod($dir . '/' . $name, 0600);
+        $pdo = eq_pdo();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('UPDATE questions_bank SET chapitre = ?, modifie_le = NOW() WHERE id = ?');
+            $updated = 0;
+            foreach ($clean as $id => $ch) {
+                $stmt->execute([$ch, $id]);
+                $updated += $stmt->rowCount();
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        eq_log_audit_event($adminEmail, 'questions_recalc_chapters', "{$updated} chapitre(s) recalculé(s), sauvegarde {$name}", 'questions_bank');
+        eq_json(['ok' => true, 'updated' => $updated, 'backup' => $name]);
+        break;
+    }
+
+    case 'recalc_chapters_restore': {
+        // Restaure les chapitres d'une sauvegarde chapitres-*.json (annulation d'un recalcul).
+        if (!$isFullAdmin) {
+            eq_fail('Réservé aux administrateurs.', 403);
+        }
+        $name = basename((string)($in['backup'] ?? ''));
+        if (!preg_match('/^chapitres-\d{8}-\d{6}-[0-9a-f]{6}\.json$/', $name)) {
+            eq_fail('Nom de sauvegarde invalide.', 400);
+        }
+        $path = dirname(__DIR__) . '/storage/backups/' . $name;
+        $data = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+        if (!is_array($data) || !is_array($data['lignes'] ?? null)) {
+            eq_fail('Sauvegarde introuvable ou illisible.', 404);
+        }
+        $stmt = eq_pdo()->prepare('UPDATE questions_bank SET chapitre = ?, modifie_le = NOW() WHERE id = ?');
+        $restored = 0;
+        foreach ($data['lignes'] as $l) {
+            $stmt->execute([isset($l['chapitre']) ? (string)$l['chapitre'] : null, (int)($l['id'] ?? 0)]);
+            $restored += $stmt->rowCount();
+        }
+        eq_log_audit_event($adminEmail, 'questions_recalc_restore', "{$restored} chapitre(s) restauré(s) depuis {$name}", 'questions_bank');
+        eq_json(['ok' => true, 'restored' => $restored]);
+        break;
+    }
+
+    case 'recalc_chapters_backups': {
+        if (!$isFullAdmin) {
+            eq_fail('Réservé aux administrateurs.', 403);
+        }
+        $files = glob(dirname(__DIR__) . '/storage/backups/chapitres-*.json') ?: [];
+        rsort($files);
+        $out = [];
+        foreach (array_slice($files, 0, 30) as $f) {
+            $out[] = ['name' => basename($f), 'bytes' => (int)@filesize($f), 'date' => date('c', (int)@filemtime($f))];
+        }
+        eq_json(['ok' => true, 'backups' => $out]);
         break;
     }
 
