@@ -1343,6 +1343,10 @@ function eq_catalog_public_payload(bool $isAdmin = false, string $scope = 'full'
             'scope'        => 'menu',
             'levels'       => eq_catalog_get_levels(false),
             'filieres'     => eq_catalog_get_filieres(false),
+            // Liste légère (sans leçons) : prof.php en a besoin pour ses menus
+            // matière (missions, questions, classes), sinon seules les matières
+            // personnalisées apparaissaient.
+            'subjects'     => eq_catalog_get_subjects(false),
             'siteConfig'   => eq_catalog_get_site_config(),
             'activeEvents' => eq_catalog_get_active_events(),
         ];
