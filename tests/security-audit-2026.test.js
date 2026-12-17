@@ -50,7 +50,7 @@ test.describe('Audit sécurité 2026 — correctifs serveur', () => {
     test('SEC-05 : le bouton de déblocage efface les clés réellement utilisées', () => {
         const log = read('includes/security-log.php');
         const auth = read('api/auth.php');
-        assert.ok(auth.includes("'eq_login_mail:' . sha1($email) . ':'"));
+        assert.ok(auth.includes("'eq_login_mail:' . eq_counter_hash($email) . ':'")); // HMAC depuis le lot 6 (V-43)
         assert.ok(log.includes("$prefixes[] = 'eq_login_mail:' . $h . ':';"));
         assert.ok(log.includes("'eq_pin:' . (int)$uid"));
         assert.equal(log.includes("'eq_login_email:'"), false, 'ancienne clé erronée supprimée');
@@ -135,7 +135,8 @@ test.describe('Audit sécurité 2026 — correctifs serveur', () => {
         const log = read('includes/security-log.php');
         assert.ok(log.includes('EQ_LOG_RETENTION_DAYS'));
         assert.ok(log.includes('function eq_erase_account_logs('));
-        assert.ok(read('api/members.php').includes('eq_erase_account_logs($uid'));
+        assert.ok(read('api/members.php').includes('eq_erase_account($target)'), 'suppression admin = routine commune');
+        assert.ok(read('includes/privacy.php').includes('eq_erase_account_logs($uid'));
         assert.ok(log.includes("'auth' => $deletedAuth"), 'clés attendues par api/logs.php');
     });
 });

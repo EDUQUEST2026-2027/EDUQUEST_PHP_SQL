@@ -26,6 +26,7 @@
         formOpen: false,
         selectedId: 0,
         members: [],
+        invitations: [], // V-04 : invitations par e-mail en attente (pseudo + statut uniquement)
         batchOpen: false,
         batchResult: null,
         // Missions
@@ -220,6 +221,12 @@
                             </tbody>
                         </table></div>`}
 
+                    ${state.invitations.length > 0 ? `<div class="adm-note" style="margin-top:10px;">
+                        <b>✉️ Invitations envoyées, en attente d'acceptation (${state.invitations.length}) :</b>
+                        ${state.invitations.map(inv => `<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 8px 2px 0;">${api.esc(inv.username)} <small>(invitation envoyée)</small> <button type="button" class="adm-ico-btn danger" data-cls-inv-cancel="${api.esc(inv.id)}" title="Annuler l'invitation">✕</button></span>`).join('')}
+                        <br><small>Aucune donnée de l'élève n'est visible avant son acceptation.</small>
+                    </div>` : ''}
+
                     <div class="adm-toolbar" style="margin-top:12px; padding-top:12px; border-top:1px solid rgba(145,173,255,0.16);">
                         <strong style="font-size:0.9rem;">➕ Ajouter un élève :</strong>
                         <input class="adm-input" type="email" id="admClsAddEmail" placeholder="email.eleve@exemple.fr" style="max-width:240px;">
@@ -241,7 +248,7 @@
                                 <button type="button" class="adm-btn adm-btn-ok adm-right" data-cls-act="add_batch">📥 Importer</button>
                             </div>
                             ${state.batchResult ? `<div class="adm-note ${state.batchResult.notFound.length ? 'warn' : ''}" style="margin-top:8px;">
-                                <b>Bilan :</b> ${api.esc(state.batchResult.addedCount)} ajouté(s), ${api.esc(state.batchResult.already.length)} déjà inscrit(s)${state.batchResult.notFound.length ? (', ' + api.esc(state.batchResult.notFound.length) + ' introuvable(s)') : ''}.
+                                <b>Bilan :</b> ${api.esc(state.batchResult.addedCount)} ajouté(s), ${state.batchResult.invitedCount ? api.esc(state.batchResult.invitedCount) + ' invitation(s) envoyée(s), ' : ''}${api.esc(state.batchResult.already.length)} déjà inscrit(s)${state.batchResult.notFound.length ? (', ' + api.esc(state.batchResult.notFound.length) + ' introuvable(s)') : ''}.
                             </div>` : ''}
                         </div>
                     ` : ''}
@@ -406,6 +413,7 @@
         root.querySelectorAll('[data-cls-arch]').forEach(b => b.addEventListener('click', () => archiveClass(parseInt(b.getAttribute('data-cls-arch'), 10), b.getAttribute('data-arch-val') === '1')));
         root.querySelectorAll('[data-cls-del]').forEach(b => b.addEventListener('click', () => deleteClass(parseInt(b.getAttribute('data-cls-del'), 10))));
         root.querySelectorAll('[data-cls-rm]').forEach(b => b.addEventListener('click', () => removeMember(parseInt(b.getAttribute('data-cls-rm'), 10))));
+        root.querySelectorAll('[data-cls-inv-cancel]').forEach(b => b.addEventListener('click', () => cancelInvitation(parseInt(b.getAttribute('data-cls-inv-cancel'), 10))));
         root.querySelectorAll('[data-cls-move]').forEach(b => b.addEventListener('click', () => transferSingleMember(parseInt(b.getAttribute('data-cls-move'), 10))));
 
         const asgnCls = document.getElementById('admAsgnFilterCls');
@@ -487,9 +495,11 @@
         try {
             const res = await api.post('classes.php', { action: 'members', classeId: id });
             state.members = Array.isArray(res.members) ? res.members : [];
+            state.invitations = Array.isArray(res.invitations) ? res.invitations : [];
         } catch (err) {
             api.toast((err && err.message) || 'Impossible de charger les élèves.', 'err');
             state.members = [];
+            state.invitations = [];
         }
         render();
     }
@@ -554,7 +564,7 @@
         if (!confirm('Supprimer cette classe ? (Les comptes élèves et leur progression sont conservés.)')) return;
         try {
             await api.post('classes.php', { action: 'delete', id });
-            if (state.selectedId === id) { state.selectedId = 0; state.members = []; }
+            if (state.selectedId === id) { state.selectedId = 0; state.members = []; state.invitations = []; }
             api.toast('Classe supprimée ✔', 'ok');
             await loadList();
         } catch (err) {
@@ -570,6 +580,18 @@
             api.toast('Élève retiré de la classe ✔', 'ok');
             await openMembers(state.selectedId);
             await loadList();
+        } catch (err) {
+            api.toast((err && err.message) || 'Action impossible.', 'err');
+        }
+    }
+
+    async function cancelInvitation(invitationId) {
+        const api = getApi();
+        if (!state.selectedId || !invitationId) return;
+        try {
+            await api.post('classes.php', { action: 'cancel_invitation', classeId: state.selectedId, invitationId });
+            api.toast('Invitation annulée ✔', 'ok');
+            await openMembers(state.selectedId);
         } catch (err) {
             api.toast((err && err.message) || 'Action impossible.', 'err');
         }
@@ -735,7 +757,11 @@
             if (!email) { api.toast('Saisissez un e-mail élève.', 'err'); return; }
             try {
                 const res = await api.post('classes.php', { action: 'add_member', classeId: state.selectedId, email, alignLevel });
-                api.toast('Élève ajouté : ' + ((res.member && res.member.username) || email) + ' ✔', 'ok');
+                if (res.invited) {
+                    api.toast('Invitation envoyée à ' + ((res.invitation && res.invitation.username) || email) + ' : l\'élève doit l\'accepter depuis son tableau de bord ✉️', 'ok');
+                } else {
+                    api.toast((res.already ? 'Déjà inscrit : ' : 'Élève ajouté : ') + ((res.member && res.member.username) || email) + ' ✔', 'ok');
+                }
                 await openMembers(state.selectedId);
                 await loadList();
             } catch (err) {
@@ -756,10 +782,13 @@
                 const res = await api.post('classes.php', { action: 'add_members_batch', classeId: state.selectedId, emails, alignLevel });
                 state.batchResult = {
                     addedCount: Number(res.addedCount || 0),
+                    invitedCount: Number(res.invitedCount || 0),
                     already: Array.isArray(res.already) ? res.already : [],
                     notFound: Array.isArray(res.notFound) ? res.notFound : [],
                 };
-                api.toast(`${res.addedCount || 0} élève(s) ajouté(s) ✔`, 'ok');
+                api.toast(Number(res.invitedCount || 0) > 0
+                    ? `${res.invitedCount} invitation(s) envoyée(s), ${res.addedCount || 0} élève(s) ajouté(s) ✔`
+                    : `${res.addedCount || 0} élève(s) ajouté(s) ✔`, 'ok');
                 await openMembers(state.selectedId);
                 await loadList();
             } catch (err) {

@@ -272,7 +272,7 @@ const AdminStore = (() => {
         coinMultiplier: 1.0,           // Multiplicateur global de pièces
         coinsMultiplier: 1.0,
         sessionDurationDays: 30,       // Durée de persistance des sessions de jeu (1..365 jours)
-        minPasswordLength: 6,          // Longueur minimale mot de passe élève (6..32 car.)
+        minPasswordLength: 8,          // Longueur minimale des NOUVEAUX mots de passe élèves (6..64 car., audit V-21)
         loginMaxAttempts: 8,           // Tentatives de connexion max avant blocage (15 min)
         maxXpDeltaPerSync: 2500,       // Plafond anti-triche XP par synchronisation
         maxCoinsDeltaPerSync: 1500,    // Plafond anti-triche pièces par synchronisation
@@ -285,6 +285,19 @@ const AdminStore = (() => {
         allowGuestMode: true,          // Autoriser de jouer sans compte (mode Invité)
         allowClassSwitch: true,        // Autoriser les élèves à changer eux-mêmes de classe / filière
         allowClassJoin: true,          // Autoriser les élèves à rejoindre une classe par code d'invitation
+        teacherEmailAddRequiresConsent: true, // Ajout par e-mail par un enseignant = invitation que l'élève accepte (audit V-04)
+        tempPasswordTtlHours: 72,      // Validité d'un mot de passe temporaire en heures (1..720, audit V-19)
+        initialPasswordTtlDays: 30,    // Validité du mot de passe initial d'un compte créé par un enseignant, en jours (1..365)
+        sessionAbsoluteMaxDays: 365,   // Plafond absolu d'une session « rester connecté » depuis la connexion (30..730 jours)
+        logRetentionDays: 365,         // Conservation des journaux de sécurité en jours (30..730, audit V-29)
+        logTruncateIp: true,           // Tronquer les IP écrites dans les journaux (IPv4 /24, IPv6 /48, audit V-29)
+        inactiveStudentPurgeMonths: 0, // Supprimer les comptes ÉLÈVES inactifs depuis N mois (0 = jamais ; 6..120, audit V-12)
+        teacherMessageRetentionDays: 0, // Durée de conservation des messages enseignants en jours (0 = illimitée ; 30..3650)
+        maxXpPerDay: 20000,            // Plafond journalier d'XP gagnés par compte via la synchronisation (audit V-17)
+        maxCoinsPerDay: 10000,         // Plafond journalier de pièces gagnées par compte (audit V-17)
+        aiDailyGlobalQuota: 2000,      // Générations IA par jour, tous élèves confondus (0 = illimité, audit V-31)
+        loginMaxPerIp: 100,            // Échecs de connexion par IP et par 15 min avant blocage (NAT d'établissement, audit V-25)
+        registerMaxPerIpPerHour: 30,   // Inscriptions par IP et par heure (audit V-25)
         allowQuestionReporting: true,  // Autoriser les élèves à signaler une erreur sur une question
         enableShop: true,              // Activer l'onglet Boutique
         enableBoosters: true,          // Autoriser la consommation des boosters / potions en quiz
@@ -2462,8 +2475,28 @@ const AdminStore = (() => {
             ? _parseIntPreserveZero(values.sessionDurationDays, cur.sessionDurationDays ?? 30, 1, 365)
             : (cur.sessionDurationDays ?? 30);
         const minPasswordLength = values.minPasswordLength != null
-            ? _parseIntPreserveZero(values.minPasswordLength, cur.minPasswordLength ?? 6, 6, 32)
-            : (cur.minPasswordLength ?? 6);
+            ? _parseIntPreserveZero(values.minPasswordLength, cur.minPasswordLength ?? 8, 6, 64)
+            : (cur.minPasswordLength ?? 8);
+        const tempPasswordTtlHours = values.tempPasswordTtlHours != null
+            ? _parseIntPreserveZero(values.tempPasswordTtlHours, cur.tempPasswordTtlHours ?? 72, 1, 720)
+            : (cur.tempPasswordTtlHours ?? 72);
+        const initialPasswordTtlDays = values.initialPasswordTtlDays != null
+            ? _parseIntPreserveZero(values.initialPasswordTtlDays, cur.initialPasswordTtlDays ?? 30, 1, 365)
+            : (cur.initialPasswordTtlDays ?? 30);
+        const sessionAbsoluteMaxDays = values.sessionAbsoluteMaxDays != null
+            ? _parseIntPreserveZero(values.sessionAbsoluteMaxDays, cur.sessionAbsoluteMaxDays ?? 365, 30, 730)
+            : (cur.sessionAbsoluteMaxDays ?? 365);
+        const intOpt = (key, fallback, min, max) => (values[key] != null
+            ? _parseIntPreserveZero(values[key], cur[key] ?? fallback, min, max)
+            : (cur[key] ?? fallback));
+        const logRetentionDays = intOpt('logRetentionDays', 365, 30, 730);
+        const inactiveStudentPurgeMonths = intOpt('inactiveStudentPurgeMonths', 0, 0, 120);
+        const teacherMessageRetentionDays = intOpt('teacherMessageRetentionDays', 0, 0, 3650);
+        const maxXpPerDay = intOpt('maxXpPerDay', 20000, 1000, 1000000);
+        const maxCoinsPerDay = intOpt('maxCoinsPerDay', 10000, 500, 1000000);
+        const aiDailyGlobalQuota = intOpt('aiDailyGlobalQuota', 2000, 0, 100000);
+        const loginMaxPerIp = intOpt('loginMaxPerIp', 100, 30, 1000);
+        const registerMaxPerIpPerHour = intOpt('registerMaxPerIpPerHour', 30, 1, 500);
         const loginMaxAttempts = values.loginMaxAttempts != null
             ? _parseIntPreserveZero(values.loginMaxAttempts, cur.loginMaxAttempts ?? 8, 3, 30)
             : (cur.loginMaxAttempts ?? 8);
@@ -2514,6 +2547,18 @@ const AdminStore = (() => {
             sessionDurationDays,
             minPasswordLength,
             loginMaxAttempts,
+            tempPasswordTtlHours,
+            initialPasswordTtlDays,
+            sessionAbsoluteMaxDays,
+            logRetentionDays,
+            inactiveStudentPurgeMonths,
+            teacherMessageRetentionDays,
+            maxXpPerDay,
+            maxCoinsPerDay,
+            aiDailyGlobalQuota,
+            loginMaxPerIp,
+            registerMaxPerIpPerHour,
+            logTruncateIp: boolOpt('logTruncateIp', true),
             maxXpDeltaPerSync,
             maxCoinsDeltaPerSync,
             xpMultiplier: xpMult,
@@ -2528,6 +2573,7 @@ const AdminStore = (() => {
             allowGuestMode: boolOpt('allowGuestMode', true),
             allowClassSwitch: boolOpt('allowClassSwitch', true),
             allowClassJoin: boolOpt('allowClassJoin', true),
+            teacherEmailAddRequiresConsent: boolOpt('teacherEmailAddRequiresConsent', true),
             allowQuestionReporting: boolOpt('allowQuestionReporting', true),
             enableShop: boolOpt('enableShop', true),
             enableBoosters: boolOpt('enableBoosters', true),

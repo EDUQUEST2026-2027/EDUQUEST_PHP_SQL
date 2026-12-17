@@ -9,7 +9,9 @@
  *   - `{ action: 'list_audit', filters?, limit?, offset? }`
  *   - `{ action: 'unblock', ip?, email? }`
  *   - `{ action: 'purge', days? }`
+ *   - `{ action: 'retention_preview' }` / `{ action: 'retention_run' }` : durées de conservation réglées dans l'admin (lot 6)
  *   - `{ action: 'export_csv', kind: 'auth' | 'audit', filters?, limit? }`
+ *   - `{ action: 'csp_summary' }` : violations de la CSP stricte en mode observation (lot 8, V-14)
  *
  * @package EduQuest\API
  */
@@ -50,6 +52,11 @@ switch ($action) {
         break;
     }
 
+    case 'csp_summary': {
+        eq_json(['ok' => true, 'csp' => eq_csp_summary()]);
+        break;
+    }
+
     case 'list_audit': {
         $filters = is_array($in['filters'] ?? null) ? $in['filters'] : $in;
         $limit = isset($in['limit']) ? (int)$in['limit'] : 100;
@@ -67,10 +74,11 @@ switch ($action) {
     case 'unblock': {
         $ip = isset($in['ip']) && is_string($in['ip']) && trim($in['ip']) !== '' ? trim($in['ip']) : null;
         $email = isset($in['email']) && is_string($in['email']) && trim($in['email']) !== '' ? trim($in['email']) : null;
-        if ($ip === null && $email === null) {
+        $counterKey = isset($in['counterKey']) && is_string($in['counterKey']) ? substr(trim($in['counterKey']), 0, 250) : null;
+        if ($ip === null && $email === null && ($counterKey === null || $counterKey === '')) {
             eq_fail('Indiquez une adresse IP ou un e-mail à débloquer.', 400);
         }
-        $cleared = eq_clear_bruteforce_lock($ip, $email);
+        $cleared = eq_clear_bruteforce_lock($ip, $email, $counterKey);
         eq_log_audit_event(
             $adminEmail,
             'bruteforce_unblock',
@@ -92,6 +100,24 @@ switch ($action) {
             'logs'
         );
         eq_json(['ok' => true, 'days' => $days, 'deleted' => $deleted]);
+        break;
+    }
+
+    case 'retention_preview': {
+        // Conservation (V-12, V-29) : compte ce que la purge supprimerait avec les réglages du site, sans rien supprimer
+        eq_json(['ok' => true, 'preview' => eq_retention_preview()]);
+        break;
+    }
+
+    case 'retention_run': {
+        $deleted = eq_retention_run();
+        eq_log_audit_event(
+            $adminEmail,
+            'retention_purge',
+            'Purge de conservation manuelle : ' . json_encode($deleted, JSON_UNESCAPED_UNICODE),
+            'logs'
+        );
+        eq_json(['ok' => true, 'deleted' => $deleted]);
         break;
     }
 

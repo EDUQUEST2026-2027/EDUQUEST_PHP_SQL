@@ -459,7 +459,7 @@ function eq_gate_render_portal(): void
         <p class="gate-msg"><?= $message ?></p>
 
         <?php if ($canUseCode): ?>
-        <form class="gate-form" id="eqGateForm" autocomplete="off">
+        <form class="gate-form" id="eqGateForm" autocomplete="off" data-csrf="<?= $csrfAttr ?>">
             <label class="gate-label" for="eqGateCode">🔑 Code d'accès testeur</label>
             <div class="gate-input-wrap">
                 <input
@@ -490,70 +490,7 @@ function eq_gate_render_portal(): void
     </main>
 
     <?php if ($canUseCode): ?>
-    <script>
-    (function () {
-        'use strict';
-        const CSRF = <?= json_encode($csrf, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-        const form = document.getElementById('eqGateForm');
-        const input = document.getElementById('eqGateCode');
-        const err = document.getElementById('eqGateErr');
-        const btn = document.getElementById('eqGateSubmit');
-        const eye = document.getElementById('eqGateToggleVis');
-
-        if (eye && input) {
-            eye.addEventListener('click', function () {
-                const show = input.type === 'password';
-                input.type = show ? 'text' : 'password';
-                eye.textContent = show ? '🙈' : '👁️';
-            });
-        }
-
-        if (form) {
-            form.addEventListener('submit', async function (e) {
-                e.preventDefault();
-                if (!input) return;
-                const code = input.value.trim();
-                if (!code) {
-                    if (err) err.textContent = 'Veuillez saisir le code d\'accès.';
-                    return;
-                }
-                if (err) err.textContent = '';
-                if (btn) {
-                    btn.disabled = true;
-                    btn.textContent = 'Vérification…';
-                }
-                try {
-                    const res = await fetch('api/gate.php', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-Token': CSRF
-                        },
-                        body: JSON.stringify({ action: 'unlock', code: code, csrf: CSRF })
-                    });
-                    const data = await res.json().catch(() => null);
-                    if (res.ok && data && data.ok) {
-                        if (btn) btn.textContent = 'Accès autorisé ✔';
-                        window.location.reload();
-                        return;
-                    }
-                    if (err) {
-                        err.textContent = (data && data.error) ? data.error : 'Code d\'accès incorrect.';
-                    }
-                    input.select();
-                } catch (_) {
-                    if (err) err.textContent = 'Impossible de joindre le serveur. Réessayez.';
-                } finally {
-                    if (btn && btn.textContent !== 'Accès autorisé ✔') {
-                        btn.disabled = false;
-                        btn.textContent = 'Déverrouiller l\'accès';
-                    }
-                }
-            });
-        }
-    })();
-    </script>
+    <script src="js/pages/gate-page.js?v=<?= $ver ?>"></script>
     <?php endif; ?>
 </body>
 </html>

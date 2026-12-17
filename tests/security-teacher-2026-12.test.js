@@ -17,7 +17,7 @@ test('Toutes les inscriptions en classe passent par les helpers qui gèrent l\'o
     }
     const classes = read('api/classes.php');
     assert.match(classes, /eq_class_member_add\(\(int\)\$cls\['id'\], \(int\)\$user\['id'\], false\)/, 'join par code = inscription consentie');
-    assert.match(classes, /eq_class_member_add\(\$classeId, \$studentId, !eq_is_admin\(\$staff\)/, 'add_member par un enseignant = ajout par e-mail');
+    assert.match(classes, /eq_class_member_add\(\$classeId, \$studentId, true,/, 'add_member (enseignant ou admin) = ajout par le personnel');
     assert.match(classes, /eq_class_member_copy\(\$fromClasseId, \$toClasseId/);
 });
 

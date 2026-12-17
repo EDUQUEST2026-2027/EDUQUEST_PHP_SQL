@@ -937,9 +937,13 @@ const DB = (() => {
                 window.EduSync.setCsrf(res.data.csrf);
             }
             lockAdminPanelSession(false);
-            // Confidentialité (poste partagé) : la base SQL fait foi, on efface la copie locale
-            // du compte déconnecté (progression, options, e-mail dans les clés) une fois synchronisée.
-            if (flushed && res && res.ok && leaving && leaving.email) {
+            // Confidentialité (poste partagé, audit V-30) : la base SQL fait foi. Après UNE tentative de
+            // synchronisation (réussie ou non), la copie locale du compte déconnecté (progression, options,
+            // e-mail dans les clés) est effacée : un poste partagé ne doit jamais garder les données d'un autre élève.
+            if (leaving && leaving.email) {
+                if (!flushed) {
+                    console.warn('[DB] Synchronisation incomplète à la déconnexion : copie locale effacée malgré tout (poste partagé).');
+                }
                 _purgeLocalScope(_scopeForEmail(leaving.email), true);
                 try {
                     localStorage.removeItem('eduquest_admin_audit');

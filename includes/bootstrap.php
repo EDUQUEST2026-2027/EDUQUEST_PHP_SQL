@@ -32,12 +32,15 @@ require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
 require_once __DIR__ . '/totp.php'; // double authentification admin (option)
 require_once __DIR__ . '/teacher-policy.php'; // droits & limites de l'Espace Enseignant pilotés en admin
+require_once __DIR__ . '/privacy.php'; // export, effacement complet, conservation (lot 6)
+require_once __DIR__ . '/csp.php'; // CSP stricte en mode observation (Report-Only) et rapports (lot 8, V-14)
 
 require_once __DIR__ . '/version.php'; // EQ_VERSION
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 const EQ_SESSION_LIFETIME = 2592000;       // 30 jours glissants pour la session jeu (joueurs, enseignants, admins)
 const EQ_REMEMBER_COOKIE = 'EDUQUEST_REM'; // Jeton persistant HttpOnly (restaure la session jeu, jamais le panneau admin)
+const EQ_REMEMBER_GRACE_SECONDS = 20;     // Ancien validateur toléré après rotation (requêtes parallèles du même navigateur)
 
 date_default_timezone_set('Europe/Paris');
 
@@ -131,7 +134,73 @@ function eq_str_sub(string $s, int $start, ?int $length = null): string
     return $length === null ? substr($s, $start) : substr($s, $start, $length);
 }
 
-if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
+/**
+ * V-26 : décide s'il faut rediriger HTTP -> HTTPS. Retourne l'URL cible ou null (ne rien faire).
+ * Règles anti-boucle : jamais si UN indice indique déjà https (X-Forwarded-Proto, X-Forwarded-Ssl,
+ * X-Forwarded-Scheme, HTTPS, port 443, REQUEST_SCHEME), quelle que soit l'IP (un faux en-tête ne profite
+ * qu'à son auteur) ; seulement GET/HEAD ; jamais pour /api/ ; jamais pour localhost, une IP, .localhost, .test.
+ * Derrière un proxy (REMOTE_ADDR public) sans en-tête « http » explicite : pas de redirection.
+ */
+function eq_https_redirect_target(array $server, array $cfg): ?string
+{
+    if (array_key_exists('forceHttps', $cfg) && !filter_var($cfg['forceHttps'], FILTER_VALIDATE_BOOLEAN)) {
+        return null;
+    }
+    $fwd = strtolower(trim((string)($server['HTTP_X_FORWARDED_PROTO'] ?? '')));
+    if (
+        (!empty($server['HTTPS']) && strtolower((string)$server['HTTPS']) !== 'off')
+        || str_contains($fwd, 'https')
+        || strtolower(trim((string)($server['HTTP_X_FORWARDED_SSL'] ?? ''))) === 'on'
+        || strtolower(trim((string)($server['HTTP_X_FORWARDED_SCHEME'] ?? ''))) === 'https'
+        || strtolower((string)($server['REQUEST_SCHEME'] ?? '')) === 'https'
+        || (int)($server['SERVER_PORT'] ?? 0) === 443
+    ) {
+        return null;
+    }
+    $method = strtoupper((string)($server['REQUEST_METHOD'] ?? 'GET'));
+    if (!in_array($method, ['GET', 'HEAD'], true)) {
+        return null;
+    }
+    $host = strtolower((string)preg_replace('/:\d+$/', '', trim((string)($server['HTTP_HOST'] ?? ''))));
+    if (
+        $host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.test')
+        || str_starts_with($host, '[') || filter_var($host, FILTER_VALIDATE_IP) !== false
+        || preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/', $host) !== 1
+    ) {
+        return null;
+    }
+    $remote = (string)($server['REMOTE_ADDR'] ?? '');
+    $viaProxy = filter_var($remote, FILTER_VALIDATE_IP) !== false
+        && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+    if ($viaProxy && $fwd !== 'http') {
+        return null; // proxy sans information fiable sur le protocole
+    }
+    $uri = (string)($server['REQUEST_URI'] ?? '/');
+    $uri = ($uri !== '' && $uri[0] === '/') ? (string)preg_replace('/[\x00-\x1F\x7F\s]+/', '', $uri) : '/';
+    if (stripos((string)parse_url($uri, PHP_URL_PATH), '/api/') !== false) {
+        return null; // les clients JSON ne suivent pas forcément les redirections
+    }
+    return 'https://' . $host . $uri;
+}
+
+function eq_enforce_https(): void
+{
+    if (PHP_SAPI === 'cli' || PHP_SAPI === 'cli-server' || headers_sent() || eq_is_https()) {
+        return;
+    }
+    $target = eq_https_redirect_target($_SERVER, eq_config());
+    if ($target === null) {
+        return;
+    }
+    http_response_code(301);
+    header('Location: ' . $target);
+    header('Cache-Control: no-store');
+    exit;
+}
+
+eq_enforce_https();
+
+if (PHP_SAPI !== 'cli' && !defined('EQ_STATELESS_ENDPOINT') && session_status() !== PHP_SESSION_ACTIVE) {
     $secure = eq_is_https();
     $cookieLife = EQ_SESSION_LIFETIME;
     try {
@@ -198,6 +267,7 @@ function eq_send_security_headers(bool $isApi = false): void
     if ($isApi) {
         header('X-Robots-Tag: noindex, nofollow');
         header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+        header_remove('Content-Security-Policy-Report-Only');
     } else {
         header(
             "Content-Security-Policy: default-src 'self'; "
@@ -214,6 +284,8 @@ function eq_send_security_headers(bool $isApi = false): void
                 . "form-action 'self'; "
                 . "frame-ancestors 'none'"
         );
+        // Lot 8 (V-14) : CSP stricte en observation seulement (aucun blocage), voir includes/csp.php
+        eq_csp_send_report_only_header();
     }
 }
 
@@ -224,7 +296,10 @@ if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
 }
 
 // Portail d'accès privé (mode tests) : bloque les pages publiques et API non exemptées si actif
-eq_gate_enforce();
+// (sauf point de collecte sans session ni donnée, ex. api/csp-report.php)
+if (!defined('EQ_STATELESS_ENDPOINT')) {
+    eq_gate_enforce();
+}
 
 /** Renouvelle le jeton CSRF (à appeler lors d'une connexion / déconnexion). */
 function eq_rotate_csrf(): string
@@ -310,6 +385,31 @@ function eq_session_lifetime_seconds(): int
     return $cached;
 }
 
+/**
+ * Plafond ABSOLU d'une connexion « rester connecté », en secondes depuis la connexion d'origine
+ * (réglage admin `sessionAbsoluteMaxDays`, 365 j par défaut, 30 à 730). Jamais inférieur à la durée glissante.
+ */
+function eq_session_absolute_max_seconds(): int
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    $days = 365;
+    if (eq_db_ready() && function_exists('eq_site_config')) {
+        try {
+            $raw = eq_site_config('sessionAbsoluteMaxDays', 365);
+            if (is_numeric($raw)) {
+                $days = min(730, max(30, (int)$raw));
+            }
+        } catch (Throwable $e) {
+            $days = 365;
+        }
+    }
+    $cached = max($days * 86400, eq_session_lifetime_seconds());
+    return $cached;
+}
+
 /** Calcule l'empreinte de révocation du hash de mot de passe d'un joueur. */
 function eq_password_fingerprint(string $passwordHash): string
 {
@@ -369,10 +469,178 @@ function eq_set_remember_cookie_header(string $value, int $expires): void
     ]);
 }
 
+/* ---------------------------------------------------------------------------
+   Jetons persistants révocables `EDUQUEST_REM` (audit 17/12/2026, lot 5, V-06)
+   ---------------------------------------------------------------------------
+   Cookie = `selecteur:validateur` (12 + 32 octets aléatoires, hexadécimal). La table
+   `sessions_appareils` ne stocke que le sélecteur et l'EMPREINTE SHA-256 du validateur :
+   une lecture de la base ne permet pas de forger un cookie. Chaque restauration fait
+   tourner le validateur ; la déconnexion supprime la ligne ; « déconnecter tous mes
+   appareils », un changement ou une réinitialisation de mot de passe et une suspension
+   suppriment toutes les lignes du compte. Expiration GLISSANTE : `sessionDurationDays`
+   (réglage admin, 30 j par défaut, 365 max) prolongée à chaque restauration, avec un plafond
+   ABSOLU depuis la connexion d'origine : `sessionAbsoluteMaxDays` (365 j par défaut, 30 à 730).
+   Compatibilité : sans la table (migration non jouée), l'ancien cookie HMAC sans état
+   (`v2:uid:exp:sig`) reste émis et accepté comme avant. Avec la table, un ancien cookie
+   HMAC encore valide est accepté UNE seule fois puis converti au nouveau format
+   (aucune déconnexion massive des élèves au déploiement).
+   --------------------------------------------------------------------------- */
+
+/** Vrai si la table des jetons persistants révocables `sessions_appareils` existe. */
+function eq_remember_table_ready(): bool
+{
+    return eq_db_ready() && eq_table_exists('sessions_appareils');
+}
+
+/** Empreinte stockée en base pour un validateur de cookie (jamais le validateur lui-même). */
+function eq_remember_validator_hash(string $validator): string
+{
+    return hash('sha256', 'eq-rem-v3|' . $validator);
+}
+
+/** Analyse le cookie `EDUQUEST_REM` courant : ['v3', selecteur, validateur], ['v2', brut] ou null. */
+function eq_remember_parse_cookie(?string $raw = null): ?array
+{
+    $raw = $raw ?? (string)($_COOKIE[EQ_REMEMBER_COOKIE] ?? '');
+    if (preg_match('/^([a-f0-9]{24}):([a-f0-9]{64})$/', $raw, $m) === 1) {
+        return ['v3', $m[1], $m[2]];
+    }
+    if (preg_match('/^v2:[1-9][0-9]{0,10}:[1-9][0-9]{8,12}:[a-f0-9]{64}$/', $raw) === 1) {
+        return ['v2', $raw];
+    }
+    return null;
+}
+
+/** Clé `kv_counters` marquant un ancien cookie HMAC déjà utilisé (converti ou déconnecté). */
+function eq_remember_legacy_used_key(string $raw): string
+{
+    return 'eq_rem_v2_used:' . sha1($raw);
+}
+
+/** Génération de sessions du compte (`joueurs.generation_sessions`), ou null si la colonne manque. */
+function eq_session_generation(int $uid): ?int
+{
+    if ($uid <= 0 || !eq_column_exists('joueurs', 'generation_sessions')) {
+        return null;
+    }
+    try {
+        $gen = eq_query('SELECT generation_sessions FROM joueurs WHERE id = ?', [$uid])->fetchColumn();
+        return $gen === false ? null : (int)$gen;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/** Purge les jetons expirés : ceux du compte donné, plus une purge globale probabiliste (~1 %). */
+function eq_remember_purge_expired(?int $uid = null): void
+{
+    if (!eq_remember_table_ready()) {
+        return;
+    }
+    try {
+        $now = eq_now();
+        if ($uid !== null && $uid > 0) {
+            eq_query('DELETE FROM sessions_appareils WHERE joueur_id = ? AND expire_le <= ?', [$uid, $now]);
+        }
+        if (mt_rand(1, 100) === 1) {
+            eq_query('DELETE FROM sessions_appareils WHERE expire_le <= ?', [$now]);
+        }
+    } catch (Throwable $e) {
+        error_log('[EDUQUEST] Purge des jetons persistants échouée : ' . $e->getMessage());
+    }
+}
+
 /**
- * Émet un cookie persistant HttpOnly `EDUQUEST_REM` signé par HMAC-SHA256 (sans table SQL).
- * Lié à l'empreinte du hash de mot de passe (`pwfp`) : tout changement de mot de passe,
- * suspension ou suppression du compte invalide immédiatement tous les appareils.
+ * Crée un jeton persistant pour l'appareil courant et envoie le cookie `selecteur:validateur`.
+ * `$expiresAt` permet de conserver l'échéance d'un ancien cookie converti (jamais au-delà du plafond).
+ */
+function eq_remember_create_token(int $uid, string $passwordHash, ?int $expiresAt = null): bool
+{
+    $now = time();
+    $cap = $now + eq_session_lifetime_seconds();
+    $exp = $expiresAt !== null ? min($expiresAt, $cap) : $cap;
+    if ($exp <= $now) {
+        return false;
+    }
+    $selector = bin2hex(random_bytes(12));
+    $validator = bin2hex(random_bytes(32));
+    $ua = eq_str_sub(trim((string)preg_replace('/[\x00-\x1F\x7F]+/', ' ', (string)($_SERVER['HTTP_USER_AGENT'] ?? ''))), 0, 160);
+    eq_query(
+        'INSERT INTO sessions_appareils (joueur_id, selecteur, validateur_hash, empreinte_mdp, cree_le, dernier_usage_le, expire_le, user_agent) '
+        . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+            $uid,
+            $selector,
+            eq_remember_validator_hash($validator),
+            eq_password_fingerprint($passwordHash),
+            date('Y-m-d H:i:s', $now),
+            date('Y-m-d H:i:s', $now),
+            date('Y-m-d H:i:s', $exp),
+            $ua !== '' ? $ua : null,
+        ]
+    );
+    $cookieVal = $selector . ':' . $validator;
+    $_COOKIE[EQ_REMEMBER_COOKIE] = $cookieVal;
+    eq_set_remember_cookie_header($cookieVal, $exp);
+    return true;
+}
+
+/** Oublie le jeton de l'appareil courant (ligne supprimée ; ancien cookie HMAC marqué comme utilisé). */
+function eq_remember_forget_current(): void
+{
+    $parsed = eq_remember_parse_cookie();
+    if ($parsed === null || !eq_db_ready()) {
+        return;
+    }
+    try {
+        if ($parsed[0] === 'v3' && eq_remember_table_ready()) {
+            eq_query('DELETE FROM sessions_appareils WHERE selecteur = ?', [$parsed[1]]);
+        } elseif ($parsed[0] === 'v2') {
+            // Un ancien cookie HMAC ne peut pas être supprimé côté serveur : on le marque comme
+            // utilisé jusqu'à son échéance (une copie volée devient inutilisable après la déconnexion).
+            $expTs = (int)explode(':', $parsed[1])[2];
+            if ($expTs > time()) {
+                eq_counter_hit(eq_remember_legacy_used_key($parsed[1]), $expTs - time() + 3600);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[EDUQUEST] Révocation du jeton persistant courant échouée : ' . $e->getMessage());
+    }
+}
+
+/**
+ * Révoque TOUS les appareils d'un compte : supprime ses jetons persistants et incrémente sa
+ * génération de sessions (les sessions PHP déjà ouvertes sur d'autres appareils et les anciens
+ * cookies HMAC tombent à leur prochaine requête). Avec `$keepCurrentSession`, la session courante
+ * (si elle appartient à ce compte) reste ouverte. Retourne le nombre de jetons supprimés.
+ */
+function eq_revoke_all_devices(int $uid, bool $keepCurrentSession = false): int
+{
+    if ($uid <= 0 || !eq_db_ready()) {
+        return 0;
+    }
+    $deleted = 0;
+    try {
+        if (eq_remember_table_ready()) {
+            $deleted = eq_query('DELETE FROM sessions_appareils WHERE joueur_id = ?', [$uid])->rowCount();
+        }
+        if (eq_column_exists('joueurs', 'generation_sessions')) {
+            eq_query('UPDATE joueurs SET generation_sessions = generation_sessions + 1 WHERE id = ?', [$uid]);
+            if ($keepCurrentSession && (int)($_SESSION['uid'] ?? 0) === $uid) {
+                $_SESSION['sess_gen'] = eq_session_generation($uid);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[EDUQUEST] Révocation des appareils du compte #' . $uid . ' échouée : ' . $e->getMessage());
+    }
+    return $deleted;
+}
+
+/**
+ * Émet le cookie persistant `EDUQUEST_REM` de l'appareil courant (restaure la session JEU,
+ * jamais le panneau admin). Avec la table `sessions_appareils` : jeton révocable
+ * `selecteur:validateur` (l'éventuel jeton précédent de cet appareil est remplacé).
+ * Sans la table : ancien cookie HMAC sans état lié à l'empreinte du mot de passe (`pwfp`).
  */
 function eq_issue_remember_cookie(int $uid, string $passwordHash): void
 {
@@ -380,6 +648,12 @@ function eq_issue_remember_cookie(int $uid, string $passwordHash): void
         return;
     }
     try {
+        if (eq_remember_table_ready()) {
+            eq_remember_forget_current();
+            eq_remember_purge_expired($uid);
+            eq_remember_create_token($uid, $passwordHash);
+            return;
+        }
         $secret = eq_remember_secret();
         if ($secret === '') {
             return;
@@ -396,22 +670,112 @@ function eq_issue_remember_cookie(int $uid, string $passwordHash): void
 }
 
 /**
- * Efface le cookie persistant `EDUQUEST_REM` de l'appareil courant.
- * Note : la révocation multi-appareils lors d'un changement de mot de passe, d'une suspension
- * ou d'une suppression de compte est automatique via la vérification `pwfp`/`statut` sur `joueurs`.
+ * Efface le cookie persistant `EDUQUEST_REM` de l'appareil courant et révoque son jeton en base.
+ * Avec `$allDevices` et un identifiant de compte, révoque aussi tous les autres appareils du compte
+ * (changement de mot de passe, suspension, suppression).
  */
 function eq_clear_remember_cookie(?int $uid = null, bool $allDevices = false): void
 {
+    eq_remember_forget_current();
+    if ($allDevices && $uid !== null && $uid > 0) {
+        eq_revoke_all_devices($uid);
+    }
     unset($_COOKIE[EQ_REMEMBER_COOKIE]);
     eq_set_remember_cookie_header('', time() - 3600);
 }
 
 /**
+ * Restaure depuis un jeton `selecteur:validateur` (table `sessions_appareils`).
+ * Retourne [uid, pwfp, authAt, génération] si le jeton est valide, sinon null.
+ * Le validateur tourne à chaque usage ; l'ancien reste toléré EQ_REMEMBER_GRACE_SECONDS secondes
+ * (requêtes parallèles d'un même navigateur), puis tout rejeu supprime le jeton (vol présumé).
+ */
+function eq_remember_restore_token(string $selector, string $validator): ?array
+{
+    $hasStatus = eq_column_exists('joueurs', 'statut');
+    $hasGen = eq_column_exists('joueurs', 'generation_sessions');
+    $row = eq_query(
+        'SELECT s.id, s.joueur_id, s.validateur_hash, s.validateur_prec_hash, s.rotation_le, s.empreinte_mdp, s.cree_le, s.expire_le, '
+        . 'j.password_hash' . ($hasStatus ? ', j.statut' : '') . ($hasGen ? ', j.generation_sessions' : '')
+        . ' FROM sessions_appareils s JOIN joueurs j ON j.id = s.joueur_id WHERE s.selecteur = ? LIMIT 1',
+        [$selector]
+    )->fetch();
+    if (!$row) {
+        eq_clear_remember_cookie();
+        return null;
+    }
+    $now = time();
+    $id = (int)$row['id'];
+    $uid = (int)$row['joueur_id'];
+    $createdTs = (int)strtotime((string)$row['cree_le']);
+    // Échéance glissante du jeton ET plafond absolu depuis la connexion d'origine
+    if ((int)strtotime((string)$row['expire_le']) <= $now || $createdTs + eq_session_absolute_max_seconds() <= $now) {
+        eq_query('DELETE FROM sessions_appareils WHERE id = ?', [$id]);
+        eq_clear_remember_cookie();
+        return null;
+    }
+    if (($row['statut'] ?? 'actif') === 'suspendu') {
+        eq_clear_remember_cookie($uid, true);
+        return null;
+    }
+    $curFp = eq_password_fingerprint((string)$row['password_hash']);
+    if (!hash_equals((string)$row['empreinte_mdp'], $curFp)) {
+        // Mot de passe changé par un autre chemin (phpMyAdmin, outils/create-admin.php…) : jeton caduc
+        eq_query('DELETE FROM sessions_appareils WHERE id = ?', [$id]);
+        eq_clear_remember_cookie();
+        return null;
+    }
+    $result = [$uid, $curFp, $createdTs, $hasGen ? (int)$row['generation_sessions'] : null];
+    $presented = eq_remember_validator_hash($validator);
+    $nowSql = date('Y-m-d H:i:s', $now);
+
+    if (hash_equals((string)$row['validateur_hash'], $presented)) {
+        // Rotation du validateur (mise à jour conditionnelle : une seule requête concurrente gagne)
+        $newValidator = bin2hex(random_bytes(32));
+        // Prolongation glissante, plafonnée à la connexion d'origine + sessionAbsoluteMaxDays
+        $newExpTs = min($now + eq_session_lifetime_seconds(), $createdTs + eq_session_absolute_max_seconds());
+        $upd = eq_query(
+            'UPDATE sessions_appareils SET validateur_prec_hash = validateur_hash, validateur_hash = ?, rotation_le = ?, dernier_usage_le = ?, expire_le = ? '
+            . 'WHERE id = ? AND validateur_hash = ?',
+            [eq_remember_validator_hash($newValidator), $nowSql, $nowSql, date('Y-m-d H:i:s', $newExpTs), $id, $presented]
+        )->rowCount();
+        if ($upd === 1) {
+            $cookieVal = $selector . ':' . $newValidator;
+            $_COOKIE[EQ_REMEMBER_COOKIE] = $cookieVal;
+            eq_set_remember_cookie_header($cookieVal, $newExpTs);
+        }
+        // $upd === 0 : une requête parallèle vient de faire tourner le validateur ; elle a envoyé le
+        // nouveau cookie au navigateur, celle-ci ne doit pas l'écraser.
+        return $result;
+    }
+    $prev = (string)($row['validateur_prec_hash'] ?? '');
+    if ($prev !== '' && hash_equals($prev, $presented)) {
+        $rotatedTs = (int)strtotime((string)($row['rotation_le'] ?? ''));
+        if ($rotatedTs > 0 && ($now - $rotatedTs) <= EQ_REMEMBER_GRACE_SECONDS) {
+            // Requête partie en même temps que celle qui a fait tourner le validateur : tolérée,
+            // sans renvoyer de cookie (le navigateur garde le nouveau validateur).
+            return $result;
+        }
+        // Rejeu d'un validateur périmé : le cookie a probablement été copié. Jeton supprimé.
+        eq_query('DELETE FROM sessions_appareils WHERE id = ?', [$id]);
+        if (function_exists('eq_log_auth_event')) {
+            eq_log_auth_event('session_restore', false, ['userId' => $uid, 'reason' => 'remember_token_replay']);
+        }
+        eq_clear_remember_cookie();
+        return null;
+    }
+    eq_clear_remember_cookie();
+    return null;
+}
+
+/**
  * Restaure silencieusement la session jeu (`$_SESSION['uid']` + `$_SESSION['pwfp']`)
- * depuis le cookie HttpOnly signé `EDUQUEST_REM` si la session PHP a expiré sur le serveur.
+ * depuis le cookie HttpOnly `EDUQUEST_REM` si la session PHP a expiré sur le serveur.
  *
  * SÉCURITÉ :
- * - Vérification HMAC-SHA256 en temps constant (`hash_equals`) sans table SQL dédiée.
+ * - Jeton révocable `selecteur:validateur` (voir eq_remember_restore_token) ; ancien cookie
+ *   HMAC-SHA256 vérifié en temps constant (`hash_equals`) puis converti une seule fois.
+ * - Nouvel identifiant de session (`session_regenerate_id(true)`) et nouveau jeton CSRF.
  * - Ne restaure JAMAIS `admin_panel_ok` ni `pin_ok` (le panneau admin reste verrouillé).
  * - Refuse tout compte inexistant, suspendu ou dont le mot de passe a changé (`pwfp`).
  */
@@ -424,6 +788,35 @@ function eq_try_restore_remember_session(): bool
     if ($raw === '') {
         return false;
     }
+    $parsed = eq_remember_parse_cookie($raw);
+    if ($parsed === null || ($parsed[0] === 'v3' && !eq_remember_table_ready())) {
+        eq_clear_remember_cookie();
+        return false;
+    }
+    try {
+        if ($parsed[0] === 'v3') {
+            $res = eq_remember_restore_token($parsed[1], $parsed[2]);
+            if ($res === null) {
+                return false;
+            }
+            eq_remember_finalize_restore($res[0], $res[1], $res[2], $res[3]);
+            return true;
+        }
+        return eq_remember_restore_legacy($raw);
+    } catch (Throwable $e) {
+        error_log('[EDUQUEST] Restauration cookie persistant échouée : ' . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Ancien cookie HMAC sans état `v2:uid:exp:sig`. Sans la table `sessions_appareils`, comportement
+ * historique (prolongation glissante). Avec la table : accepté UNE seule fois (marqueur dans
+ * `kv_counters`), puis converti en jeton révocable qui garde l'échéance d'origine. Refusé si le
+ * compte a révoqué ses appareils depuis le déploiement (`generation_sessions` > 0).
+ */
+function eq_remember_restore_legacy(string $raw): bool
+{
     if (preg_match('/^v2:([1-9][0-9]{0,10}):([1-9][0-9]{8,12}):([a-f0-9]{64})$/', $raw, $m) !== 1) {
         eq_clear_remember_cookie();
         return false;
@@ -436,58 +829,95 @@ function eq_try_restore_remember_session(): bool
         eq_clear_remember_cookie();
         return false;
     }
-    try {
-        $secret = eq_remember_secret();
-        if ($secret === '') {
-            return false;
-        }
-        $hasStatusCols = eq_column_exists('joueurs', 'statut');
-        $statusSel = $hasStatusCols ? 'statut' : "'actif' AS statut";
-        $row = eq_query(
-            "SELECT id, password_hash, {$statusSel} FROM joueurs WHERE id = ? LIMIT 1",
-            [$uid]
-        )->fetch();
-        if (!$row || ($row['statut'] ?? 'actif') === 'suspendu') {
-            eq_clear_remember_cookie();
-            return false;
-        }
-        $curFp = eq_password_fingerprint((string)$row['password_hash']);
-        $expected = hash_hmac('sha256', "v2|{$uid}|{$expTs}|{$curFp}", $secret);
-        if (!hash_equals($expected, $sig)) {
-            eq_clear_remember_cookie();
-            return false;
-        }
-
-        // Restauration de la session JEU uniquement (jamais admin_panel_ok ni pin_ok)
-        $_SESSION['uid'] = $uid;
-        $_SESSION['pwfp'] = $curFp;
-        $_SESSION['sid_refreshed_at'] = $nowTs;
-        unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
-
-        // Prolongation glissante selon sessionDurationDays (au plus une fois par heure)
-        $life = eq_session_lifetime_seconds();
-        if (($expTs - $nowTs) <= ($life - 3600)) {
-            $newExpTs = $nowTs + $life;
-            $newSig = hash_hmac('sha256', "v2|{$uid}|{$newExpTs}|{$curFp}", $secret);
-            $newCookieVal = "v2:{$uid}:{$newExpTs}:{$newSig}";
-            $_COOKIE[EQ_REMEMBER_COOKIE] = $newCookieVal;
-            eq_set_remember_cookie_header($newCookieVal, $newExpTs);
-            // Met à jour derniere_cnx pour que le suivi pédagogique (Analytics) voie le joueur actif
-            eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
-        }
-        if (PHP_SAPI !== 'cli' && !headers_sent() && session_status() === PHP_SESSION_ACTIVE) {
-            setcookie(session_name(), session_id(), [
-                'expires'  => $nowTs + $life,
-                'path'     => '/',
-                'secure'   => eq_is_https(),
-                'httponly' => true,
-                'samesite' => 'Lax',
-            ]);
-        }
-        return true;
-    } catch (Throwable $e) {
-        error_log('[EDUQUEST] Restauration cookie persistant échouée : ' . $e->getMessage());
+    $secret = eq_remember_secret();
+    if ($secret === '') {
         return false;
+    }
+    $tableReady = eq_remember_table_ready();
+    $usedKey = eq_remember_legacy_used_key($raw);
+    if (eq_counter_get($usedKey) > 0) {
+        // Déjà converti ou déconnecté : on n'efface pas le cookie (une requête parallèle a pu
+        // envoyer le nouveau jeton au navigateur).
+        return false;
+    }
+    $hasStatusCols = eq_column_exists('joueurs', 'statut');
+    $statusSel = $hasStatusCols ? 'statut' : "'actif' AS statut";
+    $row = eq_query(
+        "SELECT id, password_hash, {$statusSel} FROM joueurs WHERE id = ? LIMIT 1",
+        [$uid]
+    )->fetch();
+    if (!$row || ($row['statut'] ?? 'actif') === 'suspendu') {
+        eq_clear_remember_cookie();
+        return false;
+    }
+    $curFp = eq_password_fingerprint((string)$row['password_hash']);
+    $expected = hash_hmac('sha256', "v2|{$uid}|{$expTs}|{$curFp}", $secret);
+    if (!hash_equals($expected, $sig)) {
+        eq_clear_remember_cookie();
+        return false;
+    }
+    $life = eq_session_lifetime_seconds();
+    $gen = eq_session_generation($uid);
+    if ($tableReady) {
+        if ($gen !== null && $gen > 0) {
+            eq_clear_remember_cookie(); // appareils révoqués après le déploiement du lot 5
+            return false;
+        }
+        // Acceptation unique : le marqueur est posé AVANT la conversion (anti requêtes parallèles)
+        if (eq_counter_hit($usedKey, $expTs - $nowTs + 3600) > 1) {
+            return false;
+        }
+        if (!eq_remember_create_token($uid, (string)$row['password_hash'], $expTs)) {
+            return false;
+        }
+        eq_remember_finalize_restore($uid, $curFp, max($nowTs - $life, $expTs - $life), $gen);
+        return true;
+    }
+
+    // Mode historique (table absente) : prolongation glissante au plus une fois par heure
+    if (($expTs - $nowTs) <= ($life - 3600)) {
+        $newExpTs = $nowTs + $life;
+        $newSig = hash_hmac('sha256', "v2|{$uid}|{$newExpTs}|{$curFp}", $secret);
+        $newCookieVal = "v2:{$uid}:{$newExpTs}:{$newSig}";
+        $_COOKIE[EQ_REMEMBER_COOKIE] = $newCookieVal;
+        eq_set_remember_cookie_header($newCookieVal, $newExpTs);
+    }
+    eq_remember_finalize_restore($uid, $curFp, $nowTs, $gen);
+    return true;
+}
+
+/**
+ * Ouvre la session JEU restaurée : nouvel identifiant de session, nouveau jeton CSRF, compte,
+ * empreinte du mot de passe, date de connexion d'origine (plafond absolu) et génération.
+ * Ne restaure JAMAIS le panneau d'administration (ni `admin_panel_ok`, ni `pin_ok`).
+ */
+function eq_remember_finalize_restore(int $uid, string $fp, int $authAt, ?int $gen): void
+{
+    $nowTs = time();
+    if (PHP_SAPI !== 'cli' && !headers_sent() && session_status() === PHP_SESSION_ACTIVE) {
+        session_regenerate_id(true);
+    }
+    eq_rotate_csrf();
+    unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['admin_last_active']);
+    $_SESSION['uid'] = $uid;
+    $_SESSION['pwfp'] = $fp;
+    $_SESSION['sid_refreshed_at'] = $nowTs;
+    $_SESSION['auth_at'] = $authAt;
+    if ($gen !== null) {
+        $_SESSION['sess_gen'] = $gen;
+    } else {
+        unset($_SESSION['sess_gen']);
+    }
+    // Met à jour derniere_cnx pour que le suivi pédagogique (Analytics) voie le joueur actif
+    eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
+    if (PHP_SAPI !== 'cli' && !headers_sent() && session_status() === PHP_SESSION_ACTIVE) {
+        setcookie(session_name(), session_id(), [
+            'expires'  => $nowTs + eq_session_lifetime_seconds(),
+            'path'     => '/',
+            'secure'   => eq_is_https(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
     }
 }
 
@@ -511,6 +941,10 @@ function eq_current_user(): ?array
     $cols = $hasStatusCols
         ? 'id, email, username, role, statut, motif_suspension, doit_changer_mdp, niveau, filiere, xp, coins, password_hash'
         : 'id, email, username, role, niveau, filiere, xp, coins, password_hash';
+    $hasGenCol = eq_column_exists('joueurs', 'generation_sessions');
+    if ($hasGenCol) {
+        $cols .= ', generation_sessions';
+    }
     $row = eq_query(
         "SELECT {$cols} FROM joueurs WHERE id = ?",
         [(int)$_SESSION['uid']]
@@ -534,6 +968,29 @@ function eq_current_user(): ?array
         $_SESSION['pwfp'] = $fp;
     } elseif (!hash_equals($_SESSION['pwfp'], $fp)) {
         unset($_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active']);
+        eq_clear_remember_cookie();
+        return null;
+    }
+    // Lot 5 (V-06) : « déconnecter tous les appareils » (génération de sessions du compte) et
+    // plafond ABSOLU de la connexion (sessionAbsoluteMaxDays après la connexion d'origine).
+    $gen = $hasGenCol ? (int)($row['generation_sessions'] ?? 0) : null;
+    unset($row['generation_sessions']);
+    $authAt = (int)($_SESSION['auth_at'] ?? 0);
+    if ($authAt <= 0) {
+        $_SESSION['auth_at'] = $authAt = time(); // session ouverte avant le lot 5
+    }
+    $revoked = false;
+    if ($gen !== null) {
+        if (!isset($_SESSION['sess_gen'])) {
+            // Session antérieure au lot 5 : adoptée tant qu'aucune révocation n'a eu lieu
+            $revoked = $gen > 0;
+            $_SESSION['sess_gen'] = $gen;
+        } elseif ((int)$_SESSION['sess_gen'] !== $gen) {
+            $revoked = true;
+        }
+    }
+    if ($revoked || (time() - $authAt) > eq_session_absolute_max_seconds()) {
+        unset($_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['auth_at'], $_SESSION['sess_gen']);
         eq_clear_remember_cookie();
         return null;
     }
@@ -585,13 +1042,17 @@ function eq_validate_admin_password(string $pw): ?string
         'eduquest1',
         'motdepasse1',
     ];
+    if (strlen($pw) > EQ_PASSWORD_MAX_BYTES) {
+        return 'Mot de passe trop long : 72 octets maximum (environ 72 caractères sans accents). Au-delà, la fin serait ignorée par le hachage.';
+    }
     if (
-        strlen($pw) < 8 || strlen($pw) > 128
+        strlen($pw) < 8
         || !preg_match('/[A-Za-zÀ-ÿ]/u', $pw)
         || !preg_match('/[0-9]/', $pw)
         || in_array(strtolower($pw), $weak, true)
+        || eq_password_is_common($pw)
     ) {
-        return 'Mot de passe administrateur trop faible (8 à 128 caractères, au moins une lettre et un chiffre).';
+        return 'Mot de passe administrateur trop faible (8 caractères à 72 octets, au moins une lettre et un chiffre, pas un mot de passe courant).';
     }
     return null;
 }
@@ -741,6 +1202,8 @@ function eq_require_capability(string $capability): array
 /**
  * Vérifie qu'un élève appartient à au moins une classe gérée par l'enseignant donné.
  * Garantit le cloisonnement strict : un enseignant ne peut consulter ni aider un élève hors de ses classes.
+ * Une invitation en attente (`classes_invitations`, V-04) ne compte PAS : seule une inscription
+ * active dans `classes_membres` (acceptée, par code, compte créé par l'enseignant ou ajout admin).
  */
 function eq_teacher_owns_student(int $teacherId, int $studentId): bool
 {
@@ -806,7 +1269,9 @@ function eq_teacher_consume_email_lookups(array $staff, int $count): void
  * SÉCURITÉ : `ajoute_par_prof = 1` signale qu'un enseignant a ajouté un compte EXISTANT par son
  * e-mail, sans consentement de l'élève. Ces inscriptions donnent accès au suivi mais pas aux
  * actions sensibles (mot de passe temporaire). Un élève qui rejoint ensuite avec le code de la
- * classe (`$byStaff = false`) efface ce marqueur.
+ * classe (`$byStaff = false`) efface ce marqueur. Depuis le lot 4 (V-04), un enseignant crée une
+ * INVITATION (`eq_class_invitation_create`) au lieu d'appeler cette fonction, sauf si l'admin a
+ * désactivé le réglage `teacherEmailAddRequiresConsent`. Toute inscription efface l'invitation.
  */
 function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?string $now = null): void
 {
@@ -816,6 +1281,7 @@ function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?strin
             'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
             [$classeId, $joueurId, $now]
         );
+        eq_class_invitation_forget($classeId, $joueurId);
         return;
     }
     if ($byStaff) {
@@ -823,6 +1289,7 @@ function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?strin
             'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le, ajoute_par_prof) VALUES (?, ?, ?, 1)',
             [$classeId, $joueurId, $now]
         );
+        eq_class_invitation_forget($classeId, $joueurId);
         return;
     }
     eq_query(
@@ -830,6 +1297,129 @@ function eq_class_member_add(int $classeId, int $joueurId, bool $byStaff, ?strin
          ON DUPLICATE KEY UPDATE ajoute_par_prof = 0',
         [$classeId, $joueurId, $now]
     );
+    eq_class_invitation_forget($classeId, $joueurId);
+}
+
+/**
+ * Ajout par e-mail d'un compte élève EXISTANT par un enseignant : faut-il l'accord de l'élève ?
+ * Réglage admin `teacherEmailAddRequiresConsent` (Admin → Réglages du site), ACTIVÉ par défaut
+ * (audit 17/12/2026, V-04). Désactivé, on revient à l'ajout direct marqué `ajoute_par_prof = 1`.
+ */
+function eq_class_invitations_required(): bool
+{
+    $v = function_exists('eq_site_config') ? eq_site_config('teacherEmailAddRequiresConsent', true) : true;
+    return !($v === false || $v === 0 || $v === '0' || $v === 'false');
+}
+
+/** Supprime l'éventuelle invitation en attente (élève devenu membre, invitation refusée ou annulée). */
+function eq_class_invitation_forget(int $classeId, int $joueurId): void
+{
+    if (eq_table_exists('classes_invitations')) {
+        eq_query('DELETE FROM classes_invitations WHERE classe_id = ? AND joueur_id = ?', [$classeId, $joueurId]);
+    }
+}
+
+/**
+ * Invite un élève existant dans une classe (V-04). L'inscription n'existe qu'après acceptation :
+ * jusque-là, `eq_teacher_owns_student()` et toutes les requêtes sur `classes_membres` l'ignorent.
+ *
+ * @return string 'member' (déjà inscrit), 'pending' (invitation déjà en attente) ou 'invited'
+ */
+function eq_class_invitation_create(int $classeId, int $joueurId, int $invitedBy, bool $alignLevel, ?string $now = null): string
+{
+    if (!eq_table_exists('classes_invitations')) {
+        // Échec FERMÉ : sans la table, on n'ajoute pas l'élève sans son accord
+        eq_fail('Invitations indisponibles : exécutez la migration SQL (Système & SQL → Migrer).', 503);
+    }
+    $isMember = eq_query('SELECT 1 FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1', [$classeId, $joueurId])->fetchColumn();
+    if ($isMember !== false) {
+        return 'member';
+    }
+    $st = eq_query(
+        'INSERT IGNORE INTO classes_invitations (classe_id, joueur_id, invite_par, aligner_niveau, cree_le) VALUES (?, ?, ?, ?, ?)',
+        [$classeId, $joueurId, $invitedBy > 0 ? $invitedBy : null, $alignLevel ? 1 : 0, $now ?? eq_now()]
+    );
+    return $st->rowCount() > 0 ? 'invited' : 'pending';
+}
+
+/**
+ * Invitations en attente d'une classe, telles que l'enseignant peut les voir : pseudo et statut
+ * uniquement (ni e-mail, ni identifiant de compte, ni donnée de progression).
+ *
+ * @return array<int, array{id: int, username: string, statut: string, inviteLe: string|null}>
+ */
+function eq_class_pending_invitations(int $classeId): array
+{
+    if (!eq_table_exists('classes_invitations')) {
+        return [];
+    }
+    $rows = eq_query(
+        'SELECT ci.id, j.username, ci.cree_le
+         FROM classes_invitations ci
+         JOIN joueurs j ON j.id = ci.joueur_id
+         WHERE ci.classe_id = ?
+         ORDER BY ci.cree_le DESC, ci.id DESC
+         LIMIT 200',
+        [$classeId]
+    )->fetchAll();
+    return array_map(static fn(array $r): array => [
+        'id'       => (int)$r['id'],
+        'username' => (string)$r['username'],
+        'statut'   => 'en_attente',
+        'inviteLe' => $r['cree_le'] ?? null,
+    ], $rows);
+}
+
+/**
+ * Validité du mot de passe INITIAL d'un compte créé par un enseignant, en heures (réglage admin
+ * `initialPasswordTtlDays`, 30 jours par défaut, 1 à 365) : le compte peut être créé bien avant le premier cours.
+ */
+function eq_initial_password_ttl_hours(): int
+{
+    $raw = function_exists('eq_site_config') ? eq_site_config('initialPasswordTtlDays', 30) : 30;
+    return (is_numeric($raw) ? min(365, max(1, (int)$raw)) : 30) * 24;
+}
+
+/** Durée de validité d'un mot de passe temporaire, en heures (réglage admin `tempPasswordTtlHours`, 72 h par défaut, 1 à 720). */
+function eq_temp_password_ttl_hours(): int
+{
+    $raw = function_exists('eq_site_config') ? eq_site_config('tempPasswordTtlHours', 72) : 72;
+    return is_numeric($raw) ? min(720, max(1, (int)$raw)) : 72;
+}
+
+/**
+ * Pose la date d'expiration du mot de passe temporaire qui vient d'être généré (V-19).
+ * Sans la colonne (migration non appliquée) : comportement antérieur, pas d'expiration.
+ */
+function eq_temp_password_set_expiry(int $uid, ?int $hours = null): void
+{
+    if ($uid > 0 && eq_column_exists('joueurs', 'mdp_temp_expire_le')) {
+        eq_query(
+            'UPDATE joueurs SET mdp_temp_expire_le = ? WHERE id = ?',
+            [date('Y-m-d H:i:s', time() + ($hours ?? eq_temp_password_ttl_hours()) * 3600), $uid]
+        );
+    }
+}
+
+/** Efface la date d'expiration (mot de passe définitif choisi par l'utilisateur). */
+function eq_temp_password_clear_expiry(int $uid): void
+{
+    if ($uid > 0 && eq_column_exists('joueurs', 'mdp_temp_expire_le')) {
+        eq_query('UPDATE joueurs SET mdp_temp_expire_le = NULL WHERE id = ?', [$uid]);
+    }
+}
+
+/** Le mot de passe temporaire de ce compte (doit_changer_mdp = 1) a-t-il expiré ? */
+function eq_temp_password_expired(int $uid): bool
+{
+    if ($uid <= 0 || !eq_column_exists('joueurs', 'mdp_temp_expire_le') || !eq_column_exists('joueurs', 'doit_changer_mdp')) {
+        return false;
+    }
+    $found = eq_query(
+        'SELECT 1 FROM joueurs WHERE id = ? AND doit_changer_mdp = 1 AND mdp_temp_expire_le IS NOT NULL AND mdp_temp_expire_le < ? LIMIT 1',
+        [$uid, eq_now()]
+    )->fetchColumn();
+    return $found !== false;
 }
 
 /**
@@ -1149,18 +1739,9 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
             'gate'               => null,
             'questions'          => [],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-        $verJs = json_encode('?v=' . EQ_VERSION, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        echo '<script>window.EDUQUEST_SERVER = ' . $fallbackJson
-            . '; window.ensureFallbackQuestionBank = window.ensureFallbackQuestionBank || function(){'
-            . 'if(window.QuestionBank)return Promise.resolve(window.QuestionBank);'
-            . 'if(window.__eqFallbackBankP)return window.__eqFallbackBankP;'
-            . 'var load=function(u){return new Promise(function(ok,ko){var s=document.createElement("script");s.src=u+' . $verJs . ';s.async=false;s.onload=ok;s.onerror=ko;(document.body||document.head).appendChild(s);});};'
-            . 'window.__eqFallbackBankP=(typeof window.QuestionExpander==="undefined"?load("js/core/question-expander.js"):Promise.resolve())'
-            . '.then(function(){return typeof window.QuestionBank==="undefined"?load("js/question-bank.js"):undefined;})'
-            . '.then(function(){return window.QuestionBank||null;})'
-            . '.catch(function(){window.__eqFallbackBankP=null;return null;});'
-            . 'return window.__eqFallbackBankP;};'
-            . " console.warn('[EDUQUEST] Base SQL indisponible : mode secours JS actif (sql/schema.sql).');</script>\n";
+        // Lot 8 (V-14) : données JSON non exécutées + lecteur externe (aucun script inline)
+        echo '<script type="application/json" id="eq-server-bridge">' . $fallbackJson . "</script>\n";
+        echo '    <script src="' . eq_asset('js/core/server-bridge.js') . "\"></script>\n";
         if ($withQuestions) {
             echo '    <script src="' . eq_asset('js/core/question-expander.js') . "\"></script>\n";
             echo '    <script src="' . eq_asset('js/question-bank.js') . "\"></script>\n";
@@ -1192,7 +1773,10 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
         $payload,
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
     );
-    echo '<script>window.EDUQUEST_SERVER = ' . $json . ";</script>\n";
+    // Lot 8 (V-14) : l'état est un bloc JSON NON exécuté (JSON_HEX_TAG : aucun « </script> » possible),
+    // lu par js/core/server-bridge.js qui définit window.EDUQUEST_SERVER (compatible CSP sans 'unsafe-inline').
+    echo '<script type="application/json" id="eq-server-bridge">' . $json . "</script>\n";
+    echo '    <script src="' . eq_asset('js/core/server-bridge.js') . "\"></script>\n";
     if ($includeQuestions) {
         // Script classique (bloquant) : les questions sont en place avant app.js, comme avant
         $qs = http_build_query(array_filter([

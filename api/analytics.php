@@ -20,6 +20,9 @@ eq_api_init();
 
 $staff = eq_require_capability('analytics.view');
 $staffEmail = (string)$staff['email'];
+// V-33 : l'e-mail d'un élève n'est communiqué qu'à un administrateur ; un enseignant ne reçoit que le pseudo
+// (et un identifiant interne `eleve#id` dans l'export CSV, pour distinguer deux homonymes).
+$showEmail = eq_is_admin($staff);
 
 $in = eq_input();
 $action = (string)($in['action'] ?? 'summary');
@@ -86,6 +89,12 @@ switch ($action) {
             $params
         )->fetchAll();
 
+        if (!$showEmail) {
+            foreach ($students as &$stRow) {
+                unset($stRow['email']);
+            }
+            unset($stRow);
+        }
         $totalStudents = count($students);
         $activeCutoff = $days > 0 ? strtotime("-{$days} days") : 0;
         $activeCount = 0;
@@ -109,7 +118,7 @@ switch ($action) {
             } else {
                 $inactiveStudents[] = [
                     'username'  => (string)$s['username'],
-                    'email'     => (string)$s['email'],
+                    'email'     => $showEmail ? (string)$s['email'] : null,
                     'niveau'    => (string)($s['niveau'] ?? '—'),
                     'filiere'   => (string)($s['filiere'] ?? '—'),
                     'xp'        => $xp,
@@ -120,7 +129,7 @@ switch ($action) {
             if ($done === 0 || $avgStars < 1.8) {
                 $strugglingStudents[] = [
                     'username'   => (string)$s['username'],
-                    'email'      => (string)$s['email'],
+                    'email'      => $showEmail ? (string)$s['email'] : null,
                     'niveau'     => (string)($s['niveau'] ?? '—'),
                     'done'       => $done,
                     'avgStars'   => $avgStars,
@@ -207,7 +216,7 @@ switch ($action) {
 
     case 'export_csv': {
         $rows = eq_query(
-            "SELECT j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.derniere_cnx,
+            "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.derniere_cnx,
                     COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
                     COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis
              FROM joueurs j
@@ -218,11 +227,11 @@ switch ($action) {
              ORDER BY j.username ASC",
             $params
         )->fetchAll();
-        $lines = ["\xEF\xBB\xBF" . 'pseudo;email;niveau;filiere;xp;pieces;serie;niveaux_reussis;total_etoiles;derniere_connexion'];
+        $lines = ["\xEF\xBB\xBF" . 'pseudo;' . ($showEmail ? 'email' : 'identifiant') . ';niveau;filiere;xp;pieces;serie;niveaux_reussis;total_etoiles;derniere_connexion'];
         foreach ($rows as $r) {
             $lines[] = implode(';', [
                 eq_csv_cell((string)$r['username']),
-                eq_csv_cell((string)$r['email']),
+                eq_csv_cell($showEmail ? (string)$r['email'] : 'eleve#' . (int)$r['id']),
                 eq_csv_cell((string)($r['niveau'] ?? '')),
                 eq_csv_cell((string)($r['filiere'] ?? '')),
                 (int)$r['xp'],

@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS joueurs (
     statut           VARCHAR(20)   NOT NULL DEFAULT 'actif', -- 'actif' ou 'suspendu'
     motif_suspension VARCHAR(255)  DEFAULT NULL,
     doit_changer_mdp TINYINT(1)    NOT NULL DEFAULT 0,
+    mdp_temp_expire_le DATETIME    DEFAULT NULL,             -- expiration du mot de passe temporaire (V-19)
+    generation_sessions INT        NOT NULL DEFAULT 0,       -- +1 = tous les appareils du compte déconnectés (V-06)
     niveau           VARCHAR(50)   DEFAULT NULL,             -- classe : 6eme … terminale, bts1, bts2
     filiere          VARCHAR(50)   DEFAULT NULL,             -- filière : generale, stmg, bts_ciel…
     xp               INT           NOT NULL DEFAULT 0,
@@ -255,7 +257,8 @@ CREATE TABLE IF NOT EXISTS questions_bank (
     UNIQUE KEY uq_qbank_hash (question_hash),
     INDEX idx_qbank_lookup (matiere, level, actif, difficulte),
     INDEX idx_qbank_chapitre (matiere, level, chapitre),
-    INDEX idx_qbank_source (source, actif)
+    INDEX idx_qbank_source (source, actif),
+    INDEX idx_qbank_cree_par (cree_par)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -316,11 +319,13 @@ CREATE TABLE IF NOT EXISTS logs_connexion (
     user_agent       VARCHAR(255) DEFAULT NULL,
     raison           VARCHAR(120) DEFAULT NULL,          -- bad_password|unknown_email|rate_limited|bad_pin|bad_gate_code|registration_closed|ok
     compteur_fenetre INT          DEFAULT NULL,
+    cle_compteur     VARCHAR(64)  DEFAULT NULL,          -- HMAC du bucket IP complet (déblocage depuis une IP tronquée)
     INDEX idx_log_cnx_date (cree_le),
     INDEX idx_log_cnx_ip_date (ip, cree_le),
     INDEX idx_log_cnx_email_date (email_tente, cree_le),
     INDEX idx_log_cnx_succes_date (succes, cree_le),
-    INDEX idx_log_cnx_event (evenement, cree_le)
+    INDEX idx_log_cnx_event (evenement, cree_le),
+    INDEX idx_log_cnx_joueur (joueur_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -349,6 +354,33 @@ CREATE TABLE IF NOT EXISTS kv_counters (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
+-- A18b. sessions_appareils : jetons persistants « rester connecté » révocables
+--       (audit 17/12/2026, lot 5, V-06). Le cookie EDUQUEST_REM contient
+--       selecteur:validateur ; la base ne garde que l empreinte SHA-256 du
+--       validateur (validateur_hash), qui tourne à chaque restauration de session.
+--       Ligne supprimée à la déconnexion, toutes celles du compte au changement
+--       de mot de passe, à la suspension et par « déconnecter tous mes appareils ».
+--       Expiration absolue (expire_le) : réglage admin sessionDurationDays.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sessions_appareils (
+    id                   INT AUTO_INCREMENT PRIMARY KEY,
+    joueur_id            INT          NOT NULL,
+    selecteur            CHAR(24)     NOT NULL,
+    validateur_hash      CHAR(64)     NOT NULL,
+    validateur_prec_hash CHAR(64)     DEFAULT NULL,  -- validateur précédent, toléré 20 s (requêtes parallèles)
+    rotation_le          DATETIME     DEFAULT NULL,
+    empreinte_mdp        CHAR(32)     NOT NULL,      -- empreinte du hash du mot de passe à l émission
+    cree_le              DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    dernier_usage_le     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expire_le            DATETIME     NOT NULL,
+    user_agent           VARCHAR(160) DEFAULT NULL,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_sessions_appareils_selecteur (selecteur),
+    INDEX idx_sessions_appareils_joueur (joueur_id),
+    INDEX idx_sessions_appareils_expire (expire_le)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
 -- A19. signalements_questions : file de modération des erreurs signalées par les élèves
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS signalements_questions (
@@ -366,7 +398,8 @@ CREATE TABLE IF NOT EXISTS signalements_questions (
     traite_le        DATETIME     DEFAULT NULL,
     INDEX idx_sig_statut (statut, cree_le),
     INDEX idx_sig_question (question_id),
-    INDEX idx_sig_matiere (matiere_id, niveau)
+    INDEX idx_sig_matiere (matiere_id, niveau),
+    INDEX idx_sig_joueur (joueur_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -404,6 +437,27 @@ CREATE TABLE IF NOT EXISTS classes_membres (
     FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
     UNIQUE KEY uq_classe_joueur (classe_id, joueur_id),
     INDEX idx_cm_joueur (joueur_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A21a. classes_invitations : invitations EN ATTENTE (audit 17/12/2026, V-04)
+--       Un enseignant qui ajoute un compte élève EXISTANT par son e-mail crée une
+--       invitation ; l'élève l'accepte (→ ligne dans classes_membres) ou la refuse
+--       (→ ligne supprimée). Tant qu'elle est en attente, l'enseignant ne voit que
+--       le pseudo et le statut : aucune donnée, aucune action sur l'élève.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS classes_invitations (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    classe_id      INT        NOT NULL,
+    joueur_id      INT        NOT NULL,
+    invite_par     INT        DEFAULT NULL,
+    aligner_niveau TINYINT(1) NOT NULL DEFAULT 0, -- 1 = aligner niveau/filière sur la classe à son acceptation
+    cree_le        DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (classe_id) REFERENCES classes_groupes(id) ON DELETE CASCADE,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    FOREIGN KEY (invite_par) REFERENCES joueurs(id) ON DELETE SET NULL,
+    UNIQUE KEY uq_invitation_classe_joueur (classe_id, joueur_id),
+    INDEX idx_invitation_joueur (joueur_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -504,7 +558,8 @@ CREATE TABLE IF NOT EXISTS messages_prof (
     FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
     INDEX idx_msgprof_classe (classe_id, epingle, cree_le),
     INDEX idx_msgprof_prof (prof_id, cree_le),
-    INDEX idx_msgprof_joueur (joueur_id, cree_le)
+    INDEX idx_msgprof_joueur (joueur_id, cree_le),
+    INDEX idx_msgprof_cree (cree_le)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -648,13 +703,38 @@ INSERT IGNORE INTO matieres_config (id, nom, icone, bande, classes_json, filiere
     ('eps', 'EPS (Éducation physique & sportive)', 'Image/ile/eps.svg', 'all', '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]', '["all"]', TRUE, FALSE, 46, 'Règles des sports, échauffement, effort et santé, arbitrage, sécurité et savoir nager (connaissances théoriques)'),
     ('lca', 'LCA (Latin & Grec)', 'Image/ile/lca.svg', 'all', '["5eme","4eme","3eme","2nde","1ere","terminale"]', '["generale","nsi_spe","sciences_spe","hlp_llce"]', TRUE, FALSE, 47, 'Option Langues et cultures de l''Antiquité de la 5e à la Terminale : étymologie, mythologie, civilisation gréco-romaine et bases de la langue');
 
+-- -----------------------------------------------------------------------------
+-- csp_rapports : violations de la CSP stricte en mode observation (V-14, lot 8)
+-- Une ligne agrégée par directive, source (sans paramètres) et page, avec compteur.
+-- Alimentée par api/csp-report.php, bornée en lignes, purgée selon logRetentionDays.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS csp_rapports (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    cle         CHAR(40)      NOT NULL,
+    directive   VARCHAR(40)   NOT NULL,
+    source      VARCHAR(190)  NOT NULL DEFAULT '',
+    page        VARCHAR(120)  NOT NULL DEFAULT '',
+    compte      INT           NOT NULL DEFAULT 1,
+    premier_le  DATETIME      NOT NULL,
+    dernier_le  DATETIME      NOT NULL,
+    UNIQUE KEY uq_csp_cle (cle),
+    INDEX idx_csp_dernier (dernier_le),
+    INDEX idx_csp_directive (directive)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =============================================================================
--- PREMIER ADMINISTRATEUR — à exécuter À PART, une seule fois
--- 1. Copier les 2 lignes ci-dessous SANS les « -- » du début
--- 2. Remplacer l'e-mail, le pseudo et le mot de passe par les tiens
--- 3. Les coller dans l'onglet SQL de phpMyAdmin → Exécuter
--- Le mot de passe écrit en clair est accepté UNE fois : il est automatiquement
--- remplacé par sa version hachée (bcrypt) à la première connexion sur admin.php.
+-- PREMIER ADMINISTRATEUR (audit V-22)
+-- Méthode recommandée, en SSH depuis la racine du site (mot de passe haché
+-- directement en bcrypt, saisie masquée, jamais écrit en clair dans la base) :
+--     php outils/create-admin.php toi@exemple.fr Admin
+-- Le script crée le compte ou promeut un compte existant (voir
+-- docs/REPRISE_ET_DEPLOIEMENT.md).
+-- Repli sans SSH (phpMyAdmin, onglet SQL) : copier les 2 lignes ci-dessous sans
+-- les deux tirets du début, remplacer e-mail, pseudo et mot de passe, Exécuter.
+-- Ce mot de passe en clair est accepté UNIQUEMENT tant qu aucun administrateur
+-- ne possède de mot de passe haché (amorçage) : il est remplacé par sa version
+-- bcrypt à la première connexion. Ensuite toute valeur en clair est refusée et
+-- journalisée.
 -- =============================================================================
 
 -- INSERT INTO joueurs (email, username, password_hash, role)

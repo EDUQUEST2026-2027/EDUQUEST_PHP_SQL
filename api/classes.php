@@ -4,9 +4,11 @@
  *
  * Requêtes : POST JSON + CSRF
  *   - Élève connecté :
- *       `{ action: 'my_classes' }`
- *       `{ action: 'join', code: 'CIEL-4829' }`
+ *       `{ action: 'my_classes' }`                      (classes actives + invitations en attente)
+ *       `{ action: 'join', code: 'K7PM-Q2XD' }`          (rôle élève uniquement, V-32)
  *       `{ action: 'leave', classeId }`
+ *       `{ action: 'accept_invitation', invitationId }`  (V-04 : l'élève accepte l'ajout par e-mail)
+ *       `{ action: 'decline_invitation', invitationId }`
  *   - Personnel (`admin` ou `enseignant`, capacité `classes.manage`) :
  *       `{ action: 'list', includeArchived? }`
  *       `{ action: 'teachers' }`                                   (admin : liste des enseignants)
@@ -23,6 +25,10 @@
  *       `{ action: 'delete', id }`
  *       `{ action: 'members', classeId }`
  *       `{ action: 'remove_member', classeId, joueurId }`
+ *       `{ action: 'cancel_invitation', classeId, invitationId }`
+ *   Ajout par e-mail d'un compte existant (`add_member`, `add_members_batch`) par un enseignant :
+ *   INVITATION en attente que l'élève accepte (audit 17/12/2026, V-04 ; réglage admin
+ *   `teacherEmailAddRequiresConsent`, activé par défaut). L'admin ajoute directement.
  *   Un enseignant n'agit que sur les classes dont il est `prof_id` ; un admin agit sur toutes.
  *
  * @package EduQuest\API
@@ -45,24 +51,60 @@ if (!eq_table_exists('classes_groupes') || !eq_table_exists('classes_membres')) 
 $in = eq_input();
 $action = (string)($in['action'] ?? '');
 
-/** Génère un code d'invitation lisible unique : 4 premiers caractères du nom + 4 caractères aléatoires (ex. « BTSC-4K9M »). */
-function eq_generate_class_code(string $nom): string
+/**
+ * Génère un code d'invitation unique de 8 caractères ALÉATOIRES (40 bits, audit V-24), groupés par 4
+ * pour la lecture (ex. « K7PM-Q2XD »). Alphabet sans caractères ambigus (ni 0/O, ni 1/I/L).
+ * Le nom de la classe n'entre plus dans le code (il n'apportait aucune entropie).
+ * Les codes déjà distribués (ancien format « BTSC-4K9M ») restent valides.
+ */
+function eq_generate_class_code(string $nom = ''): string
 {
-    $prefix = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $nom) ?? '');
-    $prefix = substr($prefix, 0, 4) ?: 'CLS';
-    $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    $chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    $max = strlen($chars) - 1;
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        $suffix = '';
-        for ($i = 0; $i < 4; $i++) {
-            $suffix .= $chars[random_int(0, strlen($chars) - 1)];
+        $raw = '';
+        for ($i = 0; $i < 8; $i++) {
+            $raw .= $chars[random_int(0, $max)];
         }
-        $code = $prefix . '-' . $suffix;
+        $code = substr($raw, 0, 4) . '-' . substr($raw, 4, 4);
         $exists = eq_query('SELECT 1 FROM classes_groupes WHERE code_invitation = ?', [$code])->fetchColumn();
         if (!$exists) {
             return $code;
         }
     }
-    return 'CLS-' . strtoupper(bin2hex(random_bytes(3)));
+    // Repli quasi impossible (collisions répétées) : code plus long, toujours aléatoire
+    $raw = '';
+    for ($i = 0; $i < 12; $i++) {
+        $raw .= $chars[random_int(0, $max)];
+    }
+    return substr($raw, 0, 4) . '-' . substr($raw, 4, 4) . '-' . substr($raw, 8, 4);
+}
+
+/** Aligne le niveau / la filière de l'élève sur les valeurs par défaut de la classe. */
+function eq_class_align_student(array $cls, int $studentId, string $now): void
+{
+    if (!empty($cls['niveau_defaut'])) {
+        $nivDef = (string)$cls['niveau_defaut'];
+        eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $studentId]);
+        eq_upsert('parametres', [
+            'joueur_id'   => $studentId,
+            'cle'         => 'niveau_actuel',
+            'valeur'      => $nivDef,
+            'type_valeur' => 'string',
+            'modifie_le'  => $now,
+        ], ['joueur_id', 'cle']);
+    }
+    if (!empty($cls['filiere_defaut'])) {
+        $filDef = (string)$cls['filiere_defaut'];
+        eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [$filDef, $studentId]);
+        eq_upsert('parametres', [
+            'joueur_id'   => $studentId,
+            'cle'         => 'filiere_actuelle',
+            'valeur'      => $filDef,
+            'type_valeur' => 'string',
+            'modifie_le'  => $now,
+        ], ['joueur_id', 'cle']);
+    }
 }
 
 /** Vérifie qu'un membre du personnel a le droit d'administrer la classe donnée. */
@@ -112,13 +154,82 @@ switch ($action) {
              ORDER BY cg.nom ASC",
             [(int)$user['id']]
         )->fetchAll();
-        eq_json(['ok' => true, 'classes' => $rows]);
+        // Invitations en attente (V-04) : l'élève choisit de les accepter ou de les refuser
+        $invitations = [];
+        if (eq_table_exists('classes_invitations')) {
+            $invitations = eq_query(
+                "SELECT ci.id, ci.cree_le, cg.id AS classe_id, cg.nom, cg.niveau_defaut, p.username AS prof_nom
+                 FROM classes_invitations ci
+                 JOIN classes_groupes cg ON cg.id = ci.classe_id
+                 LEFT JOIN joueurs p ON p.id = cg.prof_id
+                 WHERE ci.joueur_id = ? AND cg.actif = 1{$archCond}
+                 ORDER BY ci.cree_le DESC, ci.id DESC
+                 LIMIT 50",
+                [(int)$user['id']]
+            )->fetchAll();
+        }
+        eq_json(['ok' => true, 'classes' => $rows, 'invitations' => $invitations]);
+        break;
+    }
+
+    case 'accept_invitation':
+    case 'decline_invitation': {
+        $invId = (int)($in['invitationId'] ?? 0);
+        if ($invId <= 0) {
+            eq_fail('Invitation invalide.', 400);
+        }
+        if (!eq_table_exists('classes_invitations')) {
+            eq_fail('Invitation introuvable.', 404);
+        }
+        // Une invitation ne peut être traitée que par l'élève invité lui-même
+        $inv = eq_query(
+            'SELECT ci.id, ci.classe_id, ci.aligner_niveau, cg.nom, cg.niveau_defaut, cg.filiere_defaut, cg.actif'
+            . (eq_column_exists('classes_groupes', 'archivee') ? ', cg.archivee' : '')
+            . ' FROM classes_invitations ci JOIN classes_groupes cg ON cg.id = ci.classe_id
+             WHERE ci.id = ? AND ci.joueur_id = ? LIMIT 1',
+            [$invId, (int)$user['id']]
+        )->fetch();
+        if (!$inv) {
+            eq_fail('Invitation introuvable ou déjà traitée.', 404);
+        }
+        $classeIdInv = (int)$inv['classe_id'];
+        if ($action === 'decline_invitation') {
+            eq_class_invitation_forget($classeIdInv, (int)$user['id']);
+            eq_log_audit_event((string)$user['email'], 'class_invitation_declined', 'Invitation refusée pour la classe « ' . $inv['nom'] . ' »', 'classes_groupes:' . $classeIdInv);
+            eq_json(['ok' => true, 'declined' => true]);
+        }
+        if (empty($inv['actif']) || !empty($inv['archivee'])) {
+            eq_fail('Cette classe n\'est plus active.', 409);
+        }
+        $nowAcc = eq_now();
+        // Accord explicite de l'élève : même valeur qu'un élève qui rejoint avec le code
+        eq_class_member_add($classeIdInv, (int)$user['id'], false, $nowAcc);
+        if (!empty($inv['aligner_niveau'])) {
+            eq_class_align_student($inv, (int)$user['id'], $nowAcc);
+            eq_sync_profil((int)$user['id']);
+        }
+        eq_log_audit_event((string)$user['email'], 'class_invitation_accepted', 'Invitation acceptée pour la classe « ' . $inv['nom'] . ' »', 'classes_groupes:' . $classeIdInv);
+        eq_json([
+            'ok'      => true,
+            'aligned' => !empty($inv['aligner_niveau']) && (!empty($inv['niveau_defaut']) || !empty($inv['filiere_defaut'])),
+            'classe'  => [
+                'id'      => $classeIdInv,
+                'nom'     => (string)$inv['nom'],
+                'niveau'  => $inv['niveau_defaut'],
+                'filiere' => $inv['filiere_defaut'],
+            ],
+        ]);
         break;
     }
 
     case 'join': {
         if (eq_site_config('allowClassJoin', true) === false) {
             eq_fail('L\'inscription dans une classe par code est temporairement désactivée par l\'administrateur.', 403);
+        }
+        // V-32 : seul un élève rejoint une classe par code (un enseignant ou un admin ne s'inscrit
+        // pas dans la classe d'un autre pour lire ses annonces et ses missions).
+        if (eq_normalize_role($user['role'] ?? '') !== 'eleve') {
+            eq_fail('Seuls les comptes élèves peuvent rejoindre une classe avec un code.', 403);
         }
         $code = strtoupper(trim((string)($in['code'] ?? '')));
         if ($code === '' || strlen($code) > 24) {
@@ -127,8 +238,19 @@ switch ($action) {
         if (eq_counter_hit('eq_cls_join:' . (int)$user['id'], 900) > 15) {
             eq_fail('Trop de tentatives. Réessayez dans quelques minutes.', 429);
         }
+        // V-24 : limite par IP des codes ERRONÉS (les essais réussis ne comptent pas : une classe
+        // entière derrière la même IP d'établissement peut rejoindre sans être bloquée).
+        $joinIpKey = 'eq_cls_join_ip:' . eq_counter_hash(eq_client_ip_bucket());
+        if (eq_counter_get($joinIpKey) >= 40) {
+            eq_fail('Trop de codes erronés depuis ce réseau. Réessayez dans quelques minutes.', 429);
+        }
         $cls = eq_query('SELECT * FROM classes_groupes WHERE code_invitation = ? AND actif = 1', [$code])->fetch();
+        if (!$cls && preg_match('/^[A-Z0-9]{8}$/', $code)) {
+            // Code de 8 caractères saisi sans le tiret de lecture (« K7PMQ2XD »)
+            $cls = eq_query('SELECT * FROM classes_groupes WHERE code_invitation = ? AND actif = 1', [substr($code, 0, 4) . '-' . substr($code, 4)])->fetch();
+        }
         if (!$cls || !empty($cls['archivee'])) {
+            eq_counter_hit($joinIpKey, 900);
             eq_fail('Aucune classe active ne correspond à ce code.', 404);
         }
         eq_class_member_add((int)$cls['id'], (int)$user['id'], false);
@@ -372,7 +494,29 @@ switch ($action) {
         }
         $studentId = (int)$target['id'];
         $nowAdd = eq_now();
-        eq_class_member_add($classeId, $studentId, !eq_is_admin($staff), $nowAdd);
+        if (!eq_is_admin($staff) && eq_class_invitations_required()) {
+            // V-04 : invitation en attente ; aucune donnée ni action tant que l'élève n'a pas accepté
+            $invState = eq_class_invitation_create($classeId, $studentId, (int)$staff['id'], !empty($in['alignLevel']), $nowAdd);
+            if ($invState !== 'member') {
+                eq_log_audit_event((string)$staff['email'], 'class_member_invited', 'Invitation de ' . $target['email'] . ' dans classe « ' . $cls['nom'] . ' »', 'classes_groupes:' . $classeId);
+                eq_json([
+                    'ok'         => true,
+                    'invited'    => true,
+                    'already'    => $invState === 'pending',
+                    'invitation' => [
+                        'username' => (string)$target['username'],
+                        'email'    => (string)$target['email'],
+                        'statut'   => 'en_attente',
+                    ],
+                ]);
+            }
+            eq_json([
+                'ok'      => true,
+                'already' => true,
+                'member'  => ['id' => $studentId, 'username' => (string)$target['username'], 'email' => (string)$target['email']],
+            ]);
+        }
+        eq_class_member_add($classeId, $studentId, true, $nowAdd); // ajout par le personnel (admin compris) : pas d'accord de l'élève, donc pas de réinitialisation de mot de passe par l'enseignant
         if (!empty($in['alignLevel']) && !empty($cls['niveau_defaut'])) {
             $nivDef = (string)$cls['niveau_defaut'];
             eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $studentId]);
@@ -456,6 +600,8 @@ switch ($action) {
         $added = [];
         $already = [];
         $notFound = [];
+        $invited = [];
+        $useInvitations = !eq_is_admin($staff) && eq_class_invitations_required();
 
         foreach ($emailList as $em) {
             if (!isset($foundMap[$em])) {
@@ -468,7 +614,17 @@ switch ($action) {
                 $already[] = $em;
                 continue;
             }
-            eq_class_member_add($classeId, $sid, !eq_is_admin($staff), $nowBatch);
+            if ($useInvitations) {
+                // V-04 : invitation en attente (rien n'est modifié sur le compte avant l'accord de l'élève)
+                $invState = eq_class_invitation_create($classeId, $sid, (int)$staff['id'], $alignLevel, $nowBatch);
+                if ($invState === 'member') {
+                    $already[] = $em;
+                } else {
+                    $invited[] = ['username' => (string)$stu['username'], 'email' => (string)$stu['email'], 'statut' => 'en_attente'];
+                }
+                continue;
+            }
+            eq_class_member_add($classeId, $sid, true, $nowBatch);
             $existingIds[$sid] = true;
             if ($alignLevel && !empty($cls['niveau_defaut'])) {
                 $nivDef = (string)$cls['niveau_defaut'];
@@ -497,13 +653,15 @@ switch ($action) {
         eq_log_audit_event(
             (string)$staff['email'],
             'class_members_batch',
-            'Import lot classe « ' . $cls['nom'] . ' » : ' . count($added) . ' ajouté(s), ' . count($already) . ' déjà inscrit(s), ' . count($notFound) . ' introuvable(s)',
+            'Import lot classe « ' . $cls['nom'] . ' » : ' . count($added) . ' ajouté(s), ' . count($invited) . ' invité(s), ' . count($already) . ' déjà inscrit(s), ' . count($notFound) . ' introuvable(s)',
             'classes_groupes:' . $classeId
         );
         eq_json([
             'ok'        => true,
             'added'     => $added,
             'addedCount'=> count($added),
+            'invited'   => $invited,
+            'invitedCount' => count($invited),
             'already'   => $already,
             'notFound'  => $notFound,
         ]);
@@ -654,7 +812,23 @@ switch ($action) {
              ORDER BY j.username ASC',
             [$classeId]
         )->fetchAll();
-        eq_json(['ok' => true, 'members' => $rows]);
+        // Invitations en attente (V-04) : pseudo et statut seulement
+        eq_json(['ok' => true, 'members' => $rows, 'invitations' => eq_class_pending_invitations($classeId)]);
+        break;
+    }
+
+    case 'cancel_invitation': {
+        $staff = eq_require_capability('classes.manage');
+        $classeId = (int)($in['classeId'] ?? 0);
+        $invId = (int)($in['invitationId'] ?? 0);
+        eq_assert_class_access($staff, $classeId);
+        if ($invId <= 0) {
+            eq_fail('Invitation invalide.', 400);
+        }
+        if (eq_table_exists('classes_invitations')) {
+            eq_query('DELETE FROM classes_invitations WHERE id = ? AND classe_id = ?', [$invId, $classeId]);
+        }
+        eq_json(['ok' => true]);
         break;
     }
 

@@ -1303,7 +1303,7 @@ function initConnexion() {
         const username = String((document.getElementById('regUsername') || {}).value || '').trim();
         const password = String((document.getElementById('regPassword') || {}).value || '');
         const confirm  = String((document.getElementById('regConfirm')  || {}).value || '');
-        const minPwLen = Math.max(6, parseInt(getSiteConfigSafe().minPasswordLength, 10) || 6);
+        const minPwLen = Math.max(6, parseInt(getSiteConfigSafe().minPasswordLength, 10) || 8);
 
         if (!email || !username || !password || !confirm) {
             showNotification('Veuillez remplir tous les champs.', 'error');
@@ -1475,6 +1475,76 @@ function initConnexion() {
                 logoutBtn.disabled = false;
             }
         });
+    }
+
+    /* --- Déconnecter tous mes appareils (audit V-06) : cet appareil reste connecté --- */
+    const logoutAllBtn = document.getElementById('logoutAllBtn');
+    if (logoutAllBtn) {
+        if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
+            logoutAllBtn.hidden = true; // mode secours JS sans serveur : aucune session distante
+        } else {
+            logoutAllBtn.addEventListener('click', async () => {
+                if (!confirm('Déconnecter tous vos autres appareils (ordinateurs, tablettes, téléphones) ? Cet appareil reste connecté.')) return;
+                logoutAllBtn.disabled = true;
+                try {
+                    await window.EduSync.postApi('auth.php', { action: 'logout_everywhere' });
+                    showNotification('Tous vos autres appareils ont été déconnectés.');
+                } catch (err) {
+                    showNotification((err && err.message) || 'Action impossible pour le moment.', 'error');
+                } finally {
+                    logoutAllBtn.disabled = false;
+                }
+            });
+        }
+    }
+
+    /* --- Export et suppression de mes données (audit V-12) --- */
+    const exportMyDataBtn = document.getElementById('exportMyDataBtn');
+    const deleteMyAccountBtn = document.getElementById('deleteMyAccountBtn');
+    if (!window.EduSync || typeof window.EduSync.postApi !== 'function') {
+        if (exportMyDataBtn) exportMyDataBtn.hidden = true; // mode secours JS sans serveur : données déjà locales
+        if (deleteMyAccountBtn) deleteMyAccountBtn.hidden = true;
+    } else {
+        if (exportMyDataBtn) {
+            exportMyDataBtn.addEventListener('click', async () => {
+                exportMyDataBtn.disabled = true;
+                try {
+                    const res = await window.EduSync.postApi('auth.php', { action: 'export_my_data' });
+                    const blob = new Blob([JSON.stringify(res.data || {}, null, 2)], { type: 'application/json;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = res.filename || 'eduquest-mes-donnees.json';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 2000);
+                    showNotification('Tes données ont été exportées.');
+                } catch (err) {
+                    showNotification((err && err.message) || 'Export impossible pour le moment.', 'error');
+                } finally {
+                    exportMyDataBtn.disabled = false;
+                }
+            });
+        }
+        if (deleteMyAccountBtn) {
+            deleteMyAccountBtn.addEventListener('click', async () => {
+                if (!confirm('Supprimer définitivement ton compte, ta progression et tes données ? Cette action est irréversible.')) return;
+                const password = prompt('Pour confirmer, saisis ton mot de passe actuel :');
+                if (!password) return;
+                deleteMyAccountBtn.disabled = true;
+                try {
+                    await window.EduSync.postApi('auth.php', { action: 'delete_my_account', password, confirm: true });
+                    try { await DB.logout(); } catch (_) { /* la session serveur est déjà fermée */ }
+                    showNotification('Ton compte a été supprimé.');
+                    setTimeout(() => window.location.reload(), 800);
+                } catch (err) {
+                    showNotification((err && err.message) || 'Suppression impossible pour le moment.', 'error');
+                } finally {
+                    deleteMyAccountBtn.disabled = false;
+                }
+            });
+        }
     }
 
     const modalLogin = document.getElementById('modalLogin');
