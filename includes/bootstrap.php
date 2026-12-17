@@ -757,9 +757,19 @@ function eq_assert_teacher_student_access(array $staff, int $studentId): array
         eq_fail('Identifiant élève invalide.', 400);
     }
     $hasStatus = eq_column_exists('joueurs', 'statut');
-    $cols = $hasStatus
-        ? 'id, email, username, role, statut, motif_suspension, doit_changer_mdp, niveau, filiere, xp, coins, streak, max_streak, cree_le, derniere_cnx'
-        : 'id, email, username, role, niveau, filiere, xp, coins, streak, max_streak, cree_le, derniere_cnx';
+    $hasStreak = eq_column_exists('joueurs', 'streak');
+    $hasMaxStreak = eq_column_exists('joueurs', 'max_streak');
+    $colList = ['id', 'email', 'username', 'role'];
+    if ($hasStatus) {
+        $colList[] = 'statut';
+        $colList[] = 'motif_suspension';
+        $colList[] = 'doit_changer_mdp';
+    }
+    array_push($colList, 'niveau', 'filiere', 'xp', 'coins');
+    $colList[] = $hasStreak ? 'streak' : '0 AS streak';
+    $colList[] = $hasMaxStreak ? 'max_streak' : '0 AS max_streak';
+    array_push($colList, 'cree_le', 'derniere_cnx');
+    $cols = implode(', ', $colList);
     $student = eq_query("SELECT {$cols} FROM joueurs WHERE id = ? LIMIT 1", [$studentId])->fetch();
     if (!$student) {
         eq_fail('Élève introuvable.', 404);

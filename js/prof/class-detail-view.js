@@ -57,9 +57,55 @@
             state.data = results[0];
             state.classAssignments = (results[1] && Array.isArray(results[1].assignments)) ? results[1].assignments : [];
         } catch (err) {
-            state.error = (err && err.message) || 'Impossible de charger cette classe.';
-            state.data = null;
-            state.classAssignments = [];
+            // Repli résilient via classes.php (permet toujours de voir/ajouter/retirer les élèves)
+            try {
+                const cachedCls = (window.PROF ? window.PROF.getClasses() : []).find(function (c) {
+                    return Number(c.id) === state.classeId;
+                });
+                const memRes = await api.post('classes.php', { action: 'members', classeId: state.classeId });
+                if (cachedCls && memRes && Array.isArray(memRes.members)) {
+                    const fallbackMembers = memRes.members.map(function (m) {
+                        return {
+                            id: Number(m.id),
+                            username: String(m.username || ''),
+                            email: String(m.email || ''),
+                            role: 'eleve',
+                            isStudent: true,
+                            niveau: String(m.niveau || ''),
+                            filiere: String(m.filiere || ''),
+                            xp: Number(m.xp || 0),
+                            coins: Number(m.coins || 0),
+                            streak: 0,
+                            maxStreak: 0,
+                            lastLogin: m.derniere_cnx || null,
+                            joinedAt: m.rejoint_le || null,
+                            totalStars: 0,
+                            completedLevels: 0,
+                            perfectLevels: 0,
+                            avgStars: 0,
+                            status: 'ok',
+                            reasons: [],
+                        };
+                    });
+                    state.data = {
+                        ok: true,
+                        classe: cachedCls,
+                        kpis: { totalStudents: fallbackMembers.length, active7d: 0, avgXp: 0, totalCompleted: 0, avgStars: 0, strugglingCount: 0, inactiveCount: 0 },
+                        members: fallbackMembers,
+                        subjects: [],
+                        matrix: {},
+                        hardQuestions: [],
+                    };
+                    state.classAssignments = [];
+                } else {
+                    state.error = (err && err.message) || 'Impossible de charger cette classe.';
+                    state.data = null;
+                }
+            } catch (_fallbackErr) {
+                state.error = (err && err.message) || 'Impossible de charger cette classe.';
+                state.data = null;
+                state.classAssignments = [];
+            }
         } finally {
             state.loading = false;
             if (window.PROF) window.PROF.rerender();
@@ -195,9 +241,10 @@
                       + filtered.map(function (m) {
                           const mid = Number(m.id);
                           const isChecked = Boolean(state.selectedIds[mid]);
-                          return '<tr class="prf-row-click" data-cd-student="' + mid + '">'
+                          const isEleve = m.isStudent !== false;
+                          return '<tr class="' + (isEleve ? 'prf-row-click' : '') + '"' + (isEleve ? (' data-cd-student="' + mid + '"') : '') + '>'
                               + '<td onclick="event.stopPropagation();"><input type="checkbox" class="prf-stu-chk" data-chk-stu="' + mid + '"' + (isChecked ? ' checked' : '') + ' aria-label="Sélectionner ' + api.esc(m.username) + '"></td>'
-                              + '<td><b>' + api.esc(m.username) + '</b><br><small class="prf-hint">' + api.esc(m.email) + '</small></td>'
+                              + '<td><b>' + api.esc(m.username) + '</b>' + (!isEleve ? ' <span class="prf-pill attention">🧪 ' + api.esc(m.role || 'staff') + '</span>' : '') + '<br><small class="prf-hint">' + api.esc(m.email) + '</small></td>'
                               + '<td>' + api.esc(api.levelLabel(m.niveau)) + (m.filiere ? '<br><small class="prf-hint">' + api.esc(api.filiereLabel(m.filiere)) + '</small>' : '') + '</td>'
                               + '<td><b>' + api.esc(m.completedLevels) + '</b> niv.<br><small class="prf-hint">' + api.esc(m.perfectLevels) + ' parfait(s) 3★</small></td>'
                               + '<td><b>' + (m.completedLevels > 0 ? (api.esc(m.avgStars) + ' ★') : '—') + '</b></td>'
@@ -205,9 +252,11 @@
                               + '<td><small>' + api.esc(api.fmtDate(m.lastLogin)) + '</small></td>'
                               + '<td>' + api.statusBadgeHtml(m.status, m.reasons) + '</td>'
                               + '<td style="white-space:nowrap;">'
-                              + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" data-cd-open-stu="' + mid + '" title="Ouvrir la fiche élève">📊 Fiche</button> '
-                              + '<button type="button" class="prf-btn prf-btn-sm" data-cd-help-stu="' + mid + '" title="Aider cet élève">🤝</button> '
-                              + '<button type="button" class="prf-btn prf-btn-danger prf-btn-sm" data-cd-rm-stu="' + mid + '" title="Retirer de la classe">✕</button>'
+                              + (isEleve
+                                  ? '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" data-cd-open-stu="' + mid + '" title="Voir la progression détaillée de l\'élève">📊 Progression</button> '
+                                    + '<button type="button" class="prf-btn prf-btn-sm" data-cd-help-stu="' + mid + '" title="Aider cet élève">🤝</button> '
+                                  : '')
+                              + '<button type="button" class="prf-btn prf-btn-danger prf-btn-sm" data-cd-rm-stu="' + mid + '" title="Retirer de la classe">✕ Retirer</button>'
                               + '</td></tr>';
                       }).join('')
                       + '</tbody></table></div>'))

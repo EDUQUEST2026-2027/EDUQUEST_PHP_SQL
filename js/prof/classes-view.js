@@ -216,7 +216,7 @@
                       return '<div class="prf-class-card' + (c.archivee ? ' is-archived' : '') + '">'
                           + '<div class="prf-class-head">'
                           + '<div>'
-                          + '<div class="prf-class-title">' + api.esc(c.nom)
+                          + '<div class="prf-class-title" style="cursor:pointer;" onclick="PROF.openClass(' + cid + ')">' + api.esc(c.nom)
                           + (c.annee_scolaire ? ' <small class="prf-hint">(' + api.esc(c.annee_scolaire) + ')</small>' : '')
                           + '</div>'
                           + '<div class="prf-hint">'
@@ -237,7 +237,7 @@
                           + '</div>'
 
                           + '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:6px; border-top:1px solid var(--border);">'
-                          + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" onclick="PROF.openClass(' + cid + ')">📊 Ouvrir le suivi</button>'
+                          + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" onclick="PROF.openClass(' + cid + ')">👥 Gérer la classe &amp; élèves</button>'
                           + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cls-edit="' + cid + '" title="Modifier">✏️</button>'
                           + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cls-dup="' + cid + '" title="Dupliquer la classe">📑</button>'
                           + (!c.archivee ? '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cls-regen="' + cid + '" title="Nouveau code">🔑</button>' : '')

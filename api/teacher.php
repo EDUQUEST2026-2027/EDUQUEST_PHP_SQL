@@ -143,22 +143,58 @@ switch ($action) {
                 ];
             }
 
-            $students = eq_query(
-                "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak, j.derniere_cnx,
-                        COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
-                        COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis,
-                        COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS niveaux_parfaits
-                 FROM joueurs j
-                 LEFT JOIN progression p ON p.joueur_id = j.id
-                 WHERE j.role = 'eleve'
-                   AND EXISTS (
-                       SELECT 1 FROM classes_membres cm_f
-                       WHERE cm_f.joueur_id = j.id AND cm_f.classe_id IN ({$ph})
-                   )
-                 GROUP BY j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.max_streak, j.derniere_cnx
-                 ORDER BY j.username ASC",
-                $activeClassIds
-            )->fetchAll();
+            try {
+                $hasStreak = eq_column_exists('joueurs', 'streak');
+                $hasMaxStreak = eq_column_exists('joueurs', 'max_streak');
+                $stCols = ($hasStreak ? 'j.streak' : '0 AS streak') . ', ' . ($hasMaxStreak ? 'j.max_streak' : '0 AS max_streak');
+                $students = eq_query(
+                    "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, {$stCols}, j.derniere_cnx
+                     FROM joueurs j
+                     WHERE COALESCE(NULLIF(TRIM(j.role), ''), 'eleve') = 'eleve'
+                       AND EXISTS (
+                           SELECT 1 FROM classes_membres cm_f
+                           WHERE cm_f.joueur_id = j.id AND cm_f.classe_id IN ({$ph})
+                       )
+                     ORDER BY j.username ASC",
+                    $activeClassIds
+                )->fetchAll();
+                if ($students && eq_table_exists('progression')) {
+                    $sIds = array_map(static fn(array $r): int => (int)$r['id'], $students);
+                    $sPh = implode(', ', array_fill(0, count($sIds), '?'));
+                    $progMap = [];
+                    foreach (
+                        eq_query(
+                            "SELECT joueur_id,
+                                    COALESCE(SUM(etoiles), 0) AS total_etoiles,
+                                    COUNT(CASE WHEN etoiles > 0 THEN 1 END) AS niveaux_reussis,
+                                    COUNT(CASE WHEN etoiles = 3 THEN 1 END) AS niveaux_parfaits
+                             FROM progression
+                             WHERE joueur_id IN ({$sPh})
+                             GROUP BY joueur_id",
+                            $sIds
+                        )->fetchAll() as $pr
+                    ) {
+                        $progMap[(int)$pr['joueur_id']] = $pr;
+                    }
+                    foreach ($students as &$stRow) {
+                        $pm = $progMap[(int)$stRow['id']] ?? null;
+                        $stRow['total_etoiles'] = $pm ? (int)$pm['total_etoiles'] : 0;
+                        $stRow['niveaux_reussis'] = $pm ? (int)$pm['niveaux_reussis'] : 0;
+                        $stRow['niveaux_parfaits'] = $pm ? (int)$pm['niveaux_parfaits'] : 0;
+                    }
+                    unset($stRow);
+                } else {
+                    foreach ($students as &$stRow) {
+                        $stRow['total_etoiles'] = 0;
+                        $stRow['niveaux_reussis'] = 0;
+                        $stRow['niveaux_parfaits'] = 0;
+                    }
+                    unset($stRow);
+                }
+            } catch (Throwable $e) {
+                error_log('[EDUQUEST] teacher overview students: ' . $e->getMessage());
+                $students = [];
+            }
         }
 
         $totalStudents = count($students);
@@ -280,27 +316,45 @@ switch ($action) {
             $filterNiveau = '';
         }
 
-        $hasStreakCols = eq_column_exists('joueurs', 'streak');
-        $streakSelect = $hasStreakCols ? 'j.streak, j.max_streak' : '0 AS streak, 0 AS max_streak';
-        $streakGroup = $hasStreakCols ? ', j.streak, j.max_streak' : '';
+        $hasStreakCol = eq_column_exists('joueurs', 'streak');
+        $hasMaxStreakCol = eq_column_exists('joueurs', 'max_streak');
+        $streakSelect = ($hasStreakCol ? 'j.streak' : '0 AS streak') . ', ' . ($hasMaxStreakCol ? 'j.max_streak' : '0 AS max_streak');
         $hasJoinedCol = eq_column_exists('classes_membres', 'rejoint_le');
         $joinedSelect = $hasJoinedCol ? 'cm.rejoint_le' : 'NULL AS rejoint_le';
-        $joinedGroup = $hasJoinedCol ? ', cm.rejoint_le' : '';
 
         $membersRaw = eq_query(
-            "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, {$streakSelect},
-                    j.derniere_cnx, {$joinedSelect},
-                    COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
-                    COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis,
-                    COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS niveaux_parfaits
+            "SELECT j.id, j.username, j.email, j.role, j.niveau, j.filiere, j.xp, j.coins, {$streakSelect},
+                    j.derniere_cnx, {$joinedSelect}
              FROM classes_membres cm
              JOIN joueurs j ON j.id = cm.joueur_id
-             LEFT JOIN progression p ON p.joueur_id = j.id
-             WHERE cm.classe_id = ? AND j.role = 'eleve'
-             GROUP BY j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins{$streakGroup}, j.derniere_cnx{$joinedGroup}
+             WHERE cm.classe_id = ?
              ORDER BY j.username ASC",
             [$classeId]
         )->fetchAll();
+
+        $progByMember = [];
+        if ($membersRaw && eq_table_exists('progression')) {
+            try {
+                $mIds = array_map(static fn(array $r): int => (int)$r['id'], $membersRaw);
+                $mPh = implode(', ', array_fill(0, count($mIds), '?'));
+                foreach (
+                    eq_query(
+                        "SELECT joueur_id,
+                                COALESCE(SUM(etoiles), 0) AS total_etoiles,
+                                COUNT(CASE WHEN etoiles > 0 THEN 1 END) AS niveaux_reussis,
+                                COUNT(CASE WHEN etoiles = 3 THEN 1 END) AS niveaux_parfaits
+                         FROM progression
+                         WHERE joueur_id IN ({$mPh})
+                         GROUP BY joueur_id",
+                        $mIds
+                    )->fetchAll() as $pr
+                ) {
+                    $progByMember[(int)$pr['joueur_id']] = $pr;
+                }
+            } catch (Throwable $e) {
+                error_log('[EDUQUEST] teacher class_dashboard progression: ' . $e->getMessage());
+            }
+        }
 
         $members = [];
         $cut7 = strtotime('-7 days');
@@ -312,11 +366,15 @@ switch ($action) {
         $inactiveCount = 0;
 
         foreach ($membersRaw as $m) {
-            $done = (int)$m['niveaux_reussis'];
-            $stars = (int)$m['total_etoiles'];
-            $xp = (int)$m['xp'];
+            $mid = (int)$m['id'];
+            $pm = $progByMember[$mid] ?? null;
+            $done = $pm ? (int)$pm['niveaux_reussis'] : 0;
+            $stars = $pm ? (int)$pm['total_etoiles'] : 0;
+            $perfect = $pm ? (int)$pm['niveaux_parfaits'] : 0;
+            $xp = (int)($m['xp'] ?? 0);
             $avgStars = $done > 0 ? round($stars / $done, 2) : 0.0;
             $lastTs = !empty($m['derniere_cnx']) ? (int)strtotime((string)$m['derniere_cnx']) : 0;
+            $roleNorm = eq_normalize_role($m['role'] ?? 'eleve');
 
             $sumXp += $xp;
             $sumStars += $stars;
@@ -332,20 +390,22 @@ switch ($action) {
             }
 
             $members[] = [
-                'id'              => (int)$m['id'],
+                'id'              => $mid,
                 'username'        => (string)$m['username'],
                 'email'           => (string)$m['email'],
+                'role'            => $roleNorm,
+                'isStudent'       => $roleNorm === 'eleve',
                 'niveau'          => (string)($m['niveau'] ?? ''),
                 'filiere'         => (string)($m['filiere'] ?? ''),
                 'xp'              => $xp,
-                'coins'           => (int)$m['coins'],
-                'streak'          => (int)$m['streak'],
-                'maxStreak'       => (int)$m['max_streak'],
+                'coins'           => (int)($m['coins'] ?? 0),
+                'streak'          => (int)($m['streak'] ?? 0),
+                'maxStreak'       => (int)($m['max_streak'] ?? 0),
                 'lastLogin'       => $m['derniere_cnx'] ?? null,
                 'joinedAt'        => $m['rejoint_le'] ?? null,
                 'totalStars'      => $stars,
                 'completedLevels' => $done,
-                'perfectLevels'   => (int)$m['niveaux_parfaits'],
+                'perfectLevels'   => $perfect,
                 'avgStars'        => $avgStars,
                 'status'          => $eval['status'],
                 'reasons'         => $eval['reasons'],
