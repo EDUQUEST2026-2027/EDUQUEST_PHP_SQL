@@ -672,18 +672,41 @@ switch ($action) {
         if (!in_array($statut, $allowed, true)) {
             $statut = 'ouvert';
         }
-        $where = $statut === 'all' ? '' : 'WHERE s.statut = ?';
-        $params = $statut === 'all' ? [] : [$statut];
+        $conds = [];
+        $params = [];
+        if ($statut !== 'all') {
+            $conds[] = 's.statut = ?';
+            $params[] = $statut;
+        }
+        $join = '';
+        $emailCol = ', j.email AS joueur_email';
+        if (!$isFullAdmin) {
+            // SÉCURITÉ : un enseignant ne voit que les signalements portant sur SES questions,
+            // et jamais l'e-mail de l'élève signaleur (donnée personnelle réservée aux admins).
+            $join = ' JOIN questions_bank qb ON qb.id = s.question_id';
+            $conds[] = 'qb.cree_par = ?';
+            $params[] = eq_normalize_email($adminEmail);
+            $emailCol = '';
+        }
+        $where = $conds ? 'WHERE ' . implode(' AND ', $conds) : '';
         $rows = eq_query(
-            "SELECT s.*, j.username AS joueur_nom, j.email AS joueur_email
+            "SELECT s.*, j.username AS joueur_nom{$emailCol}
              FROM signalements_questions s
-             LEFT JOIN joueurs j ON j.id = s.joueur_id
+             LEFT JOIN joueurs j ON j.id = s.joueur_id{$join}
              {$where}
              ORDER BY s.cree_le DESC, s.id DESC
              LIMIT 150",
             $params
         )->fetchAll();
-        $openCount = (int)eq_query("SELECT COUNT(*) FROM signalements_questions WHERE statut = 'ouvert'")->fetchColumn();
+        if ($isFullAdmin) {
+            $openCount = (int)eq_query("SELECT COUNT(*) FROM signalements_questions WHERE statut = 'ouvert'")->fetchColumn();
+        } else {
+            $openCount = (int)eq_query(
+                "SELECT COUNT(*) FROM signalements_questions s JOIN questions_bank qb ON qb.id = s.question_id
+                 WHERE s.statut = 'ouvert' AND qb.cree_par = ?",
+                [eq_normalize_email($adminEmail)]
+            )->fetchColumn();
+        }
         eq_json(['ok' => true, 'items' => $rows, 'openCount' => $openCount]);
         break;
     }
@@ -702,12 +725,20 @@ switch ($action) {
         if (!$rep) {
             eq_fail('Signalement introuvable.', 404);
         }
+        // SÉCURITÉ : un enseignant ne traite (et ne désactive) que les signalements portant sur une question qu'il peut éditer
+        if (!$isFullAdmin) {
+            $repQid = (int)($rep['question_id'] ?? 0);
+            if ($repQid <= 0 || !eq_qapi_can_edit($repQid, false, $adminEmail)) {
+                eq_fail('Vous ne pouvez traiter que les signalements portant sur vos propres questions.', 403);
+            }
+        }
         eq_query(
             'UPDATE signalements_questions SET statut = ?, traite_par = ?, traite_le = ? WHERE id = ?',
             [$decision, $adminEmail, eq_now(), $rid]
         );
         $disabledQid = 0;
-        if ($disableQuestion && !empty($rep['question_id']) && eq_table_exists('questions_bank')) {
+        if ($disableQuestion && !empty($rep['question_id']) && eq_table_exists('questions_bank')
+            && eq_qapi_can_edit((int)$rep['question_id'], $isFullAdmin, $adminEmail)) {
             $disabledQid = (int)$rep['question_id'];
             eq_query('UPDATE questions_bank SET actif = 0, modifie_le = ? WHERE id = ?', [eq_now(), $disabledQid]);
         }

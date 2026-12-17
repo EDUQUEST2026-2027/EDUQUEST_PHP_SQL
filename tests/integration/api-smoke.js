@@ -205,3 +205,160 @@ test('Mot de passe provisoire : signalé à la connexion puis levé après chang
     const me = await eleve.call('auth', { action: 'me' });
     assert.equal(me.json.user.mustChangePassword, false);
 });
+
+// ---------------------------------------------------------------------------
+// LOT 1 de corrections de sécurité (décembre 2026)
+// ---------------------------------------------------------------------------
+
+test('verify_pin sans PIN configuré : refusé et panneau admin non ouvert (V-02)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const probe = () => admin.call('members', { action: 'get_game_data', email: 'ci-prof1@example.test' });
+    assert.equal((await probe()).status, 200, 'panneau ouvert après connexion par mot de passe');
+    const lock = await admin.call('auth', { action: 'lock_admin' });
+    assert.equal(lock.status, 200, lock.text.slice(0, 200));
+    assert.equal((await probe()).status, 403, 'panneau verrouillé après lock_admin');
+    const r = await admin.call('auth', { action: 'verify_pin', pin: '' });
+    assert.equal(r.status, 403, r.text.slice(0, 300));
+    assert.equal(r.json.ok, false);
+    assert.match(r.json.error, /PIN non configuré/);
+    assert.equal((await probe()).status, 403, 'verify_pin ne doit PAS rouvrir le panneau');
+    // Un enseignant et un élève restent refusés
+    const { client: prof } = await login('ci-prof1@example.test');
+    assert.equal((await prof.call('auth', { action: 'verify_pin', pin: '1234' })).status, 403);
+    // Le déverrouillage légitime exige le mot de passe
+    const bad = await admin.call('auth', { action: 'unlock_admin', email: 'ci-admin@example.test', password: 'mauvais-mot-de-passe' });
+    assert.equal(bad.status, 401);
+    const ok = await admin.call('auth', { action: 'unlock_admin', email: 'ci-admin@example.test', password: PASSWORD });
+    assert.equal(ok.status, 200, ok.text.slice(0, 300));
+    assert.equal((await probe()).status, 200, 'unlock_admin (mot de passe) rouvre le panneau');
+});
+
+test('Signalements : un enseignant ne traite que ses questions et ne voit pas l\'e-mail des élèves (V-05)', { skip }, async () => {
+    const { client: prof } = await login('ci-prof1@example.test');
+    const { client: prof2 } = await login('ci-prof2@example.test');
+    const { client: admin } = await login('ci-admin@example.test');
+    const { client: eleve } = await login(eleveEmail);
+    const mkQ = (c, label) => c.call('questions', { action: 'create', question: { matiere: 'maths', level: '3eme', type: 'qcm', q: `CI signalement ${label} ${uniq} ?`, opts: ['a', 'b', 'c'], correct: 1 } });
+    const qProf = await mkQ(prof, 'prof');
+    const qAdmin = await mkQ(admin, 'admin');
+    assert.equal(qProf.status, 200, qProf.text);
+    assert.equal(qAdmin.status, 200, qAdmin.text);
+    const report = async (qid, label) => {
+        const r = await eleve.call('quiz', { action: 'report_question', questionId: qid, matiereId: 'maths', niveau: '3eme', questionText: `CI signalement ${label} ${uniq}`, motif: 'faute' });
+        assert.equal(r.status, 200, r.text);
+    };
+    await report(qProf.json.id, 'prof');
+    await report(qAdmin.json.id, 'admin');
+
+    const mine = await prof.call('questions', { action: 'list_reports', statut: 'all' });
+    assert.equal(mine.status, 200, mine.text);
+    const mineIds = mine.json.items.map(i => i.question_id);
+    assert.ok(mineIds.includes(qProf.json.id), 'le signalement sur sa question doit apparaître');
+    assert.ok(!mineIds.includes(qAdmin.json.id), 'le signalement sur la question d\'un autre ne doit pas apparaître');
+    for (const item of mine.json.items) {
+        assert.ok(!('joueur_email' in item), 'pas d\'e-mail d\'élève pour un enseignant');
+    }
+    assert.ok(!mine.text.includes(eleveEmail), 'l\'e-mail de l\'élève ne doit fuiter nulle part');
+    assert.ok(mine.json.items.some(i => i.joueur_nom), 'le pseudo reste fourni');
+
+    const all = await admin.call('questions', { action: 'list_reports', statut: 'all' });
+    const adminItems = all.json.items.filter(i => [qProf.json.id, qAdmin.json.id].includes(i.question_id));
+    assert.equal(adminItems.length >= 2, true);
+    assert.ok(adminItems.every(i => i.joueur_email === eleveEmail), 'l\'admin conserve l\'e-mail');
+
+    const repAdmin = adminItems.find(i => i.question_id === qAdmin.json.id);
+    const repProf = adminItems.find(i => i.question_id === qProf.json.id);
+    // Le prof ne peut ni désactiver ni même traiter le signalement d'une question d'autrui
+    const bad = await prof.call('questions', { action: 'resolve_report', id: repAdmin.id, decision: 'corrige', disableQuestion: true });
+    assert.equal(bad.status, 403, bad.text);
+    const bad2 = await prof2.call('questions', { action: 'resolve_report', id: repProf.id, decision: 'ignore', disableQuestion: true });
+    assert.equal(bad2.status, 403, bad2.text);
+    const still = await admin.call('questions', { action: 'list_reports', statut: 'ouvert' });
+    assert.ok(still.json.items.some(i => i.id === repAdmin.id), 'le signalement refusé reste ouvert');
+    const listQ = await admin.call('questions', { action: 'list', filters: { search: `CI signalement admin ${uniq}` }, limit: 5 });
+    const adminQ = (listQ.json.items || []).find(i => i.id === qAdmin.json.id);
+    if (adminQ) assert.notEqual(Number(adminQ.actif), 0, 'la question de l\'admin doit rester active');
+
+    // Sur sa propre question, le prof peut traiter et désactiver
+    const okRes = await prof.call('questions', { action: 'resolve_report', id: repProf.id, decision: 'corrige', disableQuestion: true });
+    assert.equal(okRes.status, 200, okRes.text);
+    assert.equal(okRes.json.disabledQuestionId, qProf.json.id);
+    // L'admin peut tout traiter
+    const adm = await admin.call('questions', { action: 'resolve_report', id: repAdmin.id, decision: 'ignore', disableQuestion: false });
+    assert.equal(adm.status, 200, adm.text);
+});
+
+test('Un admin ne touche au mot de passe d\'un autre admin qu\'en reconfirmant le sien ; mot de passe admin => changement forcé (V-20)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    // Sans confirmation : refusé, aucun mot de passe renvoyé
+    const r1 = await admin.call('members', { action: 'reset_temp_password', email: 'ci-admin2@example.test' });
+    assert.equal(r1.status, 403, r1.text);
+    assert.equal(r1.json.tempPassword, undefined);
+    assert.equal(r1.json.reauthRequired, true);
+    const r2 = await admin.call('members', { action: 'update', email: 'ci-admin2@example.test', patch: { password: `${PASSWORD}-Hack9` } });
+    assert.equal(r2.status, 403, r2.text);
+    // Mauvaise confirmation : refusé
+    const r3 = await admin.call('members', { action: 'reset_temp_password', email: 'ci-admin2@example.test', confirmPassword: `${PASSWORD}-faux` });
+    assert.equal(r3.status, 403, r3.text);
+    assert.equal(r3.json.tempPassword, undefined);
+    // Le second admin se connecte toujours avec l'ancien mot de passe
+    await login('ci-admin2@example.test');
+    // Avec SA propre confirmation, l'admin peut réinitialiser (fonction conservée) => changement forcé
+    const r4 = await admin.call('members', { action: 'reset_temp_password', email: 'ci-admin2@example.test', confirmPassword: PASSWORD });
+    assert.equal(r4.status, 200, r4.text);
+    assert.ok(r4.json.tempPassword);
+    const a2 = new Client();
+    const a2Login = await a2.call('auth', { action: 'login', email: 'ci-admin2@example.test', password: r4.json.tempPassword });
+    assert.equal(a2Login.status, 200, a2Login.text);
+    assert.equal(JSON.stringify(a2Login.json).includes('"mustChangePassword":true'), true, 'le mot de passe temporaire doit être à changer');
+
+    // Élève : reset temporaire et mot de passe fixé => doit_changer_mdp
+    const email = `ci-adminpw-${uniq}@example.test`;
+    const c = new Client();
+    const reg = await c.call('auth', { action: 'register', email, username: `CiAdminPw${uniq}`, password: PASSWORD });
+    assert.equal(reg.status, 200, reg.text);
+    const tmp = await admin.call('members', { action: 'reset_temp_password', email });
+    assert.equal(tmp.status, 200, tmp.text);
+    const l1 = await login(email, tmp.json.tempPassword);
+    assert.equal(l1.res.mustChangePassword, true);
+
+    const fixed = `${PASSWORD}-Fixe1`;
+    const upd = await admin.call('members', { action: 'update', email, patch: { password: fixed } });
+    assert.equal(upd.status, 200, upd.text);
+    const l2 = await login(email, fixed);
+    assert.equal(l2.res.mustChangePassword, true, 'un mot de passe fixé par un admin doit être changé à la connexion');
+});
+
+test('Élève ajouté par e-mail puis fiche enregistrée par l\'admin : l\'enseignant ne peut toujours pas réinitialiser son mot de passe (V-01)', { skip }, async () => {
+    const { client: prof } = await login('ci-prof1@example.test');
+    const { client: admin } = await login('ci-admin@example.test');
+    const email = `ci-emailadd-${uniq}@example.test`;
+    const reg = await new Client().call('auth', { action: 'register', email, username: `CiMail${uniq}`, password: PASSWORD });
+    assert.equal(reg.status, 200, reg.text);
+
+    const cls = await prof.call('classes', { action: 'create', nom: `CI email ${uniq}`, niveauDefaut: '4eme' });
+    assert.equal(cls.status, 200, cls.text);
+    const classeId = cls.json.id;
+    const add = await prof.call('classes', { action: 'add_member', classeId, email });
+    assert.equal(add.status, 200, add.text);
+    const members = await prof.call('classes', { action: 'members', classeId });
+    const joueurId = members.json.members.find(m => m.email === email).id;
+    const denied = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId });
+    assert.equal(denied.status, 403, 'refus attendu avant la fiche admin : ' + denied.text);
+
+    // L'admin enregistre la fiche (mêmes classes) : le marqueur doit être conservé
+    const save = await admin.call('members', { action: 'save_game_data', email, data: { classIds: [classeId] } });
+    assert.equal(save.status, 200, save.text);
+    const still = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId });
+    assert.equal(still.status, 403, 'l\'enseignant ne doit toujours pas pouvoir réinitialiser : ' + still.text);
+
+    // Ajout dans une nouvelle classe par l'admin : pas de consentement non plus
+    const cls2 = await prof.call('classes', { action: 'create', nom: `CI email2 ${uniq}`, niveauDefaut: '4eme' });
+    const save2 = await admin.call('members', { action: 'save_game_data', email, data: { classIds: [cls2.json.id] } });
+    assert.equal(save2.status, 200, save2.text);
+    const still2 = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId });
+    assert.equal(still2.status, 403, still2.text);
+    // L'admin, lui, peut réinitialiser
+    const adm = await admin.call('teacher', { action: 'student_reset_temp_password', joueurId });
+    assert.equal(adm.status, 200, adm.text);
+});

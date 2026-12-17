@@ -2,7 +2,7 @@
 /* =============================================================================
    TESTS/INTEGRATION/SEED-ACCOUNTS.PHP — Comptes de test pour la CI
    -----------------------------------------------------------------------------
-   Crée (ou réinitialise) un enseignant, un second enseignant et un admin dans
+   Crée (ou réinitialise) un enseignant, un second enseignant et deux admins dans
    une base de TEST, avec le mot de passe passé en argument. Utilisé par
    .github/workflows/ci.yml avant tests/integration/api-smoke.js.
 
@@ -29,6 +29,7 @@ $accounts = [
     ['ci-prof1@example.test', 'CiProf1', 'enseignant'],
     ['ci-prof2@example.test', 'CiProf2', 'enseignant'],
     ['ci-admin@example.test', 'CiAdmin', 'admin'],
+    ['ci-admin2@example.test', 'CiAdmin2', 'admin'],
 ];
 
 $pdo = eq_pdo();
