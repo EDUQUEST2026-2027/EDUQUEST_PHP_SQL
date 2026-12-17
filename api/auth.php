@@ -625,7 +625,7 @@ switch ($action) {
         // apparaît dans le panneau admin (Système & SQL → Demandes de mot de passe oublié), où un
         // admin génère un mot de passe temporaire. Réponse identique que le compte existe ou non.
         $email = eq_normalize_email(is_string($in['email'] ?? null) ? $in['email'] : '');
-        $ipKey = 'eq_forgot_ip:' . sha1(eq_client_ip_bucket());
+        $ipKey = 'eq_forgot_ip:' . eq_counter_hash(eq_client_ip_bucket());
         if (eq_counter_hit($ipKey, 3600) > 5) {
             eq_fail('Trop de demandes. Réessayez plus tard.', 429);
         }
@@ -634,7 +634,7 @@ switch ($action) {
             eq_fail('Indique l\'adresse e-mail de ton compte.', 400);
         }
         // Une seule demande tracée par compte et par 24 h (évite d'inonder le panneau)
-        if (eq_counter_hit('eq_forgot_mail:' . sha1($email), 86400) > 1) {
+        if (eq_counter_hit('eq_forgot_mail:' . eq_counter_hash($email), 86400) > 1) {
             eq_json($generic);
         }
         $row = eq_query('SELECT id FROM joueurs WHERE email = ?', [$email])->fetch();
