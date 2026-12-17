@@ -52,7 +52,7 @@ Toute tentative suspecte est journalisée côté serveur via `error_log('[EDUQUE
 | **Session PHP durcie** | Cookie `EDUQUESTSID`, `HttpOnly`, `SameSite=Lax`, `Secure` automatique sous HTTPS/reverse proxy (`eq_is_https()`), `use_strict_mode=1`, durée alignée sur `eq_session_lifetime_seconds()`, `session_regenerate_id(true)` à chaque login/logout | `includes/bootstrap.php`, `api/auth.php` |
 | **Protection CSRF** | Jeton aléatoire 256 bits (`random_bytes(32)`), vérifié par `hash_equals` via `X-CSRF-Token` ou champ `csrf` **avant** toute vérification `eq_is_admin()` ou lecture complète de payload dans `eq_api_init()`, tourné (`eq_rotate_csrf()`) à chaque connexion/déconnexion ; corps `application/json` malformé rejeté en HTTP 400 | `includes/bootstrap.php`, `js/server-sync.js` |
 | **Politique mot de passe staff** | 8 à 128 caractères, au moins une lettre et un chiffre, liste noire des mots de passe triviaux (`eq_validate_admin_password`) — appliquée aux comptes `admin` et `enseignant` (création, mise à jour, profil, promotion) | `includes/bootstrap.php`, `api/members.php`, `api/auth.php` |
-| **Code PIN & inactivité admin** | Double authentification optionnelle vérifiée côté serveur (`api/auth.php?action=verify_pin`, PBKDF2 ; l'ancien format `sh2_` n'est plus accepté seul et il est converti en PBKDF2 au déverrouillage par mot de passe + PIN — audit V-23 ; TOTP non encore implémenté), délai d'inactivité (1–240 min, défaut 15 min) vérifié côté serveur (`eq_is_admin`) **et** verrouillage d'onglet `sessionStorage` côté client ; le hash PIN n'est jamais renvoyé (`pinHash: 'server'`) | `includes/bootstrap.php`, `includes/state.php`, `api/auth.php`, `js/db.js` |
+| **Code PIN & inactivité admin** | Double authentification optionnelle vérifiée côté serveur (`api/auth.php?action=verify_pin`, PBKDF2 ; l'ancien format `sh2_` n'est plus accepté seul et il est converti en PBKDF2 au déverrouillage par mot de passe + PIN — audit V-23 ; double authentification TOTP par compte administrateur, `includes/totp.php`), délai d'inactivité (1–240 min, défaut 15 min) vérifié côté serveur (`eq_is_admin`) **et** verrouillage d'onglet `sessionStorage` côté client ; le hash PIN n'est jamais renvoyé (`pinHash: 'server'`) | `includes/bootstrap.php`, `includes/state.php`, `api/auth.php`, `js/db.js` |
 | **Journaux connexions & anti-brute-force** | Toute tentative d'authentification (succès **et** échec : `login_eleve`, `login_admin`, `register`, `logout`, `pin_admin`, `gate_unlock`, `rate_limit` 429) est enregistrée dans la table SQL `logs_connexion` (sans jamais stocker de mot de passe ou PIN), avec repli fichier `storage/logs/auth-fallback.log`. Détection automatique des IPs et e-mails suspects (`eq_bruteforce_summary`), déblocage 1 clic, purge et export CSV neutralisé par `eq_csv_cell()` (`=+-@\t\n\|%`, même après espaces initiaux) dans `api/logs.php`, `api/questions.php` et `api/analytics.php` | `includes/security-log.php`, `includes/bootstrap.php`, `api/auth.php`, `api/gate.php`, `api/logs.php`, `js/admin/logs-panel.js` |
 | **Journal d'audit admin** | Toute action sensible (`login_ok`, `login_fail`, `pin_*`, `password_reset`, `member_*`, `question_*`, `catalog_*`, `db_migrate`, `bruteforce_unblock`, `logs_purge`, `media_upload`) est persistée dans `logs_audit` (SQL) + miroir `configuration_globale.admin_audit` | `includes/security-log.php`, `includes/state.php`, `api/*.php` |
 | **Protection du dernier admin** | Impossible de supprimer ou rétrograder le dernier compte `admin`, ni de rétrograder son propre compte | `api/members.php` |
@@ -119,7 +119,7 @@ Les compteurs reposent sur `kv_counters` (MySQL) avec repli transparent en `$_SE
   - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` et `X-Robots-Tag: noindex, nofollow` sur toutes les routes API.
   - `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, `Strict-Transport-Security` (HSTS 1 an sous HTTPS) et suppression de `X-Powered-By`.
 - **SQL :** 100 % requêtes préparées natives (`PDO::ATTR_EMULATE_PREPARES => false`) et validation regex des identifiants dynamiques (`eq_sql_ident`).
-- **XSS :** encodage `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` sur `window.EDUQUEST_SERVER`, échappement HTML systématique (`eq_e`, `QuizEngine.esc`, `AdminStore.esc`, `escapeHTML`) et validation des schémas URL (`safeWebUrl`, `safeAvatarUrl`).
+- **XSS :** encodage `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` sur l'état `window.EDUQUEST_SERVER` (depuis le lot 8 : bloc `<script type="application/json" id="eq-server-bridge">` non exécuté, lu par `js/core/server-bridge.js`), échappement HTML systématique (`eq_e`, `QuizEngine.esc`, `AdminStore.esc`, `escapeHTML`) et validation des schémas URL (`safeWebUrl`, `safeAvatarUrl`).
 - **Accès disque :** `.htaccess` (production Apache), `sql/.htaccess`, `storage/.htaccess`, `includes/.htaccess`, `outils/.htaccess`, `tests/.htaccess` **et** `outils/dev-router.php` (développement `php -S`) bloquent les fichiers cachés (`.git`, `.env`), `includes/`, `sql/`, `storage/`, `outils/`, `tests/`, `docs/`, `node_modules/`, `package.json` et toutes les archives/dumps.
 - **XSS dans le panneau admin modulaire :** tous les rendus dynamiques dans les 8 modules `js/admin/*.js` passent systématiquement par `EduAdminApi.esc()` / `esc()`.
 - **PWA (`service-worker.js`) :** pré-cachage minimal des 19 URLs cœur (`CORE_PRECACHE_URLS`) avec `credentials: 'omit'`, Cache-First runtime (`MEDIA_CACHE_NAME`) pour les médias SVG, et exclusion absolue de `/api/`, `/media.php`, des pages `.php` dynamiques et de toute réponse `Cache-Control: no-store` ou `private` (aucun jeton CSRF ni état joueur n'entre dans Cache Storage).
@@ -147,4 +147,37 @@ Les garde-fous ci-dessus sont vérifiés en continu par les suites dédiées (`2
 
 **HTTPS.** `eq_enforce_https()` (bootstrap) redirige HTTP vers HTTPS pour tout hôte public (jamais localhost, IP, `.test`, serveur PHP intégré) ; derrière un proxy sans en-tête `X-Forwarded-Proto` elle ne redirige pas (pas de boucle possible) ; désactivable par `"forceHttps": false` dans la configuration locale. `.htaccess` ne redirige que si le proxy annonce explicitement `http`. Le préfixe de cookie `__Host-` n'est volontairement pas utilisé : il invaliderait toutes les sessions existantes.
 
-**Non traité.** CSP stricte sans `'unsafe-inline'` (V-14) : chantier de remplacement des gestionnaires `on*=`, à découper en plusieurs PR. Le portail testeur (`api/gate.php`) garde ses seuils actuels (V-25 partiel). Aucune clé étrangère n'a été ajoutée sur `classes_groupes.prof_id` (risque de refus de migration sur des données existantes) : la routine d'effacement s'en charge.
+**Non traité.** CSP stricte sans `'unsafe-inline'` (V-14) : première étape au lot 8 (mode observation, § 10) ; le remplacement des gestionnaires `on*=` reste à découper en plusieurs PR. Le portail testeur (`api/gate.php`) garde ses seuils actuels (V-25 partiel). Aucune clé étrangère n'a été ajoutée sur `classes_groupes.prof_id` (risque de refus de migration sur des données existantes) : la routine d'effacement s'en charge.
+
+---
+
+## 10. CSP stricte en mode observation (lot 8, audit du 17/12/2026)
+
+La double authentification TOTP des administrateurs (V-23) est livrée par le panneau admin (PR #13, `includes/totp.php`) et n'est pas décrite ici.
+
+### V-14 — CSP stricte en mode observation (aucun changement de comportement)
+
+- La CSP **effective** est inchangée (`'unsafe-inline'` conservé). Les pages HTML reçoivent **en plus** un en-tête `Content-Security-Policy-Report-Only` strict (`includes/csp.php`) : `script-src 'self'` sans `'unsafe-inline'`, `img-src 'self' data: blob:`, `connect-src 'self'` + `https://generativelanguage.googleapis.com` + les origines HTTPS des webhooks n8n / points d'accès IA configurés (seuls appels directs du navigateur, en mode secours), `report-uri …/api/csp-report.php`. Jamais sur les routes API.
+- **Collecte** (`api/csp-report.php`) : sans session ni CSRF, corps ≤ 8 Ko, 60 rapports / min / IP et 600 / min au total (clés HMAC), agrégation dans `csp_rapports` (directive, source sans paramètres de requête, nom de page, compteur, première et dernière occurrence), 2 000 lignes distinctes au plus, purge selon `logRetentionDays`.
+- **Admin** : Logs & Sécurité → « Politique de sécurité du contenu (CSP) — mode observation » : case « Activer la CSP stricte en mode observation » (`cspReportOnly`, activée par défaut ; désactivée = ni en-tête ni enregistrement), violations par directive et 50 dernières.
+- **Scripts inline retirés** : pont d'état `window.EDUQUEST_SERVER` (toutes les pages, bloc JSON non exécuté + `js/core/server-bridge.js`, y compris le mode secours), `credits.php` → `js/pages/credits-page.js`, `legal.php` → `js/pages/legal-page.js`, portail privé `includes/gate.php` → `js/pages/gate-page.js` (jeton CSRF en attribut `data-csrf`). Plus aucun `<script>` inline exécuté dans les pages PHP.
+
+**Plan pour retirer `'unsafe-inline'` de `script-src`.** Il reste **393 gestionnaires `on*=` inline** (décompte du 17/12/2026, attributs `onclick=`, `onchange=`, `oninput=`, `onsubmit=`, `onkeydown=`, `onerror=`, `onfocus=`, `onpointerdown=`…) :
+
+| Fichier | `on*=` |
+|---|---|
+| `js/admin.js` | 233 |
+| `js/app.js` | 53 |
+| `js/admin/member-data-modal.js` | 47 |
+| `js/prof/prof-app.js` | 18 |
+| `js/admin/logs-panel.js` | 12 |
+| `js/features/teacher-hub.js` | 11 |
+| `index.php` | 6 |
+| `js/prof/class-detail-view.js` | 3 |
+| `dashboard.php`, `map.php`, `js/admin/questions-panel.js`, `js/prof/classes-view.js` | 2 chacun |
+| `credits.php`, `legal.php` | 1 chacun |
+
+1. Observer quelques semaines les rapports (Logs & Sécurité) pour repérer toute source non prévue (extensions, hôtes IA, `eval`).
+2. Remplacer les `on*=` fichier par fichier par une délégation d'événements (`data-action` + un écouteur `addEventListener` sur le conteneur, comme `js/admin/logs-panel.js` le fait déjà pour ses boutons), en commençant par les pages publiques (`index.php`, `dashboard.php`, `map.php`, `js/app.js`), puis l'Espace Enseignant, puis le panneau admin (`js/admin.js`, le plus gros). Une PR par fichier, avec un test qui compte les `on*=` restants.
+3. Quand le décompte atteint 0 et que les rapports `script-src` / `script-src-attr` sont vides, retirer `'unsafe-inline'` de `script-src` dans la CSP effective, puis restreindre `connect-src` et `img-src` (`https:` actuellement) aux origines observées. `style-src 'unsafe-inline'` (attributs `style=`) est un chantier distinct, moins prioritaire.
+

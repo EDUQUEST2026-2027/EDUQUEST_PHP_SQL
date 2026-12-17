@@ -122,6 +122,7 @@ if ($pdo) {
         'classes_membres',
         'classes_invitations',
         'sessions_appareils',
+        'csp_rapports',
         'questions_historique',
         'notes_enseignant',
         'devoirs_missions',

@@ -1640,3 +1640,60 @@ test('Export « mes données » : seulement les journaux liés au compte (I8)', 
     assert.ok(logs.length > 0, 'ses propres connexions figurent');
     assert.ok(!logs.some(l => l.raison === 'bad_password'), 'la tentative d\'un tiers n\'est pas exportée');
 });
+
+// ---------------------------------------------------------------------------
+// LOT 8 (décembre 2026) : CSP stricte en mode observation (V-14)
+// ---------------------------------------------------------------------------
+
+test('CSP stricte en observation : en-tête Report-Only sur les pages, rapports bornés et agrégés, réglage admin (V-14)', { skip }, async () => {
+    const page = await fetch(BASE + '/legal.php');
+    const ro = page.headers.get('content-security-policy-report-only') || '';
+    assert.match(ro, /script-src 'self';/);
+    assert.ok(!/script-src[^;]*unsafe-inline/.test(ro), 'pas de unsafe-inline dans la politique observée');
+    assert.match(ro, /img-src 'self' data: blob:;/);
+    assert.match(ro, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com/);
+    assert.match(ro, /report-uri \/api\/csp-report\.php/);
+    assert.match(page.headers.get('content-security-policy') || '', /script-src 'self' 'unsafe-inline'/, 'CSP effective inchangée');
+    const html = await page.text();
+    assert.ok(!/<script>/.test(html), 'aucun script inline sur legal.php');
+    const idx = await (await fetch(BASE + '/index.php')).text();
+    assert.match(idx, /<script type="application\/json" id="eq-server-bridge">/);
+    assert.ok(!/<script>/.test(idx), 'pont d\'état non exécuté');
+    // Les API n'ont pas d'en-tête Report-Only
+    const apiRes = await fetch(BASE + '/api/session.php');
+    assert.equal(apiRes.headers.get('content-security-policy-report-only'), null);
+
+    const marker = `https://csp-${uniq}.example.test/x.js`;
+    const report = { 'csp-report': { 'document-uri': `${BASE}/legal.php?email=secret@example.test`, 'effective-directive': 'script-src-elem', 'blocked-uri': `${marker}?token=abc`, 'violated-directive': 'script-src-elem' } };
+    const post = body => fetch(BASE + '/api/csp-report.php', { method: 'POST', headers: { 'Content-Type': 'application/csp-report' }, body });
+    assert.equal((await post(JSON.stringify(report))).status, 204);
+    assert.equal((await post(JSON.stringify(report))).status, 204);
+    assert.equal((await post('x'.repeat(9000))).status, 413, 'corps trop gros refusé');
+    assert.equal((await fetch(BASE + '/api/csp-report.php')).status, 405);
+    const { client: admin } = await login('ci-admin@example.test');
+    const sum = await admin.call('logs', { action: 'csp_summary' });
+    assert.equal(sum.status, 200, sum.text.slice(0, 200));
+    assert.equal(sum.json.csp.enabled, true, 'activé par défaut');
+    const row = sum.json.csp.latest.find(r => r.source.startsWith(`https://csp-${uniq}.example.test`));
+    assert.ok(row, 'violation enregistrée');
+    assert.equal(row.count, 2, 'agrégée (compteur)');
+    assert.equal(row.source, marker, 'sans paramètres de requête');
+    assert.equal(row.page, 'legal.php', 'page sans paramètres');
+    assert.ok(sum.json.csp.byDirective.some(d => d.directive === 'script-src-elem' && d.count >= 2));
+    // Les élèves n'y ont pas accès
+    const { client: stu } = await login(eleveEmail);
+    assert.equal((await stu.call('logs', { action: 'csp_summary' })).status, 403);
+    // Réglage admin : désactivation = plus d'en-tête ni d'enregistrement
+    await setSiteConfig(admin, { cspReportOnly: false });
+    try {
+        const p2 = await fetch(BASE + '/legal.php');
+        assert.equal(p2.headers.get('content-security-policy-report-only'), null);
+        assert.match(p2.headers.get('content-security-policy') || '', /default-src 'self'/);
+        assert.equal((await post(JSON.stringify(report))).status, 204);
+        const sum2 = await admin.call('logs', { action: 'csp_summary' });
+        assert.equal(sum2.json.csp.enabled, false);
+        assert.equal(sum2.json.csp.latest.find(r => r.source === marker).count, 2, 'rien enregistré une fois désactivé');
+    } finally {
+        await setSiteConfig(admin, { cspReportOnly: true });
+    }
+});

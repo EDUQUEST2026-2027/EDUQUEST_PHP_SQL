@@ -703,6 +703,25 @@ INSERT IGNORE INTO matieres_config (id, nom, icone, bande, classes_json, filiere
     ('eps', 'EPS (Éducation physique & sportive)', 'Image/ile/eps.svg', 'all', '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]', '["all"]', TRUE, FALSE, 46, 'Règles des sports, échauffement, effort et santé, arbitrage, sécurité et savoir nager (connaissances théoriques)'),
     ('lca', 'LCA (Latin & Grec)', 'Image/ile/lca.svg', 'all', '["5eme","4eme","3eme","2nde","1ere","terminale"]', '["generale","nsi_spe","sciences_spe","hlp_llce"]', TRUE, FALSE, 47, 'Option Langues et cultures de l''Antiquité de la 5e à la Terminale : étymologie, mythologie, civilisation gréco-romaine et bases de la langue');
 
+-- -----------------------------------------------------------------------------
+-- csp_rapports : violations de la CSP stricte en mode observation (V-14, lot 8)
+-- Une ligne agrégée par directive, source (sans paramètres) et page, avec compteur.
+-- Alimentée par api/csp-report.php, bornée en lignes, purgée selon logRetentionDays.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS csp_rapports (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    cle         CHAR(40)      NOT NULL,
+    directive   VARCHAR(40)   NOT NULL,
+    source      VARCHAR(190)  NOT NULL DEFAULT '',
+    page        VARCHAR(120)  NOT NULL DEFAULT '',
+    compte      INT           NOT NULL DEFAULT 1,
+    premier_le  DATETIME      NOT NULL,
+    dernier_le  DATETIME      NOT NULL,
+    UNIQUE KEY uq_csp_cle (cle),
+    INDEX idx_csp_dernier (dernier_le),
+    INDEX idx_csp_directive (directive)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =============================================================================
 -- PREMIER ADMINISTRATEUR (audit V-22)
 -- Méthode recommandée, en SSH depuis la racine du site (mot de passe haché

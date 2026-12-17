@@ -33,6 +33,7 @@ require_once __DIR__ . '/gate.php';
 require_once __DIR__ . '/totp.php'; // double authentification admin (option)
 require_once __DIR__ . '/teacher-policy.php'; // droits & limites de l'Espace Enseignant pilotés en admin
 require_once __DIR__ . '/privacy.php'; // export, effacement complet, conservation (lot 6)
+require_once __DIR__ . '/csp.php'; // CSP stricte en mode observation (Report-Only) et rapports (lot 8, V-14)
 
 require_once __DIR__ . '/version.php'; // EQ_VERSION
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
@@ -199,7 +200,7 @@ function eq_enforce_https(): void
 
 eq_enforce_https();
 
-if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
+if (PHP_SAPI !== 'cli' && !defined('EQ_STATELESS_ENDPOINT') && session_status() !== PHP_SESSION_ACTIVE) {
     $secure = eq_is_https();
     $cookieLife = EQ_SESSION_LIFETIME;
     try {
@@ -266,6 +267,7 @@ function eq_send_security_headers(bool $isApi = false): void
     if ($isApi) {
         header('X-Robots-Tag: noindex, nofollow');
         header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+        header_remove('Content-Security-Policy-Report-Only');
     } else {
         header(
             "Content-Security-Policy: default-src 'self'; "
@@ -282,6 +284,8 @@ function eq_send_security_headers(bool $isApi = false): void
                 . "form-action 'self'; "
                 . "frame-ancestors 'none'"
         );
+        // Lot 8 (V-14) : CSP stricte en observation seulement (aucun blocage), voir includes/csp.php
+        eq_csp_send_report_only_header();
     }
 }
 
@@ -292,7 +296,10 @@ if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
 }
 
 // Portail d'accès privé (mode tests) : bloque les pages publiques et API non exemptées si actif
-eq_gate_enforce();
+// (sauf point de collecte sans session ni donnée, ex. api/csp-report.php)
+if (!defined('EQ_STATELESS_ENDPOINT')) {
+    eq_gate_enforce();
+}
 
 /** Renouvelle le jeton CSRF (à appeler lors d'une connexion / déconnexion). */
 function eq_rotate_csrf(): string
@@ -1732,18 +1739,9 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
             'gate'               => null,
             'questions'          => [],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-        $verJs = json_encode('?v=' . EQ_VERSION, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        echo '<script>window.EDUQUEST_SERVER = ' . $fallbackJson
-            . '; window.ensureFallbackQuestionBank = window.ensureFallbackQuestionBank || function(){'
-            . 'if(window.QuestionBank)return Promise.resolve(window.QuestionBank);'
-            . 'if(window.__eqFallbackBankP)return window.__eqFallbackBankP;'
-            . 'var load=function(u){return new Promise(function(ok,ko){var s=document.createElement("script");s.src=u+' . $verJs . ';s.async=false;s.onload=ok;s.onerror=ko;(document.body||document.head).appendChild(s);});};'
-            . 'window.__eqFallbackBankP=(typeof window.QuestionExpander==="undefined"?load("js/core/question-expander.js"):Promise.resolve())'
-            . '.then(function(){return typeof window.QuestionBank==="undefined"?load("js/question-bank.js"):undefined;})'
-            . '.then(function(){return window.QuestionBank||null;})'
-            . '.catch(function(){window.__eqFallbackBankP=null;return null;});'
-            . 'return window.__eqFallbackBankP;};'
-            . " console.warn('[EDUQUEST] Base SQL indisponible : mode secours JS actif (sql/schema.sql).');</script>\n";
+        // Lot 8 (V-14) : données JSON non exécutées + lecteur externe (aucun script inline)
+        echo '<script type="application/json" id="eq-server-bridge">' . $fallbackJson . "</script>\n";
+        echo '    <script src="' . eq_asset('js/core/server-bridge.js') . "\"></script>\n";
         if ($withQuestions) {
             echo '    <script src="' . eq_asset('js/core/question-expander.js') . "\"></script>\n";
             echo '    <script src="' . eq_asset('js/question-bank.js') . "\"></script>\n";
@@ -1775,7 +1773,10 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
         $payload,
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
     );
-    echo '<script>window.EDUQUEST_SERVER = ' . $json . ";</script>\n";
+    // Lot 8 (V-14) : l'état est un bloc JSON NON exécuté (JSON_HEX_TAG : aucun « </script> » possible),
+    // lu par js/core/server-bridge.js qui définit window.EDUQUEST_SERVER (compatible CSP sans 'unsafe-inline').
+    echo '<script type="application/json" id="eq-server-bridge">' . $json . "</script>\n";
+    echo '    <script src="' . eq_asset('js/core/server-bridge.js') . "\"></script>\n";
     if ($includeQuestions) {
         // Script classique (bloquant) : les questions sont en place avant app.js, comme avant
         $qs = http_build_query(array_filter([

@@ -59,11 +59,10 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="<?= eq_asset('js/admin/js-sql-importer.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/system-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/system-tools-panel.js') ?>"></script>
-    <script src="<?= eq_asset('js/prof/qr-svg.js') ?>"></script>
-    <script src="<?= eq_asset('js/admin/totp-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/bank-health-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/chapters-recalc.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/questions-panel.js') ?>"></script>
+    <script src="<?= eq_asset('js/admin/csp-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/logs-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/analytics-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/classes-panel.js') ?>"></script>

@@ -11,6 +11,7 @@
  *   - `{ action: 'purge', days? }`
  *   - `{ action: 'retention_preview' }` / `{ action: 'retention_run' }` : durées de conservation réglées dans l'admin (lot 6)
  *   - `{ action: 'export_csv', kind: 'auth' | 'audit', filters?, limit? }`
+ *   - `{ action: 'csp_summary' }` : violations de la CSP stricte en mode observation (lot 8, V-14)
  *
  * @package EduQuest\API
  */
@@ -48,6 +49,11 @@ switch ($action) {
             'total'      => $list['total'],
             'bruteforce' => $bf,
         ]);
+        break;
+    }
+
+    case 'csp_summary': {
+        eq_json(['ok' => true, 'csp' => eq_csp_summary()]);
         break;
     }
 

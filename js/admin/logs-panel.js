@@ -438,10 +438,12 @@
 
     window.EduAdminLogsPanel = {
         renderShell() {
-            return '<div id="admLogsRoot"><div class="adm-card"><div class="adm-note">Chargement des journaux de sécurité…</div></div></div>';
+            return '<div id="admLogsRoot"><div class="adm-card"><div class="adm-note">Chargement des journaux de sécurité…</div></div></div>'
+                + (window.EduAdminCspPanel ? window.EduAdminCspPanel.renderShell() : ''); // rapports CSP (lot 8, V-14)
         },
         mount(forceRefresh) {
             render();
+            if (window.EduAdminCspPanel) window.EduAdminCspPanel.mount();
             if (!state.loaded || forceRefresh) {
                 loadLogs();
             }
