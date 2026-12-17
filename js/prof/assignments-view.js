@@ -26,6 +26,7 @@
         editing: null,
         formClasseId: 0,
         formJoueurId: 0,
+        formMatiere: '',
         classMembersCache: {},
         detailModal: null, // { loading, assignment, students }
     };
@@ -81,6 +82,7 @@
         state.formOpen = true;
         state.formClasseId = cid;
         state.formJoueurId = (prefill && Number(prefill.joueurId)) || 0;
+        state.formMatiere = '';
         if (cid > 0) {
             await ensureClassMembers(cid);
         }
@@ -93,6 +95,7 @@
         state.formOpen = true;
         state.formClasseId = Number(asgn.classeId) || 0;
         state.formJoueurId = Number(asgn.joueurId) || 0;
+        state.formMatiere = asgn.matiere || '';
         if (state.formClasseId > 0) {
             await ensureClassMembers(state.formClasseId);
         }
@@ -204,9 +207,10 @@
         const selectedCls = classes.find(function (c) { return Number(c.id) === cid; }) || null;
         const members = state.classMembersCache[cid] || [];
         const subjects = api.getSubjects();
-        const levels = api.getLevels();
-        const curMat = ed ? ed.matiere : ((selectedCls && selectedCls.matiere_principale) || (subjects[0] && subjects[0].id) || 'maths');
-        const curNiv = ed ? ed.niveau : ((selectedCls && selectedCls.niveau_defaut) || '6eme');
+        const curMat = state.formMatiere || (ed ? ed.matiere : ((selectedCls && selectedCls.matiere_principale) || (subjects[0] && subjects[0].id) || 'maths'));
+        const levels = api.getAllowedLevelsForSubject ? api.getAllowedLevelsForSubject(curMat) : api.getLevels();
+        const rawNiv = ed ? ed.niveau : ((selectedCls && selectedCls.niveau_defaut) || '');
+        const curNiv = levels.some(function (l) { return l.id === rawNiv; }) ? rawNiv : ((levels[0] && levels[0].id) || '6eme');
         const curType = ed ? ed.objectifType : 'levels_count';
         const curTarget = ed ? ed.objectifCible : 3;
         const curDue = (ed && ed.dateEcheance) ? String(ed.dateEcheance).slice(0, 10) : '';
@@ -383,6 +387,14 @@
                 state.formClasseId = Number(clsSel.value) || 0;
                 state.formJoueurId = 0;
                 await ensureClassMembers(state.formClasseId);
+                if (window.PROF) window.PROF.rerender();
+            });
+        }
+
+        const matSel = document.getElementById('prfAsgnMat');
+        if (matSel) {
+            matSel.addEventListener('change', function () {
+                state.formMatiere = matSel.value || '';
                 if (window.PROF) window.PROF.rerender();
             });
         }

@@ -265,3 +265,21 @@ test('Autonomie complète Enseignant & tolérance SQL (zéro crash 500 sur class
     assert.match(teacherApi, /teacher student_detail failedQuestions/);
     assert.match(teacherApi, /eq_column_exists\('classes_membres', 'rejoint_le'\)/);
 });
+
+test('Cohérence Matière × Niveau × Filière : générateur n8n, éditeur SQL, missions et validation serveur', () => {
+    const questionsApi = read('api/questions.php');
+    const assignmentsApi = read('api/assignments.php');
+    const qPanelJs = read('js/admin/questions-panel.js');
+    const profApiJs = read('js/prof/prof-api.js');
+    const profQJs = read('js/prof/questions-view.js');
+    const profAsgnJs = read('js/prof/assignments-view.js');
+
+    assert.match(questionsApi, /function eq_qapi_validate_curriculum\(/);
+    assert.match(questionsApi, /eq_qapi_validate_curriculum\(\$matiere, \$level, \$filiere\)/);
+    assert.match(assignmentsApi, /n'est pas enseignée au niveau/);
+    assert.match(qPanelJs, /getAllowedLevelsForSubject\(state\.gen\.matiere\)/);
+    assert.match(qPanelJs, /getAllowedFilieresForSubject\(state\.gen\.matiere, state\.gen\.level\)/);
+    assert.match(profApiJs, /getAllowedLevelsForSubject/);
+    assert.match(profQJs, /getAllowedLevelsForSubject\(curMat\)/);
+    assert.match(profAsgnJs, /getAllowedLevelsForSubject\(curMat\)/);
+});

@@ -40,6 +40,7 @@
         offset: 0,
         filters: { matiere: '', level: '', type: '', source: '', actif: '', q: '' },
         editor: null, // null | { mode: 'create'|'edit', id: number|null, draft: Object }
+        gen: { matiere: '', level: '', filiere: '' },
         genResult: null,
         importResult: null,
         importProgress: '',
@@ -72,6 +73,32 @@
             return AdminStore.getFilieres();
         }
         return [];
+    }
+
+    function getAllowedLevelsForSubject(matId) {
+        const all = getLevelsList();
+        const sub = getSubjectsList().find(s => s && s.id === matId);
+        if (!sub) return all;
+        const allowed = (typeof AdminStore !== 'undefined' && typeof AdminStore.defaultAllowedNiveauxForSubject === 'function')
+            ? AdminStore.defaultAllowedNiveauxForSubject(sub)
+            : (Array.isArray(sub.allowedNiveaux) && sub.allowedNiveaux.length ? sub.allowedNiveaux : null);
+        if (!Array.isArray(allowed) || !allowed.length) return all;
+        const filtered = all.filter(l => allowed.includes(l.id));
+        return filtered.length ? filtered : all;
+    }
+
+    function getAllowedFilieresForSubject(matId, levelId) {
+        const all = getFilieresList();
+        const sub = getSubjectsList().find(s => s && s.id === matId);
+        const subFils = (sub && Array.isArray(sub.allowedFilieres) && sub.allowedFilieres.length) ? sub.allowedFilieres : ['all'];
+        return all.filter(fi => {
+            if (!fi || !fi.id) return false;
+            if (!subFils.includes('all') && !subFils.includes(fi.id)) return false;
+            if (levelId && Array.isArray(fi.allowedNiveaux) && fi.allowedNiveaux.length && !fi.allowedNiveaux.includes(levelId)) {
+                return false;
+            }
+            return true;
+        });
     }
 
     function getAiProvidersList() {
@@ -366,8 +393,13 @@
         const api = getApi();
         const d = state.editor.draft;
         const subjects = getSubjectsList();
-        const levels = getLevelsList();
-        const filieres = getFilieresList();
+        const edMat = d.matiere || (subjects[0] ? subjects[0].id : '');
+        const levels = getAllowedLevelsForSubject(edMat);
+        const edLvl = levels.some(l => l.id === d.level) ? d.level : (levels[0] ? levels[0].id : d.level);
+        d.matiere = edMat;
+        d.level = edLvl;
+        const filieres = getAllowedFilieresForSubject(edMat, edLvl);
+        if (d.filiere && !filieres.some(f => f.id === d.filiere)) d.filiere = '';
         const isEdit = state.editor.mode === 'edit';
 
         return `
@@ -450,6 +482,17 @@
         const subjects = getSubjectsList();
         const levels = getLevelsList();
         const filieres = getFilieresList();
+        if (!state.gen.matiere || !subjects.some(s => s.id === state.gen.matiere)) {
+            state.gen.matiere = subjects[0] ? subjects[0].id : '';
+        }
+        const genLevels = getAllowedLevelsForSubject(state.gen.matiere);
+        if (!state.gen.level || !genLevels.some(l => l.id === state.gen.level)) {
+            state.gen.level = genLevels[0] ? genLevels[0].id : '';
+        }
+        const genFilieres = getAllowedFilieresForSubject(state.gen.matiere, state.gen.level);
+        if (state.gen.filiere && !genFilieres.some(fi => fi.id === state.gen.filiere)) {
+            state.gen.filiere = '';
+        }
         const providers = getAiProvidersList();
         const f = state.filters;
         const st = state.stats || { total: 0, active: 0, n8n: 0, manual: 0 };
@@ -488,20 +531,20 @@
                     <div class="adm-field">
                         <label>Matière</label>
                         <select class="adm-select" id="admGenMatiere">
-                            ${subjects.map(s => `<option value="${api.esc(s.id)}">${api.esc(s.name || s.id)}</option>`).join('')}
+                            ${subjects.map(s => `<option value="${api.esc(s.id)}"${s.id === state.gen.matiere ? ' selected' : ''}>${api.esc(s.name || s.id)}</option>`).join('')}
                         </select>
                     </div>
                     <div class="adm-field">
-                        <label>Niveau</label>
+                        <label>Niveau (${genLevels.length} desservi${genLevels.length > 1 ? 's' : ''})</label>
                         <select class="adm-select" id="admGenLevel">
-                            ${levels.map(l => `<option value="${api.esc(l.id)}">${api.esc(l.label || l.id)}</option>`).join('')}
+                            ${genLevels.map(l => `<option value="${api.esc(l.id)}"${l.id === state.gen.level ? ' selected' : ''}>${api.esc(l.label || l.id)}</option>`).join('')}
                         </select>
                     </div>
                     <div class="adm-field">
                         <label>Filière (optionnel)</label>
                         <select class="adm-select" id="admGenFiliere">
                             <option value="">Tronc commun / Toutes</option>
-                            ${filieres.map(fi => `<option value="${api.esc(fi.id)}">${api.esc(fi.label || fi.name || fi.id)}</option>`).join('')}
+                            ${genFilieres.map(fi => `<option value="${api.esc(fi.id)}"${fi.id === state.gen.filiere ? ' selected' : ''}>${api.esc(fi.label || fi.name || fi.id)}</option>`).join('')}
                         </select>
                     </div>
                 </div>
@@ -734,6 +777,53 @@
         root.querySelectorAll('[data-q-del]').forEach(btn => {
             btn.addEventListener('click', () => deleteQuestion(parseInt(btn.getAttribute('data-q-del'), 10)));
         });
+
+        const genMatSel = document.getElementById('admGenMatiere');
+        if (genMatSel) {
+            genMatSel.addEventListener('change', () => {
+                state.gen.matiere = genMatSel.value;
+                state.gen.level = '';
+                state.gen.filiere = '';
+                render();
+            });
+        }
+        const genLvlSel = document.getElementById('admGenLevel');
+        if (genLvlSel) {
+            genLvlSel.addEventListener('change', () => {
+                state.gen.level = genLvlSel.value;
+                state.gen.filiere = '';
+                render();
+            });
+        }
+        const genFilSel = document.getElementById('admGenFiliere');
+        if (genFilSel) {
+            genFilSel.addEventListener('change', () => {
+                state.gen.filiere = genFilSel.value;
+            });
+        }
+
+        const edMatSel = document.getElementById('admQMatiere');
+        const edLvlSel = document.getElementById('admQLevel');
+        if (edMatSel && state.editor) {
+            edMatSel.addEventListener('change', () => {
+                state.editor.draft.matiere = edMatSel.value;
+                state.editor.draft.enonce = (document.getElementById('admQEnonce') || {}).value || state.editor.draft.enonce;
+                state.editor.draft.chapitre = (document.getElementById('admQChapitre') || {}).value || state.editor.draft.chapitre;
+                state.editor.draft.indice = (document.getElementById('admQIndice') || {}).value || state.editor.draft.indice;
+                state.editor.draft.explication = (document.getElementById('admQExplication') || {}).value || state.editor.draft.explication;
+                render();
+            });
+        }
+        if (edLvlSel && state.editor) {
+            edLvlSel.addEventListener('change', () => {
+                state.editor.draft.level = edLvlSel.value;
+                state.editor.draft.enonce = (document.getElementById('admQEnonce') || {}).value || state.editor.draft.enonce;
+                state.editor.draft.chapitre = (document.getElementById('admQChapitre') || {}).value || state.editor.draft.chapitre;
+                state.editor.draft.indice = (document.getElementById('admQIndice') || {}).value || state.editor.draft.indice;
+                state.editor.draft.explication = (document.getElementById('admQExplication') || {}).value || state.editor.draft.explication;
+                render();
+            });
+        }
 
         const typeSel = document.getElementById('admQType');
         if (typeSel && state.editor) {

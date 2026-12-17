@@ -39,6 +39,8 @@
         formOpen: false,
         editing: null,
         formType: 'qcm',
+        formMatiere: '',
+        formLevel: '',
         busy: false,
         // Signalements
         reportsLoaded: false,
@@ -107,6 +109,8 @@
     function openCreateForm() {
         state.editing = null;
         state.formType = 'qcm';
+        state.formMatiere = state.filters.matiere || '';
+        state.formLevel = state.filters.level || '';
         state.formOpen = true;
         if (window.PROF) window.PROF.rerender();
     }
@@ -115,6 +119,8 @@
         if (!item) return;
         state.editing = item;
         state.formType = item.type || 'qcm';
+        state.formMatiere = item.matiere || '';
+        state.formLevel = item.level || '';
         state.formOpen = true;
         if (window.PROF) window.PROF.rerender();
     }
@@ -134,12 +140,13 @@
         if (!state.formOpen) return '';
         const ed = state.editing;
         const subjects = api.getSubjects();
-        const levels = api.getLevels();
-        const filieres = api.getFilieres();
-
-        const curMat = ed ? (ed.matiere || '') : (state.filters.matiere || (subjects[0] && subjects[0].id) || 'maths');
-        const curLvl = ed ? (ed.level || '6eme') : (state.filters.level || '6eme');
-        const curFil = ed ? (ed.filiere || '') : '';
+        const curMat = state.formMatiere || (ed ? (ed.matiere || '') : (state.filters.matiere || (subjects[0] && subjects[0].id) || 'maths'));
+        const levels = api.getAllowedLevelsForSubject ? api.getAllowedLevelsForSubject(curMat) : api.getLevels();
+        const rawLvl = state.formLevel || (ed ? (ed.level || '') : (state.filters.level || ''));
+        const curLvl = levels.some(function (l) { return l.id === rawLvl; }) ? rawLvl : ((levels[0] && levels[0].id) || '6eme');
+        const filieres = api.getAllowedFilieresForSubject ? api.getAllowedFilieresForSubject(curMat, curLvl) : api.getFilieres();
+        const rawFil = ed ? (ed.filiere || '') : '';
+        const curFil = filieres.some(function (f) { return f.id === rawFil; }) ? rawFil : '';
         const curType = state.formType || 'qcm';
         const curDiff = ed ? Number(ed.difficulte || 2) : 2;
         const curChap = ed ? (ed.chapitre || '') : '';
@@ -429,6 +436,21 @@
             if (b) b.addEventListener('click', function () { state.formOpen = false; state.editing = null; window.PROF.rerender(); });
         });
 
+        const formMatSel = document.getElementById('prfQMat');
+        if (formMatSel) {
+            formMatSel.addEventListener('change', function () {
+                state.formMatiere = formMatSel.value || '';
+                state.formLevel = '';
+                window.PROF.rerender();
+            });
+        }
+        const formLvlSel = document.getElementById('prfQLvl');
+        if (formLvlSel) {
+            formLvlSel.addEventListener('change', function () {
+                state.formLevel = formLvlSel.value || '';
+                window.PROF.rerender();
+            });
+        }
         const formTypeSel = document.getElementById('prfQType');
         if (formTypeSel) {
             formTypeSel.addEventListener('change', function () {

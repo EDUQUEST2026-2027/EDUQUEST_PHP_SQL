@@ -674,6 +674,20 @@ switch ($action) {
         if ($niveau !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau)) {
             eq_fail('Niveau scolaire invalide.', 400);
         }
+        if ($niveau !== '' && eq_table_exists('matieres_config')) {
+            try {
+                $subRow = eq_query('SELECT nom, classes_json FROM matieres_config WHERE id = ? LIMIT 1', [$matiere])->fetch();
+                if ($subRow) {
+                    $allowedCls = json_decode((string)($subRow['classes_json'] ?? '[]'), true);
+                    if (is_array($allowedCls) && $allowedCls && !in_array($niveau, $allowedCls, true)) {
+                        $sName = (string)($subRow['nom'] ?: $matiere);
+                        eq_fail("La matière « {$sName} » n'est pas enseignée au niveau « {$niveau} ».", 400);
+                    }
+                }
+            } catch (Throwable $e) {
+                // Tolérant si schéma ancien
+            }
+        }
         $objectifType = trim((string)($in['objectifType'] ?? 'levels_count'));
         if (!in_array($objectifType, $allowedTypes, true)) {
             eq_fail('Type d\'objectif invalide.', 400);

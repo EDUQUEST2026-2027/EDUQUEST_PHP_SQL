@@ -69,6 +69,32 @@
         return [];
     }
 
+    function getAllowedLevelsForSubject(matId) {
+        const all = getLevels();
+        const sub = getSubjects().find(function (s) { return s && s.id === matId; });
+        if (!sub) return all;
+        const allowed = (typeof AdminStore !== 'undefined' && typeof AdminStore.defaultAllowedNiveauxForSubject === 'function')
+            ? AdminStore.defaultAllowedNiveauxForSubject(sub)
+            : (Array.isArray(sub.allowedNiveaux) && sub.allowedNiveaux.length ? sub.allowedNiveaux : null);
+        if (!Array.isArray(allowed) || !allowed.length) return all;
+        const filtered = all.filter(function (l) { return allowed.includes(l.id); });
+        return filtered.length ? filtered : all;
+    }
+
+    function getAllowedFilieresForSubject(matId, levelId) {
+        const all = getFilieres();
+        const sub = getSubjects().find(function (s) { return s && s.id === matId; });
+        const subFils = (sub && Array.isArray(sub.allowedFilieres) && sub.allowedFilieres.length) ? sub.allowedFilieres : ['all'];
+        return all.filter(function (fi) {
+            if (!fi || !fi.id) return false;
+            if (!subFils.includes('all') && !subFils.includes(fi.id)) return false;
+            if (levelId && Array.isArray(fi.allowedNiveaux) && fi.allowedNiveaux.length && !fi.allowedNiveaux.includes(levelId)) {
+                return false;
+            }
+            return true;
+        });
+    }
+
     function levelLabel(id) {
         if (!id) return '—';
         const found = getLevels().find(function (l) { return l.id === id; });
@@ -153,6 +179,8 @@
         getLevels: getLevels,
         getFilieres: getFilieres,
         getSubjects: getSubjects,
+        getAllowedLevelsForSubject: getAllowedLevelsForSubject,
+        getAllowedFilieresForSubject: getAllowedFilieresForSubject,
         levelLabel: levelLabel,
         filiereLabel: filiereLabel,
         subjectLabel: subjectLabel,

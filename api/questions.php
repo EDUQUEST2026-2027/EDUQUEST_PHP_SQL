@@ -49,6 +49,68 @@ function eq_qapi_tier_to_diff(string $tier): int
     return 2;
 }
 
+/**
+ * Vérifie côté serveur qu'une matière dessert bien le niveau (et optionnellement la filière) demandés
+ * d'après `matieres_config` et `filieres_config`. Retourne null si cohérent, sinon un message d'erreur.
+ */
+function eq_qapi_validate_curriculum(string $matiere, string $level, string $filiere = ''): ?string
+{
+    $mat = trim($matiere);
+    $lvl = trim($level);
+    $fil = strtolower(trim($filiere));
+    if ($mat === '' || $lvl === '' || !eq_table_exists('matieres_config')) {
+        return null;
+    }
+    static $subCache = [];
+    if (!array_key_exists($mat, $subCache)) {
+        try {
+            $subCache[$mat] = eq_query(
+                'SELECT id, nom, classes_json, filieres_json FROM matieres_config WHERE id = ? LIMIT 1',
+                [$mat]
+            )->fetch() ?: null;
+        } catch (Throwable $e) {
+            $subCache[$mat] = null;
+        }
+    }
+    $sub = $subCache[$mat];
+    if (!$sub) {
+        return null;
+    }
+    $subName = (string)($sub['nom'] ?: $mat);
+    $classes = json_decode((string)($sub['classes_json'] ?? '[]'), true);
+    if (is_array($classes) && $classes && !in_array($lvl, $classes, true)) {
+        return "La matière « {$subName} » n'est pas enseignée au niveau « {$lvl} » (niveaux autorisés : " . implode(', ', $classes) . ').';
+    }
+    if ($fil !== '' && $fil !== 'all') {
+        $subFils = json_decode((string)($sub['filieres_json'] ?? '["all"]'), true);
+        if (is_array($subFils) && $subFils && !in_array('all', $subFils, true) && !in_array($fil, $subFils, true)) {
+            return "La matière « {$subName} » n'est pas proposée dans la filière « {$fil} ».";
+        }
+        if (eq_table_exists('filieres_config')) {
+            static $filCache = [];
+            if (!array_key_exists($fil, $filCache)) {
+                try {
+                    $filCache[$fil] = eq_query(
+                        'SELECT id, label, allowed_niveaux_json FROM filieres_config WHERE id = ? LIMIT 1',
+                        [$fil]
+                    )->fetch() ?: null;
+                } catch (Throwable $e) {
+                    $filCache[$fil] = null;
+                }
+            }
+            $fRow = $filCache[$fil];
+            if ($fRow) {
+                $fNivs = json_decode((string)($fRow['allowed_niveaux_json'] ?? '[]'), true);
+                if (is_array($fNivs) && $fNivs && !in_array($lvl, $fNivs, true)) {
+                    $fLabel = (string)($fRow['label'] ?: $fil);
+                    return "La filière « {$fLabel} » n'existe pas au niveau « {$lvl} ».";
+                }
+            }
+        }
+    }
+    return null;
+}
+
 switch ($action) {
 
     case 'list': {
@@ -81,6 +143,10 @@ switch ($action) {
         $row = eq_bank_lesson_to_row($payload, $meta);
         if ($row === null) {
             eq_fail('Format de question invalide : vérifiez la matière, l\'énoncé, les options et la bonne réponse.', 400);
+        }
+        $currErr = eq_qapi_validate_curriculum((string)$row['matiere'], (string)$row['level'], (string)($row['filiere'] ?? ''));
+        if ($currErr !== null) {
+            eq_fail($currErr, 400);
         }
         $ins = eq_bank_insert_question($row, true);
         if (!$ins['ok']) {
@@ -119,6 +185,10 @@ switch ($action) {
         $row = eq_bank_lesson_to_row($payload, $meta);
         if ($row === null) {
             eq_fail('Format de question invalide : vérifiez l\'énoncé, les options et la bonne réponse.', 400);
+        }
+        $currErr = eq_qapi_validate_curriculum((string)$row['matiere'], (string)$row['level'], (string)($row['filiere'] ?? ''));
+        if ($currErr !== null) {
+            eq_fail($currErr, 400);
         }
         $upd = eq_bank_update_question($id, $row);
         if (!$upd['ok']) {
@@ -194,6 +264,10 @@ switch ($action) {
         $count = max(1, min(20, (int)($in['count'] ?? 5)));
         $tier = (string)($in['difficultyTier'] ?? 'standard');
         $filiere = trim((string)($in['filiere'] ?? ''));
+        $currErr = eq_qapi_validate_curriculum($matiere, $level, $filiere);
+        if ($currErr !== null) {
+            eq_fail($currErr, 400);
+        }
         $chapitre = trim((string)($in['chapitre'] ?? ''));
         $subjectName = trim((string)($in['subjectName'] ?? $matiere));
         $niveauBand = trim((string)($in['niveauBand'] ?? 'college'));
@@ -533,6 +607,14 @@ switch ($action) {
                 $rejected++;
                 if (count($errors) < 10) {
                     $errors[] = 'Ligne ' . ($idx + 1) . ' invalide (matière, énoncé ou réponse manquante).';
+                }
+                continue;
+            }
+            $currErr = eq_qapi_validate_curriculum((string)$row['matiere'], (string)$row['level'], (string)($row['filiere'] ?? ''));
+            if ($currErr !== null) {
+                $rejected++;
+                if (count($errors) < 10) {
+                    $errors[] = 'Ligne ' . ($idx + 1) . ' ignorée : ' . $currErr;
                 }
                 continue;
             }
