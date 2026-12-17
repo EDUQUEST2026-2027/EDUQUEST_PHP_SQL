@@ -30,6 +30,7 @@ if (
 if (!function_exists('eq_pdo')) {
     require_once dirname(__DIR__) . '/includes/db.php';
 }
+require_once dirname(__DIR__) . '/includes/version.php';
 if (!function_exists('eq_normalize_admin_data_objects')) {
     require_once dirname(__DIR__) . '/includes/state.php';
 }
@@ -123,6 +124,31 @@ function eq_migrate_has_index(PDO $pdo, string $table, string $index): bool
     );
     $st->execute([$table, $index]);
     return $st->fetchColumn() !== false;
+}
+
+/**
+ * Lit le commit git déployé (12 caractères) sans lancer de processus, ou null hors clone git.
+ *
+ * @return string|null
+ */
+function eq_migrate_git_commit(): ?string
+{
+    $gitDir = dirname(__DIR__) . '/.git';
+    $head = @file_get_contents($gitDir . '/HEAD');
+    if (!is_string($head)) {
+        return null;
+    }
+    $head = trim($head);
+    if (str_starts_with($head, 'ref: ')) {
+        $ref = substr($head, 5);
+        $sha = @file_get_contents($gitDir . '/' . $ref);
+        if (!is_string($sha)) {
+            $packed = (string)@file_get_contents($gitDir . '/packed-refs');
+            $sha = preg_match('/^([0-9a-f]{40}) ' . preg_quote($ref, '/') . '$/m', $packed, $m) ? $m[1] : '';
+        }
+        $head = trim($sha);
+    }
+    return preg_match('/^[0-9a-f]{40}$/', $head) ? substr($head, 0, 12) : null;
 }
 
 /**
@@ -466,23 +492,41 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $warn('Migration Make → n8n ignorée : ' . $e->getMessage());
     }
 
-    // 8. Marqueur de version du schéma dans configuration_globale (verrou push-safe)
+    // 8. Version du schéma dans configuration_globale (clé sql_seed_state, verrou push-safe)
+    //    schemaVersion = EQ_VERSION du code qui vient de migrer ; outils/diagnostic.php compare
+    //    les deux. L'historique garde les 20 derniers changements de version ou de commit.
     try {
         $now = eq_now();
         $prevRaw = $pdo->query("SELECT valeur FROM configuration_globale WHERE cle = 'sql_seed_state'")->fetchColumn();
         $prev = is_string($prevRaw) ? json_decode($prevRaw, true) : null;
+        $prev = is_array($prev) ? $prev : [];
+        $commit = eq_migrate_git_commit();
+        $history = is_array($prev['history'] ?? null) ? $prev['history'] : [];
+        $prevVersion = (string)($prev['schemaVersion'] ?? '');
+        if ($prevVersion !== EQ_VERSION || ($prev['commit'] ?? null) !== $commit) {
+            $history[] = ['version' => EQ_VERSION, 'commit' => $commit, 'at' => $now];
+            $history = array_slice($history, -20);
+            if ($prevVersion !== '' && $prevVersion !== EQ_VERSION) {
+                $log("Version du schéma : {$prevVersion} → " . EQ_VERSION);
+            }
+        }
         $state = [
-            'schemaVersion'  => '3.2.0', // à garder aligné sur EQ_VERSION (includes/bootstrap.php)
-            'firstSeededAt'  => is_array($prev) && !empty($prev['firstSeededAt']) ? $prev['firstSeededAt'] : $now,
-            'lastMigratedAt' => $now,
+            'schemaVersion'         => EQ_VERSION,
+            'previousSchemaVersion' => $prevVersion !== EQ_VERSION ? ($prevVersion ?: null) : ($prev['previousSchemaVersion'] ?? null),
+            'commit'                => $commit,
+            'firstSeededAt'         => !empty($prev['firstSeededAt']) ? $prev['firstSeededAt'] : $now,
+            'lastMigratedAt'        => $now,
+            'history'               => $history,
         ];
         $st = $pdo->prepare(
             "INSERT INTO configuration_globale (cle, valeur, modifie_le) VALUES ('sql_seed_state', ?, ?) "
             . 'ON DUPLICATE KEY UPDATE valeur = VALUES(valeur), modifie_le = VALUES(modifie_le)'
         );
         $st->execute([json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $now]);
+        $log('Version du schéma enregistrée : ' . EQ_VERSION . ($commit ? " (commit {$commit})" : ''));
     } catch (Throwable $e) {
-        $warn('Marqueur sql_seed_state ignoré : ' . $e->getMessage());
+        $report['ok'] = false;
+        $report['errors'][] = 'Version du schéma non enregistrée : ' . $e->getMessage();
     }
 
     // 9. Vérification du dossier storage/logs pour le repli fichier

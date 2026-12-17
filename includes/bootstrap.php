@@ -31,7 +31,7 @@ require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
 
-const EQ_VERSION = '3.2.0';
+require_once __DIR__ . '/version.php'; // EQ_VERSION
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 const EQ_SESSION_LIFETIME = 2592000;       // 30 jours glissants pour la session jeu (joueurs, enseignants, admins)

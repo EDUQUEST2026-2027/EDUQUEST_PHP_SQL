@@ -148,6 +148,29 @@ if ($pdo) {
             $ok = false;
         }
     }
+    // Version du schéma enregistrée par outils/migrate.php, comparée à la version du code
+    if (in_array('configuration_globale', $present, true)) {
+        require_once $root . '/includes/version.php';
+        try {
+            $raw = $pdo->query("SELECT valeur FROM configuration_globale WHERE cle = 'sql_seed_state'")->fetchColumn();
+            $seed = is_string($raw) ? json_decode($raw, true) : null;
+            $schemaVersion = is_array($seed) ? (string)($seed['schemaVersion'] ?? '') : '';
+            $same = $schemaVersion === EQ_VERSION;
+            ligne(
+                $same,
+                'Version du schéma ' . ($schemaVersion ?: '(inconnue)') . ' / code ' . EQ_VERSION
+                    . ($same && !empty($seed['lastMigratedAt']) ? ' (migré le ' . $seed['lastMigratedAt']
+                    . (!empty($seed['commit']) ? ', commit ' . $seed['commit'] : '') . ')' : ''),
+                'La base n\'a pas été migrée pour cette version du code : lancez `php outils/migrate.php`'
+            );
+            if (!$same) {
+                $ok = false;
+            }
+        } catch (Throwable $e) {
+            ligne(false, 'Lecture de la version du schéma', $e->getMessage());
+            $ok = false;
+        }
+    }
 }
 
 echo "\n" . ($ok ? "✔ Tout est en ordre : le site est relié à la base.\n\n" : "✘ Corrigez les erreurs ci-dessus puis relancez : php outils/diagnostic.php\n\n");
