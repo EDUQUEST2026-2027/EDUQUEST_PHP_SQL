@@ -127,10 +127,17 @@ if (in_array($action, $studentActions, true)) {
                AND mpl.lu_le IS NULL",
             [$uid, $uid, $uid]
         )->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($ids as $mid) {
+        // Une seule insertion groupée (au lieu d'une requête par message non lu)
+        if ($ids) {
+            $values = [];
+            $vParams = [];
+            foreach ($ids as $mid) {
+                $values[] = '(?, ?, ?)';
+                array_push($vParams, (int)$mid, $uid, $now);
+            }
             eq_query(
-                'INSERT IGNORE INTO messages_prof_lus (message_id, joueur_id, lu_le) VALUES (?, ?, ?)',
-                [(int)$mid, $uid, $now]
+                'INSERT IGNORE INTO messages_prof_lus (message_id, joueur_id, lu_le) VALUES ' . implode(', ', $values),
+                $vParams
             );
         }
         eq_json(['ok' => true, 'marked' => count($ids)]);

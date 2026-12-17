@@ -180,6 +180,13 @@ test('Parcours enseignant complet et cloisonnement entre enseignants', { skip },
     assert.equal(msg.status, 200, msg.text);
     const inbox = await eleve.call('teacher-messages', { action: 'inbox' });
     assert.ok(inbox.json.messages.some(m => m.titre === 'Annonce CI'), 'l\'élève reçoit l\'annonce');
+    // « Tout marquer comme lu » : insertion groupée, puis plus rien à marquer
+    assert.equal((await prof.call('teacher-messages', { action: 'send', classeId, titre: 'Annonce CI 2', contenu: 'Bonjour' })).status, 200);
+    const all1 = await eleve.call('teacher-messages', { action: 'mark_read', markAll: true });
+    assert.equal(all1.status, 200, all1.text);
+    assert.ok(all1.json.marked >= 2, `au moins 2 annonces marquées : ${all1.text}`);
+    assert.equal((await eleve.call('teacher-messages', { action: 'inbox' })).json.unreadCount, 0);
+    assert.equal((await eleve.call('teacher-messages', { action: 'mark_read', markAll: true })).json.marked, 0);
 
     // Cloisonnement : un autre enseignant n'a accès ni à la classe ni à l'élève
     assert.equal((await prof2.call('teacher', { action: 'class_dashboard', classeId })).status, 403);
