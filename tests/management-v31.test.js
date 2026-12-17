@@ -65,7 +65,7 @@ test('Lot 2 : Signalements élèves & Suivi pédagogique (Analytics)', () => {
     const qApi = read('api/questions.php');
     const anApi = read('api/analytics.php');
     const anPanel = read('js/admin/analytics-panel.js');
-    const appJs = read('js/app.js');
+    const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
 
     assert.match(quizApi, /case 'report_question':/);
     assert.match(qApi, /case 'list_reports':/);
@@ -160,7 +160,7 @@ test('Tous les paramètres étendus (sessions, gameplay, économie, sécurité) 
     const auth = read('api/auth.php');
     const quizApi = read('api/quiz.php');
     const classesApi = read('api/classes.php');
-    const appJs = read('js/app.js');
+    const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
 
     // GameRules : plafond combo & bonus sablier paramétrables
     assert.equal(GameRules.getMultiplier(12, 1.0), 1.0);

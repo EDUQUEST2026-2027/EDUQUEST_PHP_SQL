@@ -144,7 +144,7 @@ test('Interface prof.php, assets dédiés, anti-autofill recherche et lien direc
 
     // Routage Espace Enseignant -> prof.php et lien d'invitation ?join=CODE côté élève
     const indexPhp = read('index.php');
-    const appJs = read('js/app.js');
+    const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
     assert.match(indexPhp, /'prof\.php'/);
     assert.match(appJs, /user\.role === 'enseignant' \? 'prof\.php' : 'admin\.php'/);
     assert.match(appJs, /handleDirectClassJoinLink/);

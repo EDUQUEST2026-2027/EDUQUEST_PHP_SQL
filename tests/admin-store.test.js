@@ -239,7 +239,8 @@ test('AdminStore - Matières personnalisées et surcharges', async (t) => {
         const fs = require('node:fs');
         const path = require('node:path');
         const rootDir = path.resolve(__dirname, '..');
-        const styleCss = fs.readFileSync(path.join(rootDir, 'css', 'style.css'), 'utf8');
+        const styleCss = ['css/style.css', 'css/pages/home-modals.css', 'css/pages/map.css', 'css/pages/dashboard.css', 'css/pages/game-components.css', 'css/pages/responsive-skills.css']
+            .map(f => fs.readFileSync(path.join(rootDir, f), 'utf8')).join('\n');
         const swJs = fs.readFileSync(path.join(rootDir, 'service-worker.js'), 'utf8');
 
         assert.ok(swJs.includes('MEDIA_CACHE_NAME'), 'service-worker.js doit définir MEDIA_CACHE_NAME pour le cache runtime des avatars SVG');

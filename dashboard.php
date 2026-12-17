@@ -36,7 +36,10 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
-    <link rel="stylesheet" href="<?= eq_asset('css/style.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/home-modals.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/dashboard.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/game-components.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/responsive-skills.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/quests.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
 </head>
@@ -74,6 +77,8 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
     <script src="js/core/skills-summary.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="<?= eq_asset('js/features/daily-quests.js') ?>"></script>
     <script src="<?= eq_asset('js/features/teacher-hub.js') ?>"></script>
+    <script src="<?= eq_asset('js/pages/home-auth-options.js') ?>"></script>
+    <script src="<?= eq_asset('js/pages/dashboard-page.js') ?>"></script>
     <script src="<?= eq_asset('js/app.js') ?>"></script>
     <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
 </body>

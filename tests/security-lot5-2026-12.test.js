@@ -147,7 +147,7 @@ test('V-06 : révocation à la déconnexion, au changement de mot de passe, à l
 
 test('V-06 : boutons « Déconnecter tous mes appareils » (profil joueur) et fiche membre (admin), réglage de durée', () => {
     const index = read('index.php');
-    const app = read('js/app.js');
+    const app = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
     const admin = read('js/admin.js');
     assert.match(index, /id="logoutAllBtn"/);
     assert.match(app, /action: 'logout_everywhere'/);
@@ -193,7 +193,7 @@ test('V-21 : politique des nouveaux mots de passe, liste intégrée, 72 octets, 
     assert.match(store, /minPasswordLength: 8,/);
     assert.match(store, /_parseIntPreserveZero\(values\.minPasswordLength, cur\.minPasswordLength \?\? 8, 6, 64\)/);
     assert.match(read('js/admin.js'), /id="admSiteMinPwLen" min="6" max="64" value="\$\{siteCfg\.minPasswordLength \?\? 8\}"/);
-    assert.match(read('js/app.js'), /parseInt\(getSiteConfigSafe\(\)\.minPasswordLength, 10\) \|\| 8/);
+    assert.match(['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n'), /parseInt\(getSiteConfigSafe\(\)\.minPasswordLength, 10\) \|\| 8/);
     // Relèvement unique de l'ancien défaut enregistré (6 -> 8), verrouillé
     const migrate = read('outils/migrate.php');
     assert.match(migrate, /migration_v21_min_password_length/);

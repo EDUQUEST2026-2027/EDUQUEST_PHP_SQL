@@ -138,7 +138,7 @@ test.describe('Cohérence PHP / JS & correctifs fonctionnels', () => {
     });
 
     test('js/app.js restaure applyShopThemeColor(), actualise carteSubject et synchronise DB.saveProgress', () => {
-        const appJs = read('js/app.js');
+        const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
         assert.match(appJs, /root\.style\.removeProperty\('--c-gold'\);\s*applyShopThemeColor\(\);/);
         assert.match(appJs, /carteSubject\s*=\s*refreshedSubject;/);
         assert.match(appJs, /DB\.saveProgress\(subjectObj\.name,\s*curNiv/);
@@ -172,7 +172,7 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         const adminCss = read('css/admin.css');
         assert.ok(adminCss.includes('.audio-toggle-fab'), 'css/admin.css doit styler .audio-toggle-fab pour legal.php');
 
-        const styleCss = read('css/style.css');
+        const styleCss = ['css/style.css', 'css/pages/home-modals.css', 'css/pages/map.css', 'css/pages/dashboard.css', 'css/pages/game-components.css', 'css/pages/responsive-skills.css'].map(read).join('\n');
         assert.match(styleCss, /\.dash-tabs\s*\{[^}]*flex-wrap:\s*wrap;/);
         assert.ok(styleCss.includes('.dash-vf-row'), 'css/style.css doit définir la grille .dash-vf-row');
         assert.ok(styleCss.includes('@media (max-width: 420px)'), 'css/style.css doit gérer les smartphones 320-420px');
@@ -242,7 +242,7 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         const boot = read('includes/bootstrap.php');
         assert.ok(boot.includes("ob_start('ob_gzhandler')"), 'bootstrap.php doit activer la compression GZIP PHP de secours');
 
-        const styleCss = read('css/style.css');
+        const styleCss = ['css/style.css', 'css/pages/home-modals.css', 'css/pages/map.css', 'css/pages/dashboard.css', 'css/pages/game-components.css', 'css/pages/responsive-skills.css'].map(read).join('\n');
         assert.ok(!styleCss.includes('Silkscreen-Regular.ttf'), 'Les doublons .ttf ne doivent plus être référencés');
         assert.ok(styleCss.includes('Silkscreen-Regular.woff2'), 'Silkscreen-Regular.woff2 doit rester chargé');
         assert.ok(!fs.existsSync(path.join(ROOT, 'fonts', 'Silkscreen-Regular.ttf')), 'Silkscreen-Regular.ttf doit être supprimé');
@@ -252,7 +252,7 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         assert.ok(globalCss.includes('touch-action: manipulation'), 'global.css doit supprimer le délai tactile mobile');
         assert.ok(globalCss.includes('min-height: 100dvh'), 'global.css doit supporter 100dvh sur mobile');
 
-        const appJs = read('js/app.js');
+        const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
         assert.ok(appJs.includes('navigator.connection.saveData'), 'app.js doit respecter le mode Économie de données mobile');
 
         assert.ok(fs.existsSync(path.join(ROOT, 'docs', 'REPRISE_ET_DEPLOIEMENT.md')), 'Guide de reprise externe présent');
@@ -272,17 +272,17 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         const globalCss = read('css/global.css');
         assert.ok(globalCss.includes('body.tab-hidden'), 'global.css doit mettre en pause les animations en onglet masqué');
 
-        const styleCss = read('css/style.css');
+        const styleCss = ['css/style.css', 'css/pages/home-modals.css', 'css/pages/map.css', 'css/pages/dashboard.css', 'css/pages/game-components.css', 'css/pages/responsive-skills.css'].map(read).join('\n');
         assert.ok(styleCss.includes('content-visibility: auto'), 'style.css doit utiliser content-visibility: auto sur les grandes grilles');
 
-        const appJs = read('js/app.js');
+        const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
         assert.ok(appJs.includes("classList.toggle('tab-hidden'"), 'app.js doit basculer body.tab-hidden sur visibilitychange');
 
         assert.ok(!fs.existsSync(path.join(ROOT, 'test.html')), 'L’ancien test.html redondant doit être supprimé');
     });
 
     test('createEnvironment ne provoque jamais de récursion infinie sous prefers-reduced-motion ou saveData', () => {
-        const appJs = read('js/app.js');
+        const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
         assert.ok(appJs.includes('function isEnvironmentSuppressedByDevice()'));
         assert.ok(appJs.includes('let _creatingEnvironment = false;'));
         assert.ok(appJs.includes('applyParticulesSetting(true);'));
@@ -331,11 +331,11 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         assert.ok(!indexPhp.includes('google-login-button'), 'index.php ne doit plus référencer .google-login-button');
         assert.ok(!indexPhp.includes('login-separator'), 'index.php ne doit plus contenir le séparateur - OU -');
 
-        const styleCss = read('css/style.css');
+        const styleCss = ['css/style.css', 'css/pages/home-modals.css', 'css/pages/map.css', 'css/pages/dashboard.css', 'css/pages/game-components.css', 'css/pages/responsive-skills.css'].map(read).join('\n');
         assert.ok(!styleCss.includes('.google-login-button'), 'style.css ne doit plus définir .google-login-button');
         assert.ok(!styleCss.includes('.login-separator'), 'style.css ne doit plus définir .login-separator');
 
-        const appJs = read('js/app.js');
+        const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
         assert.ok(!appJs.includes('googleLogin'), 'app.js ne doit plus référencer googleLogin');
     });
 

@@ -88,7 +88,7 @@ test('V-12 : export et suppression de son propre compte (api/auth.php)', () => {
     const index = read('index.php');
     assert.match(index, /id="exportMyDataBtn"/);
     assert.match(index, /id="deleteMyAccountBtn"/);
-    const app = read('js/app.js');
+    const app = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
     assert.match(app, /action: 'export_my_data'/);
     assert.match(app, /action: 'delete_my_account', password, confirm: true/);
 });
