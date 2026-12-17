@@ -139,6 +139,19 @@ if ($pdo) {
     if ($missingSite) {
         $ok = false;
     }
+    // Tables présentes en base mais inconnues du schéma (anciens essais, n8n…) : information non bloquante
+    $extra = array_values(array_diff($present, $site));
+    echo '  [INFO] Tables hors schéma : ' . ($extra ? implode(', ', $extra) : 'aucune') . "\n";
+    // Format de questions_historique (une ancienne table n8n homonyme bloquait l'historique des réponses)
+    if (in_array('questions_historique', $present, true)) {
+        $cols = $pdo->query('SHOW COLUMNS FROM questions_historique')->fetchAll(PDO::FETCH_COLUMN);
+        $manque = array_diff(['user_id', 'question_id', 'correct', 'cree_le'], $cols);
+        ligne(
+            !$manque,
+            'Format de questions_historique (historique des réponses)',
+            'Colonnes absentes : ' . implode(', ', $manque) . ' → `php outils/migrate.php` renomme l\'ancienne table et la recrée'
+        );
+    }
     if (in_array('joueurs', $present, true)) {
         try {
             $admins = (int)$pdo->query("SELECT COUNT(*) FROM joueurs WHERE role = 'admin'")->fetchColumn();

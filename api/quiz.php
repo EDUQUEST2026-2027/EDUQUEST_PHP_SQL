@@ -92,7 +92,8 @@ switch ($action) {
                     [(string)$user['id'], $bankId, $graded['isCorrect'] ? 1 : 0, eq_now()]
                 );
             } catch (Throwable $e) {
-                // Table facultative : on n'interrompt pas le quiz
+                // On n'interrompt pas le quiz, mais l'échec est journalisé (il passait inaperçu)
+                error_log('[EDUQUEST quiz historique] ' . $e->getMessage());
             }
         }
 

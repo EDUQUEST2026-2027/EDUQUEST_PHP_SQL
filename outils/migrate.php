@@ -109,6 +109,49 @@ function eq_migrate_has_column(PDO $pdo, string $table, string $column): bool
 }
 
 /**
+ * Liste ce qui empêche l'écriture dans une table au format attendu par le code
+ * (colonnes requises absentes, ou colonnes NOT NULL sans valeur par défaut que le code ne remplit pas).
+ * Sert à repérer les tables homonymes créées autrefois par n8n avec une autre structure :
+ * `CREATE TABLE IF NOT EXISTS` les laisse en place et chaque INSERT du site échoue alors en silence.
+ *
+ * @param PDO      $pdo      Connexion PDO active
+ * @param string   $table    Nom de la table
+ * @param string[] $required Colonnes écrites par le code
+ * @return string[] Problèmes détectés (vide si la table est compatible ou absente)
+ */
+function eq_migrate_table_incompatibilities(PDO $pdo, string $table, array $required): array
+{
+    $st = $pdo->prepare(
+        'SELECT COLUMN_NAME, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM INFORMATION_SCHEMA.COLUMNS '
+        . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?'
+    );
+    $st->execute([$table]);
+    $cols = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$cols) {
+        return [];
+    }
+    $names = array_map(static fn($c) => strtolower((string)$c['COLUMN_NAME']), $cols);
+    $problems = [];
+    foreach ($required as $r) {
+        if (!in_array(strtolower($r), $names, true)) {
+            $problems[] = "colonne `$r` absente";
+        }
+    }
+    foreach ($cols as $c) {
+        $n = strtolower((string)$c['COLUMN_NAME']);
+        if (in_array($n, array_map('strtolower', $required), true)) {
+            continue;
+        }
+        if ($c['IS_NULLABLE'] === 'NO' && $c['COLUMN_DEFAULT'] === null
+            && stripos((string)$c['EXTRA'], 'auto_increment') === false
+            && stripos((string)$c['EXTRA'], 'generated') === false) {
+            $problems[] = "colonne `{$c['COLUMN_NAME']}` obligatoire sans valeur par défaut";
+        }
+    }
+    return $problems;
+}
+
+/**
  * Vérifie si un index existe déjà dans une table du schéma courant.
  *
  * @param PDO    $pdo   Connexion PDO active
@@ -250,6 +293,35 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $existingTables = array_flip($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
     } catch (Throwable $e) {
         $existingTables = [];
+    }
+
+    // 0. Tables homonymes d'une ancienne structure (n8n) : `questions_historique` existait déjà en
+    //    production avec un autre format, donc CREATE TABLE IF NOT EXISTS ne la remplaçait pas et
+    //    chaque réponse enregistrée par api/quiz.php échouait en silence (table restée vide).
+    //    L'ancienne table est RENOMMÉE (jamais supprimée : ses données restent consultables), puis
+    //    l'étape 1 crée la table au bon format.
+    $legacyTables = ['questions_historique' => ['user_id', 'question_id', 'correct', 'cree_le']];
+    foreach ($legacyTables as $table => $required) {
+        if (!isset($existingTables[$table])) {
+            continue;
+        }
+        try {
+            $problems = eq_migrate_table_incompatibilities($pdo, $table, $required);
+            if ($problems) {
+                $archive = $table . '_ancienne_' . date('Ymd');
+                if (isset($existingTables[$archive])) {
+                    $archive .= '_' . date('His');
+                }
+                $pdo->exec('RENAME TABLE ' . eq_sql_ident($table) . ' TO ' . eq_sql_ident($archive));
+                unset($existingTables[$table]);
+                $existingTables[$archive] = true;
+                $report['altered'][] = "$table -> $archive";
+                $log("Ancienne table $table incompatible (" . implode(', ', $problems) . ") : renommée en $archive, recréée au bon format");
+            }
+        } catch (Throwable $e) {
+            // Non bloquant : le site fonctionne comme avant, seul l'historique reste vide
+            $warn("Réparation de la table $table impossible : " . $e->getMessage());
+        }
     }
 
     $stmts = eq_migrate_split_sql((string)file_get_contents($schemaFile));

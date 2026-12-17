@@ -108,7 +108,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 ├── fonts/     → Silkscreen (.woff2, 17 Ko — doublons .ttf et polices inutilisées supprimés)
 ├── Musique/   → music1.mp3 … music6.mp3
 ├── docs/      → REPRISE_ET_DEPLOIEMENT.md, ESPACE_ENSEIGNANT.md, ARCHITECTURE.md, BACKEND_PHP_MYSQL.md, SECURITE.md, API_PERSISTENCE.md, ANALYSE_TECHNIQUE.md, GUIDE_CONTRIBUTION.md
-└── tests/     → 27 suites *.test.js + check-project.js + test-helper.js
+└── tests/     → 28 suites *.test.js + check-project.js + test-helper.js
 ```
 
 ---

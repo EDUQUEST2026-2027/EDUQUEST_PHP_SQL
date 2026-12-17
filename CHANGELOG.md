@@ -4,6 +4,13 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [Non publié]
+
+### Corrigé
+- **Historique des réponses jamais enregistré en production** : `questions_historique` existait déjà sous un ancien format (table n8n homonyme), `CREATE TABLE IF NOT EXISTS` la laissait en place et chaque écriture de `api/quiz.php` échouait en silence (0 ligne). Les statistiques « questions les plus ratées » (Espace Enseignant, Suivi & Stats) restaient donc vides. `outils/migrate.php` renomme désormais l'ancienne table en `questions_historique_ancienne_AAAAMMJJ` (données conservées, jamais supprimées) et recrée la table au bon format ; l'échec d'écriture est journalisé ; `outils/diagnostic.php` vérifie le format et liste les tables hors schéma.
+
+---
+
 ## [3.3.0] — 2026-12-17
 
 ### Matières alignées sur les programmes officiels (rentrée 2026)
