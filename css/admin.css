@@ -2763,3 +2763,22 @@ body {
         padding: 10px 12px;
     }
 }
+
+.adm-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.adm-ico-btn {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+}
+.adm-cls-actions-cell {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 156px;
+    max-width: 196px;
+}

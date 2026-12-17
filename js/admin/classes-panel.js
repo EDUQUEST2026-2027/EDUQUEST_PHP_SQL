@@ -173,7 +173,7 @@
                                     <td><code style="font-size:0.95rem; color:#ffd166;">${api.esc(c.code_invitation)}</code></td>
                                     <td>${api.esc(c.niveau_defaut || '—')}${c.filiere_defaut ? ' · ' + api.esc(c.filiere_defaut) : ''}${c.matiere_principale ? `<br><small class="adm-hint">${api.esc(c.matiere_principale)}</small>` : ''}</td>
                                     <td><b>${api.esc(c.nb_eleves || 0)}</b></td>
-                                    <td style="white-space:nowrap;">
+                                    <td><div class="adm-cls-actions-cell">
                                         <a class="adm-ico-btn" href="prof.php?classe=${cid}" title="Ouvrir dans l'Interface Prof (suivi complet, matrice, fiche élève)">🎓</a>
                                         <button type="button" class="adm-ico-btn" data-cls-open="${cid}" title="Gérer les élèves">👥</button>
                                         <button type="button" class="adm-ico-btn" data-cls-edit="${cid}" title="Modifier / Réaffecter prof">✏️</button>
@@ -182,7 +182,7 @@
                                         ${!isArch ? `<button type="button" class="adm-ico-btn" data-cls-regen="${cid}" title="Régénérer le code">🔑</button>` : ''}
                                         <button type="button" class="adm-ico-btn" data-cls-arch="${cid}" data-arch-val="${isArch ? '0' : '1'}" title="${isArch ? 'Réactiver' : 'Archiver'}">${isArch ? '♻️' : '📦'}</button>
                                         <button type="button" class="adm-ico-btn danger" data-cls-del="${cid}" title="Supprimer">🗑</button>
-                                    </td>
+                                    </div></td>
                                 </tr>`;
                             }).join('')}
                         </tbody>
