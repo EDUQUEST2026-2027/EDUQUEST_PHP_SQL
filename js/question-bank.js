@@ -1,7 +1,7 @@
 /* =============================================================================
-   QUESTION-BANK.JS — EDUQUEST v2.1.2
+   QUESTION-BANK.JS — EDUQUEST v3.2.0
    Banque de questions et moteur de génération procédurale pour les 43 matières
-   officielles et les 9 niveaux scolaires (18 filières au lycée & BTS) :
+   officielles et les 9 niveaux scolaires (19 filières au lycée & BTS) :
    - Collège : 6ème, 5ème, 4ème, 3ème
    - Lycée & Post-Bac : 2nde, 1ère, Terminale, BTS 1ère année, BTS 2ème année
 

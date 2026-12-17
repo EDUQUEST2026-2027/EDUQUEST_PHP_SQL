@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/SECURITY-HARDENING-AND-UI.TEST.JS — EDUQUEST v2.1.2
+   TESTS/SECURITY-HARDENING-AND-UI.TEST.JS — EDUQUEST v3.2.0
    Suite de durcissement sécurité, intégration mode serveur PHP et anti-débordement UI.
 
    MODULES & FICHIERS TESTÉS :

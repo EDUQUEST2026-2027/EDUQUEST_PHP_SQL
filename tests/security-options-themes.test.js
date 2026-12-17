@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/SECURITY-OPTIONS-THEMES.TEST.JS — EDUQUEST v2.1.2
+   TESTS/SECURITY-OPTIONS-THEMES.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : sécurité du panneau admin (PBKDF2, anti-usurpation,
    anti-force brute, PIN secondaire), Options sur place et thèmes Boutique → Options.
 

@@ -597,8 +597,10 @@ body {
         position: static;
     }
     .prf-sidebar.is-open { display: block; }
-    .prf-grid-3, .prf-grid-4 { grid-template-columns: 1fr; }
-    .prf-grid-2 { grid-template-columns: 1fr; }
+    /* minmax(0, 1fr) : une colonne « 1fr » seule s'élargit à la largeur minimale de son
+       contenu (boutons, codes) et fait déborder la page à droite sur téléphone. */
+    .prf-grid-2, .prf-grid-3, .prf-grid-4 { grid-template-columns: minmax(0, 1fr); }
+    .prf-card { min-width: 0; padding: 14px; }
 }
 
 /* Impression propre (fiche code classe & QR Code) */

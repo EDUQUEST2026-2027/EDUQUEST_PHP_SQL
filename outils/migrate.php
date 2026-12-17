@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   OUTILS/MIGRATE.PHP — EDUQUEST v3.0.0 — Migrations SQL additives & push-safe
+   OUTILS/MIGRATE.PHP — EDUQUEST v3.2.0 — Migrations SQL additives & push-safe
    -----------------------------------------------------------------------------
    Exécutable en CLI (`php outils/migrate.php`, appelé automatiquement par
    `.github/workflows/deploy.yml` sur AlwaysData) OU inclus par l'API admin
@@ -126,7 +126,7 @@ function eq_migrate_has_index(PDO $pdo, string $table, string $index): bool
 }
 
 /**
- * Exécute les migrations SQL additives et idempotentes vers EDUQUEST v3.0.0.
+ * Exécute les migrations SQL additives et idempotentes vers EDUQUEST v3.2.0.
  *
  * @param PDO|null $pdo     Connexion PDO existante (ou null pour ouvrir via eq_pdo())
  * @param bool     $verbose Affiche le détail étape par étape sur stdout (CLI)
@@ -472,7 +472,7 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $prevRaw = $pdo->query("SELECT valeur FROM configuration_globale WHERE cle = 'sql_seed_state'")->fetchColumn();
         $prev = is_string($prevRaw) ? json_decode($prevRaw, true) : null;
         $state = [
-            'schemaVersion'  => '3.0.0',
+            'schemaVersion'  => '3.2.0', // à garder aligné sur EQ_VERSION (includes/bootstrap.php)
             'firstSeededAt'  => is_array($prev) && !empty($prev['firstSeededAt']) ? $prev['firstSeededAt'] : $now,
             'lastMigratedAt' => $now,
         ];
@@ -500,7 +500,7 @@ if (
     && isset($_SERVER['argv'][0])
     && realpath((string)$_SERVER['argv'][0]) === realpath(__FILE__)
 ) {
-    echo "\n=== EDUQUEST v3.0.0 — Migration SQL additive (push-safe) ===\n\n";
+    echo "\n=== EDUQUEST v3.2.0 — Migration SQL additive (push-safe) ===\n\n";
     $res = eq_run_safe_migrations(null, true);
     foreach ($res['errors'] as $err) {
         echo "  [ERR]  $err\n";

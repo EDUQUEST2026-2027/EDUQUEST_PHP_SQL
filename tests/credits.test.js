@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/CREDITS.TEST.JS — EDUQUEST v2.1.2
+   TESTS/CREDITS.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : crédits des 7 créateurs, gestion des photos d'équipe et
    filtrage sécuritaire des URLs dans AdminStore.
 

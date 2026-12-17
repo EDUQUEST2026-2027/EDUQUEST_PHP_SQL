@@ -1,6 +1,6 @@
 <?php
 /**
- * API/CLASSES.PHP — EDUQUEST v3.1.0 — Gestion des classes / groupes réels & codes d'invitation
+ * API/CLASSES.PHP — EDUQUEST v3.2.0 — Gestion des classes / groupes réels & codes d'invitation
  *
  * Requêtes : POST JSON + CSRF
  *   - Élève connecté :
@@ -8,13 +8,22 @@
  *       `{ action: 'join', code: 'CIEL-4829' }`
  *       `{ action: 'leave', classeId }`
  *   - Personnel (`admin` ou `enseignant`, capacité `classes.manage`) :
- *       `{ action: 'list' }`
- *       `{ action: 'create', nom, niveauDefaut?, filiereDefaut? }`
- *       `{ action: 'update', id, nom, niveauDefaut?, filiereDefaut?, actif? }`
+ *       `{ action: 'list', includeArchived? }`
+ *       `{ action: 'teachers' }`                                   (admin : liste des enseignants)
+ *       `{ action: 'create', nom, niveauDefaut?, filiereDefaut?, matierePrincipale?,
+ *                            description?, anneeScolaire?, profId? }`  (profId : admin uniquement)
+ *       `{ action: 'update', id, nom, niveauDefaut?, filiereDefaut?, matierePrincipale?,
+ *                            description?, anneeScolaire?, actif?, archivee?, profId? }`
+ *       `{ action: 'archive', id, archivee }`
+ *       `{ action: 'add_member', classeId, email, alignLevel? }`
+ *       `{ action: 'add_members_batch', classeId, emails, alignLevel? }`
+ *       `{ action: 'duplicate', id, nom, copyMembers? }`
+ *       `{ action: 'transfer_member', fromClasseId, toClasseId, mode: 'move'|'copy', joueurIds|joueurId }`
  *       `{ action: 'regen_code', id }`
  *       `{ action: 'delete', id }`
  *       `{ action: 'members', classeId }`
  *       `{ action: 'remove_member', classeId, joueurId }`
+ *   Un enseignant n'agit que sur les classes dont il est `prof_id` ; un admin agit sur toutes.
  *
  * @package EduQuest\API
  */
@@ -36,7 +45,7 @@ if (!eq_table_exists('classes_groupes') || !eq_table_exists('classes_membres')) 
 $in = eq_input();
 $action = (string)($in['action'] ?? '');
 
-/** Génère un code d'invitation lisible unique (ex. EQ-4K9M2). */
+/** Génère un code d'invitation lisible unique : 4 premiers caractères du nom + 4 caractères aléatoires (ex. « BTSC-4K9M »). */
 function eq_generate_class_code(string $nom): string
 {
     $prefix = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $nom) ?? '');

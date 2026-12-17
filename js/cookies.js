@@ -1,5 +1,5 @@
 /* =============================================================================
-   COOKIES.JS — EDUQUEST v2.1.2
+   COOKIES.JS — EDUQUEST v3.2.0
    Bandeau de consentement aux cookies (RGPD / CNIL) & mémorisation du choix.
 
    RÔLE ARCHITECTURAL :
@@ -197,8 +197,9 @@ const EduCookies = (() => {
             <p class="eqck-text">
                 Ce site fonctionne <b>sans cookie publicitaire</b> : seules des données
                 <b>strictement nécessaires</b> sont enregistrées sur votre appareil
-                (session de connexion, préférences, progression), et <b>rien n'est envoyé
-                à un serveur</b>. Vous pouvez accepter les cookies optionnels
+                (session de connexion, préférences, progression). Si vous avez un compte, votre
+                progression est aussi sauvegardée sur <b>notre serveur</b> (détails dans la
+                politique de confidentialité). Vous pouvez accepter les cookies optionnels
                 (mesure d'audience), les refuser, ou choisir catégorie par catégorie.
                 <a href="legal.php" target="_blank" rel="noopener noreferrer">Politique de confidentialité</a>
             </p>
@@ -225,7 +226,7 @@ const EduCookies = (() => {
                     <input type="checkbox" checked disabled>
                     <span><b>Strictement nécessaires</b><span>Session, préférences, progression et
                     configuration du site. Toujours actives : le site ne peut pas fonctionner sans.
-                    Aucune donnée n'est transmise à un serveur.</span></span>
+                    Avec un compte, la progression est aussi sauvegardée sur notre serveur.</span></span>
                 </label>
                 <label class="eqck-toggle">
                     <input type="checkbox" id="eqckAnalytics" ${analytics ? 'checked' : ''}>

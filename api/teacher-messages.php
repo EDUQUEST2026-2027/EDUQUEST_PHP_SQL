@@ -1,6 +1,6 @@
 <?php
 /**
- * API/TEACHER-MESSAGES.PHP — EDUQUEST v3.3.0 — Annonces de classe & Conseils individuels
+ * API/TEACHER-MESSAGES.PHP — EDUQUEST v3.2.0 — Annonces de classe & Conseils individuels
  *
  * Sécurité & Cloisonnement strict :
  *   - POST JSON + jeton CSRF obligatoire (`eq_api_init()`).

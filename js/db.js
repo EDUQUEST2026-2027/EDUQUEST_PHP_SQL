@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DB.JS — EDUQUEST v2.1.2
+   DB.JS — EDUQUEST v3.2.0
    Couche d'abstraction Persistance & Sécurité (LocalStorage / PHP-MySQL / API REST).
 
    RÔLE ARCHITECTURAL :
@@ -573,10 +573,11 @@ const DB = (() => {
        =======================================================================
        - 9 niveaux officiels : `'6eme'`, `'5eme'`, `'4eme'`, `'3eme'`,
          `'2nde'`, `'1ere'`, `'terminale'`, `'bts1'`, `'bts2'`.
-       - 18 filières officielles (Lycée & BTS) : `'generale'`, `'nsi_spe'`,
-         `'stmg'`, `'sti2d'`, `'ciel'`, `'st2s'`, `'stl'`, `'std2a'`, `'sthr'`,
-         `'stav'`, `'s2tmd'`, `'hlp_llce'`, `'sciences_spe'`, `'bts_sio'`,
-         `'bts_mco'`, `'bts_cg'`, `'bac_pro_melec'`, `'bac_pro_assp'`.
+       - 19 filières officielles (Lycée & BTS) : `'generale'`, `'nsi_spe'`,
+         `'sciences_spe'`, `'hlp_llce'`, `'stmg'`, `'sti2d'`, `'st2s'`, `'stl'`,
+         `'std2a'`, `'sthr'`, `'stav'`, `'s2tmd'`, `'bac_pro_ciel'`,
+         `'bac_pro_melec'`, `'bac_pro_assp'`, `'bts_ciel'`, `'bts_sio'`,
+         `'bts_mco'`, `'bts_cg'`.
        ======================================================================= */
 
     /**
@@ -2703,7 +2704,7 @@ const DB = (() => {
         // --- Niveau scolaire & Filière ---
         getNiveau,              // Lecture du niveau scolaire actuel
         setNiveau,              // Changement du niveau scolaire actuel
-        getFiliere,             // Lecture de la filière / voie actuelle (18 filières officielles)
+        getFiliere,             // Lecture de la filière / voie actuelle (19 filières officielles)
         setFiliere,             // Changement de la filière / voie actuelle
 
         // --- Authentification ---

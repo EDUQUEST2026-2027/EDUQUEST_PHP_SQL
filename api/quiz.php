@@ -1,6 +1,6 @@
 <?php
 /**
- * API/QUIZ.PHP — EDUQUEST v3.0.0 — Chargement & correction serveur des questions SQL (`questions_bank`)
+ * API/QUIZ.PHP — EDUQUEST v3.2.0 — Chargement & correction serveur des questions SQL (`questions_bank`)
  *
  * Empêche toute lecture des bonnes réponses dans le code source / DevTools :
  * les réponses de `questions_bank` ne quittent JAMAIS le serveur avant soumission.
@@ -84,7 +84,7 @@ switch ($action) {
             eq_fail('Question indisponible ou inactive.', 404);
         }
 
-        // Enregistre optionnellement dans questions_historique (table n8n si présente)
+        // Enregistre la réponse dans questions_historique (table canonique, exploitée par l'Espace Enseignant et Suivi & Stats)
         if ($user) {
             try {
                 eq_query(

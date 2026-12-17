@@ -1,5 +1,5 @@
 /* =============================================================================
-   SKILLS-SUMMARY.JS — EDUQUEST v2.1.2
+   SKILLS-SUMMARY.JS — EDUQUEST v3.2.0
    Moteur pur de synthèse de niveau, rangs et radar de compétences.
 
    RÔLE ARCHITECTURAL :

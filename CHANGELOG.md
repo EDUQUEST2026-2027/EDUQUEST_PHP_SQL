@@ -4,6 +4,36 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [3.2.0] — 2026-12-17
+
+### Espace Enseignant dédié (`prof.php`)
+- **Nouvelle interface professeur (`prof.php`, `css/prof.css`, 9 modules `js/prof/*.js`) :** vue d'ensemble avec KPIs et alertes « Élèves à aider », gestion complète des classes (création, édition, archivage, duplication, code d'invitation régénérable, lien direct `?join=CODE` et projection avec **QR Code SVG généré localement** par `js/prof/qr-svg.js`), tableau de bord de classe (matrice Élèves × Matières, questions les plus ratées, classement, actions groupées) et **Fiche Élève** (progression, difficultés, coups de pouce, carnet privé, mot de passe temporaire).
+- **API dédiées :**
+  - `api/teacher.php` : `overview`, `class_dashboard`, `student_detail`, `student_help`, `class_bulk_help`, `note_save` / `note_delete`, `create_student`, `student_update_level`, `student_reset_temp_password`, `export_class_csv`.
+  - `api/assignments.php` : missions & devoirs (classe ou élève, 4 types d'objectif) avec progression recalculée par le serveur et réclamation unique de la récompense (`my_assignments`, `claim_reward`).
+  - `api/teacher-messages.php` : annonces épinglables, conseils et encouragements, accusés de lecture (`inbox`, `mark_read`).
+  - `api/classes.php` : nouvelles actions `teachers`, `archive`, `add_member`, `add_members_batch`, `duplicate`, `transfer_member` et champs `matierePrincipale`, `description`, `anneeScolaire`, `profId`.
+- **Côté élève (`js/features/teacher-hub.js` dans `dashboard.php`) :** bloc « Missions de mes profs » et « Messages & Annonces », adhésion à une classe par code, lien ou QR Code.
+- **Questions & Signalements intégrés** à l'Espace Enseignant (`js/prof/questions-view.js`) ; le serveur refuse une question dont la matière ne correspond pas au niveau / à la filière (`api/questions.php`, `api/assignments.php`).
+- **Admin :** la rubrique « Classes & Groupes » devient « Classes & Profs » (`js/admin/classes-panel.js`) avec réaffectation des enseignants et supervision globale des missions et annonces ; lien « 🎓 Interface Prof » dans la console. Le bouton du personnel sur `index.php` mène un enseignant vers `prof.php`.
+
+### Schéma SQL : 29 tables (+6)
+- Nouvelles tables `questions_historique`, `notes_enseignant`, `devoirs_missions`, `devoirs_suivi`, `messages_prof`, `messages_prof_lus` et colonnes `classes_groupes.matiere_principale`, `description`, `annee_scolaire`, `archivee` (création additive par `outils/migrate.php`, contrôle par `eq_db_health()` et `outils/diagnostic.php`).
+
+### Sécurité & cloisonnement
+- Capacités RBAC `teacher.panel` et `students.help` ; un enseignant n'agit que sur ses propres classes et leurs élèves (`eq_teacher_owns_student()`, `eq_assert_teacher_student_access()`), y compris dans `api/analytics.php` et `api/members.php` (liste filtrée sur ses élèves).
+- Limites de débit sur les bonus, créations de comptes, mots de passe temporaires, missions et messages ; toutes les actions sensibles sont tracées dans `logs_audit`.
+
+### Corrections
+- Erreur 500 sur `class_dashboard`, affichage des élèves et de leur progression, retrait d'un élève d'une classe, filtrage des niveaux et filières par matière dans le générateur, l'éditeur et les missions.
+
+### Documentation, versions & commentaires
+- Nouveau guide [`docs/ESPACE_ENSEIGNANT.md`](docs/ESPACE_ENSEIGNANT.md) ; README, `llms.txt` et tous les guides `docs/` mis à jour (29 tables, 16 routes API, 38 fichiers PHP, 24 suites de tests).
+- **Numéro de version unifié en 3.2.0** : `EQ_VERSION`, `package.json`, marqueur `schemaVersion` de `outils/migrate.php`, payload n8n par défaut, cache PWA `eduquest-cache-v3.2.0` et bandeaux d'en-tête de tous les fichiers (auparavant de v2.1.2 à v3.4.0). Règle de mise à jour ajoutée dans `docs/GUIDE_CONTRIBUTION.md`.
+- Commentaires corrigés : 19 filières (et non 18), 29 tables, actions réelles de `api/teacher.php` et `api/classes.php`, format du code d'invitation, navigation de `prof.php`.
+
+---
+
 ## [3.1.1] — 2026-12-10
 
 ### Audit complet PHP, SQL, Sécurité & Alignement Front/Docs

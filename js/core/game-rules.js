@@ -1,5 +1,5 @@
 /* =============================================================================
-   GAME-RULES.JS — EDUQUEST v2.1.2
+   GAME-RULES.JS — EDUQUEST v3.2.0
    Règles de jeu PURES (aucun DOM, aucun stockage) partagées par la carte
    (map.php) et le tableau de bord (dashboard.php).
 

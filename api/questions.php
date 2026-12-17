@@ -1,6 +1,6 @@
 <?php
 /**
- * API/QUESTIONS.PHP — EDUQUEST v3.0.0 — Administration SQL de `questions_bank` & génération n8n
+ * API/QUESTIONS.PHP — EDUQUEST v3.2.0 — Administration SQL de `questions_bank` & génération n8n
  *
  * Accès réservé exclusivement aux administrateurs authentifiés (session + PIN validé + CSRF).
  *

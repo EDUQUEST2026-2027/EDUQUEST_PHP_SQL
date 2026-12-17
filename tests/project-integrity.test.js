@@ -1,10 +1,10 @@
 /* =============================================================================
-   TESTS/PROJECT-INTEGRITY.TEST.JS — EDUQUEST v3.1.0
+   TESTS/PROJECT-INTEGRITY.TEST.JS — EDUQUEST v3.2.0
    Suite maîtresse d'intégrité globale : source de vérité fiable sur l'état
    réel du projet (SQL, PHP, JS, panneau admin, sécurité, PWA et assets).
 
    CONTRÔLES AUTOMATISÉS :
-   1. Parité 1-à-1 des 23 tables canoniques entre sql/schema.sql, includes/db.php
+   1. Parité 1-à-1 des 29 tables canoniques entre sql/schema.sql, includes/db.php
       (`eq_db_health`) et outils/diagnostic.php ; absence de tables/vues mortes
       (`sessions_persistantes`, `lecons_manuelles`, vues inutilisées) et du
       doublon `creation_tables.txt`.

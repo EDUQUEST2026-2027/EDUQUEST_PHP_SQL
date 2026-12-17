@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   BOOTSTRAP.PHP — EDUQUEST v3.0.0 — Point d'entrée serveur commun (pages & API)
+   BOOTSTRAP.PHP — EDUQUEST v3.2.0 — Point d'entrée serveur commun (pages & API)
    -----------------------------------------------------------------------------
    Chargé en tête de chaque page PHP et de chaque route api/*.php :
      1. Charge la couche SQL-first : db.php, security-log.php, accounts.php,
@@ -31,7 +31,7 @@ require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
 
-const EQ_VERSION = '3.0.0';
+const EQ_VERSION = '3.2.0';
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
 const EQ_MAX_API_BYTES_ADMIN = 4194304;    // 4 Mo max par requête API admin (configuration globale)
 const EQ_SESSION_LIFETIME = 2592000;       // 30 jours glissants pour la session jeu (joueurs, enseignants, admins)
@@ -680,8 +680,11 @@ function eq_is_staff(?array $user = null): bool
 /**
  * Contrôle de capacité RBAC côté serveur.
  * - `admin` : accès complet à toutes les capacités.
- * - `enseignant` : accès aux capacités pédagogiques (matières, questions, signalements,
- *   statistiques, classes/groupes, aperçu élève, consultation élèves).
+ * - `enseignant` : accès aux capacités pédagogiques listées dans `$teacherCaps`
+ *   (`teacher.panel` pour prof.php, matières, questions, signalements, statistiques,
+ *   classes/groupes, consultation et aide des élèves). Le cloisonnement « uniquement
+ *   ses propres classes » est appliqué ensuite par chaque route (voir
+ *   `eq_teacher_owns_student()` et `eq_assert_teacher_student_access()`).
  *
  * @param string     $capability Nom de la capacité
  * @param array|null $user       Utilisateur courant (optionnel)
