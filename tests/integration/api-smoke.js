@@ -1780,6 +1780,20 @@ test('Admin : attribution des classes, transfert des classes d\'un enseignant, d
     const after3 = (await admin.call('classes', { action: 'admin_students', q: e2 })).json.items[0];
     assert.deepEqual(after3.classes.map(c => [c.id, c.parProf]), [[clsA.id, true]]);
 
+    // Revue back : l'alignement du niveau ne touche jamais un compte non élève glissé dans la liste
+    const before = lot67Helper('param', 'ci-prof1@example.test', 'niveau_actuel').value;
+    const mix = await admin.call('classes', { action: 'admin_students_apply', op: 'move', joueurIds: [id2, p1], toClasseId: clsB.id, fromClasseId: clsA.id, alignLevel: true });
+    assert.equal(mix.status, 200, mix.text);
+    assert.equal(mix.json.processed, 1, 'seul l\'élève est déplacé');
+    assert.equal(lot67Helper('param', 'ci-prof1@example.test', 'niveau_actuel').value, before, 'paramètres de l\'enseignant inchangés');
+    assert.equal(lot67Helper('param', e2, 'niveau_actuel').value, '4eme', 'élève aligné');
+    // Déplacement vers la classe de départ : refusé ; classe d'arrivée archivée : refusée
+    assert.equal((await admin.call('classes', { action: 'admin_students_apply', op: 'move', joueurIds: [id2], toClasseId: clsB.id, fromClasseId: clsB.id })).status, 400);
+    const clsC = (await admin.call('classes', { action: 'create', nom: `CI attrib C ${uniq}`, profId: p1 })).json;
+    assert.equal((await admin.call('classes', { action: 'archive', id: clsC.id, archivee: true })).status, 200);
+    assert.equal((await admin.call('classes', { action: 'admin_students_apply', op: 'add', joueurIds: [id2], toClasseId: clsC.id })).status, 400);
+    assert.equal((await admin.call('classes', { action: 'delete', id: clsC.id })).status, 200);
+
     // Retrait de toutes les classes ; un compte non élève est ignoré
     const rm = await admin.call('classes', { action: 'admin_students_apply', op: 'remove', joueurIds: [id1, id2, p1], fromClasseId: 0 });
     assert.equal(rm.json.processed, 2);
