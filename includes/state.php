@@ -51,6 +51,8 @@ const EQ_MAX_COINS_TOTAL = 5000000;
 const EQ_MAX_XP_DELTA_PER_SYNC = 2500;
 const EQ_MAX_COINS_DELTA_PER_SYNC = 1500;
 const EQ_MAX_LEVEL_JUMP_PER_SYNC = 5;
+/** V-17 : plafond de lignes de progression par compte (matière contrôlée par le format, pas par le catalogue). */
+const EQ_MAX_PROGRESS_ROWS = 2000;
 const EQ_MAX_BOOSTER_STACK = 99;
 const EQ_MAX_BOOSTER_GAIN_PER_SYNC = 10;
 const EQ_MAX_STREAK_JUMP_PER_SYNC = 5;
@@ -686,6 +688,34 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
             $coins = $oldCoins;
             $opts->dash_coins = (string)$oldCoins;
         }
+        // V-17 : plafond JOURNALIER (par compte) de XP et de pièces gagnés via la synchronisation, en plus du
+        // plafond par synchronisation. Réglages admin maxXpPerDay / maxCoinsPerDay (valeurs généreuses : un vrai
+        // joueur ne les atteint pas). L'excédent est ramené au reste disponible du jour, jamais refusé en bloc.
+        if (!$isGuestMigration) {
+            $dayKey = date('Ymd');
+            $capXp = eq_privacy_int('maxXpPerDay', 20000, 1000, 1000000);
+            $capCoins = eq_privacy_int('maxCoinsPerDay', 10000, 500, 1000000);
+            if ($xp > $oldXp) {
+                $roomXp = max(0, $capXp - eq_counter_get('eq_day_xp:' . $uid . ':' . $dayKey));
+                if ($xp - $oldXp > $roomXp) {
+                    $xp = $oldXp + $roomXp;
+                    $opts->dash_xp = (string)$xp;
+                }
+                if ($xp > $oldXp) {
+                    eq_counter_add('eq_day_xp:' . $uid . ':' . $dayKey, $xp - $oldXp, 172800);
+                }
+            }
+            if ($coins > $oldCoins) {
+                $roomCoins = max(0, $capCoins - eq_counter_get('eq_day_coins:' . $uid . ':' . $dayKey));
+                if ($coins - $oldCoins > $roomCoins) {
+                    $coins = $oldCoins + $roomCoins;
+                    $opts->dash_coins = (string)$coins;
+                }
+                if ($coins > $oldCoins) {
+                    eq_counter_add('eq_day_coins:' . $uid . ':' . $dayKey, $coins - $oldCoins, 172800);
+                }
+            }
+        }
     }
 
     // Vérification des articles de boutique possédés (empêche le déblocage gratuit massif)
@@ -828,6 +858,34 @@ function eq_save_options(int $uid, ?string $value, bool $isAdmin = false, bool $
 }
 
 /**
+ * La matière et la classe d'une ligne de progression sont-elles plausibles ? Le client construit la clé avec
+ * l'identifiant OU le libellé en minuscules de la matière (`js/db.js` `_progressKey`, ex. « mathématiques »,
+ * « histoire-géographie », « arts & musique », « sns (sciences numériques) »). On ne refuse donc JAMAIS sur
+ * la comparaison au catalogue : contrôle de FORMAT (lettres Unicode, chiffres, espaces, tirets, apostrophes,
+ * quelques signes) et plafond du nombre de lignes par compte (EQ_MAX_PROGRESS_ROWS, voir eq_save_progress).
+ * La classe, elle, doit exister dans le catalogue SQL quand il est chargé (identifiants courts, stables).
+ */
+function eq_progress_target_known(string $matiere, string $niveau): bool
+{
+    static $levels = null;
+    if (mb_strlen($matiere, 'UTF-8') > 60 || preg_match('/^[\p{L}\p{M}\p{N} _\'’&.,()\/+:-]{1,60}$/u', $matiere) !== 1) {
+        return false;
+    }
+    if ($levels === null) {
+        $levels = [];
+        if (function_exists('eq_catalog_get_levels')) {
+            foreach (eq_catalog_get_levels(true) as $r) {
+                $levels[(string)$r['id']] = true;
+            }
+        }
+    }
+    if (!$levels) {
+        return preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveau) === 1;
+    }
+    return isset($levels[$niveau]);
+}
+
+/**
  * Enregistre la progression d'une matière pour une classe (`eduquest_prog_<scope>_<matiere>_<niveau>`).
  * Impose côté serveur : saut maximal par sync (EQ_MAX_LEVEL_JUMP_PER_SYNC), continuité des niveaux
  * (niveau N-1 réussi avant N) et monotonie des étoiles (un élève ne peut pas réduire ses étoiles).
@@ -852,6 +910,10 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
         }
         eq_query('DELETE FROM progression WHERE joueur_id = ? AND matiere = ? AND niveau = ?', [$uid, $matiere, $niveau]);
         return true;
+    }
+    // V-17 : matière et classe doivent exister dans le catalogue (aucune ligne de progression inventée)
+    if (!$isAdmin && !eq_progress_target_known($matiere, $niveau)) {
+        return false;
     }
     if (strlen($value) > 65536) {
         return false;
@@ -904,6 +966,12 @@ function eq_save_progress(int $uid, string $matiere, string $niveau, ?string $va
             }
             $wanted[$n] = ['stars' => $stars, 'unlocked' => 1];
         }
+    }
+
+    // Plafond de lignes de progression par compte (le contrôle de matière est un contrôle de format)
+    if (!$isAdmin && !$existing && $wanted
+        && (int)eq_query('SELECT COUNT(*) FROM progression WHERE joueur_id = ?', [$uid])->fetchColumn() >= EQ_MAX_PROGRESS_ROWS) {
+        return false;
     }
 
     $now = eq_now();

@@ -505,6 +505,12 @@ switch ($action) {
 
     case 'export_csv': {
         $filters = is_array($in['filters'] ?? null) ? $in['filters'] : $in;
+        // V-16 : un enseignant n'exporte que SES questions (corrigés inclus) ; l'admin exporte toute la banque
+        if (!$isFullAdmin) {
+            $filters['cree_par'] = eq_normalize_email($adminEmail);
+        } else {
+            unset($filters['cree_par']);
+        }
         $allItems = [];
         for ($off = 0; $off < 1000; $off += 200) {
             $batch = eq_bank_list_admin($filters, 200, $off);
@@ -593,6 +599,11 @@ switch ($action) {
 
     case 'export_json': {
         $filters = is_array($in['filters'] ?? null) ? $in['filters'] : $in;
+        if (!$isFullAdmin) {
+            $filters['cree_par'] = eq_normalize_email($adminEmail); // V-16 : ses propres questions seulement
+        } else {
+            unset($filters['cree_par']);
+        }
         $allItems = [];
         for ($off = 0; $off < 1000; $off += 200) {
             $batch = eq_bank_list_admin($filters, 200, $off);

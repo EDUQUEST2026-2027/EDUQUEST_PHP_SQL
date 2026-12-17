@@ -5,6 +5,9 @@
      direct de la matière cible et réclamation de la récompense (+XP / +pièces).
    - « Messages & Annonces » : annonces de classe épinglées, conseils et
      encouragements individuels avec accusé de lecture en un clic.
+   - « Invitations » (audit V-04) : un enseignant qui ajoute l'élève par e-mail
+     envoie une invitation ; l'élève l'accepte ou la refuse ici. Avant
+     l'acceptation, l'enseignant n'a accès à aucune donnée de l'élève.
    - Masqué automatiquement si l'élève n'a ni mission active ni message reçu.
    ============================================================================= */
 (function (root) {
@@ -18,6 +21,8 @@
         assignments: [],
         messages: [],
         classes: [],
+        invitations: [],
+        invitationBusyId: 0,
         unreadCount: 0,
         claimingId: 0,
         callbacks: {
@@ -101,6 +106,7 @@
             }
             if (clsRes && clsRes.ok) {
                 state.classes = Array.isArray(clsRes.classes) ? clsRes.classes : [];
+                state.invitations = Array.isArray(clsRes.invitations) ? clsRes.invitations : [];
             }
             // Bascule automatiquement sur l'onglet actif pertinent
             if (state.assignments.length === 0 && state.messages.length > 0) {
@@ -218,6 +224,69 @@
         }
     }
 
+    async function answerInvitation(invitationId, accept) {
+        const id = Number(invitationId) || 0;
+        if (!id || !canUseSqlApi() || state.invitationBusyId === id) return;
+        const inv = state.invitations.find(function (i) { return Number(i.id) === id; }) || {};
+        const label = inv.nom ? (' « ' + inv.nom + ' »') : '';
+        if (!accept && !confirm('Refuser l\'invitation à rejoindre la classe' + label + ' ? L\'enseignant ne pourra pas suivre ta progression.')) {
+            return;
+        }
+        state.invitationBusyId = id;
+        try {
+            const res = await root.EduSync.postApi('classes.php', {
+                action: accept ? 'accept_invitation' : 'decline_invitation',
+                invitationId: id,
+            });
+            state.invitations = state.invitations.filter(function (i) { return Number(i.id) !== id; });
+            if (accept) {
+                notify('Bienvenue dans la classe' + label + ' !');
+                root.dispatchEvent(new CustomEvent('eduquest:class-joined', { detail: (res && res.classe) || null }));
+                if (res && res.aligned && root.document && root.document.getElementById('dashboardPage')) {
+                    // Niveau / filière alignés sur la classe : recharge pour afficher le nouveau parcours
+                    setTimeout(function () { root.location.reload(); }, 700);
+                }
+            } else {
+                notify('Invitation refusée' + label + '.');
+                emitUpdate({ walletChanged: false });
+            }
+        } catch (err) {
+            notify((err && err.message) || 'Action impossible sur cette invitation.', 'error');
+        } finally {
+            state.invitationBusyId = 0;
+        }
+    }
+
+    function acceptInvitation(invitationId) {
+        return answerInvitation(invitationId, true);
+    }
+
+    function declineInvitation(invitationId) {
+        return answerInvitation(invitationId, false);
+    }
+
+    function renderInvitations() {
+        if (!state.invitations.length) return '';
+        return '<div class="thub-list" aria-label="Invitations de classe en attente">' + state.invitations.map(function (inv) {
+            const iid = Number(inv.id);
+            return '<article class="thub-card is-ready">'
+                + '<div class="thub-card-main">'
+                + '<div class="thub-meta-row">'
+                + '<span class="thub-tag is-indiv">✉️ Invitation en attente</span>'
+                + (inv.prof_nom ? '<span class="thub-tag">👩‍🏫 ' + esc(inv.prof_nom) + '</span>' : '')
+                + (inv.cree_le ? '<span class="thub-date">Reçue le ' + esc(fmtShortDate(inv.cree_le)) + '</span>' : '')
+                + '</div>'
+                + '<h3 class="thub-card-title">' + esc(inv.nom || 'Classe') + '</h3>'
+                + '<div class="thub-card-sub">Un enseignant t\'invite à rejoindre sa classe. Si tu acceptes, il pourra suivre ta progression, t\'envoyer des missions et des messages. Si tu refuses, il n\'aura accès à rien.</div>'
+                + '</div>'
+                + '<div class="thub-card-side" style="display:flex; gap:6px; flex-wrap:wrap;">'
+                + '<button type="button" class="quest-claim-btn" onclick="window.TeacherHub.acceptInvitation(' + iid + ')">✓ Accepter</button>'
+                + '<button type="button" class="thub-read-btn" onclick="window.TeacherHub.declineInvitation(' + iid + ')">✕ Refuser</button>'
+                + '</div>'
+                + '</article>';
+        }).join('') + '</div>';
+    }
+
     function setTab(tab) {
         state.activeTab = (tab === 'messages' || tab === 'classes') ? tab : 'missions';
         state.collapsed = false;
@@ -328,7 +397,8 @@
         const asgnCount = state.assignments.length;
         const msgCount = state.messages.length;
         const clsCount = state.classes.length;
-        if (asgnCount === 0 && msgCount === 0 && clsCount === 0) return '';
+        const invCount = state.invitations.length;
+        if (asgnCount === 0 && msgCount === 0 && clsCount === 0 && invCount === 0) return '';
 
         const claimableCount = state.assignments.filter(function (a) { return a.canClaim; }).length;
         const todoCount = state.assignments.filter(function (a) { return a.statut !== 'termine'; }).length;
@@ -342,6 +412,7 @@
             + (claimableCount > 0 ? '<span class="quest-ready-pill">' + claimableCount + ' récompense' + (claimableCount > 1 ? 's' : '') + '</span>' : '')
             + (todoCount > 0 ? '<span class="thub-pill is-todo">🎯 ' + todoCount + ' à faire</span>' : '')
             + (unread > 0 ? '<span class="thub-pill is-unread">💬 ' + unread + ' nouveau' + (unread > 1 ? 'x' : '') + '</span>' : '')
+            + (invCount > 0 ? '<span class="thub-pill is-todo">✉️ ' + invCount + ' invitation' + (invCount > 1 ? 's' : '') + '</span>' : '')
             + '</div>'
             + '<div class="quest-timer">Missions et conseils envoyés par tes enseignants</div>'
             + '</div>'
@@ -359,6 +430,8 @@
             + (state.collapsed ? '▸' : '▾')
             + '</button>'
             + '</div></div>'
+            // Les invitations restent visibles même panneau replié : l'élève doit pouvoir y répondre
+            + renderInvitations()
             + (state.collapsed ? '' : (state.activeTab === 'messages' ? renderMessagesList() : (state.activeTab === 'classes' ? renderClassesList() : renderMissionsList())))
             + '</section>';
     }
@@ -385,6 +458,8 @@
         claim: claim,
         markRead: markRead,
         leaveClass: leaveClass,
+        acceptInvitation: acceptInvitation,
+        declineInvitation: declineInvitation,
         launchSubject: launchSubject,
         toggleCollapse: toggleCollapse,
         setTab: setTab,

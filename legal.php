@@ -5,6 +5,11 @@
    PHP/MySQL et repli local), gestion des cookies CNIL et crédits dynamiques.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+// Durées de conservation réellement appliquées (réglables dans Admin → Réglages du site)
+$eqLegalLogDays = eq_log_retention_days();
+$eqLegalInactiveMonths = eq_inactive_purge_months();
+$eqLegalMsgDays = eq_teacher_message_retention_days();
+$eqLegalIpTrunc = eq_log_ip_truncation_enabled();
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -82,6 +87,8 @@ require __DIR__ . '/includes/bootstrap.php';
         .legal-credits a { color: var(--cyan); }
         .legal-credits em { color: var(--muted); font-style: italic; }
         .adm-hint { color: var(--muted); font-size: 13px; line-height: 1.6; }
+        /* Marqueur d'information juridique que l'éditeur doit renseigner avant la mise en ligne */
+        .legal-todo { background: rgba(255, 193, 7, 0.14); border: 1px dashed #ffc107; border-radius: 6px; padding: 1px 6px; color: #ffe08a; font-weight: 600; }
     </style>
     <link rel="manifest" href="manifest.webmanifest">
 </head>
@@ -176,6 +183,25 @@ require __DIR__ . '/includes/bootstrap.php';
                     <td>Confort d'utilisation et accessibilité</td>
                     <td>Table <code>parametres</code> et clé <code>eduquest_opts_*</code></td>
                     <td>Jusqu'à modification ou suppression du compte</td></tr>
+                <tr><td>Journaux de sécurité : date et heure, adresse IP<?= $eqLegalIpTrunc ? ' <i>(tronquée : IPv4 /24, IPv6 /48)</i>' : '' ?>, navigateur (user-agent), e-mail saisi lors d'une tentative de connexion ou d'inscription, résultat</td>
+                    <td>Sécurité du service : détection des attaques par force brute, blocage des abus, investigation d'incidents</td>
+                    <td>Tables MySQL <code>logs_connexion</code> et <code>logs_audit</code> (actions d'administration) ; fichier de secours <code>storage/logs</code> uniquement si la base est injoignable</td>
+                    <td><b><?= (int)$eqLegalLogDays ?> jours</b>, puis suppression automatique (durée réglée par l'administrateur, de 30 à 730 jours) ; supprimés avec le compte lorsqu'ils sont rattachés à celui-ci</td></tr>
+                <tr><td>Compteurs de limitation de débit (clé chiffrée irréversiblement à partir de l'e-mail ou de l'IP, nombre d'essais)</td>
+                    <td>Limiter les essais de connexion et d'inscription</td>
+                    <td>Table MySQL <code>kv_counters</code></td>
+                    <td>De quelques minutes à 30 jours (expiration automatique)</td></tr>
+                <tr><td>Messages et annonces d'un enseignant, devoirs, historique des réponses aux questions, signalements de questions envoyés par l'élève</td>
+                    <td>Suivi pédagogique de la classe, échanges enseignant-élève, amélioration des questions</td>
+                    <td>Tables <code>messages_prof</code>, <code>devoirs_missions</code>, <code>devoirs_suivi</code>, <code>questions_historique</code>, <code>signalements_questions</code></td>
+                    <td>Jusqu'à suppression du compte.
+                    <?= $eqLegalMsgDays > 0 ? 'Les messages des enseignants sont supprimés après <b>' . (int)$eqLegalMsgDays . ' jours</b>.' : 'Les messages des enseignants ne sont pas supprimés automatiquement tant que le compte existe (durée réglable par l\'administrateur).' ?></td></tr>
+                <tr><td>Compte élève inactif</td>
+                    <td>Limitation de la conservation</td>
+                    <td>Table <code>joueurs</code> et tables liées</td>
+                    <td><?= $eqLegalInactiveMonths > 0
+                        ? 'Suppression automatique des comptes <b>élèves</b> sans activité depuis <b>' . (int)$eqLegalInactiveMonths . ' mois</b> (jamais les comptes enseignants ni administrateurs).'
+                        : 'Aucune suppression automatique n\'est activée à ce jour : le compte est conservé jusqu\'à sa suppression (par l\'élève ou l\'administrateur). L\'administrateur peut activer une durée d\'inactivité.' ?></td></tr>
                 <tr><td>Configuration d'administration (niveaux, matières, crédits, médias)</td>
                     <td>Personnalisation pédagogique par l'administrateur</td>
                     <td>Tables <code>configuration_globale</code>, <code>medias</code> et clé <code>eduquest_admin_data</code> (secrets IA jamais renvoyés au navigateur)</td>
@@ -194,18 +220,45 @@ require __DIR__ . '/includes/bootstrap.php';
             local hors-ligne, les comptes utilisent <b>PBKDF2-SHA256 salé</b> (100 000 itérations).</p>
 
             <div class="legal-note">
-                <b>Mode établissement / mise en ligne publique :</b> les données de comptes et de
-                progression des utilisateurs connectés sont hébergées dans la base MySQL configurée
-                par l'éditeur. Avant toute ouverture au public ou en établissement scolaire, complétez
-                les mentions d'hébergement, la base légale et le contact du délégué à la protection
-                des données (DPO) dans la section « Mentions légales ».
+                <b>Responsable de traitement, base légale et délégué à la protection des données.</b><br>
+                <b>Cadre du projet</b> : EDUQUEST est un projet pédagogique réalisé par des élèves du
+                lycée Saint-Félix-La Salle dans le cadre de leur scolarité. Il n'a aucun but commercial.<br>
+                <b>Responsable de traitement</b> : EDUQUEST (équipe du projet pédagogique, lycée Saint-Félix-La Salle), joignable à <a href="mailto:contact@eduquest.alwaysdata.net">contact@eduquest.alwaysdata.net</a>.
+                Il décide des finalités du site et répond des données qu'il traite.<br>
+                <b>Délégué à la protection des données (DPO)</b> : si l'établissement a désigné un DPO, c'est lui qui
+                peut être contacté pour toute question sur vos données :
+                <span class="legal-todo">[À COMPLÉTER : nom et contact du DPO de l'établissement, ou « aucun DPO désigné »]</span>.<br>
+                <b>Bases légales (article 6 du RGPD)</b> :
+                <br>– le <b>consentement</b> (article 6.1.a) pour la création d'un compte et l'utilisation du jeu :
+                l'inscription est facultative et le compte peut être supprimé à tout moment depuis l'application ;
+                <br>– l'<b>intérêt légitime</b> (article 6.1.f) pour les journaux de sécurité et la limitation des essais
+                de connexion, qui protègent les comptes contre les attaques.<br>
+                <b>Utilisateurs de moins de 15 ans</b> : en France, un mineur de moins de 15 ans ne peut consentir
+                seul au traitement de ses données pour un service en ligne (article 45 de la loi Informatique et
+                Libertés, article 8 du RGPD). L'élève de moins de 15 ans doit donc créer son compte <b>avec l'accord
+                d'un parent ou d'un autre titulaire de l'autorité parentale</b>. Un parent peut à tout moment demander
+                l'accès aux données de son enfant ou leur suppression, en écrivant au contact indiqué dans « Vos droits ».<br>
+                <b>Hébergeur et lieu d'hébergement des données</b> : AlwaysData SAS, en France (voir « Mentions légales » ci-dessus).
+                Les données ne sont pas transférées hors de l'Union européenne par le site lui-même.
             </div>
 
-            <h3>Absence de partage</h3>
-            <p>Aucun service tiers n'est sollicité : pas de réseau publicitaire, pas de réseau social,
-            pas d'outil de statistiques. La seule requête externe éventuelle est le chargement des
-            polices de caractères (Google Fonts) par les feuilles de style ; aucune donnée de jeu ne
-            lui est transmise.</p>
+            <h3>Destinataires et sous-traitants</h3>
+            <ul>
+                <li><b>Enseignants</b> : uniquement pour les élèves de leurs propres classes, après adhésion de l'élève à la classe (code ou invitation acceptée) : pseudo, progression, statistiques et messages. Ils ne reçoivent pas l'e-mail des élèves dans les statistiques et exports.</li>
+                <li><b>Administrateurs du site</b> : gestion des comptes, modération et journaux de sécurité.</li>
+                <li><b>Hébergeur</b> (AlwaysData SAS) : hébergement de la base de données et des fichiers.</li>
+                <li><b>Services d'intelligence artificielle et n8n</b> (si l'administrateur les a activés) : pour générer et corriger des questions, le serveur transmet à un workflow n8n et/ou à un fournisseur d'IA (par exemple Google Gemini ou OpenAI, selon la configuration) le contexte pédagogique de la question (matière, niveau, chapitre, difficulté, énoncés à éviter) et, pour la correction d'une question générée, la réponse saisie. Le serveur n'y envoie ni e-mail, ni pseudo, ni identifiant de compte. Si l'administrateur a configuré un appel direct depuis le navigateur (mode de secours), l'adresse IP de l'utilisateur est visible du fournisseur. Ces envois ne contiennent aucune donnée permettant d'identifier un élève. Prestataires effectivement utilisés, pays de traitement et durée de conservation chez eux : <span class="legal-todo">[À COMPLÉTER : nom du fournisseur d'IA activé (par exemple Google Gemini), lieu d'hébergement du serveur n8n]</span>.</li>
+                <li><b>Aucun</b> réseau publicitaire, réseau social ni outil de mesure d'audience. Les polices de caractères sont hébergées par le site lui-même : aucune requête vers Google Fonts.</li>
+            </ul>
+
+            <h3>Sécurité</h3>
+            <p>Mots de passe hachés, protection contre les essais répétés, séparation des rôles, journalisation des
+            connexions et des actions d'administration (voir tableau ci-dessus pour les durées). Les adresses IP des
+            nouvelles lignes de journal sont tronquées. Un incident de sécurité affectant des données personnelles
+            sera traité conformément aux articles 33 et 34 du RGPD : le responsable de traitement le documente,
+            le notifie à la CNIL dans les 72 heures lorsqu'il présente un risque pour les personnes, et prévient
+            directement les utilisateurs concernés si ce risque est élevé. Pour signaler une faille ou un comportement
+            suspect, écrivez au contact indiqué dans « Vos droits ».</p>
         </section>
 
         <!-- ================================================================
@@ -246,18 +299,27 @@ require __DIR__ . '/includes/bootstrap.php';
             et d'opposition sur vos données personnelles. Dans EDUQUEST, vous les exercez
             directement depuis l'application :</p>
             <ul>
-                <li><b>Accès &amp; rectification</b> : connectez-vous et ouvrez la page « Options »,
-                ou demandez à l'administrateur (panneau → onglet « Membres »).</li>
-                <li><b>Effacement</b> : l'administrateur peut supprimer un compte depuis le panneau
-                (onglet « Membres »). Pour effacer <i>toutes</i> les données de cet appareil, effacez
-                les données de site du navigateur ou utilisez la réinitialisation dans le panneau
-                (onglet « Réglages »).</li>
-                <li><b>Portabilité</b> : la configuration d'administration est exportable en JSON
-                (panneau → onglet « Réglages »).</li>
+                <li><b>Accès &amp; portabilité</b> : connecté, ouvrez la fenêtre « Compte » (page d'accueil) puis
+                <b>« Exporter mes données »</b> : vous téléchargez un fichier JSON avec toutes les données de votre compte
+                (profil sans mot de passe, progression, historique, classes, messages reçus, signalements, journaux de
+                connexion vous concernant). Les notes pédagogiques privées d'un enseignant ne sont pas incluses : demandez-les
+                au responsable de traitement.</li>
+                <li><b>Rectification</b> : votre pseudo et votre mot de passe se modifient depuis le jeu ; pour l'e-mail ou une
+                autre donnée, contactez l'administrateur.</li>
+                <li><b>Effacement</b> : fenêtre « Compte » puis <b>« Supprimer mon compte »</b> (mot de passe demandé). Le compte,
+                la progression, l'historique, les signalements et les journaux rattachés sont supprimés définitivement ; votre
+                e-mail est retiré du journal d'audit. L'administrateur peut aussi supprimer un compte. Pour effacer les données
+                de cet appareil, la déconnexion les supprime ; sinon effacez les données de site du navigateur. Le dernier
+                compte administrateur ne peut pas être supprimé.</li>
+                <li><b>Limitation et opposition</b> : contactez le responsable de traitement.</li>
                 <li><b>Réclamation</b> : vous pouvez saisir la CNIL (cnil.fr) si vous estimez que vos
                 droits ne sont pas respectés.</li>
             </ul>
             <p id="legalDroitContact" class="adm-hint"></p>
+            <p class="adm-hint">Contact pour l'exercice des droits (responsable de traitement ou DPO) :
+            <a href="mailto:contact@eduquest.alwaysdata.net">contact@eduquest.alwaysdata.net</a>.
+            Une réponse vous est apportée dans un délai d'un mois au plus (article 12 du RGPD). Un parent peut
+            exercer ces droits pour son enfant mineur.</p>
         </section>
 
         <!-- ================================================================
@@ -282,87 +344,6 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script>
-        if (window.AudioManager && typeof window.AudioManager.init === 'function') {
-            window.AudioManager.init();
-        }
-        /**
-         * Alimente la page avec les crédits personnalisés (AdminStore) et
-         * branche le bouton « Gérer mes cookies » sur le bandeau (cookies.js).
-         */
-        (function initLegalPage() {
-            'use strict';
-
-            /** Échappe les entités HTML pour toute insertion dynamique via innerHTML. */
-            function esc(s) {
-                return String(s == null ? '' : s)
-                    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-            }
-            /** Vérifie qu'une URL saisie dans les crédits n'emploie pas un schéma dangereux. */
-            function isSafeUrl(raw) {
-                const s = String(raw || '').trim();
-                if (!s || /^(javascript|vbscript|data):/i.test(s) || s.startsWith('//')) return false;
-                return /^https?:\/\//i.test(s) || !s.includes(':');
-            }
-            /** Met à jour le texte brut (`textContent`) d'un élément ciblé par son identifiant. */
-            function text(id, val) {
-                const el = document.getElementById(id);
-                if (el) el.textContent = val || el.textContent;
-            }
-            const ghSvg = (window.EduIcons && typeof window.EduIcons.svg === 'function')
-                ? window.EduIcons.svg('github', { size: 14, tone: 'cyan' })
-                : '';
-
-            // Crédits effectifs (avec repli si admin-store.js est indisponible)
-            let c = null;
-            try { c = window.AdminStore ? AdminStore.getCredits() : null; } catch { /* stockage bloqué */ }
-            if (c) {
-                text('legalEditeur', c.creatorName);
-                text('legalDirecteur', c.creatorName);
-                text('legalContact', c.contactEmail
-                    ? c.contactEmail + (c.website ? ' — ' + c.website : '')
-                    : '');
-                text('legalSite', c.website || '—');
-                text('legalDroitContact', c.contactEmail
-                    ? 'Contact pour vos données personnelles : ' + c.contactEmail + '.'
-                    : '');
-
-                const parts = [];
-                if (c.studioName) parts.push('<b>' + esc(c.studioName) + '</b>');
-                if (c.creatorName) parts.push('Créé par ' + esc(c.creatorName));
-                if (c.website && isSafeUrl(c.website)) {
-                    const url = /^https?:\/\//i.test(c.website) ? c.website : 'https://' + c.website;
-                    parts.push('<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.website) + '</a>');
-                }
-                if (c.githubUrl && isSafeUrl(c.githubUrl)) {
-                    const ghUrl = /^https?:\/\//i.test(c.githubUrl) ? c.githubUrl : 'https://' + c.githubUrl;
-                    const ghEl = document.getElementById('legalGithub');
-                    if (ghEl) ghEl.innerHTML = '<a href="' + esc(ghUrl) + '" target="_blank" rel="noopener noreferrer">' + ghSvg + ' ' + esc(c.githubUrl.replace(/^https?:\/\//i, '')) + '</a>';
-                    parts.push('<a href="' + esc(ghUrl) + '" target="_blank" rel="noopener noreferrer">' + ghSvg + ' GitHub</a>');
-                }
-                if (c.contactEmail) parts.push('<a href="mailto:' + esc(c.contactEmail) + '">' + esc(c.contactEmail) + '</a>');
-                let html = parts.join(' · ');
-                if (c.tagline) html += (html ? ' — ' : '') + '<em>' + esc(c.tagline) + '</em>';
-                if (html) {
-                    const el = document.getElementById('legalCredits');
-                    if (el) el.innerHTML = html;
-                }
-            }
-
-            // Date de mise à jour de la page
-            const upd = document.getElementById('legalUpdated');
-            if (upd) {
-                const now = new Date();
-                upd.textContent = 'Dernière mise à jour : ' + now.toLocaleDateString('fr-FR', { year: 'numeric', month: 'long' })
-                    + ' — les personnalisations affichées proviennent du panneau d\'administration.';
-            }
-        })();
-
-        /** Rouvre le bandeau de consentement (cookies.js écoute cet événement). */
-        function manageCookies() {
-            window.dispatchEvent(new Event('eduquest:cookie-reopen'));
-        }
-    </script>
+    <script src="js/pages/legal-page.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
 </body>
 </html>

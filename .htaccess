@@ -26,6 +26,15 @@ FileETag MTime Size
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # HTTP -> HTTPS (V-26) : UNIQUEMENT quand le proxy de l'hébergeur indique explicitement « http » (jamais de
+    # boucle possible) ; hors localhost. La redirection de toutes les pages PHP, y compris sans en-tête de proxy,
+    # est assurée par eq_enforce_https() (includes/bootstrap.php). Le préfixe de cookie __Host- n'est PAS
+    # utilisé : il déconnecterait tous les utilisateurs au déploiement (voir docs/SECURITE.md).
+    RewriteCond %{HTTP:X-Forwarded-Proto} =http [NC]
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$ [NC]
+    RewriteCond %{HTTP_HOST} !\.(localhost|test)(:\d+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L,NE]
+
     # Bloquer tout fichier ou dossier caché (.git, .github, .vscode, .DS_Store, .env...)
     RewriteRule (^|/)\. - [F,L]
 

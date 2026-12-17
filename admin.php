@@ -64,6 +64,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="<?= eq_asset('js/admin/bank-health-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/chapters-recalc.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/questions-panel.js') ?>"></script>
+    <script src="<?= eq_asset('js/admin/csp-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/logs-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/analytics-panel.js') ?>"></script>
     <script src="<?= eq_asset('js/admin/students-classes-panel.js') ?>"></script>

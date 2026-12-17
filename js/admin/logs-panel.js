@@ -62,7 +62,7 @@
                         ${ips.map(row => `
                             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between; padding:6px 10px; background:rgba(0,0,0,0.22); border-radius:6px;">
                                 <span><code>${api.esc(row.ip)}</code> — <b>${api.esc(row.failures)}</b> échec(s), ${api.esc(row.emailsTargeted)} compte(s) ciblé(s), dernier essai : ${api.esc(api.fmtDate(row.lastAttempt))}</span>
-                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-unblock-ip="${api.esc(row.ip)}">🔓 Débloquer IP</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-unblock-ip="${api.esc(row.ip)}" data-unblock-key="${api.esc(row.counterKeys || '')}">🔓 Débloquer IP</button>
                             </div>`).join('')}
                     </div>` : ''}
                 ${emails.length ? `
@@ -172,7 +172,7 @@
                                     </td>
                                     <td>
                                         ${!r.succes && (r.ip || r.email_tente)
-                                            ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;" data-unblock-ip="${api.esc(r.ip || '')}" data-unblock-email="${api.esc(r.email_tente || '')}">🔓 Débloquer</button>`
+                                            ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;" data-unblock-ip="${api.esc(r.ip || '')}" data-unblock-key="${api.esc(r.cle_compteur || '')}" data-unblock-email="${api.esc(r.email_tente || '')}">🔓 Débloquer</button>`
                                             : '—'}
                                     </td>
                                 </tr>`).join('')}
@@ -224,6 +224,7 @@
                         <button type="button" class="adm-btn adm-btn-ghost" data-log-act="refresh" ${state.loading ? 'disabled' : ''}>🔄 Actualiser</button>
                         <button type="button" class="adm-btn adm-btn-ghost" data-log-act="export_csv" ${state.busy ? 'disabled' : ''}>⬇️ Export CSV</button>
                         <button type="button" class="adm-btn adm-btn-danger" data-log-act="purge" ${state.busy ? 'disabled' : ''}>🧹 Purger &gt; 90 j</button>
+                        <button type="button" class="adm-btn adm-btn-danger" data-log-act="retention" ${state.busy ? 'disabled' : ''} title="Applique les durées de conservation réglées dans Réglages du site (journaux, comptes élèves inactifs, messages enseignants)">🗓️ Lancer la purge de conservation…</button>
                     </div>
                 </div>
 
@@ -263,7 +264,8 @@
         root.querySelectorAll('[data-unblock-ip], [data-unblock-email]').forEach(btn => {
             btn.addEventListener('click', () => unblockTarget(
                 btn.getAttribute('data-unblock-ip') || '',
-                btn.getAttribute('data-unblock-email') || ''
+                btn.getAttribute('data-unblock-email') || '',
+                btn.getAttribute('data-unblock-key') || ''
             ));
         });
         const qInput = document.getElementById(state.view === 'auth' ? 'admLogQ' : 'admAudQ');
@@ -312,7 +314,7 @@
         }
     }
 
-    async function unblockTarget(ip, email) {
+    async function unblockTarget(ip, email, counterKey) {
         const api = getApi();
         const label = [ip ? `IP ${ip}` : '', email ? `compte ${email}` : ''].filter(Boolean).join(' / ');
         if (!label || !confirm(`Lever immédiatement les compteurs anti-brute-force pour ${label} ?`)) return;
@@ -321,6 +323,7 @@
                 action: 'unblock',
                 ip: ip || undefined,
                 email: email || undefined,
+                counterKey: counterKey || undefined,
             });
             api.toast(`Déblocage effectué (${res.cleared || 0} compteur(s) levé(s)) ✔`, 'ok');
             await loadLogs();
@@ -384,6 +387,34 @@
             }
             return;
         }
+        if (act === 'retention') {
+            state.busy = 'retention';
+            render();
+            try {
+                const pv = (await api.post('logs.php', { action: 'retention_preview' })).preview || {};
+                const lines = [
+                    `Journaux de connexion > ${pv.logRetentionDays} j : ${pv.logsConnexion || 0} ligne(s)`,
+                    `Journal d'audit > ${pv.logRetentionDays} j : ${pv.logsAudit || 0} ligne(s)`,
+                    pv.inactiveStudentPurgeMonths > 0
+                        ? `Comptes élèves inactifs depuis ${pv.inactiveStudentPurgeMonths} mois : ${pv.inactiveStudents || 0} compte(s) (suppression définitive)`
+                        : 'Comptes élèves inactifs : purge désactivée',
+                    pv.teacherMessageRetentionDays > 0
+                        ? `Messages enseignants > ${pv.teacherMessageRetentionDays} j : ${pv.teacherMessages || 0} message(s)`
+                        : 'Messages enseignants : conservation illimitée',
+                ];
+                if (!confirm('Aperçu de la purge (les durées se règlent dans Réglages du site) :\n\n' + lines.join('\n') + '\n\nLancer la purge maintenant ? Cette action est définitive.')) return;
+                const res = await api.post('logs.php', { action: 'retention_run' });
+                const d = res.deleted || {};
+                api.toast(`Purge terminée : ${d.logsConnexion || 0} connexion(s), ${d.logsAudit || 0} audit(s), ${d.inactiveStudents || 0} compte(s) élève(s), ${d.teacherMessages || 0} message(s) ✔`, 'ok');
+                await loadLogs();
+            } catch (err) {
+                api.toast((err && err.message) || 'Purge impossible.', 'err');
+            } finally {
+                state.busy = '';
+                render();
+            }
+            return;
+        }
         if (act === 'purge') {
             const rawDays = prompt('Supprimer les journaux plus anciens que combien de jours ? (minimum 7)', '90');
             if (rawDays === null) return;
@@ -407,10 +438,12 @@
 
     window.EduAdminLogsPanel = {
         renderShell() {
-            return '<div id="admLogsRoot"><div class="adm-card"><div class="adm-note">Chargement des journaux de sécurité…</div></div></div>';
+            return '<div id="admLogsRoot"><div class="adm-card"><div class="adm-note">Chargement des journaux de sécurité…</div></div></div>'
+                + (window.EduAdminCspPanel ? window.EduAdminCspPanel.renderShell() : ''); // rapports CSP (lot 8, V-14)
         },
         mount(forceRefresh) {
             render();
+            if (window.EduAdminCspPanel) window.EduAdminCspPanel.mount();
             if (!state.loaded || forceRefresh) {
                 loadLogs();
             }

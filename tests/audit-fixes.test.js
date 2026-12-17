@@ -195,8 +195,9 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
 
         const robots = read('robots.txt');
         assert.ok(robots.includes('Disallow: /api/'));
-        assert.ok(robots.includes('Disallow: /includes/'));
-        assert.ok(robots.includes('Disallow: /outils/'));
+        for (const secret of ['/includes/', '/outils/', '/admin.php', '/tests/', '/docs/', '/package.json', '/js/admin.js', '/creation_tables.txt']) {
+            assert.ok(!robots.includes(secret), `robots.txt ne doit pas révéler ${secret} (déjà bloqué par .htaccess)`);
+        }
 
         const manifest = JSON.parse(read('manifest.webmanifest'));
         assert.ok(manifest.description.includes('47 matières officielles'));

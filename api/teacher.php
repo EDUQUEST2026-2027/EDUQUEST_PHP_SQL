@@ -550,6 +550,8 @@ switch ($action) {
                 'inactiveCount'   => $inactiveCount,
             ],
             'members'       => $members,
+            // V-04 : invitations par e-mail non encore acceptées (pseudo + statut, aucune donnée)
+            'invitations'   => eq_class_pending_invitations($classeId),
             'subjects'      => $subjectsSummary,
             'matrix'        => (object)$matrix,
             'hardQuestions' => $hardQuestions,
@@ -1198,12 +1200,7 @@ switch ($action) {
             }
             eq_teacher_consume_email_lookups($staff, 1);
         }
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-        $tempPw = 'Eq';
-        for ($i = 0; $i < 8; $i++) {
-            $tempPw .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $tempPw .= (string)random_int(10, 99);
+        $tempPw = eq_generate_temp_password();
 
         $created = eq_create_account($email, $username, $tempPw, 'eleve');
         if (is_string($created)) {
@@ -1217,6 +1214,7 @@ switch ($action) {
         if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
             eq_query('UPDATE joueurs SET doit_changer_mdp = 1 WHERE id = ?', [$newId]);
         }
+        eq_temp_password_set_expiry($newId, eq_initial_password_ttl_hours()); // V-19 : délai propre aux comptes créés par l'enseignant (30 j par défaut)
         if (!empty($cls['niveau_defaut'])) {
             $nivDef = (string)$cls['niveau_defaut'];
             eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $newId]);
@@ -1306,12 +1304,7 @@ switch ($action) {
         if (!$isAdmin && eq_counter_hit('eq_tch_pwreset:' . $staffId, 3600) > 15) {
             eq_fail('Trop de réinitialisations de mot de passe cette heure-ci. Réessayez plus tard.', 429);
         }
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-        $temp = 'Eq';
-        for ($i = 0; $i < 8; $i++) {
-            $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $temp .= (string)random_int(10, 99);
+        $temp = eq_generate_temp_password();
         $hash = password_hash($temp, PASSWORD_DEFAULT);
 
         if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
@@ -1319,6 +1312,8 @@ switch ($action) {
         } else {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$hash, $joueurId]);
         }
+        eq_temp_password_set_expiry($joueurId); // V-19 : mot de passe temporaire limité dans le temps
+        eq_revoke_all_devices($joueurId);       // V-06 : jetons « rester connecté » de l'élève révoqués
         eq_log_audit_event($staffEmail, 'teacher_temp_password', 'Mot de passe temporaire généré pour l\'élève ' . $student['email'], 'joueurs:' . $joueurId);
         eq_json([
             'ok'           => true,
@@ -1335,7 +1330,7 @@ switch ($action) {
         $cls = eq_teacher_assert_class($staff, $classeId);
 
         $rows = eq_query(
-            "SELECT j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.derniere_cnx, cm.rejoint_le,
+            "SELECT j.id, j.username, j.email, j.niveau, j.filiere, j.xp, j.coins, j.streak, j.derniere_cnx, cm.rejoint_le,
                     COALESCE(SUM(p.etoiles), 0) AS total_etoiles,
                     COUNT(CASE WHEN p.etoiles > 0 THEN 1 END) AS niveaux_reussis,
                     COUNT(CASE WHEN p.etoiles = 3 THEN 1 END) AS niveaux_parfaits
@@ -1348,7 +1343,9 @@ switch ($action) {
             [$classeId]
         )->fetchAll();
 
-        $lines = ["\xEF\xBB\xBF" . 'classe;pseudo;email;niveau;filiere;xp;pieces;serie;niveaux_reussis;niveaux_3_etoiles;total_etoiles;moyenne_etoiles;statut_suivi;rejoint_le;derniere_connexion'];
+        // V-33 : l'export d'un enseignant ne contient pas l'e-mail des élèves (pseudo + identifiant interne) ; l'admin le garde
+        $csvShowEmail = eq_is_admin($staff);
+        $lines = ["\xEF\xBB\xBF" . 'classe;pseudo;' . ($csvShowEmail ? 'email' : 'identifiant') . ';niveau;filiere;xp;pieces;serie;niveaux_reussis;niveaux_3_etoiles;total_etoiles;moyenne_etoiles;statut_suivi;rejoint_le;derniere_connexion'];
         foreach ($rows as $r) {
             $done = (int)$r['niveaux_reussis'];
             $stars = (int)$r['total_etoiles'];
@@ -1361,7 +1358,7 @@ switch ($action) {
             $lines[] = implode(';', [
                 eq_csv_cell((string)$cls['nom']),
                 eq_csv_cell((string)$r['username']),
-                eq_csv_cell((string)$r['email']),
+                eq_csv_cell($csvShowEmail ? (string)$r['email'] : 'eleve#' . (int)$r['id']),
                 eq_csv_cell((string)($r['niveau'] ?? '')),
                 eq_csv_cell((string)($r['filiere'] ?? '')),
                 (int)$r['xp'],

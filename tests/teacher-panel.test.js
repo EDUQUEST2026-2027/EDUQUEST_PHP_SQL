@@ -216,7 +216,7 @@ test('Panel Enseignant V3 : gestion avancée des classes, actions groupées, que
     // Liberté des utilisateurs normaux : masquer si aucune classe/mission/message + pouvoir quitter une classe librement
     assert.match(teacherHubJs, /my_classes/);
     assert.match(teacherHubJs, /action:\s*'leave'/);
-    assert.match(teacherHubJs, /if \(asgnCount === 0 && msgCount === 0 && clsCount === 0\) return '';/);
+    assert.match(teacherHubJs, /if \(asgnCount === 0 && msgCount === 0 && clsCount === 0 && invCount === 0\) return '';/);
 });
 
 test('Supervision Admin → Interface Prof : accès direct, attribution prof et cockpit complet dans admin.php', () => {

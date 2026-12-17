@@ -4,7 +4,7 @@
    réel du projet (SQL, PHP, JS, panneau admin, sécurité, PWA et assets).
 
    CONTRÔLES AUTOMATISÉS :
-   1. Parité 1-à-1 des 29 tables canoniques entre sql/schema.sql, includes/db.php
+   1. Parité 1-à-1 des 32 tables canoniques entre sql/schema.sql, includes/db.php
       (`eq_db_health`) et outils/diagnostic.php ; absence de tables/vues mortes
       (`sessions_persistantes`, `lecons_manuelles`, vues inutilisées) et du
       doublon `creation_tables.txt`.
@@ -66,7 +66,7 @@ test('SQL : parité stricte entre sql/schema.sql, includes/db.php et outils/diag
 
     // Extraction automatique des tables canoniques depuis sql/schema.sql
     const schemaTables = [...schema.matchAll(/CREATE TABLE IF NOT EXISTS\s+`?([a-z0-9_]+)`?/gi)].map(m => m[1]);
-    assert.equal(schemaTables.length, 29, `sql/schema.sql doit définir exactement 29 tables actives (trouvé : ${schemaTables.length})`);
+    assert.equal(schemaTables.length, 32, `sql/schema.sql doit définir exactement 32 tables actives (dont classes_invitations, lot 4, sessions_appareils, lot 5, et csp_rapports, lot 8) (trouvé : ${schemaTables.length})`);
     assert.equal(new Set(schemaTables).size, schemaTables.length, 'Aucune table ne doit être dupliquée dans sql/schema.sql');
 
     // Aucune vue SQL inutilisée ni table obsolète

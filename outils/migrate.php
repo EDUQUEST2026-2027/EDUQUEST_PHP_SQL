@@ -365,6 +365,14 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             'statut'           => "ADD COLUMN `statut` VARCHAR(20) NOT NULL DEFAULT 'actif'",
             'motif_suspension' => 'ADD COLUMN `motif_suspension` VARCHAR(255) DEFAULT NULL',
             'doit_changer_mdp' => 'ADD COLUMN `doit_changer_mdp` TINYINT(1) NOT NULL DEFAULT 0',
+            // Expiration du mot de passe temporaire (audit 17/12/2026, V-19) : NULL = pas d'expiration
+            'mdp_temp_expire_le' => 'ADD COLUMN `mdp_temp_expire_le` DATETIME DEFAULT NULL',
+            // Génération de sessions (audit 17/12/2026, V-06) : 0 = aucune révocation « tous les appareils »
+            'generation_sessions' => 'ADD COLUMN `generation_sessions` INT NOT NULL DEFAULT 0',
+        ],
+        // I2 : clé du compteur anti-brute-force (HMAC de l'IP complète) pour débloquer depuis une IP tronquée
+        'logs_connexion' => [
+            'cle_compteur' => 'ADD COLUMN `cle_compteur` VARCHAR(64) DEFAULT NULL',
         ],
         'classes_membres' => [
             'ajoute_par_prof' => 'ADD COLUMN `ajoute_par_prof` TINYINT(1) NOT NULL DEFAULT 0',
@@ -466,6 +474,99 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $log('Colonnes critiques de sécurité présentes');
     }
 
+    // 2 bis-bis. Lot 4 de l'audit (17/12/2026) — ajouts strictement additifs :
+    //   - table `classes_invitations` (V-04), créée à l'étape 1 depuis sql/schema.sql. Les inscriptions
+    //     existantes de `classes_membres` restent actives telles quelles. Sans la table, l'ajout par
+    //     e-mail par un enseignant échoue FERMÉ (HTTP 503) au lieu d'inscrire l'élève sans son accord ;
+    //   - colonne `joueurs.mdp_temp_expire_le` (V-19, ci-dessus) : NULL = pas d'expiration (comptes
+    //     existants inchangés). Non critique : son absence ne fait que supprimer l'expiration.
+    try {
+        $invOk = $pdo->query("SHOW TABLES LIKE 'classes_invitations'")->fetchColumn() !== false;
+    } catch (Throwable $e) {
+        $invOk = false;
+    }
+    if ($invOk) {
+        $log('Table des invitations de classe présente (consentement élève, V-04)');
+    } else {
+        $warn('Table classes_invitations absente : les ajouts par e-mail des enseignants seront refusés (HTTP 503) jusqu\'à la migration.');
+    }
+
+    // 2 bis-ter. Lot 5 de l'audit (17/12/2026) — ajouts strictement additifs :
+    //   - table `sessions_appareils` (V-06), créée à l'étape 1 : jetons « rester connecté » révocables.
+    //     Sans elle, le site garde l'ancien cookie HMAC sans état (aucune déconnexion des élèves) ;
+    //     avec elle, chaque ancien cookie encore valide est accepté une fois puis converti ;
+    //   - colonne `joueurs.generation_sessions` (ci-dessus) : « déconnecter tous mes appareils ».
+    try {
+        $remOk = $pdo->query("SHOW TABLES LIKE 'sessions_appareils'")->fetchColumn() !== false;
+    } catch (Throwable $e) {
+        $remOk = false;
+    }
+    if ($remOk) {
+        $log('Table des jetons persistants révocables présente (sessions_appareils, V-06)');
+    } else {
+        $warn('Table sessions_appareils absente : les cookies « rester connecté » restent au format HMAC non révocable jusqu\'à la migration.');
+    }
+
+    // 2 bis-quater. Politique de mot de passe (V-21) : l'ancien défaut de `minPasswordLength` (6) était
+    //   enregistré tel quel dès que l'admin sauvegardait ses réglages. On le relève UNE seule fois au
+    //   nouveau défaut (8) ; une autre valeur choisie par l'admin n'est jamais touchée, et l'admin peut
+    //   revenir à 6 ensuite (verrou dans configuration_globale). N'affecte que les NOUVEAUX mots de passe.
+    try {
+        $lockKey = 'migration_v21_min_password_length';
+        $done = $pdo->prepare('SELECT 1 FROM configuration_globale WHERE cle = ?');
+        $done->execute([$lockKey]);
+        if ($done->fetchColumn() === false) {
+            $bumped = 0;
+            $pdo->beginTransaction();
+            $rowAd = $pdo->query("SELECT valeur FROM configuration_globale WHERE cle = 'admin_data'")->fetch(PDO::FETCH_ASSOC);
+            if ($rowAd && !empty($rowAd['valeur'])) {
+                $ad = json_decode((string)$rowAd['valeur'], false);
+                if ($ad instanceof stdClass && isset($ad->siteConfig) && $ad->siteConfig instanceof stdClass
+                    && isset($ad->siteConfig->minPasswordLength) && (int)$ad->siteConfig->minPasswordLength === 6) {
+                    $ad->siteConfig->minPasswordLength = 8;
+                    $enc = json_encode($ad, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                    if (is_string($enc)) {
+                        $st = $pdo->prepare("UPDATE configuration_globale SET valeur = ?, modifie_le = ? WHERE cle = 'admin_data'");
+                        $st->execute([$enc, eq_now()]);
+                        $bumped++;
+                    }
+                }
+            }
+            if (isset($existingTables['configuration_site'])) {
+                $bumped += (int)$pdo->exec("UPDATE configuration_site SET valeur = '8' WHERE cle = 'minPasswordLength' AND TRIM(valeur) = '6'");
+            }
+            $lock = $pdo->prepare('INSERT INTO configuration_globale (cle, valeur, modifie_le) VALUES (?, ?, ?)');
+            $lock->execute([$lockKey, json_encode(['at' => eq_now(), 'updated' => $bumped]), eq_now()]);
+            $pdo->commit();
+            if ($bumped > 0) {
+                $log("Longueur minimale des nouveaux mots de passe élèves : ancien défaut 6 relevé à 8 ({$bumped} réglage(s))");
+            }
+        }
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $warn('Relèvement de minPasswordLength (V-21) ignoré : ' . $e->getMessage());
+    }
+
+    // 2 quinquies. Minimisation (lot 6, V-18) : une question générée par l'IA à la demande d'un ÉLÈVE portait son
+    //   e-mail dans `cree_par`, visible de tout le personnel. On le remplace par « eleve#<id> » (idempotent : plus
+    //   aucune ligne ne correspond après le premier passage ; les questions d'enseignants et d'admins sont intactes).
+    if (!$missingCritical) {
+        try {
+            $pseudo = (int)$pdo->exec(
+                "UPDATE questions_bank qb JOIN joueurs j ON j.email = qb.cree_par
+                 SET qb.cree_par = CONCAT('eleve#', j.id)
+                 WHERE j.role = 'eleve'"
+            );
+            if ($pseudo > 0) {
+                $log("Questions générées par des élèves : e-mail remplacé par un identifiant dans cree_par ({$pseudo})");
+            }
+        } catch (Throwable $e) {
+            $warn('Pseudonymisation de cree_par (V-18) ignorée : ' . $e->getMessage());
+        }
+    }
+
     // 2 ter. Reprise UNIQUE des inscriptions antérieures au marqueur de consentement (audit 17/12/2026, V-01).
     //        Avant l'ajout de `ajoute_par_prof`, rien ne distinguait un élève ajouté par e-mail par un
     //        enseignant (sans consentement) d'un élève ayant rejoint par code : la colonne a donc reçu 0
@@ -560,6 +661,11 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         ['questions_bank',  'idx_qbank_chapitre', 'ADD INDEX `idx_qbank_chapitre` (`matiere`, `level`, `chapitre`)'],
         ['questions_bank',  'idx_qbank_source',   'ADD INDEX `idx_qbank_source` (`source`, `actif`)'],
         ['classes_groupes', 'idx_classes_archivee', 'ADD INDEX `idx_classes_archivee` (`archivee`, `actif`)'],
+        // Lot 6 (V-09, V-12, V-29) : effacement, export et purge par identifiant ou par date sans balayage de table
+        ['logs_connexion',  'idx_log_cnx_joueur', 'ADD INDEX `idx_log_cnx_joueur` (`joueur_id`)'],
+        ['signalements_questions', 'idx_sig_joueur', 'ADD INDEX `idx_sig_joueur` (`joueur_id`)'],
+        ['questions_bank',  'idx_qbank_cree_par', 'ADD INDEX `idx_qbank_cree_par` (`cree_par`)'],
+        ['messages_prof',   'idx_msgprof_cree',   'ADD INDEX `idx_msgprof_cree` (`cree_le`)'],
     ];
     foreach ($indexMigrations as [$table, $idx, $alterClause]) {
         try {

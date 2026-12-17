@@ -878,6 +878,8 @@
             window.EduAdminLogsPanel.mount();
         } else if (S.tab === 'system_sql' && window.EduAdminSystemPanel && typeof window.EduAdminSystemPanel.mount === 'function') {
             window.EduAdminSystemPanel.mount();
+        } else if (S.tab === 'settings' && window.EduAdminTotp && typeof window.EduAdminTotp.bind === 'function') {
+            window.EduAdminTotp.bind();
         }
     }
 
@@ -2520,6 +2522,7 @@
                             <button type="button" class="adm-ico-btn" title="Réinitialiser le mot de passe" data-email="${esc(m.email)}" onclick="ADM.resetPass(this.dataset.email)">${ico('key', 14, 'cyan')}</button>
                             <button type="button" class="adm-ico-btn" title="Générer un mot de passe temporaire (usage unique)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" onclick="ADM.issueTempPassword(this.dataset.email)">🎫</button>
                             <button type="button" class="adm-ico-btn" title="${isSuspended ? 'Réactiver le compte' : 'Suspendre temporairement le compte'}" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-susp="${isSuspended ? '0' : '1'}" onclick="ADM.toggleSuspendMember(this.dataset.email, this.dataset.susp === '1')">${isSuspended ? '▶' : '⏸'}</button>
+                            <button type="button" class="adm-ico-btn" title="Déconnecter tous ses appareils (« rester connecté » révoqué)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" onclick="ADM.revokeMemberSessions(this.dataset.email)">📴</button>
                             <button type="button" class="adm-ico-btn" title="Réinitialiser la progression" data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.resetMemberProgress(this.dataset.email, this.dataset.name)">${ico('refresh', 14)}</button>
                             <button type="button" class="adm-ico-btn danger" title="Supprimer le compte" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.deleteMember(this.dataset.email, this.dataset.name)">${ico('close', 14, 'danger')}</button>
                         </div>
@@ -2658,6 +2661,7 @@
                         <div class="adm-field">
                             <label>Durée des sessions de jeu (jours)</label>
                             <input class="adm-input" type="number" id="admSiteSessionDays" min="1" max="365" value="${siteCfg.sessionDurationDays ?? 30}">
+                            <span class="adm-hint">Durée maximale « rester connecté », comptée depuis la connexion (jamais prolongée) : il faut ensuite se reconnecter.</span>
                         </div>
                     </div>
 
@@ -2672,7 +2676,8 @@
                         </div>
                         <div class="adm-field">
                             <label>Longueur min. mot de passe élève</label>
-                            <input class="adm-input" type="number" id="admSiteMinPwLen" min="6" max="32" value="${siteCfg.minPasswordLength ?? 6}">
+                            <input class="adm-input" type="number" id="admSiteMinPwLen" min="6" max="64" value="${siteCfg.minPasswordLength ?? 8}">
+                            <span class="adm-hint">Nouveaux mots de passe uniquement (6 à 64, 8 par défaut) ; les mots de passe courants sont toujours refusés.</span>
                         </div>
                     </div>
 
@@ -2688,6 +2693,82 @@
                         <div class="adm-field">
                             <label>Plafond anti-triche Pièces / synchro</label>
                             <input class="adm-input" type="number" id="admSiteMaxCoinsDelta" min="200" max="100000" step="100" value="${siteCfg.maxCoinsDeltaPerSync ?? 1500}">
+                        </div>
+                    </div>
+
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
+                            <label>Validité du mot de passe initial d'un compte créé par un enseignant (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteInitialPwDays" min="1" max="365" value="${siteCfg.initialPasswordTtlDays ?? 30}">
+                            <span class="adm-hint">Compte créé par un enseignant, éventuellement bien avant le premier cours : 1 à 365 jours, 30 par défaut.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Durée maximale absolue de « rester connecté » (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteSessionAbsDays" min="30" max="730" value="${siteCfg.sessionAbsoluteMaxDays ?? 365}">
+                            <span class="adm-hint">La session se prolonge à chaque usage (durée ci-dessus), mais ne dépasse jamais ce plafond depuis la connexion (30 à 730 jours, 365 par défaut).</span>
+                        </div>
+                    </div>
+                    <div class="adm-grid-2">
+                        <div class="adm-field">
+                            <label>Validité d'un mot de passe temporaire (heures)</label>
+                            <input class="adm-input" type="number" id="admSiteTempPwTtl" min="1" max="720" value="${siteCfg.tempPasswordTtlHours ?? 72}">
+                            <span class="adm-hint">Mot de passe généré par un enseignant ou un administrateur : passé ce délai sans changement, la connexion est refusée et il faut en demander un nouveau (1 à 720 h, 72 h par défaut).</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Ajout d'élèves existants par e-mail</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteTeacherEmailConsent" ${siteCfg.teacherEmailAddRequiresConsent !== false ? 'checked' : ''}> 🔐 Les ajouts par e-mail par un enseignant exigent l'acceptation de l'élève</label>
+                            <span class="adm-hint">Recommandé (élèves mineurs). Activé : l'élève reçoit une invitation à accepter ou refuser ; l'enseignant ne voit aucune donnée avant. Le code de classe, les comptes créés par l'enseignant et les ajouts par un administrateur restent immédiats.</span>
+                        </div>
+                    </div>
+
+                    <h3 style="margin:18px 0 8px;">🔒 Données personnelles, conservation et quotas</h3>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <label>Conservation des journaux de sécurité (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteLogDays" min="30" max="730" value="${siteCfg.logRetentionDays ?? 365}">
+                            <span class="adm-hint">Connexions et audit : 30 à 730 jours (365 par défaut). Purge automatique ; aperçu et lancement manuel dans Logs &amp; Sécurité.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Adresses IP des journaux</label>
+                            <label class="adm-feature-toggle"><input type="checkbox" id="admSiteLogTruncIp" ${siteCfg.logTruncateIp !== false ? 'checked' : ''}> ✂️ Tronquer les nouvelles IP (IPv4 /24, IPv6 /48)</label>
+                            <span class="adm-hint">Recommandé. Ne modifie pas les lignes déjà enregistrées.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Purge des comptes élèves inactifs (mois)</label>
+                            <input class="adm-input" type="number" id="admSiteInactiveMonths" min="0" max="120" value="${siteCfg.inactiveStudentPurgeMonths ?? 0}">
+                            <span class="adm-hint">0 = jamais (défaut). Sinon, un compte ÉLÈVE sans aucune activité depuis N mois (6 minimum) est supprimé définitivement. Jamais les enseignants ni les administrateurs.</span>
+                        </div>
+                    </div>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <label>Conservation des messages enseignants (jours)</label>
+                            <input class="adm-input" type="number" id="admSiteMsgDays" min="0" max="3650" value="${siteCfg.teacherMessageRetentionDays ?? 0}">
+                            <span class="adm-hint">0 = illimitée (défaut) ; sinon 30 jours minimum.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Plafond journalier d'XP par compte</label>
+                            <input class="adm-input" type="number" id="admSiteMaxXpDay" min="1000" max="1000000" step="1000" value="${siteCfg.maxXpPerDay ?? 20000}">
+                            <span class="adm-hint">En plus du plafond par synchronisation. Valeur généreuse : un vrai joueur ne l'atteint pas.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Plafond journalier de pièces par compte</label>
+                            <input class="adm-input" type="number" id="admSiteMaxCoinsDay" min="500" max="1000000" step="500" value="${siteCfg.maxCoinsPerDay ?? 10000}">
+                        </div>
+                    </div>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <label>Quota IA global par jour</label>
+                            <input class="adm-input" type="number" id="admSiteAiQuota" min="0" max="100000" step="100" value="${siteCfg.aiDailyGlobalQuota ?? 2000}">
+                            <span class="adm-hint">Questions générées par l'IA / n8n pour l'ensemble des élèves (0 = illimité). Les administrateurs ne sont pas limités.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Échecs de connexion max par IP (15 min)</label>
+                            <input class="adm-input" type="number" id="admSiteLoginMaxIp" min="30" max="1000" value="${siteCfg.loginMaxPerIp ?? 100}">
+                            <span class="adm-hint">À relever pour un établissement dont tous les élèves partagent une même adresse IP.</span>
+                        </div>
+                        <div class="adm-field">
+                            <label>Inscriptions max par IP et par heure</label>
+                            <input class="adm-input" type="number" id="admSiteRegMaxIp" min="1" max="500" value="${siteCfg.registerMaxPerIpPerHour ?? 30}">
                         </div>
                     </div>
 
@@ -3060,6 +3141,8 @@
                     `;
             })()}
             </div>
+
+            ${window.EduAdminTotp ? window.EduAdminTotp.renderCard() : ''}
 
             <div class="adm-card">
                 <h2 style="color:#ffab91;">☢️ Zone sensible &amp; Réinitialisations</h2>
@@ -4558,6 +4641,17 @@
                 toast((err && err.message) || 'Action impossible.', 'err');
             }
         },
+        async revokeMemberSessions(email) {
+            const api = window.EduAdminApi;
+            if (!api || !api.isSqlMode()) { toast('Nécessite le mode SQL.', 'err'); return; }
+            if (!confirm(`Déconnecter ${email} de tous ses appareils ? Il devra se reconnecter partout.`)) return;
+            try {
+                const res = await api.post('members.php', { action: 'revoke_sessions', email });
+                toast(`Appareils de ${email} déconnectés ✔ (${res.revokedDevices || 0} jeton(s) « rester connecté » révoqué(s))`, 'ok');
+            } catch (err) {
+                toast((err && err.message) || 'Action impossible.', 'err');
+            }
+        },
         async issueTempPassword(email) {
             const api = window.EduAdminApi;
             if (!api || !api.isSqlMode()) { toast('Nécessite le mode SQL.', 'err'); return; }
@@ -4643,6 +4737,19 @@
             const coinMultiplier = parseFloat((document.getElementById('admSiteCoinMult') || {}).value);
             const minPasswordLength = parseInt((document.getElementById('admSiteMinPwLen') || {}).value, 10);
             const loginMaxAttempts = parseInt((document.getElementById('admSiteLoginMax') || {}).value, 10);
+            const tempPasswordTtlHours = parseInt((document.getElementById('admSiteTempPwTtl') || {}).value, 10);
+            const initialPasswordTtlDays = parseInt((document.getElementById('admSiteInitialPwDays') || {}).value, 10);
+            const sessionAbsoluteMaxDays = parseInt((document.getElementById('admSiteSessionAbsDays') || {}).value, 10);
+            const teacherEmailAddRequiresConsent = Boolean((document.getElementById('admSiteTeacherEmailConsent') || {}).checked);
+            const logRetentionDays = parseInt((document.getElementById('admSiteLogDays') || {}).value, 10);
+            const logTruncateIp = Boolean((document.getElementById('admSiteLogTruncIp') || {}).checked);
+            const inactiveStudentPurgeMonths = parseInt((document.getElementById('admSiteInactiveMonths') || {}).value, 10);
+            const teacherMessageRetentionDays = parseInt((document.getElementById('admSiteMsgDays') || {}).value, 10);
+            const maxXpPerDay = parseInt((document.getElementById('admSiteMaxXpDay') || {}).value, 10);
+            const maxCoinsPerDay = parseInt((document.getElementById('admSiteMaxCoinsDay') || {}).value, 10);
+            const aiDailyGlobalQuota = parseInt((document.getElementById('admSiteAiQuota') || {}).value, 10);
+            const loginMaxPerIp = parseInt((document.getElementById('admSiteLoginMaxIp') || {}).value, 10);
+            const registerMaxPerIpPerHour = parseInt((document.getElementById('admSiteRegMaxIp') || {}).value, 10);
             const maxXpDeltaPerSync = parseInt((document.getElementById('admSiteMaxXpDelta') || {}).value, 10);
             const maxCoinsDeltaPerSync = parseInt((document.getElementById('admSiteMaxCoinsDelta') || {}).value, 10);
             const sfxVol = parseInt((document.getElementById('admSiteSfxVol') || {}).value, 10);
@@ -4688,6 +4795,9 @@
                 quizTimerSeconds, chronoUrgentSeconds, sessionDurationDays,
                 xpMultiplier, coinMultiplier,
                 minPasswordLength, loginMaxAttempts, maxXpDeltaPerSync, maxCoinsDeltaPerSync,
+                tempPasswordTtlHours, initialPasswordTtlDays, sessionAbsoluteMaxDays, teacherEmailAddRequiresConsent,
+                logRetentionDays, logTruncateIp, inactiveStudentPurgeMonths, teacherMessageRetentionDays,
+                maxXpPerDay, maxCoinsPerDay, aiDailyGlobalQuota, loginMaxPerIp, registerMaxPerIpPerHour,
                 sfxVolume: isNaN(sfxVol) ? 0.6 : sfxVol / 100,
                 musicVolume: isNaN(musVol) ? 0.35 : musVol / 100,
                 allowRegistration, allowGuestMode, allowClassSwitch, allowClassJoin, allowQuestionReporting,

@@ -40,13 +40,14 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 ### Option B — Déploiement manuel (FTP / SSH / Serveur dédié)
 1. Copier les fichiers du projet sur le serveur **en excluant** les fichiers dev non nécessaires en prod : `.git/`, `.github/`, `.vscode/`, `tests/`, `docs/`, `package.json` *(note : même s'ils restent présents, `.htaccess`, `sql/.htaccess` et `storage/.htaccess` interdisent tout accès HTTP)*.
 2. Créer `includes/config.local.php` à partir de [`includes/config.local.example.php`](../includes/config.local.example.php) avec vos identifiants MySQL et `debug => false` (permissions `chmod 600` recommandées).
-3. Importer [`sql/schema.sql`](../sql/schema.sql) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **29 tables** (0 vue) sans écraser les données existantes.
-4. Créer le **premier compte administrateur** (une seule fois en SQL) :
-   ```sql
-   INSERT INTO joueurs (email, username, password_hash, role)
-   VALUES ('admin@votre-domaine.fr', 'Admin', 'UnMotDePasseSolide123', 'admin');
+3. Importer [`sql/schema.sql`](../sql/schema.sql) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **32 tables** (0 vue) sans écraser les données existantes.
+4. Créer le **premier compte administrateur** en SSH, depuis la racine du site (audit V-22) :
+   ```bash
+   php outils/create-admin.php admin@votre-domaine.fr "Admin"
    ```
-5. Se connecter immédiatement sur `https://votre-domaine.fr/admin.php` (le mot de passe provisoire est instantanément remplacé par un hash **bcrypt**).
+   Le script demande le mot de passe deux fois (saisie masquée via `stty`), le hache directement en **bcrypt** et crée le compte (ou promeut un compte existant, réactivé, appareils « rester connecté » révoqués). Politique : 8 caractères à 72 octets, une lettre et un chiffre, pas un mot de passe courant. Pour un script : `--password-stdin` (mot de passe lu sur l'entrée standard) ; `--password=...` fonctionne mais laisse le mot de passe dans l'historique du shell. Le script refuse toute exécution HTTP (et `outils/` est bloqué par `.htaccess`).
+   *Sans accès SSH (repli)* : la requête `INSERT` commentée à la fin de [`sql/schema.sql`](../sql/schema.sql) avec un mot de passe en clair reste acceptée **uniquement tant qu'aucun administrateur ne possède de mot de passe haché** (amorçage) ; ensuite, toute valeur en clair dans `password_hash` est refusée et journalisée (`plaintext_password_refused`).
+5. Se connecter immédiatement sur `https://votre-domaine.fr/admin.php`, puis activer le **code PIN administrateur** (onglet *Sécurité*).
 6. Exécuter en SSH :
    ```bash
    php outils/diagnostic.php
@@ -62,7 +63,7 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 - [ ] **Premier admin connecté** (mot de passe migré en bcrypt) + **Code PIN administrateur activé** dans `admin.php` → onglet *Sécurité*.
 - [ ] **Mentions légales complétées** : dans `admin.php` → onglet *Crédits*, renseigner éditeur, contact DPO et site ; compléter la ligne « Hébergement » dans `legal.php`.
 - [ ] **Test d'accès bloqués** : vérifier que `https://votre-domaine.fr/includes/config.php`, `/sql/schema.sql`, `/storage/logs/auth-fallback.log`, `/outils/diagnostic.php`, `/package.json` et `/.git/HEAD` retournent **HTTP 403** (ou **404**).
-- [ ] **Vérification SQL & n8n** : ouvrir `admin.php → Système & SQL` (vérifier `🟢 SQL Prioritaire` et 29/29 tables), configurer le webhook **n8n** dans *Réglages → Pool Multi-IA*, tester la génération vers SQL dans *Banque SQL & n8n*, et contrôler les journaux dans *Logs & Sécurité*.
+- [ ] **Vérification SQL & n8n** : ouvrir `admin.php → Système & SQL` (vérifier `🟢 SQL Prioritaire` et 32/32 tables), configurer le webhook **n8n** dans *Réglages → Pool Multi-IA*, tester la génération vers SQL dans *Banque SQL & n8n*, et contrôler les journaux dans *Logs & Sécurité*.
 
 ---
 
@@ -134,7 +135,7 @@ npm test
 # 3. Contrôle syntaxique explicite des 44 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
 find . -name "*.php" -exec php -l {} \;
 
-# 4. Migration push-safe + vérification de la connexion et des 29 tables sur AlwaysData
+# 4. Migration push-safe + vérification de la connexion et des 32 tables sur AlwaysData
 php outils/migrate.php
 php outils/diagnostic.php
 ```

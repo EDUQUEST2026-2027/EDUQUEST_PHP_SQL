@@ -6,7 +6,7 @@
        php outils/diagnostic.php
    Exécution restreinte au mode CLI (`PHP_SAPI === 'cli'`, 404 depuis le web).
    Vérifie : version PHP + extensions, fichiers de configuration, connexion PDO,
-   présence des 29 tables SQL-first canoniques, dossier storage/logs et compte admin.
+   présence des 32 tables SQL-first canoniques, dossier storage/logs et compte admin.
    Le mot de passe MySQL n'est jamais affiché en clair.
    ============================================================================= */
 
@@ -120,6 +120,9 @@ if ($pdo) {
         'signalements_questions',
         'classes_groupes',
         'classes_membres',
+        'classes_invitations',
+        'sessions_appareils',
+        'csp_rapports',
         'questions_historique',
         'notes_enseignant',
         'devoirs_missions',

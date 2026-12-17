@@ -4,7 +4,7 @@
 
 EDUQUEST est une application web éducative **SQL-First (PHP ≥ 8.1 / MySQL ou MariaDB prioritaire + mode secours JS PWA)** sans framework ni dépendance runtime externe.
 
-- **Priorité #1 — Base MySQL (`includes/`, `api/`, `sql/schema.sql`, `outils/migrate.php`) :** dès que MySQL répond (`dbMode === 'sql'`), toutes les données dynamiques (comptes, niveaux, filières, matières, banque de questions `questions_bank`, paramètres site & n8n, journaux `logs_connexion` / `logs_audit`, progression, boutique, médias, classes, missions, messages enseignants, signalements, événements) sont servies depuis SQL (**29 tables, 0 vue**) et pilotables depuis `admin.php`.
+- **Priorité #1 — Base MySQL (`includes/`, `api/`, `sql/schema.sql`, `outils/migrate.php`) :** dès que MySQL répond (`dbMode === 'sql'`), toutes les données dynamiques (comptes, niveaux, filières, matières, banque de questions `questions_bank`, paramètres site & n8n, journaux `logs_connexion` / `logs_audit`, rapports CSP `csp_rapports`, sessions `sessions_appareils`, progression, boutique, médias, classes, invitations, missions, messages enseignants, signalements, événements) sont servies depuis SQL (**32 tables, 0 vue**) et pilotables depuis `admin.php`.
 - **Mode secours JS (`js/`, `service-worker.js`) :** les fichiers JS statiques (`js/core/curriculum.js`, `js/question-bank.js`, `js/admin-store.js`) et `localStorage` ne servent qu'en **repli transparent** si la base SQL est inaccessible. En mode SQL, le serveur écrase toute donnée globale locale obsolète.
 - **Persistance Push-Safe :** les tables de catalogue et de configuration portent `modifie_par_admin` et/ou `supprime` (soft-delete). Les déploiements Git / AlwaysData exécutent `outils/migrate.php` (additif uniquement : `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE`, `INSERT IGNORE`) sans jamais écraser un réglage modifié sur le panneau admin.
 - **IA 100 % n8n :** `includes/n8n-client.php` + `api/ai.php` + `api/questions.php` dialoguent avec un workflow **n8n** (en-tête secret configurable `X-N8N-Token`, anti-SSRF strict) et persistent automatiquement les questions générées dans `questions_bank` (déduplication SHA-1 via `question_hash`).
@@ -17,9 +17,9 @@ EDUQUEST est une application web éducative **SQL-First (PHP ≥ 8.1 / MySQL ou 
                 │                                         │
         ┌───────▼────────┐                       ┌────────▼────────┐
         │ Backend PHP ≥8.1                       │  Front-end ES6  │
-        │ includes/*(10) │◀──── POST + CSRF ────▶│  server-sync.js │
-        │ api/* (16)     │     (JSON / Media)    │  app.js / admin │
-        │ MySQL (29 tab.)│                       │  js/admin/* (8) │
+        │ includes/*(18) │◀──── POST + CSRF ────▶│  server-sync.js │
+        │ api/* (18)     │     (JSON / Media)    │  app.js / admin │
+        │ MySQL (32 tab.)│                       │  js/admin/*(14) │
         └────────────────┘                       └────────┬────────┘
              ┌──────────────────────────────┬─────────────┴─────────────┐
              ▼                              ▼                           ▼
@@ -44,8 +44,8 @@ eduquest/
 ├── index.php                    # Accueil, modale Options unifiée, Connexion / Inscription & Quitter
 ├── dashboard.php                # Tableau de bord : classe/filière, Bilan & Compétences, missions, 47 matières, boutique (98), succès (79)
 ├── map.php                      # Carte d'aventure (niveaux 1 → 100), personnage, Options sur place, expulsion hors programme & quiz
-├── credits.php                  # Page des 7 créateurs (synchronisée avec AdminStore + media.php)
-├── admin.php                    # Console d'administration sécurisée (16 rubriques en 5 domaines, 8 modules js/admin/*)
+├── credits.php                  # Page des 7 créateurs (synchronisée avec AdminStore + media.php, sans lien admin)
+├── admin.php                    # Console d'administration sécurisée (14 modules js/admin/*)
 ├── prof.php                     # Espace Enseignant (classes, suivi élèves, missions, messages, questions) — voir docs/ESPACE_ENSEIGNANT.md
 ├── legal.php                    # Mentions légales (LCEN), confidentialité RGPD (PHP/MySQL & local) et cookies CNIL
 ├── media.php                    # Service sécurisé d'images SQL (liste blanche MIME, contrôle portail/session, CSP sandbox, cache immutable)
@@ -57,7 +57,7 @@ eduquest/
 ├── package.json                 # Scripts npm test, check, check:js, check:php et check:all
 ├── .htaccess                    # Sécurité Apache, compression Brotli/Gzip, cache statique, blocage fichiers sensibles
 ├── sql/                         # Schéma SQL canonique (interdit depuis le web via sql/.htaccess)
-│   ├── schema.sql               # 29 tables actives (0 vue) + colonnes push-safe & index anti-brute-force
+│   ├── schema.sql               # 32 tables actives (0 vue) + colonnes push-safe & index anti-brute-force
 │   └── .htaccess                # Deny from all / Require all denied
 ├── storage/                     # Stockage serveur interne (interdit depuis le web via storage/.htaccess)
 │   ├── logs/                    # Repli auth-fallback.log si MySQL est indisponible
@@ -96,7 +96,7 @@ eduquest/
 ├── outils/                      # Scripts dev / CLI (interdits depuis le web)
 │   ├── dev-router.php           # Routeur de sécurité pour `php -S 127.0.0.1:8000` (miroir de .htaccess)
 │   ├── migrate.php              # Migration SQL idempotente push-safe (CLI & admin)
-│   └── diagnostic.php           # Diagnostic CLI complet (PHP >= 8.1, config, PDO, 29 tables, comptes admin)
+│   └── diagnostic.php           # Diagnostic CLI complet (PHP >= 8.1, config, PDO, 32 tables, comptes admin)
 ├── css/
 │   ├── global.css               # Design system Astral & Or, 16 thèmes CSS, icônes .eq-icon, accessibilité, notifications
 │   ├── style.css                # Dashboard, Bilan & Compétences, carte, 27 avatars SVG, quiz (grille VF), responsive 320px+

@@ -46,7 +46,7 @@ La fiche d'un élève s'ouvre dans un tiroir latéral (`student-drawer.js`) depu
 - **Code d'invitation** généré automatiquement (4 premiers caractères du nom + 4 caractères aléatoires, ex. `BTSC-4K9M`), régénérable à tout moment.
 - **Projection au tableau** : code en grand, **QR Code SVG généré localement** (`js/prof/qr-svg.js`, aucune requête externe) et lien direct `dashboard.php?join=CODE`.
 - **Archiver / réactiver**, **dupliquer** (avec ou sans les élèves) et **supprimer** une classe.
-- **Ajouter des élèves** existants par e-mail (un par un ou par lot), **créer un compte élève** directement dans la classe (un mot de passe temporaire est affiché une seule fois), **retirer**, **déplacer** ou **copier** des élèves vers une autre de ses classes.
+- **Inviter des élèves** existants par e-mail (un par un ou par lot) : l'élève reçoit une invitation qu'il accepte ou refuse depuis son tableau de bord ; avant son accord, l'enseignant ne voit que « invitation envoyée » (pseudo + statut) et ne peut rien faire sur ce compte (réglage admin `teacherEmailAddRequiresConsent`, activé par défaut) ; **créer un compte élève** directement dans la classe (un mot de passe temporaire est affiché une seule fois), **retirer**, **déplacer** ou **copier** des élèves vers une autre de ses classes.
 - **Export CSV** de la classe (UTF-8 avec BOM, cellules neutralisées contre l'injection de formules).
 
 ### 3.2 Tableau de bord d'une classe
@@ -79,7 +79,7 @@ Calculées côté serveur par `eq_teacher_evaluate_student_alert()` (`api/teache
    - bonus d'encouragement : jusqu'à 200 XP et 100 pièces, **3 bonus max par élève et par 24 h** ;
    - changer le niveau scolaire / la filière de l'élève.
 4. **Carnet pédagogique privé** : notes visibles uniquement par l'enseignant auteur, jamais par l'élève.
-5. **Aide compte** : génération d'un mot de passe temporaire (15 max par heure et par enseignant). Le compte est marqué `doit_changer_mdp = 1`.
+5. **Aide compte** : génération d'un mot de passe temporaire (15 max par heure et par enseignant). Le compte est marqué `doit_changer_mdp = 1` ; le mot de passe temporaire expire après 72 h (réglage admin `tempPasswordTtlHours`).
 
 ### 3.5 Missions & Devoirs
 
@@ -187,11 +187,11 @@ Toutes les routes : **POST JSON** + jeton CSRF (`eq_api_init()`), réponse JSON 
 
 ### 6.4 `api/classes.php`
 
-Voir l'en-tête du fichier pour la liste complète. Actions élève : `my_classes`, `join` (15 essais / 15 min), `leave`. Actions personnel (`classes.manage`) : `list`, `teachers` (admin), `create`, `update`, `archive`, `add_member` (30 / 10 min), `add_members_batch` (10 lots / 10 min), `duplicate`, `transfer_member`, `regen_code`, `delete`, `members`, `remove_member`.
+Voir l'en-tête du fichier pour la liste complète. Actions élève : `my_classes` (classes + invitations en attente), `join` (rôle élève uniquement ; 15 essais / 15 min par compte, 40 codes erronés / 15 min par IP), `leave`, `accept_invitation`, `decline_invitation`. Actions personnel (`classes.manage`) : `list`, `teachers` (admin), `create`, `update`, `archive`, `add_member` (30 / 10 min), `add_members_batch` (10 lots / 10 min), `duplicate`, `transfer_member`, `regen_code`, `delete`, `members` (+ invitations en attente), `remove_member`, `cancel_invitation`.
 
 ---
 
-## 7. Schéma SQL : 6 tables ajoutées (29 tables au total)
+## 7. Schéma SQL : 6 tables Espace Enseignant (32 tables au total)
 
 | Table | Rôle | Clés importantes |
 |---|---|---|

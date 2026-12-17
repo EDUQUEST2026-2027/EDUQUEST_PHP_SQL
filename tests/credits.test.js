@@ -107,4 +107,12 @@ describe('Crédits des Créateurs & Gestion des photos d\'équipe', () => {
         assert.strictEqual(current.team.length, 7, 'Les 7 créateurs sont rétablis');
         assert.strictEqual(current.studioName, 'EDUQUEST');
     });
+
+    it('N\'expose aucun lien ni accès vers le panneau admin depuis credits.php', () => {
+        const creditsPhp = fs.readFileSync(path.resolve(__dirname, '..', 'credits.php'), 'utf8');
+        const creditsJs = fs.readFileSync(path.resolve(__dirname, '..', 'js', 'pages', 'credits-page.js'), 'utf8');
+        assert.doesNotMatch(creditsPhp, /admin\.php/i, 'credits.php ne doit contenir aucun lien vers admin.php');
+        assert.doesNotMatch(creditsPhp, /creditsAdminTopBtn|creditsAdminBannerBtn|Panel Admin/i, 'aucun bouton admin dans credits.php');
+        assert.doesNotMatch(creditsJs, /creditsAdminTopBtn|creditsAdminBannerBtn|admin\.php/i, 'credits-page.js ne doit pas révéler de lien admin');
+    });
 });

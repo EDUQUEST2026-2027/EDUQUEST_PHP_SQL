@@ -3,14 +3,16 @@
  * API/AUTH.PHP — EDUQUEST v3.3.0 — Authentification, profil, PIN & journalisation sécurité
  *
  * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
- *   { action: 'login' | 'register' | 'logout' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }
+ *   { action: 'login' | 'register' | 'logout' | 'logout_everywhere' | 'export_my_data' | 'delete_my_account' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }
  * Sécurité :
- *   - Limitation anti-force brute via `kv_counters` (8/e-mail, 30/IP, 10 inscriptions/IP, 5 PIN)
+ *   - Limitation anti-force brute via `kv_counters` (8 par couple e-mail+IP, 100/IP réglable, 30 inscriptions/IP/h réglable, 5 PIN)
  *   - Journalisation systématique de TOUTES les tentatives (succès, échecs, HTTP 429) dans `logs_connexion`
  *     (aucun mot de passe ni code PIN n'est jamais enregistré)
  *   - Régénération d'ID de session + rotation CSRF à chaque connexion/déconnexion
  *   - Égalisation temporelle bcrypt (`eq_dummy_password_verify`) anti-énumération
- *   - Migration automatique d'un mot de passe provisoire en clair vers bcrypt
+ *   - Migration automatique d'un mot de passe provisoire en clair vers bcrypt (amorçage uniquement, V-22)
+ *   - Jetons « rester connecté » révocables : déconnexion, « déconnecter tous mes appareils » (V-06)
+ *   - Ancien format de PIN `sh2_` (SHA-256 simple) refusé seul ; converti en PBKDF2 au déverrouillage (V-23)
  *
  * @package EduQuest\API
  */
@@ -27,9 +29,9 @@ $action = (string)($in['action'] ?? '');
 const EQ_LOGIN_WINDOW = 900;        // 15 minutes
 const EQ_LOGIN_MAX_PER_EMAIL = 8;          // par couple (e-mail, IP)
 const EQ_LOGIN_MAX_PER_EMAIL_GLOBAL = 40;  // par e-mail, toutes IP confondues
-const EQ_LOGIN_MAX_PER_IP = 30;
+const EQ_LOGIN_MAX_PER_IP = 100;           // par IP (échecs) : relevé pour les NAT d'établissement (V-25) ; réglage admin loginMaxPerIp
 const EQ_REGISTER_WINDOW = 3600;    // 1 heure
-const EQ_REGISTER_MAX_PER_IP = 10;
+const EQ_REGISTER_MAX_PER_IP = 30;         // inscriptions par IP et par heure ; réglage admin registerMaxPerIpPerHour (V-25)
 const EQ_PROFILE_WINDOW = 900;      // 15 minutes
 const EQ_PROFILE_MAX_PER_USER = 15;
 
@@ -47,10 +49,15 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     $csrf = eq_rotate_csrf();
     $_SESSION['uid'] = $uid;
     $_SESSION['sid_refreshed_at'] = time();
-    unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
+    $_SESSION['auth_at'] = time(); // départ de l'expiration absolue de la connexion (V-06)
+    unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending'], $_SESSION['sess_gen']);
+    $gen = eq_session_generation($uid);
+    if ($gen !== null) {
+        $_SESSION['sess_gen'] = $gen;
+    }
     eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
     eq_sync_profil($uid);
-    // Émet le cookie persistant 30 jours (maintient la session jeu pour élèves, enseignants et admins)
+    // Émet le jeton « rester connecté » de cet appareil (révocable, glissant sessionDurationDays, plafond sessionAbsoluteMaxDays)
     $pwRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
     if ($pwRow && !empty($pwRow['password_hash'])) {
         eq_issue_remember_cookie($uid, (string)$pwRow['password_hash']);
@@ -77,6 +84,9 @@ function eq_auth_success(int $uid, string $event = 'login'): void
         $_SESSION['admin_last_active'] = time();
         eq_append_server_audit($email, 'login_ok', 'Connexion administrateur (serveur)');
     }
+    if ($role === 'admin') {
+        eq_retention_maybe_run(); // purge de conservation planifiée (au plus 1 fois / 20 h, avec verrou)
+    }
     $isAdminUnlocked = (bool)($user && eq_is_admin($user));
     eq_json([
         'ok'                 => true,
@@ -95,13 +105,17 @@ function eq_auth_success(int $uid, string $event = 'login'): void
 }
 
 /**
- * Vérifie un secret (code PIN) contre un hash produit par `js/db.js` (PBKDF2-SHA256 ou SHA-256 salé).
+ * Vérifie un secret (code PIN) contre un hash produit par `js/db.js` (PBKDF2-SHA256).
+ * Audit V-23 : l'ancien format `sh2_` (SHA-256 simple salé, trop rapide à casser hors ligne) est
+ * REFUSÉ dès que PBKDF2 est disponible, sauf `$allowLegacy` (déverrouillage avec mot de passe,
+ * qui convertit aussitôt le PIN en PBKDF2 : voir eq_upgrade_legacy_pin()).
  *
- * @param string $secret Valeur saisie en clair
- * @param string $stored Empreinte stockée en base
+ * @param string $secret      Valeur saisie en clair
+ * @param string $stored      Empreinte stockée en base
+ * @param bool   $allowLegacy Accepter exceptionnellement le format `sh2_`
  * @return bool True si le secret correspond
  */
-function eq_verify_js_hash(string $secret, string $stored): bool
+function eq_verify_js_hash(string $secret, string $stored, bool $allowLegacy = false): bool
 {
     $parts = explode('_', $stored);
     if (count($parts) !== 3 || !ctype_xdigit($parts[1]) || strlen($parts[1]) % 2 !== 0) {
@@ -115,11 +129,42 @@ function eq_verify_js_hash(string $secret, string $stored): bool
         }
         return hash_equals($hex, hash_pbkdf2('sha256', $secret, $binSalt, 100000, 64));
     }
-    if ($kind === 'sh2') {
+    if ($kind === 'sh2' && ($allowLegacy || !function_exists('hash_pbkdf2'))) {
         return hash_equals($hex, hash('sha256', $salt . ':' . $secret));
     }
     return false;
 }
+
+/** Vrai si le PIN administrateur actif est encore à l'ancien format `sh2_` (audit V-23). */
+function eq_admin_pin_is_legacy(): bool
+{
+    if (!eq_admin_pin_enabled() || !function_exists('hash_pbkdf2')) {
+        return false;
+    }
+    $sec = eq_get_global_json('admin_security');
+    return str_starts_with((string)($sec['pinHash'] ?? ''), 'sh2_');
+}
+
+/**
+ * Convertit le PIN `sh2_` (vérifié juste avant, avec le mot de passe) au format PBKDF2-SHA256
+ * de `js/db.js` (`pbkdf2_<sel>_<dérivé>`, 100 000 itérations) : l'ancien hash disparaît de la base.
+ */
+function eq_upgrade_legacy_pin(string $pin, string $actorEmail): void
+{
+    $sec = eq_get_global_json('admin_security');
+    if (!is_array($sec)) {
+        return;
+    }
+    $salt = random_bytes(16);
+    $sec['pinHash'] = 'pbkdf2_' . bin2hex($salt) . '_' . hash_pbkdf2('sha256', $pin, $salt, 100000, 64);
+    eq_set_global('admin_security', json_encode($sec));
+    eq_append_server_audit($actorEmail, 'pin_upgraded', 'Code PIN administrateur converti de l\'ancien format SHA-256 vers PBKDF2');
+}
+
+/** Message affiché quand le PIN est encore à l'ancien format (V-23). */
+const EQ_LEGACY_PIN_MESSAGE = 'Le code PIN administrateur utilise un ancien format de hachage (SHA-256) qui n\'est plus accepté seul. '
+    . 'Déverrouillez le panneau avec votre mot de passe ET le code PIN : il sera converti au format sécurisé (PBKDF2). '
+    . 'Redéfinissez-le ensuite dans Sécurité → Code PIN.';
 
 switch ($action) {
 
@@ -129,19 +174,23 @@ switch ($action) {
         $ipBucket = eq_client_ip_bucket();
         // Verrou par couple (e-mail, IP) : un tiers ne peut plus bloquer le compte d'autrui depuis
         // sa propre IP ; un plafond global par e-mail (plus large) freine l'attaque distribuée.
-        $keyMail = 'eq_login_mail:' . sha1($email) . ':' . sha1($ipBucket); // préfixe effaçable par l'admin
-        $keyMailGlobal = 'eq_login_mailg:' . sha1($email);
-        $keyIp = 'eq_login_ip:' . sha1($ipBucket);
+        $keyMail = 'eq_login_mail:' . eq_counter_hash($email) . ':' . eq_counter_hash($ipBucket); // préfixe effaçable par l'admin
+        $keyMailGlobal = 'eq_login_mailg:' . eq_counter_hash($email);
+        $keyIp = 'eq_login_ip:' . eq_counter_hash($ipBucket);
         // IP « connue » (connexion réussie récente pour cet e-mail) : exemptée du plafond global par
         // e-mail, afin qu'un attaquant distribué ne puisse pas verrouiller le titulaire légitime.
-        $keyKnown = 'eq_login_known:' . sha1($email) . ':' . sha1($ipBucket);
+        $keyKnown = 'eq_login_known:' . eq_counter_hash($email) . ':' . eq_counter_hash($ipBucket);
         $isKnownIp = eq_counter_get($keyKnown) > 0;
 
+        // V-25 : le verrou par COUPLE (e-mail, IP) est le seuil principal (réglage loginMaxAttempts). Le plafond
+        // par IP seule (loginMaxPerIp) ne sert plus qu'à freiner un balayage de nombreux e-mails ; il est
+        // relevé (100 par défaut) pour qu'un établissement derrière une seule IP (NAT) ne soit pas bloqué.
         $maxPerEmail = min(30, max(3, (int)eq_site_config('loginMaxAttempts', EQ_LOGIN_MAX_PER_EMAIL)));
+        $maxPerIp = eq_privacy_int('loginMaxPerIp', EQ_LOGIN_MAX_PER_IP, 30, 1000);
         $cntMail = eq_counter_get($keyMail);
         $cntMailGlobal = $isKnownIp ? 0 : eq_counter_get($keyMailGlobal);
         $cntIp = eq_counter_get($keyIp);
-        if ($cntMail >= $maxPerEmail || $cntIp >= EQ_LOGIN_MAX_PER_IP || $cntMailGlobal >= EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
+        if ($cntMail >= $maxPerEmail || $cntIp >= $maxPerIp || $cntMailGlobal >= EQ_LOGIN_MAX_PER_EMAIL_GLOBAL) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => $email,
                 'role'    => 'eleve',
@@ -222,6 +271,17 @@ switch ($action) {
             eq_fail($msg, 403, ['suspended' => true]);
         }
 
+        // V-19 : mot de passe temporaire (réinitialisation, compte créé par un enseignant) expiré.
+        // Vérifié APRÈS le mot de passe : aucun oracle pour un tiers qui ne le connaît pas.
+        if (eq_temp_password_expired((int)$row['id'])) {
+            eq_log_auth_event($isAdminRow ? 'login_admin' : 'login_eleve', false, [
+                'email'  => $email,
+                'role'   => (string)$row['role'],
+                'reason' => 'temp_password_expired',
+            ]);
+            eq_fail('Mot de passe temporaire expiré : demandez-en un nouveau à votre enseignant ou à un administrateur.', 403, ['tempPasswordExpired' => true]);
+        }
+
         // Mot de passe saisi en clair dans phpMyAdmin ou ancien algorithme → haché en bcrypt
         if ($needsRehash) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), (int)$row['id']]);
@@ -251,10 +311,10 @@ switch ($action) {
             ]);
             eq_fail('Les inscriptions sont temporairement fermées par l\'administrateur.', 403);
         }
-        $keyReg = 'eq_reg_ip:' . sha1(eq_client_ip_bucket());
+        $keyReg = 'eq_reg_ip:' . eq_counter_hash(eq_client_ip_bucket());
         // Réservation atomique avant création (anti requêtes parallèles)
         $cntReg = eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
-        if ($cntReg > EQ_REGISTER_MAX_PER_IP) {
+        if ($cntReg > eq_privacy_int('registerMaxPerIpPerHour', EQ_REGISTER_MAX_PER_IP, 1, 500)) {
             eq_log_auth_event('rate_limit', false, [
                 'email'   => $normEmail,
                 'role'    => 'eleve',
@@ -270,13 +330,20 @@ switch ($action) {
             'eleve'
         );
         if (is_string($res)) {
+            $exists = ($res === 'Cet e-mail est déjà utilisé.');
             eq_log_auth_event('register', false, [
                 'email'   => $normEmail,
                 'role'    => 'eleve',
-                'reason'  => $res === 'Cet e-mail est déjà utilisé.' ? 'email_exists' : 'invalid_input',
+                'reason'  => $exists ? 'email_exists' : 'invalid_input',
                 'counter' => $cntReg,
             ]);
-            eq_fail($res, $res === 'Cet e-mail est déjà utilisé.' ? 409 : 400);
+            if ($exists) {
+                // V-15 : ni code 409 ni message « déjà utilisé » pour un visiteur anonyme (énumération des e-mails).
+                // Le coût d'un bcrypt est payé aussi dans ce cas : la durée de réponse ne trahit plus l'existence.
+                password_hash(is_string($in['password'] ?? null) ? substr($in['password'], 0, EQ_PASSWORD_MAX_LEN) : '', PASSWORD_DEFAULT);
+                eq_fail('Impossible de créer ce compte avec ces informations. Si vous avez déjà un compte, connectez-vous.', 400);
+            }
+            eq_fail($res, 400);
         }
         // Autorise la migration initiale unique de la progression invité vers ce nouveau compte (120 s max)
         $_SESSION['eq_guest_migration_uid'] = $res;
@@ -303,11 +370,40 @@ switch ($action) {
             $_SESSION['pwfp'],
             $_SESSION['admin_last_active'],
             $_SESSION['sid_refreshed_at'],
-            $_SESSION['ai_pending']
+            $_SESSION['ai_pending'],
+            $_SESSION['auth_at'],
+            $_SESSION['sess_gen']
         );
         session_regenerate_id(true);
         $csrf = eq_rotate_csrf();
         eq_json(['ok' => true, 'csrf' => $csrf]);
+        break;
+    }
+
+    case 'logout_everywhere': {
+        // « Déconnecter tous mes appareils » (V-06) : supprime tous les jetons « rester connecté » du
+        // compte et ferme ses autres sessions PHP. L'appareil courant reste connecté avec un jeton neuf.
+        $user = eq_current_user();
+        if (!$user) {
+            eq_fail('Aucune session active.', 401);
+        }
+        $uid = (int)$user['id'];
+        $revoked = eq_revoke_all_devices($uid, true);
+        session_regenerate_id(true);
+        $csrf = eq_rotate_csrf();
+        $pwRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
+        if ($pwRow && !empty($pwRow['password_hash'])) {
+            eq_issue_remember_cookie($uid, (string)$pwRow['password_hash']);
+        }
+        eq_log_auth_event('logout_all', true, [
+            'email'  => (string)$user['email'],
+            'role'   => (string)$user['role'],
+            'reason' => 'user_request',
+        ]);
+        if ($user['role'] === 'admin') {
+            eq_append_server_audit((string)$user['email'], 'sessions_revoked', 'Déconnexion de tous ses appareils');
+        }
+        eq_json(['ok' => true, 'csrf' => $csrf, 'revokedDevices' => $revoked]);
         break;
     }
 
@@ -331,7 +427,7 @@ switch ($action) {
             eq_fail('Utilisez l\'adresse e-mail de votre session administrateur active.', 401);
         }
         $ipBucket = eq_client_ip_bucket();
-        $keyUnlock = 'eq_login_mail:' . sha1($email) . ':' . sha1($ipBucket);
+        $keyUnlock = 'eq_login_mail:' . eq_counter_hash($email) . ':' . eq_counter_hash($ipBucket);
         $maxUnlock = min(30, max(3, (int)eq_site_config('loginMaxAttempts', EQ_LOGIN_MAX_PER_EMAIL)));
         if (eq_counter_hit($keyUnlock, EQ_LOGIN_WINDOW) > $maxUnlock) {
             eq_log_auth_event('rate_limit', false, [
@@ -366,9 +462,11 @@ switch ($action) {
                 eq_fail($totp === '' ? 'Code de double authentification requis.' : 'Code de double authentification incorrect.', 401, ['totpRequired' => true]);
             }
         }
+        $pinLegacy = eq_admin_pin_is_legacy();
         if (eq_admin_pin_enabled()) {
             $sec = eq_get_global_json('admin_security');
-            if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''))) {
+            // V-23 : un PIN `sh2_` n'est accepté qu'ici, avec le mot de passe, puis converti aussitôt
+            if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''), $pinLegacy)) {
                 eq_log_auth_event('pin_admin', false, [
                     'email'  => $email,
                     'role'   => 'admin',
@@ -377,6 +475,9 @@ switch ($action) {
                 eq_append_server_audit($email, 'pin_fail', 'Échec PIN au déverrouillage du panneau administrateur');
                 usleep(300000);
                 eq_fail('Code PIN administrateur incorrect.', 401);
+            }
+            if ($pinLegacy) {
+                eq_upgrade_legacy_pin($pin, $email);
             }
             $_SESSION['pin_ok'] = true;
             $_SESSION['pin_ver'] = eq_admin_pin_version();
@@ -403,6 +504,8 @@ switch ($action) {
             'csrf'               => $csrf,
             'user'               => eq_public_user($user),
             'adminPanelUnlocked' => true,
+            'pinUpgraded'        => $pinLegacy,
+            'notice'             => $pinLegacy ? 'Ancien code PIN converti au format sécurisé (PBKDF2). Redéfinissez-le dans Sécurité → Code PIN.' : null,
             'state'              => eq_build_state($user),
             'gate'               => eq_gate_public_config(true),
             'generatedAt'        => eq_ms(),
@@ -470,23 +573,14 @@ switch ($action) {
         }
         if (!empty($patch['password'])) {
             $pw = is_string($patch['password']) ? $patch['password'] : '';
-            $minPw = function_exists('eq_min_password_length') ? eq_min_password_length() : EQ_PASSWORD_MIN_LEN;
-            if (strlen($pw) < $minPw || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
-                eq_fail("Le mot de passe doit contenir entre {$minPw} et " . EQ_PASSWORD_MAX_LEN . ' caractères.');
+            if ($user['role'] === 'admin' && !eq_is_admin($user)) {
+                eq_fail('Validation administrateur (PIN) requise pour modifier ce mot de passe.', 403);
             }
-            if ($user['role'] === 'admin') {
-                if (!eq_is_admin($user)) {
-                    eq_fail('Validation administrateur (PIN) requise pour modifier ce mot de passe.', 403);
-                }
-                $pwErr = eq_validate_admin_password($pw);
-                if ($pwErr !== null) {
-                    eq_fail($pwErr);
-                }
-            } elseif ($user['role'] === 'enseignant') {
-                $pwErr = eq_validate_admin_password($pw);
-                if ($pwErr !== null) {
-                    eq_fail($pwErr);
-                }
+            // V-21 : politique commune (longueur minimale réglable, 72 octets max, mots de passe
+            // courants refusés) + eq_validate_admin_password() pour les enseignants et admins.
+            $pwErr = eq_password_policy_error($pw, (string)$user['role']);
+            if ($pwErr !== null) {
+                eq_fail($pwErr);
             }
             // SÉCURITÉ : mot de passe actuel exigé pour TOUS les rôles (une session volée ou laissée
             // ouverte ne permet plus de prendre définitivement le contrôle du compte).
@@ -496,17 +590,24 @@ switch ($action) {
             if (!$storedRow || !eq_check_password($currentPw, (string)$storedRow['password_hash'], $rehash)) {
                 eq_fail('Mot de passe actuel requis et valide pour modifier le mot de passe.', 401);
             }
+            if (eq_temp_password_expired((int)$user['id'])) {
+                eq_fail('Mot de passe temporaire expiré : demandez-en un nouveau à votre enseignant ou à un administrateur.', 403, ['tempPasswordExpired' => true]);
+            }
             if (!empty($user['doit_changer_mdp']) && hash_equals($currentPw, $pw)) {
                 eq_fail('Le nouveau mot de passe doit être différent du mot de passe temporaire.');
             }
             $newHash = password_hash($pw, PASSWORD_DEFAULT);
             if (eq_column_exists('joueurs', 'doit_changer_mdp')) {
                 eq_query('UPDATE joueurs SET password_hash = ?, doit_changer_mdp = 0 WHERE id = ?', [$newHash, (int)$user['id']]);
+                eq_temp_password_clear_expiry((int)$user['id']);
             } else {
                 eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, (int)$user['id']]);
             }
-            // Invalide les autres sessions/appareils du compte et renouvelle celle-ci
+            // Invalide les autres sessions/appareils du compte (jetons supprimés) et renouvelle celle-ci
             eq_clear_remember_cookie((int)$user['id'], true);
+            if (eq_column_exists('joueurs', 'generation_sessions')) {
+                $_SESSION['sess_gen'] = eq_session_generation((int)$user['id']);
+            }
             session_regenerate_id(true);
             $_SESSION['pwfp'] = eq_password_fingerprint($newHash);
             eq_issue_remember_cookie((int)$user['id'], $newHash);
@@ -524,7 +625,7 @@ switch ($action) {
         // apparaît dans le panneau admin (Système & SQL → Demandes de mot de passe oublié), où un
         // admin génère un mot de passe temporaire. Réponse identique que le compte existe ou non.
         $email = eq_normalize_email(is_string($in['email'] ?? null) ? $in['email'] : '');
-        $ipKey = 'eq_forgot_ip:' . sha1(eq_client_ip_bucket());
+        $ipKey = 'eq_forgot_ip:' . eq_counter_hash(eq_client_ip_bucket());
         if (eq_counter_hit($ipKey, 3600) > 5) {
             eq_fail('Trop de demandes. Réessayez plus tard.', 429);
         }
@@ -533,7 +634,7 @@ switch ($action) {
             eq_fail('Indique l\'adresse e-mail de ton compte.', 400);
         }
         // Une seule demande tracée par compte et par 24 h (évite d'inonder le panneau)
-        if (eq_counter_hit('eq_forgot_mail:' . sha1($email), 86400) > 1) {
+        if (eq_counter_hit('eq_forgot_mail:' . eq_counter_hash($email), 86400) > 1) {
             eq_json($generic);
         }
         $row = eq_query('SELECT id FROM joueurs WHERE email = ?', [$email])->fetch();
@@ -562,6 +663,33 @@ switch ($action) {
                 'email'    => (string)$a['email'],
                 'totp'     => !empty($all[(string)$a['id']]['secret']),
             ], $admins),
+        ]);
+        break;
+    }
+
+    case 'export_my_data': {
+        // V-12 : droit d'accès et de portabilité. Toutes les données du compte connecté, sans hash ni secret.
+        if (!eq_gate_is_allowed()) {
+            eq_fail('Accès restreint : le site est actuellement en phase de tests privés.', 503, ['gateLocked' => true]);
+        }
+        $user = eq_current_user();
+        if (!$user) {
+            eq_fail('Aucune session active.', 401);
+        }
+        if (eq_counter_hit('eq_export:' . (int)$user['id'], 3600) > 10) {
+            eq_fail('Trop d\'exports de données. Réessayez plus tard.', 429);
+        }
+        $export = eq_export_account_data($user);
+        eq_log_auth_event('export_data', true, [
+            'email'  => (string)$user['email'],
+            'role'   => (string)$user['role'],
+            'userId' => (int)$user['id'],
+            'reason' => 'user_request',
+        ]);
+        eq_json([
+            'ok'       => true,
+            'filename' => 'eduquest-mes-donnees-' . gmdate('Ymd-His') . '.json',
+            'data'     => $export,
         ]);
         break;
     }
@@ -638,6 +766,52 @@ switch ($action) {
         break;
     }
 
+    case 'delete_my_account': {
+        // V-12 : droit à l'effacement. Mot de passe actuel ET confirmation explicite exigés ; le dernier
+        // administrateur ne peut pas se supprimer. Même routine d'effacement que l'admin (eq_erase_account).
+        $user = eq_current_user();
+        if (!$user) {
+            eq_fail('Aucune session active.', 401);
+        }
+        $uid = (int)$user['id'];
+        if (eq_counter_hit('eq_delself:' . $uid, EQ_PROFILE_WINDOW) > 8) {
+            eq_fail('Trop de tentatives. Réessayez dans quelques minutes.', 429);
+        }
+        $pw = is_string($in['password'] ?? null) ? $in['password'] : '';
+        $row = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
+        $rehash = false;
+        if ($pw === '' || !$row || !eq_check_password($pw, (string)$row['password_hash'], $rehash)) {
+            usleep(300000);
+            eq_fail('Mot de passe actuel requis et valide pour supprimer le compte.', 401);
+        }
+        if (($in['confirm'] ?? null) !== true) {
+            eq_fail('Confirmation requise pour supprimer définitivement le compte.', 400);
+        }
+        if ($user['role'] === 'admin') {
+            $admins = (int)eq_query("SELECT COUNT(*) FROM joueurs WHERE role = 'admin'")->fetchColumn();
+            if ($admins <= 1) {
+                eq_fail('Impossible de supprimer le dernier administrateur.', 409);
+            }
+        }
+        try {
+            eq_erase_account($user);
+        } catch (Throwable $e) {
+            error_log('[EDUQUEST delete_my_account] ' . $e->getMessage());
+            eq_fail('Impossible de supprimer le compte.', 500);
+        }
+        eq_append_server_audit('compte-supprime', 'account_self_deleted', 'Suppression du compte #' . $uid . ' à la demande de son titulaire');
+        eq_log_auth_event('account_deleted', true, ['role' => (string)$user['role'], 'reason' => 'self_service']);
+        eq_clear_remember_cookie($uid, true);
+        unset(
+            $_SESSION['uid'], $_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'],
+            $_SESSION['admin_last_active'], $_SESSION['sid_refreshed_at'], $_SESSION['ai_pending'], $_SESSION['auth_at'], $_SESSION['sess_gen']
+        );
+        session_regenerate_id(true);
+        $csrf = eq_rotate_csrf();
+        eq_json(['ok' => true, 'deleted' => true, 'csrf' => $csrf]);
+        break;
+    }
+
     case 'verify_pin': {
         $user = eq_current_user();
         if (!$user || $user['role'] !== 'admin') {
@@ -661,6 +835,16 @@ switch ($action) {
                 'reason' => 'pin_not_configured',
             ]);
             eq_fail('Code PIN non configuré : déverrouillez le panneau avec votre mot de passe.', 403);
+        }
+        if (eq_admin_pin_is_legacy()) {
+            // V-23 : l'ancien format SHA-256 ne suffit plus seul (une session restaurée par cookie
+            // ne prouve pas le mot de passe) : déverrouillage par mot de passe + PIN, qui le convertit.
+            eq_log_auth_event('pin_admin', false, [
+                'email'  => (string)$user['email'],
+                'role'   => 'admin',
+                'reason' => 'legacy_pin_format',
+            ]);
+            eq_fail(EQ_LEGACY_PIN_MESSAGE, 403, ['pinReconfigureRequired' => true]);
         }
         $key = 'eq_pin:' . (int)$user['id'];
         // Réservation atomique avant vérification + plafond global (le PIN est partagé par tous les admins)

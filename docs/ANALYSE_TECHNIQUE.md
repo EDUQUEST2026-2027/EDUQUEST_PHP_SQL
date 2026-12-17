@@ -8,13 +8,13 @@ Ce rapport synthétise l'analyse structurelle, algorithmique, sécuritaire et er
 
 | Catégorie | Volume | Détail |
 |---|---|---|
-| **Pages PHP & routeur média** | **8 fichiers** | `index.php`, `dashboard.php`, `map.php`, `admin.php`, `prof.php`, `credits.php`, `legal.php`, `media.php` |
-| **Backend PHP (`includes/`, `api/`, `outils/`)** | **30 fichiers** | 10 modules `includes/` + `config.local.example.php` (11), 16 routes `api/`, 3 utilitaires `outils/` (**44 fichiers PHP au total**, PHP ≥ 8.1) |
-| **Modules JavaScript applicatifs** | **38 fichiers** | 9 modules `js/`, 8 modules `js/admin/`, 9 modules `js/core/`, 2 modules `js/features/`, 9 modules `js/prof/`, 1 `service-worker.js` |
-| **Feuilles de styles CSS** | **5 fichiers** | `global.css`, `style.css`, `quests.css`, `admin.css`, `prof.css` |
-| **Base de données MySQL/MariaDB** | **29 tables, 0 vue** | Schéma idempotent dans [`sql/schema.sql`](../sql/schema.sql) (compatible MariaDB 10.4+ / MySQL 8.0+ strict `ONLY_FULL_GROUP_BY`) |
-| **Assets vectoriels & médias** | **77+ ressources** | `Image/logo.svg`, 47 îles SVG + 27 avatars SVG, polices WOFF2 (`Silkscreen`), 6 pistes MP3 |
-| **Tests automatisés** | **28 suites `*.test.js`** | Exécution native `node:test` (`npm test`) + `tests/check-project.js` + `tests/test-helper.js`, 0 dépendance npm |
+| **Pages PHP & routeurs** | **11 fichiers** | `index.php`, `dashboard.php`, `map.php`, `admin.php`, `prof.php`, `credits.php`, `legal.php`, `media.php`, `questions-data.php`, `robots.php`, `sitemap.php` |
+| **Backend PHP (`includes/`, `api/`, `outils/`)** | **42 fichiers** | 18 modules `includes/` + `config.local.example.php` (19), 18 routes `api/`, 5 scripts PHP `outils/` (**53 fichiers PHP au total**, PHP ≥ 8.1) |
+| **Modules JavaScript applicatifs** | **50 fichiers** | 9 modules `js/`, 14 modules `js/admin/`, 11 modules `js/core/`, 3 modules `js/features/`, 3 modules `js/pages/`, 9 modules `js/prof/`, 1 `service-worker.js` |
+| **Feuilles de styles CSS** | **6 fichiers** | `fonts.css`, `global.css`, `style.css`, `quests.css`, `admin.css`, `prof.css` |
+| **Base de données MySQL/MariaDB** | **32 tables, 0 vue** | Schéma idempotent dans [`sql/schema.sql`](../sql/schema.sql) (compatible MariaDB 10.4+ / MySQL 8.0+ strict `ONLY_FULL_GROUP_BY`) |
+| **Assets vectoriels & médias** | **80+ ressources** | `Image/logo.svg`, 47 îles SVG + 27 avatars SVG, polices WOFF2 hébergées localement (`Cinzel`, `Rajdhani`, `Silkscreen`), 6 pistes MP3 |
+| **Tests automatisés** | **34 suites `*.test.js`** | Exécution native `node:test` (`npm test`) + `tests/check-project.js` + `tests/test-helper.js` + `tests/integration/`, 0 dépendance npm |
 | **Documentation** | **11 documents** | `README.md`, `CHANGELOG.md`, `llms.txt` + 8 guides dans `docs/` |
 
 ---

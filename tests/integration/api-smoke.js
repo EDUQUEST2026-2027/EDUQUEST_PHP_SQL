@@ -13,6 +13,8 @@
         fiche élève, note, aide, mission, annonce, export CSV.
      3. Le cloisonnement : un autre enseignant ne voit ni la classe ni l'élève.
      4. Le mot de passe provisoire est signalé puis levé après changement.
+     5. Lot 5 : jetons « rester connecté » révocables (rotation, rejeu, déconnexion,
+        tous les appareils, changement de mot de passe) et politique de mot de passe.
 
    Prérequis (voir .github/workflows/ci.yml) :
      - php outils/migrate.php sur une base de test
@@ -27,6 +29,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const BASE = process.env.EQ_BASE_URL || '';
 const PASSWORD = process.env.EQ_TEST_PASSWORD || '';
@@ -105,7 +108,7 @@ function apiActions() {
 }
 
 // Actions qui changent l'état de session ou suppriment : exclues du balayage « charge vide »
-const SKIP_IN_SWEEP = new Set(['logout', 'lock_admin', 'lock_session', 'delete', 'purge', 'purge_item', 'toggle', 'revoke', 'save', 'unlock']);
+const SKIP_IN_SWEEP = new Set(['logout', 'logout_everywhere', 'revoke_sessions', 'lock_admin', 'lock_session', 'delete', 'purge', 'purge_item', 'toggle', 'revoke', 'save', 'unlock', 'retention_run']);
 
 test('Inscription élève et pages principales sans erreur serveur', { skip }, async () => {
     const c = new Client();
@@ -329,6 +332,12 @@ test('Un admin ne touche au mot de passe d\'un autre admin qu\'en reconfirmant l
     assert.equal(l2.res.mustChangePassword, true, 'un mot de passe fixé par un admin doit être changé à la connexion');
 });
 
+/** Enregistre des réglages du site comme le panneau admin (configuration_site, modifie_par_admin = 1). */
+async function setSiteConfig(admin, config) {
+    const r = await admin.call('catalog', { action: 'save_site_config', config });
+    assert.equal(r.status, 200, r.text.slice(0, 300));
+}
+
 test('Élève ajouté par e-mail puis fiche enregistrée par l\'admin : l\'enseignant ne peut toujours pas réinitialiser son mot de passe (V-01)', { skip }, async () => {
     const { client: prof } = await login('ci-prof1@example.test');
     const { client: admin } = await login('ci-admin@example.test');
@@ -339,8 +348,17 @@ test('Élève ajouté par e-mail puis fiche enregistrée par l\'admin : l\'ensei
     const cls = await prof.call('classes', { action: 'create', nom: `CI email ${uniq}`, niveauDefaut: '4eme' });
     assert.equal(cls.status, 200, cls.text);
     const classeId = cls.json.id;
-    const add = await prof.call('classes', { action: 'add_member', classeId, email });
+    // Depuis le lot 4 (V-04), l'ajout direct par e-mail n'existe plus que si l'admin désactive
+    // le réglage « acceptation de l'élève » : on le désactive le temps de ce scénario.
+    await setSiteConfig(admin, { teacherEmailAddRequiresConsent: false });
+    let add;
+    try {
+        add = await prof.call('classes', { action: 'add_member', classeId, email });
+    } finally {
+        await setSiteConfig(admin, { teacherEmailAddRequiresConsent: true });
+    }
     assert.equal(add.status, 200, add.text);
+    assert.equal(add.json.invited, undefined, 'réglage désactivé : ajout direct, pas d\'invitation');
     const members = await prof.call('classes', { action: 'members', classeId });
     const joueurId = members.json.members.find(m => m.email === email).id;
     const denied = await prof.call('teacher', { action: 'student_reset_temp_password', joueurId });

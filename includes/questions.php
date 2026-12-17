@@ -74,7 +74,7 @@ function eq_bank_norm(string $s): string
 function eq_bank_normalize_answer(string $s): string
 {
     $s = eq_bank_norm($s);
-    if (class_exists('Normalizer')) {
+    if (class_exists('Normalizer') && function_exists('normalizer_normalize')) { // V-47 : extension intl facultative
         $nfd = Normalizer::normalize($s, Normalizer::FORM_D);
         if (is_string($nfd)) {
             $s = preg_replace('/\p{Mn}+/u', '', $nfd) ?? $s;
@@ -883,6 +883,10 @@ function eq_bank_list_admin(array $filters = [], int $limit = 50, int $offset = 
     if ($hasV3Cols && !empty($filters['source']) && is_string($filters['source'])) {
         $where[] = 'source = ?';
         $params[] = eq_bank_norm($filters['source']);
+    }
+    if ($hasV3Cols && !empty($filters['cree_par']) && is_string($filters['cree_par'])) {
+        $where[] = 'cree_par = ?'; // posé par le serveur pour les exports d'un enseignant (V-16)
+        $params[] = trim($filters['cree_par']);
     }
     if (isset($filters['actif']) && ($filters['actif'] === '0' || $filters['actif'] === '1')) {
         $where[] = 'actif = ?';

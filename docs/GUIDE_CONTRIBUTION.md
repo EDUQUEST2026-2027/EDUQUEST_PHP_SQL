@@ -1,6 +1,6 @@
 # Guide de Contribution & Maintenance — EDUQUEST v3.3.0
 
-Ce guide décrit la mise en place de l'environnement de développement local, les **28 suites de tests automatisés**, les protocoles d'extension (questions, matières, API) et les standards de qualité et de documentation du projet.
+Ce guide décrit la mise en place de l'environnement de développement local, les **34 suites de tests automatisés**, les protocoles d'extension (questions, matières, API) et les standards de qualité et de documentation du projet.
 
 ---
 
@@ -15,7 +15,7 @@ EDUQUEST est distribué sous licence **GNU GPL v3 ou ultérieure** ([LICENSE](..
 
 ### Configuration VS Code incluse (`.vscode/`)
 1. Ouvrir le dossier du projet dans VS Code et accepter les extensions recommandées (`.vscode/extensions.json`) : `Intelephense`, `PHP Server`, `PHP Debug (Xdebug)`, `MySQL Client`, `ESLint`.
-2. Lancer MySQL (`Ctrl+Shift+P` → *Tasks: Run Task* → **`MySQL : Démarrer XAMPP MySQL`**), créer la base `eduquest` et exécuter [`sql/schema.sql`](../sql/schema.sql) (29 tables, 0 vue) dans phpMyAdmin ou lancer `php outils/migrate.php`.
+2. Lancer MySQL (`Ctrl+Shift+P` → *Tasks: Run Task* → **`MySQL : Démarrer XAMPP MySQL`**), créer la base `eduquest` et exécuter [`sql/schema.sql`](../sql/schema.sql) (32 tables, 0 vue) dans phpMyAdmin ou lancer `php outils/migrate.php`.
 3. Copier `includes/config.local.example.php` en `includes/config.local.php` (jamais commité — présent dans `.gitignore`) si vos identifiants diffèrent des valeurs par défaut XAMPP.
 4. Appuyer sur **`Ctrl+Shift+B`** pour lancer **`PHP : Démarrer le serveur local (http://127.0.0.1:8000)`** (exécute `php -S 127.0.0.1:8000 outils/dev-router.php` qui reproduit les règles de `.htaccess`) ou sur **`F5`** pour ouvrir le site dans Chrome/Edge.
 5. Vérifier la liaison base de données :
@@ -29,7 +29,7 @@ EDUQUEST est distribué sous licence **GNU GPL v3 ou ultérieure** ([LICENSE](..
 
 ## 1. Exécution des tests et contrôles automatisés
 
-### A. Tests unitaires & contrôle statique Node.js (**28 suites `tests/*.test.js`**)
+### A. Tests unitaires & contrôle statique Node.js (**34 suites `tests/*.test.js`**)
 
 ```bash
 node tests/check-project.js   # Contrôle statique JS + JSON + PHP (si `php` est dans le PATH)
@@ -37,13 +37,13 @@ npm test                      # Exécute node --test tests/*.test.js (Windows Po
 npm run check:all             # Enchaîne check + test (Windows PowerShell : npm.cmd run check:all)
 ```
 
-#### Inventaire des 28 suites de tests (`tests/`) :
+#### Inventaire des 34 suites de tests (`tests/`) :
 1. `tests/adaptive-and-multi-ai.test.js` : anti-triche 3★ persisté, reset sur échec, mémoire FIFO 240 signatures et sélection Multi-IA.
 2. `tests/admin-store.test.js` : validation des 6 types de questions, cycles, classes autorisées, avatars SVG, `siteConfig` et `aiConfig`.
 3. `tests/audio-manager.test.js` : musique continue inter-pages, coupure manuelle persistée, synchronisation inter-onglets et extinction sur Quitter.
 4. `tests/audit-fixes.test.js` : non-régression des corrections d'audit (icônes Options, thème boutique vs preset UI, formulaire `<form>` connexion/inscription, `eq_asset()`, grille Vrai/Faux, `audio-toggle-fab`, CSP, `robots.txt`).
 5. `tests/cookies.test.js` : conformité RGPD/CNIL, durée 12 mois et granularité du consentement.
-6. `tests/credits.test.js` : intégrité des 7 créateurs, photo `Image/team/clement-amisse.jpg`, persistance `AdminStore` et filtrage XSS.
+6. `tests/credits.test.js` : intégrité des 7 créateurs, photo `Image/team/clement-amisse.jpg`, persistance `AdminStore`, filtrage XSS et absence d'accès au panneau admin depuis `credits.php`.
 7. `tests/curriculum.test.js` : intégrité du référentiel pédagogique de secours (`js/core/curriculum.js`).
 8. `tests/daily-quests.test.js` : déterminisme Mulberry32, tirage Fisher-Yates et renouvellement minuit.
 9. `tests/db.test.js` : isolation par portée `_userScope()`, boosters, combos, bouclier d'étoile et tentatives anti-triche.
@@ -51,7 +51,7 @@ npm run check:all             # Enchaîne check + test (Windows PowerShell : npm
 11. `tests/game-rules-and-session.test.js` : règles pures (étoiles, 5 boosters, multiplicateurs, pipeline `QuizSession.submit`).
 12. `tests/management-v31.test.js` : RBAC enseignant, classes & codes d'invitation, édition de progression, signalements et événements datés.
 13. `tests/php-sql-audit.test.js` : vérifications PHP/SQL/JS (neutralisation `eq_csv_cell()`, `eq_save_progress()`, `eq_input()`, strict-mode `api/classes.php`, `api/analytics.php`, `media.php`, import CSV Vrai/Faux).
-14. `tests/project-integrity.test.js` : cohérence des 29 tables entre `sql/schema.sql`, `includes/db.php` et `outils/diagnostic.php`, absence de vues et d'artefacts retirés.
+14. `tests/project-integrity.test.js` : cohérence des 32 tables entre `sql/schema.sql`, `includes/db.php` et `outils/diagnostic.php`, absence de vues et d'artefacts retirés.
 15. `tests/question-bank.test.js` : déterminisme procédural, non-répétition et séparation stricte Collège / Lycée / BTS.
 16. `tests/quiz-engine.test.js` : rendu et notation des 6 types de questions avec distance de Levenshtein.
 17. `tests/quiz-timer.test.js` : chronomètre à horloge réelle (`Date.now`), réessais et expiration unique.
@@ -66,8 +66,14 @@ npm run check:all             # Enchaîne check + test (Windows PowerShell : npm
 26. `tests/security-lot1-2026-12.test.js` : lots 1 et 3 de l'audit du 17/12/2026 (panneau admin, PIN, signalements, déploiement).
 27. `tests/programme-et-pilotage-2026.test.js` : 47 matières conformes au programme officiel (SNT, Enseignement scientifique, EPS, LCA ; Technologie de la 5e à la 3e), migration sauvegardée et droits enseignants pilotés depuis l'admin.
 28. `tests/historique-reponses.test.js` : réparation par `migrate.php` d'une ancienne table `questions_historique` (n8n) au mauvais format, journalisation des échecs d'écriture et contrôle dans `diagnostic.php`.
+29. `tests/chapitres-coherence.test.js` : cohérence des chapitres officiels et du recalcul des chapitres sur la banque de questions.
+30. `tests/totp.test.js` : génération/vérification RFC 6238 et protection anti-rejeu de la 2FA TOTP admin (`includes/totp.php`).
+31. `tests/security-lot4-2026-12.test.js` : lot 4 de l'audit (invitations de classe `classes_invitations`, codes aléatoires 8 car. + limite IP, expiration mot de passe temporaire).
+32. `tests/security-lot5-2026-12.test.js` : lot 5 de l'audit (sessions révocables `sessions_appareils`, déconnexion d'appareils).
+33. `tests/security-lot6-7-2026-12.test.js` : lots 6 et 7 (RGPD export/suppression, rétention, IP tronquées, clés HMAC, redirection HTTPS, plafonds).
+34. `tests/security-lot8-2026-12.test.js` : lot 8 (CSP stricte en mode observation `csp_rapports`, retrait des scripts inline).
 
-### B. Syntaxe PHP (44 fichiers `.php`)
+### B. Syntaxe PHP (53 fichiers `.php`)
 
 ```powershell
 # Contrôle syntaxique de tous les fichiers PHP (tâche VS Code disponible)

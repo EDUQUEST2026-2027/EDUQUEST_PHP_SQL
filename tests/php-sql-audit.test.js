@@ -187,7 +187,8 @@ class HttpJar {
     async bootstrapSession() {
         const res = await this.request('index.php');
         assert.equal(res.status, 200, 'index.php doit répondre 200');
-        const m = res.text.match(/window\.EDUQUEST_SERVER\s*=\s*(\{[\s\S]*?\});/);
+        // Lot 8 (V-14) : l'état est un bloc JSON non exécuté lu par js/core/server-bridge.js
+        const m = res.text.match(/<script type="application\/json" id="eq-server-bridge">([\s\S]*?)<\/script>/);
         assert.ok(m, 'EDUQUEST_SERVER doit être présent dans index.php');
         const srv = JSON.parse(m[1]);
         this.csrf = srv.csrf;
@@ -229,7 +230,7 @@ test.describe('Audit statique PHP & SQL (php -l et parité schéma)', () => {
         }
     });
 
-    test('sql/schema.sql définit exactement 29 tables, 0 vue, et les requêtes PHP correspondent au schéma', () => {
+    test('sql/schema.sql définit exactement 32 tables, 0 vue, et les requêtes PHP correspondent au schéma', () => {
         const sql = read('sql/schema.sql');
         assert.equal((sql.match(/CREATE\s+(?:OR\s+REPLACE\s+)?VIEW/gi) || []).length, 0, 'Aucune vue SQL ne doit exister');
 
@@ -246,7 +247,7 @@ test.describe('Audit statique PHP & SQL (php -l et parité schéma)', () => {
             }
             schemaTables[m[1].toLowerCase()] = cols;
         }
-        assert.equal(Object.keys(schemaTables).length, 29, 'sql/schema.sql doit définir exactement 29 tables');
+        assert.equal(Object.keys(schemaTables).length, 32, 'sql/schema.sql doit définir exactement 32 tables (dont classes_invitations, lot 4, sessions_appareils, lot 5, et csp_rapports, lot 8)');
 
         const optionalN8n = new Set(['profils', 'questions_historique']);
         const systemTables = new Set(['information_schema', 'tables', 'columns', 'dual']);
@@ -549,9 +550,9 @@ test.describe('Intégration MariaDB 10.4.32 strict mode (ONLY_FULL_GROUP_BY) & e
         }
     });
 
-    test('Schéma strict : 29 tables et comptes initiaux conformes', () => {
+    test('Schéma strict : 32 tables et comptes initiaux conformes', () => {
         assert.deepEqual(seeded.counts, {
-            tables: 29,
+            tables: 32,
             configuration_ia: 11,
             configuration_site: 7,
             filieres_config: 19,
