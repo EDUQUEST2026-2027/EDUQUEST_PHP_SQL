@@ -532,3 +532,56 @@ test('Qualité & système : couverture, contrôle qualité, schéma, sauvegardes
     assert.equal((await prof.call('admin-tools', { action: 'coverage' })).status, 403, 'réservé aux admins');
     await admin.call('admin-tools', { action: 'quality_bulk', op: 'delete', ids: [bad.json.id] });
 });
+
+/** Code TOTP (RFC 6238, SHA-1, 30 s, 6 chiffres) calculé comme une application d'authentification. */
+function totpCode(secretB32, counter) {
+    const crypto = require('node:crypto');
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    let bits = '';
+    for (const ch of secretB32.replace(/\s+/g, '')) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
+    const bytes = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    const msg = Buffer.alloc(8);
+    msg.writeUInt32BE(counter, 4);
+    const h = crypto.createHmac('sha1', Buffer.from(bytes)).update(msg).digest();
+    const o = h[19] & 0x0f;
+    const num = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+    return String(num % 1000000).padStart(6, '0');
+}
+
+test('Double authentification admin : activation, connexion avec code, anti-rejeu, désactivation', { skip }, async () => {
+    const email = 'ci-admin3@example.test';
+    const { client: a } = await login(email);
+    assert.equal((await a.call('auth', { action: 'totp_status' })).json.enabled, false);
+    const setup = await a.call('auth', { action: 'totp_setup' });
+    assert.equal(setup.status, 200, setup.text.slice(0, 200));
+    assert.match(setup.json.uri, /^otpauth:\/\/totp\/EduQuest/);
+    const t = Math.floor(Date.now() / 1000 / 30);
+    assert.equal((await a.call('auth', { action: 'totp_enable', code: '000000' })).status, 400);
+    const en = await a.call('auth', { action: 'totp_enable', code: totpCode(setup.json.secret, t) });
+    assert.equal(en.status, 200, en.text.slice(0, 200));
+
+    // Nouvelle connexion : le jeu s'ouvre, pas le panneau
+    const c = new Client();
+    const r = await c.call('auth', { action: 'login', email, password: PASSWORD });
+    assert.equal(r.status, 200, r.text.slice(0, 200));
+    assert.equal(r.json.totpRequired, true);
+    assert.equal(r.json.adminPanelUnlocked, false);
+    assert.equal((await c.call('admin-tools', { action: 'coverage' })).status, 403, 'panneau fermé sans code');
+    assert.equal((await c.call('auth', { action: 'verify_pin', pin: '1234' })).status, 403, 'le PIN seul ne suffit plus');
+    const noCode = await c.call('auth', { action: 'unlock_admin', email, password: PASSWORD });
+    assert.equal(noCode.status, 401);
+    assert.equal(noCode.json.totpRequired, true);
+    // Le code de la période t a servi à l'activation : rejoué, il est refusé
+    assert.equal((await c.call('auth', { action: 'unlock_admin', email, password: PASSWORD, totp: totpCode(setup.json.secret, t) })).status, 401, 'anti-rejeu');
+    const ok = await c.call('auth', { action: 'unlock_admin', email, password: PASSWORD, totp: totpCode(setup.json.secret, t + 1) });
+    assert.equal(ok.status, 200, ok.text.slice(0, 200));
+    assert.equal((await c.call('admin-tools', { action: 'coverage' })).status, 200, 'panneau ouvert avec le code');
+
+    // Un autre admin la réinitialise (mot de passe exigé), le compte revient à la normale
+    const { client: other } = await login('ci-admin4@example.test');
+    assert.equal((await other.call('auth', { action: 'totp_disable', email, confirmPassword: 'faux' })).status, 403);
+    assert.equal((await other.call('auth', { action: 'totp_disable', email, confirmPassword: PASSWORD })).status, 200);
+    const again = await new Client().call('auth', { action: 'login', email, password: PASSWORD });
+    assert.equal(again.json.totpRequired, false);
+});

@@ -60,6 +60,8 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     $role = $user ? (string)$user['role'] : 'eleve';
     $email = $user ? (string)$user['email'] : '';
     $pinRequired = $user && $role === 'admin' && eq_admin_pin_enabled();
+    // Double authentification activée : la connexion ouvre le jeu, jamais le panneau (voir unlock_admin)
+    $totpRequired = $user && $role === 'admin' && eq_totp_enabled((int)$user['id']);
 
     $logEvent = $event === 'register'
         ? 'register'
@@ -67,10 +69,10 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     eq_log_auth_event($logEvent, true, [
         'email'  => $email,
         'role'   => $role,
-        'reason' => $pinRequired ? 'pin_pending' : 'ok',
+        'reason' => $totpRequired ? 'totp_pending' : ($pinRequired ? 'pin_pending' : 'ok'),
     ]);
 
-    if ($user && $role === 'admin' && !$pinRequired) {
+    if ($user && $role === 'admin' && !$pinRequired && !$totpRequired) {
         $_SESSION['admin_panel_ok'] = true;
         $_SESSION['admin_last_active'] = time();
         eq_append_server_audit($email, 'login_ok', 'Connexion administrateur (serveur)');
@@ -83,6 +85,7 @@ function eq_auth_success(int $uid, string $event = 'login'): void
         'username'           => $user ? $user['username'] : '',
         'role'               => $role,
         'pinRequired'        => $pinRequired,
+        'totpRequired'       => $totpRequired,
         'adminPanelUnlocked' => $isAdminUnlocked,
         'mustChangePassword' => (bool)($user && !empty($user['doit_changer_mdp'])),
         'state'              => eq_build_state($user),
@@ -350,6 +353,19 @@ switch ($action) {
             usleep(300000);
             eq_fail('Mot de passe administrateur incorrect.', 401);
         }
+        if (eq_totp_enabled((int)$user['id'])) {
+            $totp = is_string($in['totp'] ?? null) ? $in['totp'] : '';
+            if (!eq_totp_check_user((int)$user['id'], $totp)) {
+                eq_log_auth_event('login_admin', false, [
+                    'email'  => $email,
+                    'role'   => 'admin',
+                    'reason' => $totp === '' ? 'totp_missing' : 'bad_totp',
+                ]);
+                eq_append_server_audit($email, 'totp_fail', 'Code de double authentification absent ou incorrect');
+                usleep(300000);
+                eq_fail($totp === '' ? 'Code de double authentification requis.' : 'Code de double authentification incorrect.', 401, ['totpRequired' => true]);
+            }
+        }
         if (eq_admin_pin_enabled()) {
             $sec = eq_get_global_json('admin_security');
             if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''))) {
@@ -503,6 +519,99 @@ switch ($action) {
         break;
     }
 
+    case 'totp_status': {
+        $user = eq_current_user();
+        if (!$user || !eq_is_admin($user)) {
+            eq_fail('Accès réservé aux administrateurs.', 403);
+        }
+        $cfg = eq_totp_get((int)$user['id']);
+        $admins = eq_query("SELECT id, username, email FROM joueurs WHERE role = 'admin' ORDER BY id")->fetchAll();
+        $all = eq_totp_all();
+        eq_json([
+            'ok'        => true,
+            'enabled'   => $cfg !== null,
+            'enabledAt' => $cfg['enabledAt'] ?? null,
+            'admins'    => array_map(static fn($a) => [
+                'username' => (string)$a['username'],
+                'email'    => (string)$a['email'],
+                'totp'     => !empty($all[(string)$a['id']]['secret']),
+            ], $admins),
+        ]);
+        break;
+    }
+
+    case 'totp_setup': {
+        // Prépare un secret (en session) : il n'est enregistré qu'après vérification d'un premier code
+        $user = eq_current_user();
+        if (!$user || !eq_is_admin($user)) {
+            eq_fail('Accès réservé aux administrateurs.', 403);
+        }
+        $secret = eq_totp_new_secret();
+        $_SESSION['totp_pending'] = $secret;
+        eq_json(['ok' => true, 'secret' => $secret, 'uri' => eq_totp_uri($secret, (string)$user['email'])]);
+        break;
+    }
+
+    case 'totp_enable': {
+        $user = eq_current_user();
+        if (!$user || !eq_is_admin($user)) {
+            eq_fail('Accès réservé aux administrateurs.', 403);
+        }
+        $secret = (string)($_SESSION['totp_pending'] ?? '');
+        $code = is_string($in['code'] ?? null) ? $in['code'] : '';
+        if ($secret === '') {
+            eq_fail('Générez d\'abord un nouveau secret.', 400);
+        }
+        if (eq_counter_hit('eq_totp_setup:' . (int)$user['id'], 900) > 10) {
+            eq_fail('Trop d\'essais. Réessayez dans quelques minutes.', 429);
+        }
+        $counter = eq_totp_verify($secret, $code);
+        if ($counter === null) {
+            eq_fail('Code incorrect : vérifiez l\'heure de votre téléphone et réessayez.', 400);
+        }
+        eq_totp_save((int)$user['id'], ['secret' => $secret, 'enabledAt' => date('c'), 'lastCounter' => $counter]);
+        unset($_SESSION['totp_pending']);
+        eq_append_server_audit((string)$user['email'], 'totp_enable', 'Double authentification activée');
+        eq_json(['ok' => true, 'enabled' => true]);
+        break;
+    }
+
+    case 'totp_disable': {
+        // Désactive SA double authentification (code actuel exigé) ou celle d'un autre admin
+        // qui a perdu son téléphone (mot de passe de l'admin courant exigé).
+        $user = eq_current_user();
+        if (!$user || !eq_is_admin($user)) {
+            eq_fail('Accès réservé aux administrateurs.', 403);
+        }
+        $targetEmail = eq_normalize_email(is_string($in['email'] ?? null) ? $in['email'] : '');
+        if ($targetEmail === '' || $targetEmail === eq_normalize_email((string)$user['email'])) {
+            $code = is_string($in['code'] ?? null) ? $in['code'] : '';
+            if (!eq_totp_check_user((int)$user['id'], $code)) {
+                eq_fail('Code de double authentification incorrect.', 400);
+            }
+            eq_totp_save((int)$user['id'], null);
+            eq_append_server_audit((string)$user['email'], 'totp_disable', 'Double authentification désactivée');
+            eq_json(['ok' => true, 'enabled' => false]);
+        }
+        $pw = is_string($in['confirmPassword'] ?? null) ? $in['confirmPassword'] : '';
+        if (eq_counter_hit('eq_admin_reauth:' . (int)$user['id'], 900) > 5) {
+            eq_fail('Trop d\'essais. Réessayez dans quelques minutes.', 429);
+        }
+        $hash = (string)eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [(int)$user['id']])->fetchColumn();
+        if ($pw === '' || strlen($pw) > EQ_PASSWORD_MAX_LEN || !password_verify($pw, $hash)) {
+            eq_append_server_audit((string)$user['email'], 'totp_reset_denied', 'Mot de passe incorrect (cible : ' . $targetEmail . ')');
+            eq_fail('Mot de passe de confirmation incorrect.', 403, ['reauthRequired' => true]);
+        }
+        $target = eq_query("SELECT id FROM joueurs WHERE email = ? AND role = 'admin'", [$targetEmail])->fetch();
+        if (!$target) {
+            eq_fail('Administrateur introuvable.', 404);
+        }
+        eq_totp_save((int)$target['id'], null);
+        eq_append_server_audit((string)$user['email'], 'totp_reset', 'Double authentification réinitialisée pour ' . $targetEmail);
+        eq_json(['ok' => true, 'enabled' => false]);
+        break;
+    }
+
     case 'verify_pin': {
         $user = eq_current_user();
         if (!$user || $user['role'] !== 'admin') {
@@ -512,6 +621,10 @@ switch ($action) {
                 'reason' => 'forbidden',
             ]);
             eq_fail('Accès réservé aux administrateurs.', 403);
+        }
+        if (eq_totp_enabled((int)$user['id'])) {
+            // Double authentification activée : le PIN seul ne suffit plus (unlock_admin exige le code)
+            eq_fail('Double authentification activée : déverrouillez avec mot de passe et code.', 403, ['totpRequired' => true]);
         }
         if (!eq_admin_pin_enabled()) {
             // Sans PIN configuré, verify_pin ne prouve rien : on n'ouvre JAMAIS le panneau ici

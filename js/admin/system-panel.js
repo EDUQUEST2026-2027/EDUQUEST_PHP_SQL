@@ -465,8 +465,11 @@
             </div>
 
             ${window.EduAdminSystemTools ? window.EduAdminSystemTools.renderCard() : ''}
+
+            ${window.EduAdminTotp ? window.EduAdminTotp.renderCard() : ''}
         `;
         if (window.EduAdminSystemTools) window.EduAdminSystemTools.bind();
+        if (window.EduAdminTotp) window.EduAdminTotp.bind();
 
         root.querySelectorAll('[data-sys-act]').forEach(btn => {
             btn.addEventListener('click', () => handleAction(btn.getAttribute('data-sys-act')));

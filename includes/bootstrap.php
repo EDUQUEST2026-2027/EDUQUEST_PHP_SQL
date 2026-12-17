@@ -30,6 +30,7 @@ require_once __DIR__ . '/n8n-client.php';
 require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
+require_once __DIR__ . '/totp.php'; // double authentification admin (option)
 require_once __DIR__ . '/teacher-policy.php'; // droits & limites de l'Espace Enseignant pilotés en admin
 
 require_once __DIR__ . '/version.php'; // EQ_VERSION

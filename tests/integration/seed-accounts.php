@@ -30,6 +30,8 @@ $accounts = [
     ['ci-prof2@example.test', 'CiProf2', 'enseignant'],
     ['ci-admin@example.test', 'CiAdmin', 'admin'],
     ['ci-admin2@example.test', 'CiAdmin2', 'admin'],
+    ['ci-admin3@example.test', 'CiAdmin3', 'admin'], // double authentification (TOTP)
+    ['ci-admin4@example.test', 'CiAdmin4', 'admin'], // réinitialise la double authentification d'un autre admin
 ];
 
 $pdo = eq_pdo();
