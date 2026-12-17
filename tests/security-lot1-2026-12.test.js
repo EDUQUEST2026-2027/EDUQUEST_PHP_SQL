@@ -103,3 +103,11 @@ test('Lot 3 : déploiement du commit testé, action épinglée par SHA, clé d\'
     assert.match(d, /if: github\.ref == 'refs\/heads\/main'/);
     assert.match(d, /git reset --hard "\$PREVIOUS_COMMIT"\s*\n\s*clean_dev_files/);
 });
+
+test('Lot 2 (V-01) : reprise unique du consentement des inscriptions antérieures', () => {
+    const m = read('outils/migrate.php');
+    assert.match(m, /migration_v01_consentement_backfill/);
+    assert.match(m, /SET cm\.ajoute_par_prof = 1\s+WHERE cm\.ajoute_par_prof = 0\s+AND j\.email NOT LIKE '%@eleves\.eduquest\.invalid'/);
+    assert.match(m, /if \(!\$missingCritical\)/, 'reprise seulement si la colonne existe');
+    assert.match(m, /beginTransaction\(\)[\s\S]*INSERT INTO configuration_globale[\s\S]*commit\(\)/, 'verrou posé dans la même transaction');
+});

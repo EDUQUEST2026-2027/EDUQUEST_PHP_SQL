@@ -394,6 +394,40 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $log('Colonnes critiques de sécurité présentes');
     }
 
+    // 2 ter. Reprise UNIQUE des inscriptions antérieures au marqueur de consentement (audit 17/12/2026, V-01).
+    //        Avant l'ajout de `ajoute_par_prof`, rien ne distinguait un élève ajouté par e-mail par un
+    //        enseignant (sans consentement) d'un élève ayant rejoint par code : la colonne a donc reçu 0
+    //        (« consenti ») partout. On passe ces lignes à 1, sauf pour les comptes créés par l'enseignant
+    //        lui-même (identifiant généré @eleves.eduquest.invalid). Exécutée une seule fois (verrou dans
+    //        configuration_globale) : les inscriptions faites ensuite gardent leur vraie valeur.
+    if (!$missingCritical) {
+        try {
+            $lockKey = 'migration_v01_consentement_backfill';
+            $done = $pdo->prepare('SELECT 1 FROM configuration_globale WHERE cle = ?');
+            $done->execute([$lockKey]);
+            if ($done->fetchColumn() === false) {
+                $pdo->beginTransaction();
+                $affected = $pdo->exec(
+                    "UPDATE classes_membres cm
+                     JOIN joueurs j ON j.id = cm.joueur_id
+                     SET cm.ajoute_par_prof = 1
+                     WHERE cm.ajoute_par_prof = 0
+                       AND j.email NOT LIKE '%@eleves.eduquest.invalid'"
+                );
+                $lock = $pdo->prepare('INSERT INTO configuration_globale (cle, valeur, modifie_le) VALUES (?, ?, ?)');
+                $lock->execute([$lockKey, json_encode(['at' => eq_now(), 'rows' => (int)$affected]), eq_now()]);
+                $pdo->commit();
+                $log("Reprise du consentement des inscriptions antérieures : {$affected} inscription(s) marquée(s) « ajout par enseignant »");
+            }
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $report['ok'] = false;
+            $report['errors'][] = 'Reprise du consentement des inscriptions (V-01) en échec : ' . $e->getMessage();
+        }
+    }
+
     // 3. Index additifs conditionnels
     $indexMigrations = [
         ['matieres_config', 'idx_matieres_ordre', 'ADD INDEX `idx_matieres_ordre` (`supprime`, `active`, `ordre`)'],
