@@ -1,5 +1,5 @@
 /* ==========================================================================
-   APP.JS — EDUQUEST v3.2.0
+   APP.JS — EDUQUEST v3.3.0
    Contrôleur principal de l'application (front-end multi-vues).
 
    RÔLE ARCHITECTURAL :
@@ -2702,6 +2702,18 @@ function getLessonHint(lesson, subjectId) {
     if (subj === 'pse') {
         return "Applique la démarche PSE/SST : Protéger → Examiner → Faire alerter → Secourir, DUERP, priorité à la protection collective, seuils de bruit (85 dB(A)) et environnement.";
     }
+    if (subj === 'snt') {
+        return "Pense aux grands thèmes de SNT : Internet (TCP/IP, DNS), Web (HTML/CSS, HTTP), réseaux sociaux (graphes), données (CSV), localisation (GPS), objets connectés et photo numérique.";
+    }
+    if (subj === 'ens_sci') {
+        return "Appuie-toi sur les ordres de grandeur (âge de la Terre, énergie solaire) et, pour les pourcentages, multiplie les coefficients multiplicateurs (+20 % → ×1,20).";
+    }
+    if (subj === 'eps') {
+        return "Rappelle-toi les règles de base de chaque sport (nombre de joueurs, points) et les principes santé : échauffement, hydratation, retour au calme.";
+    }
+    if (subj === 'lca') {
+        return "Cherche la racine latine ou grecque du mot et pense aux équivalences Grèce/Rome (Zeus = Jupiter, Athéna = Minerve).";
+    }
 
     return "Lis attentivement l'énoncé et procède par élimination des réponses manifestement fausses.";
 }
@@ -2989,6 +3001,17 @@ function initMap() {
         'LLCE': 'llce',
         'Prévention, Santé & Environnement': 'pse',
         'PSE': 'pse',
+        'SNT (Sciences numériques & technologie)': 'snt',
+        'SNT': 'snt',
+        'Sciences numériques et technologie': 'snt',
+        'Enseignement scientifique': 'ens_sci',
+        'EPS (Éducation physique & sportive)': 'eps',
+        'EPS': 'eps',
+        'Éducation physique et sportive': 'eps',
+        'LCA (Latin & Grec)': 'lca',
+        'LCA': 'lca',
+        'Latin': 'lca',
+        'Grec ancien': 'lca',
     };
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -4640,6 +4663,30 @@ const RAW_DASH_SUBJECTS = [
         { type: "texte_a_choix", title: "Gestes de premiers secours", q: "Choisis le geste SST adapté à l'état de la victime.", textWithBlanks: "Une victime inconsciente qui respire doit être placée en ___, tandis qu'un arrêt respiratoire impose une ___ avec pose d'un défibrillateur (DAE).", choices: [["PLS (Position Latérale de Sécurité)", "position assise", "station debout"], ["RCP (massage cardiaque)", "prise de tension", "attente passive"]], blanks: [["PLS (Position Latérale de Sécurité)"], ["RCP (massage cardiaque)"]], exp: "Inconscient qui respire = PLS ; inconscient qui ne respire pas = Alerte + RCP (30:2) + DAE." },
         { type: "drag_and_drop", title: "Prévention & Environnement", q: "Associe chaque acronyme ou seuil PSE à sa signification.", items: ["TMS", "85 dB(A)", "Triangle du feu"], targets: ["Troubles Musculo-Squelettiques (1ère maladie pro)", "Seuil d'obligation de port de protections auditives", "Combustible + Comburant (O₂) + Énergie d'activation"], pairs: { "TMS": "Troubles Musculo-Squelettiques (1ère maladie pro)", "85 dB(A)": "Seuil d'obligation de port de protections auditives", "Triangle du feu": "Combustible + Comburant (O₂) + Énergie d'activation" }, exp: "Santé au travail, sécurité incendie et prévention sont au cœur du programme PSE." },
     ]},
+    { id: "snt", name: "SNT (Sciences numériques & technologie)", icon: "🌐", band: "lycee", allowedNiveaux: ["2nde"], allowedFilieres: ["generale", "sthr", "s2tmd"], island: "Image/ile/snt.svg", lessons: [
+        { title: "Internet et DNS", q: "À quoi sert le DNS sur Internet ?", opts: ["Traduire un nom de domaine en adresse IP", "Mettre en forme les pages Web", "Chiffrer les photos", "Mesurer la vitesse du Wi-Fi"], correct: 0, exp: "Le DNS est l'annuaire d'Internet : il associe un nom (ex. onisep.fr) à une adresse IP." },
+        { title: "Le Web", q: "Dans une page Web, quel langage décrit la structure du contenu ?", opts: ["HTML", "CSS", "NMEA", "CSV"], correct: 0, exp: "Le HTML structure (titres, paragraphes, liens) ; le CSS met en forme." },
+        { type: "vrai_faux", title: "Localisation", q: "Un récepteur GPS a besoin d'au moins 4 satellites pour calculer sa position en 3D.", correct: true, exp: "Vrai : le 4e satellite corrige le décalage d'horloge du récepteur." },
+        { title: "Photo numérique", q: "Une image de 4 000 × 3 000 pixels contient :", opts: ["12 millions de pixels", "7 000 pixels", "1,2 million de pixels", "120 millions de pixels"], correct: 0, exp: "4 000 × 3 000 = 12 000 000 pixels (12 Mpx)." },
+    ]},
+    { id: "ens_sci", name: "Enseignement scientifique", icon: "🔭", band: "lycee", allowedNiveaux: ["1ere", "terminale"], allowedFilieres: ["generale", "nsi_spe", "sciences_spe", "hlp_llce"], island: "Image/ile/ens_sci.svg", lessons: [
+        { title: "Le Soleil", q: "Quelle réaction produit l'énergie du Soleil ?", opts: ["La fusion de l'hydrogène en hélium", "La combustion du charbon", "La fission de l'uranium", "La photosynthèse"], correct: 0, exp: "Au cœur du Soleil, la fusion nucléaire transforme l'hydrogène en hélium." },
+        { title: "Pourcentages (épreuve anticipée)", q: "Un prix augmente de 20 % puis baisse de 20 %. Évolution globale ?", opts: ["−4 %", "0 %", "+4 %", "−20 %"], correct: 0, exp: "1,20 × 0,80 = 0,96, soit une baisse de 4 %." },
+        { type: "vrai_faux", title: "La Terre", q: "L'âge de la Terre est estimé à environ 4,55 milliards d'années.", correct: true, exp: "Vrai : la datation radiométrique des météorites donne environ 4,55 milliards d'années." },
+        { title: "Climat", q: "Quel est le principal gaz à effet de serre émis par les activités humaines ?", opts: ["Le CO₂", "Le dioxygène", "Le diazote", "L'argon"], correct: 0, exp: "Le CO₂ issu des combustibles fossiles est le premier contributeur au réchauffement d'origine humaine." },
+    ]},
+    { id: "eps", name: "EPS (Éducation physique & sportive)", icon: "🏃", band: "all", allowedNiveaux: ["6eme", "5eme", "4eme", "3eme", "2nde", "1ere", "terminale"], allowedFilieres: ["all"], island: "Image/ile/eps.svg", lessons: [
+        { title: "Échauffement", q: "À quoi sert l'échauffement avant le sport ?", opts: ["Préparer le corps à l'effort et limiter les blessures", "Se fatiguer avant de commencer", "Remplacer l'hydratation", "Éviter de transpirer"], correct: 0, exp: "L'échauffement prépare progressivement cœur, muscles et articulations." },
+        { title: "Handball", q: "Combien de joueurs par équipe sur le terrain au handball ?", opts: ["7", "5", "6", "11"], correct: 0, exp: "6 joueurs de champ et 1 gardien." },
+        { type: "vrai_faux", title: "Hydratation", q: "Pendant un effort long, il vaut mieux attendre d'avoir très soif pour boire.", correct: false, exp: "Faux : on boit régulièrement de petites quantités, avant d'avoir soif." },
+        { title: "Volley-ball", q: "Combien de touches maximum par équipe avant de renvoyer le ballon ?", opts: ["3", "1", "2", "5"], correct: 0, exp: "Réception, passe, attaque : 3 touches au maximum." },
+    ]},
+    { id: "lca", name: "LCA (Latin & Grec)", icon: "🏺", band: "all", allowedNiveaux: ["5eme", "4eme", "3eme", "2nde", "1ere", "terminale"], allowedFilieres: ["generale", "nsi_spe", "sciences_spe", "hlp_llce"], island: "Image/ile/lca.svg", lessons: [
+        { title: "Mythologie", q: "Quel est le nom romain de Zeus ?", opts: ["Jupiter", "Mars", "Neptune", "Mercure"], correct: 0, exp: "Zeus (grec) = Jupiter (latin), roi des dieux." },
+        { title: "Étymologie", q: "Que signifie la racine grecque « hippos » (hippodrome) ?", opts: ["Cheval", "Course", "Fleuve", "Grand"], correct: 0, exp: "Hippos = cheval, dromos = course." },
+        { type: "vrai_faux", title: "Fondation de Rome", q: "Selon la légende, Rome a été fondée par Romulus en 753 av. J.-C.", correct: true, exp: "Vrai : c'est la date légendaire de la fondation de Rome." },
+        { title: "Épopée", q: "Quel héros met dix ans à rentrer à Ithaque après la guerre de Troie ?", opts: ["Ulysse", "Achille", "Hector", "Énée"], correct: 0, exp: "Son voyage est raconté dans l'Odyssée d'Homère." },
+    ]},
 ];
 
 if (typeof AdminStore !== 'undefined' && AdminStore.registerDefaults) {
@@ -4906,7 +4953,7 @@ function getEffectiveSubjects(niveau, filiere) {
     return extended;
 }
 
-// Initialisation paresseuse : évite de générer 100 niveaux × 43 matières sur index.php et admin.php
+// Initialisation paresseuse : évite de générer 100 niveaux × 47 matières sur index.php et admin.php
 let DASH_SUBJECTS = [];
 function ensureSubjectsLoaded(niveauOverride, filiereOverride) {
     if (!Array.isArray(DASH_SUBJECTS) || DASH_SUBJECTS.length === 0) {
@@ -4959,6 +5006,10 @@ const SUBJECT_TO_MATIERE = {
     architecture_habitat: { name: 'Architecture & Habitat Durable',    icon: 'architecture_habitat.svg' },
     llce:                 { name: 'Langues & Cultures (LLCE)',         icon: 'llce.svg' },
     pse:                  { name: 'Prévention, Santé & Environnement', icon: 'pse.svg' },
+    snt:                  { name: 'SNT (Sciences numériques & technologie)', icon: 'snt.svg' },
+    ens_sci:              { name: 'Enseignement scientifique',         icon: 'ens_sci.svg' },
+    eps:                  { name: 'EPS (Éducation physique & sportive)', icon: 'eps.svg' },
+    lca:                  { name: 'LCA (Latin & Grec)',                icon: 'lca.svg' },
 };
 
 /**

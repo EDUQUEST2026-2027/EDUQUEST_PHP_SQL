@@ -362,3 +362,91 @@ test('Élève ajouté par e-mail puis fiche enregistrée par l\'admin : l\'ensei
     const adm = await admin.call('teacher', { action: 'student_reset_temp_password', joueurId });
     assert.equal(adm.status, 200, adm.text);
 });
+
+// ---------------------------------------------------------------------------
+// Espace Enseignant piloté depuis l'admin (v3.3.0)
+// ---------------------------------------------------------------------------
+
+test('Droits et limites des enseignants réglés en admin, appliqués par le serveur', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const { client: prof } = await login('ci-prof1@example.test');
+
+    // Un enseignant ne peut ni lire ni modifier ces réglages
+    assert.equal((await prof.call('catalog', { action: 'get_teacher_policy' })).status, 403);
+    assert.equal((await prof.call('catalog', { action: 'save_teacher_policy', policy: { teacherCanSendMessages: true } })).status, 403);
+
+    const initial = await admin.call('catalog', { action: 'get_teacher_policy' });
+    assert.equal(initial.status, 200, initial.text);
+    const byKey = Object.fromEntries(initial.json.settings.map(s => [s.key, s]));
+    assert.equal(byKey.teacherCanSendMessages.value, true, 'tout est autorisé par défaut');
+    assert.equal(byKey.teacherMaxBonusXp.value, 200);
+
+    try {
+        // Bornes serveur : impossible de dépasser la limite d'origine
+        const saved = await admin.call('catalog', { action: 'save_teacher_policy', policy: {
+            teacherCanSendMessages: false, teacherMaxBonusXp: 5000, teacherMaxBonusCoins: 7, teacherCanExportCsv: false,
+        } });
+        assert.equal(saved.status, 200, saved.text);
+        const after = Object.fromEntries(saved.json.settings.map(s => [s.key, s.value]));
+        assert.equal(after.teacherMaxBonusXp, 200, 'plafond borné à 200');
+        assert.equal(after.teacherMaxBonusCoins, 7);
+        assert.equal(after.teacherCanSendMessages, false);
+
+        // La vue d'ensemble du prof transmet les réglages pour masquer les boutons
+        const ov = await prof.call('teacher', { action: 'overview' });
+        assert.equal(ov.status, 200, ov.text);
+        assert.equal(ov.json.policy.canSendMessages, false);
+        assert.equal(ov.json.policy.canCreateClasses, true);
+
+        const cls = await prof.call('classes', { action: 'create', nom: `CI policy ${uniq}`, niveauDefaut: '4eme' });
+        assert.equal(cls.status, 200, cls.text);
+        const classeId = cls.json.id;
+
+        const msg = await prof.call('teacher-messages', { action: 'send', classeId, titre: 'Interdit', contenu: 'x' });
+        assert.equal(msg.status, 403, msg.text);
+        assert.match(msg.json.error, /désactivé/);
+        assert.equal((await prof.call('teacher', { action: 'export_class_csv', classeId })).status, 403);
+
+        // L'administrateur n'est jamais limité
+        const admMsg = await admin.call('teacher-messages', { action: 'send', classeId, titre: 'Annonce admin CI', contenu: 'ok' });
+        assert.equal(admMsg.status, 200, admMsg.text);
+
+        // Plafond de bonus appliqué
+        const email = `ci-policy-${uniq}@example.test`;
+        const st = await prof.call('teacher', { action: 'create_student', classeId, username: `CiPol${uniq}`, email });
+        assert.equal(st.status, 200, st.text);
+        const members = await prof.call('classes', { action: 'members', classeId });
+        const joueurId = members.json.members.find(m => m.email === email).id;
+        const bonus = await prof.call('teacher', { action: 'student_help', joueurId, helpType: 'encourage_bonus', xpBonus: 150, coinsBonus: 90, motif: 'CI' });
+        assert.equal(bonus.status, 200, bonus.text);
+        assert.equal(bonus.json.awardedXp, 150);
+        assert.equal(bonus.json.awardedCoins, 7, 'pièces plafonnées par le réglage admin');
+
+        // Nombre maximal de classes par enseignant
+        const lim = await admin.call('catalog', { action: 'save_teacher_policy', policy: { maxClasses: 1 } });
+        assert.equal(lim.status, 200, lim.text);
+        const over = await prof.call('classes', { action: 'create', nom: `CI policy 2 ${uniq}` });
+        assert.equal(over.status, 403, over.text);
+        assert.match(over.json.error, /classe\(s\) active\(s\) maximum/);
+    } finally {
+        const values = {};
+        for (const s of initial.json.settings) values[s.key] = s.default;
+        const reset = await admin.call('catalog', { action: 'save_teacher_policy', policy: values });
+        assert.equal(reset.status, 200, reset.text);
+    }
+    const msgOk = await prof.call('teacher', { action: 'overview' });
+    assert.equal(msgOk.json.policy.canSendMessages, true, 'réglages rétablis');
+});
+
+test('Matières alignées sur le programme officiel (SQL)', { skip }, async () => {
+    const { client: admin } = await login('ci-admin@example.test');
+    const all = await admin.call('catalog', { action: 'get_all' });
+    assert.equal(all.status, 200, all.text.slice(0, 200));
+    const subjects = all.json.subjectsAll || [];
+    const ids = subjects.map(s => s.id);
+    for (const id of ['snt', 'ens_sci', 'eps', 'lca']) {
+        assert.ok(ids.includes(id), `matière ${id} attendue`);
+    }
+    const techno = subjects.find(s => s.id === 'techno');
+    assert.ok(techno && !techno.allowedNiveaux.includes('6eme'), 'Technologie retirée de la 6e');
+});

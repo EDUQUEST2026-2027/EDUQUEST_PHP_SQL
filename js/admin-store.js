@@ -1,5 +1,5 @@
 /* =============================================================================
-   ADMIN-STORE.JS — EDUQUEST v3.2.0
+   ADMIN-STORE.JS — EDUQUEST v3.3.0
    Couche de configuration centrale et référentiels officiels (admin.php / app.js).
 
    RÔLE ARCHITECTURAL :
@@ -8,7 +8,7 @@
    d'administration, sans muter directement le moteur de jeu :
      - 9 niveaux scolaires (`DEFAULT_LEVELS`, 6ème → BTS 2)
      - 19 filières officielles (`DEFAULT_FILIERES` avec `allowedNiveaux` stricts)
-     - 43 matières officielles (`SUBJECT_DEFAULT_RULES` : cycle, classes, filières,
+     - 47 matières officielles (`SUBJECT_DEFAULT_RULES` : cycle, classes, filières,
        spécialités phares) + leçons manuelles & aperçus procéduraux
      - 98 articles de boutique (`DEFAULT_SHOP_ITEMS` : 24 halos, 27 avatars SVG,
        26 titres, 16 thèmes, 5 boosters)
@@ -81,7 +81,7 @@ const AdminStore = (() => {
             { id: 'generale', track: 'generale', label: 'Voie Générale', shortLabel: 'Générale', icon: '📚', enabled: true, allowedNiveaux: LYCEE_ONLY, desc: 'Tronc commun et spécialités du lycée général' },
         ];
 
-    // Règles pédagogiques officielles (43 matières) déléguées à Curriculum
+    // Règles pédagogiques officielles (47 matières) déléguées à Curriculum
     const SUBJECT_DEFAULT_RULES = _Curriculum
         ? Object.keys(_Curriculum.SUBJECT_DEFAULT_RULES).reduce((acc, id) => {
             const r = _Curriculum.SUBJECT_DEFAULT_RULES[id];
@@ -1565,7 +1565,7 @@ const AdminStore = (() => {
     /* =======================================================================
        7. REGISTRE DES MATIÈRES PAR DÉFAUT, SURCHARGES & CRUD
        =======================================================================
-       Les 43 matières système ne sont jamais dupliquées en entier dans
+       Les 47 matières système ne sont jamais dupliquées en entier dans
        `localStorage` : seule leur surcharge différentielle (`subjects.overrides`)
        est stockée, tandis que les matières créées par l'admin résident dans
        `subjects.customs` (marquées `_custom: true` pour court-circuiter

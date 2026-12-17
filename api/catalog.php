@@ -1,6 +1,6 @@
 <?php
 /**
- * API/CATALOG.PHP — EDUQUEST v3.2.0 — Pilotage SQL-First du catalogue & migrations push-safe
+ * API/CATALOG.PHP — EDUQUEST v3.3.0 — Pilotage SQL-First du catalogue & migrations push-safe
  *
  * Accès réservé exclusivement aux administrateurs authentifiés (session + PIN validé + CSRF).
  * Chaque modification écrit dans les tables SQL dédiées avec `modifie_par_admin = 1`
@@ -173,7 +173,7 @@ switch ($action) {
             $curSite = (isset($adminData->siteConfig) && $adminData->siteConfig instanceof stdClass)
                 ? get_object_vars($adminData->siteConfig)
                 : [];
-            $adminData->siteConfig = (object)array_merge($curSite, $cfg);
+            $adminData->siteConfig = (object)eq_teacher_policy_strip(array_merge($curSite, $cfg));
             $encoded = json_encode($adminData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (is_string($encoded)) {
                 eq_set_global('admin_data', $encoded);
@@ -181,6 +181,29 @@ switch ($action) {
         }
         eq_log_audit_event($adminEmail, 'catalog_save_site_config', 'Paramètres site mis à jour (' . count($cfg) . ' clé(s))', 'configuration_site');
         eq_json(['ok' => true, 'siteConfig' => eq_catalog_get_site_config()]);
+        break;
+    }
+
+    case 'get_teacher_policy': {
+        eq_json(['ok' => true, 'settings' => eq_teacher_policy_admin_payload()]);
+        break;
+    }
+
+    case 'save_teacher_policy': {
+        $values = is_array($in['policy'] ?? null) ? $in['policy'] : [];
+        if (!$values) {
+            eq_fail('Aucun réglage de l\'Espace Enseignant fourni.', 400);
+        }
+        $saved = eq_teacher_policy_save($values);
+        if (!$saved) {
+            eq_fail('Aucun réglage reconnu.', 400);
+        }
+        $summary = [];
+        foreach ($saved as $k => $v) {
+            $summary[] = $k . '=' . (is_bool($v) ? ($v ? 'oui' : 'non') : (string)$v);
+        }
+        eq_log_audit_event($adminEmail, 'teacher_policy_save', 'Espace Enseignant : ' . implode(', ', $summary), 'configuration_site');
+        eq_json(['ok' => true, 'settings' => eq_teacher_policy_admin_payload()]);
         break;
     }
 

@@ -1,4 +1,4 @@
-# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.2.0
+# Guide de Reprise & Mise en Production Serveur — EDUQUEST v3.3.0
 
 Ce guide est destiné à **toute personne externe** (développeur, enseignant, administrateur système ou repreneur) qui récupère le dépôt EDUQUEST pour l'installer, le déployer sur un serveur, le maintenir ou le faire évoluer en toute autonomie.
 
@@ -107,20 +107,31 @@ done
 
 ## 7. Maintenance courante, sauvegardes & validation
 
-### Sauvegarde recommandée (cron serveur)
+### Sauvegardes automatiques (depuis la v3.3.0)
+Chaque déploiement lance `php outils/sauvegarde.php --keep=10` **avant** `outils/migrate.php` : la base complète est écrite dans `storage/backups/eduquest-AAAAMMJJ-HHMMSS.sql.gz` (droits 600, dossier interdit en HTTP, jamais versionné) et seules les 10 dernières sont gardées. Si la sauvegarde échoue, la migration n'est pas lancée et le code précédent est remis en place.
+
+Restaurer une sauvegarde (manuellement, jamais automatique) :
+```bash
+gunzip -c storage/backups/eduquest-AAAAMMJJ-HHMMSS.sql.gz | mysql -h "$DB_HOST" -u "$DB_USER" -p "$DB_NAME"
+```
+ou décompresser le fichier puis l'importer dans phpMyAdmin (onglet Importer).
+
+Les migrations de données ponctuelles gardent en plus leur propre copie dans `configuration_globale` (ex. `sauvegarde_matieres_20261217` : la table `matieres_config` telle qu'elle était avant l'alignement sur les programmes officiels).
+
+### Sauvegarde supplémentaire (cron serveur, optionnel)
 ```bash
 mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --routines "$DB_NAME" | gzip > "backup_eduquest_$(date +%F).sql.gz"
 ```
 
 ### Commandes de contrôle avant chaque mise à jour
 ```bash
-# 1. Contrôle syntaxique complet (JS + JSON + tous les 38 fichiers PHP si `php` est dans le PATH)
+# 1. Contrôle syntaxique complet (JS + JSON + tous les 44 fichiers PHP si `php` est dans le PATH)
 node tests/check-project.js
 
-# 2. Exécution des 24 suites de tests Node.js (Windows PowerShell : npm.cmd test)
+# 2. Exécution des 27 suites de tests Node.js (Windows PowerShell : npm.cmd test)
 npm test
 
-# 3. Contrôle syntaxique explicite des 38 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
+# 3. Contrôle syntaxique explicite des 44 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
 find . -name "*.php" -exec php -l {} \;
 
 # 4. Migration push-safe + vérification de la connexion et des 29 tables sur AlwaysData
@@ -141,5 +152,5 @@ php outils/diagnostic.php
 - [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md) — Espace Enseignant `prof.php` : fonctionnalités, API, tables et cloisonnement
 - [API_PERSISTENCE.md](API_PERSISTENCE.md) — Clés `localStorage`, schéma `AdminStore` et synchro
 - [ANALYSE_TECHNIQUE.md](ANALYSE_TECHNIQUE.md) — Analyse détaillée des algorithmes, métriques et pistes d'évolution
-- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 24 suites de tests, numéro de version et ajout de contenus
+- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 27 suites de tests, numéro de version et ajout de contenus
 - [CHANGELOG.md](../CHANGELOG.md) — Historique complet des versions

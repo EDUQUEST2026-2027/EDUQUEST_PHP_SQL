@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   LEGAL.PHP — EDUQUEST v3.2.0 (PHP 8 + MySQL SQL-First / secours PWA)
+   LEGAL.PHP — EDUQUEST v3.3.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Mentions légales (LCEN), politique de confidentialité RGPD (mode serveur
    PHP/MySQL et repli local), gestion des cookies CNIL et crédits dynamiques.
    ============================================================================= */
@@ -9,7 +9,7 @@ require __DIR__ . '/includes/bootstrap.php';
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  LEGAL.PHP — EDUQUEST v3.2.0 (PHP + MySQL)
+  LEGAL.PHP — EDUQUEST v3.3.0 (PHP + MySQL)
   Page légale : mentions légales, politique de confidentialité et gestion des cookies.
 -->
 <head>
@@ -273,7 +273,7 @@ require __DIR__ . '/includes/bootstrap.php';
 
         <p class="adm-hint" style="text-align:center; margin-top:6px;">
             EDUQUEST v<?= eq_e(EQ_VERSION) ?> — Application éducative PHP/MySQL &amp; hors-ligne.<br>
-            Contenus pédagogiques conformes aux programmes scolaires officiels (Collège 6e → 3e, Lycée 2de → Terminale &amp; BTS 1/2 — 19 filières, 43 matières dont Allemand).
+            Contenus pédagogiques conformes aux programmes scolaires officiels (Collège 6e → 3e, Lycée 2de → Terminale &amp; BTS 1/2 — 19 filières, 47 matières dont Allemand).
         </p>
     </main>
 

@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   BOOTSTRAP.PHP — EDUQUEST v3.2.0 — Point d'entrée serveur commun (pages & API)
+   BOOTSTRAP.PHP — EDUQUEST v3.3.0 — Point d'entrée serveur commun (pages & API)
    -----------------------------------------------------------------------------
    Chargé en tête de chaque page PHP et de chaque route api/*.php :
      1. Charge la couche SQL-first : db.php, security-log.php, accounts.php,
@@ -30,6 +30,7 @@ require_once __DIR__ . '/n8n-client.php';
 require_once __DIR__ . '/state.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/gate.php';
+require_once __DIR__ . '/teacher-policy.php'; // droits & limites de l'Espace Enseignant pilotés en admin
 
 require_once __DIR__ . '/version.php'; // EQ_VERSION
 const EQ_MAX_API_BYTES_USER = 524288;      // 512 Ko max par requête API élève
@@ -762,10 +763,14 @@ function eq_teacher_consume_email_lookups(array $staff, int $count): void
         return;
     }
     $key = 'eq_tch_lookup:' . (int)$staff['id'];
+    // Quota réglable en admin (Réglages → Espace Enseignant), jamais au-delà de la constante historique
+    $max = function_exists('eq_teacher_policy_cap')
+        ? eq_teacher_policy_cap($staff, 'emailLookupsPerDay', EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY)
+        : EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY;
     $used = function_exists('eq_counter_get') ? eq_counter_get($key) : 0;
-    if ($used + $count > EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY) {
-        $left = max(0, EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY - $used);
-        eq_fail('Limite quotidienne atteinte : ' . EQ_TEACHER_EMAIL_LOOKUPS_PER_DAY
+    if ($used + $count > $max) {
+        $left = max(0, $max - $used);
+        eq_fail('Limite quotidienne atteinte : ' . $max
             . ' adresses e-mail vérifiables par 24 h (encore ' . $left . ' possible(s)). '
             . 'Utilisez le code de la classe pour inviter les autres élèves.', 429);
     }

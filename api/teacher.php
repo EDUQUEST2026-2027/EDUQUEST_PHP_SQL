@@ -1,6 +1,6 @@
 <?php
 /**
- * API/TEACHER.PHP — EDUQUEST v3.2.0 — Espace Enseignant dédié (Suivi, Fiche Élève & Coups de pouce)
+ * API/TEACHER.PHP — EDUQUEST v3.3.0 — Espace Enseignant dédié (Suivi, Fiche Élève & Coups de pouce)
  *
  * Sécurité & Cloisonnement strict :
  *   - Réservé aux rôles `enseignant` et `admin` (`eq_require_capability('teacher.panel')`).
@@ -98,6 +98,11 @@ function eq_teacher_evaluate_student_alert(int $done, float $avgStars, ?string $
 }
 
 switch ($action) {
+
+    case 'policy': {
+        eq_json(['ok' => true, 'policy' => eq_teacher_policy_for_client($staff)]);
+        break;
+    }
 
     case 'overview': {
         $hasArchiveCol = eq_column_exists('classes_groupes', 'archivee');
@@ -295,6 +300,8 @@ switch ($action) {
 
         eq_json([
             'ok'      => true,
+            // Droits & limites réglés en admin : l'interface masque les fonctions désactivées
+            'policy'  => eq_teacher_policy_for_client($staff),
             'kpis'    => [
                 'activeClasses'     => count($activeClassIds),
                 'archivedClasses'   => $archivedCount,
@@ -827,6 +834,7 @@ switch ($action) {
             }
 
             case 'unlock_level': {
+                eq_teacher_policy_require($staff, 'canUnlockLevels');
                 $matiere = strtolower(trim((string)($in['matiere'] ?? '')));
                 $niveau = trim((string)($in['niveau'] ?? ($student['niveau'] ?: '6eme')));
                 $niveauNum = (int)($in['niveauNum'] ?? 0);
@@ -861,11 +869,14 @@ switch ($action) {
             }
 
             case 'encourage_bonus': {
-                $xpBonus = max(0, min(200, (int)($in['xpBonus'] ?? 0)));
-                $coinsBonus = max(0, min(100, (int)($in['coinsBonus'] ?? 0)));
+                eq_teacher_policy_require($staff, 'canGiveBonus');
+                $xpCap = eq_teacher_policy_cap($staff, 'maxBonusXp', 200);
+                $coinsCap = eq_teacher_policy_cap($staff, 'maxBonusCoins', 100);
+                $xpBonus = max(0, min($xpCap, (int)($in['xpBonus'] ?? 0)));
+                $coinsBonus = max(0, min($coinsCap, (int)($in['coinsBonus'] ?? 0)));
                 $motif = eq_str_sub(trim((string)($in['motif'] ?? 'Encouragement enseignant')), 0, 140);
                 if ($xpBonus <= 0 && $coinsBonus <= 0) {
-                    eq_fail('Indiquez un bonus XP (1–200) ou pièces (1–100).', 400);
+                    eq_fail("Indiquez un bonus XP (1–{$xpCap}) ou pièces (1–{$coinsCap}).", 400);
                 }
                 if (!$isAdmin && eq_counter_hit("eq_tch_bonus:{$staffId}:{$joueurId}", 86400) > 3) {
                     eq_fail('Limite atteinte : maximum 3 bonus d\'encouragement par élève et par 24 h.', 429);
@@ -899,9 +910,12 @@ switch ($action) {
                     'joueurs:' . $joueurId
                 );
                 eq_json([
-                    'ok'    => true,
-                    'xp'    => (int)($updated['xp'] ?? 0),
-                    'coins' => (int)($updated['coins'] ?? 0),
+                    'ok'           => true,
+                    'xp'           => (int)($updated['xp'] ?? 0),
+                    'coins'        => (int)($updated['coins'] ?? 0),
+                    // Montants réellement accordés (plafonnés par le réglage admin de l'Espace Enseignant)
+                    'awardedXp'    => $xpBonus,
+                    'awardedCoins' => $coinsBonus,
                 ]);
                 break;
             }
@@ -1002,6 +1016,7 @@ switch ($action) {
             }
 
             case 'unlock_level': {
+                eq_teacher_policy_require($staff, 'canUnlockLevels');
                 $matiere = strtolower(trim((string)($in['matiere'] ?? '')));
                 $niveauOverride = trim((string)($in['niveau'] ?? ($cls['niveau_defaut'] ?? '')));
                 $niveauNum = (int)($in['niveauNum'] ?? 0);
@@ -1043,11 +1058,15 @@ switch ($action) {
             }
 
             case 'encourage_bonus': {
-                $xpBonus = max(0, min(150, (int)($in['xpBonus'] ?? 0)));
-                $coinsBonus = max(0, min(75, (int)($in['coinsBonus'] ?? 0)));
+                eq_teacher_policy_require($staff, 'canGiveBonus');
+                // Bonus collectif : 3/4 du plafond individuel fixé en admin (150 XP / 75 pièces au maximum)
+                $xpCap = min(150, intdiv(eq_teacher_policy_cap($staff, 'maxBonusXp', 200) * 3, 4));
+                $coinsCap = min(75, intdiv(eq_teacher_policy_cap($staff, 'maxBonusCoins', 100) * 3, 4));
+                $xpBonus = max(0, min($xpCap, (int)($in['xpBonus'] ?? 0)));
+                $coinsBonus = max(0, min($coinsCap, (int)($in['coinsBonus'] ?? 0)));
                 $motif = eq_str_sub(trim((string)($in['motif'] ?? 'Bonus collectif enseignant')), 0, 140);
                 if ($xpBonus <= 0 && $coinsBonus <= 0) {
-                    eq_fail('Indiquez un bonus XP (1–150) ou pièces (1–75).', 400);
+                    eq_fail("Indiquez un bonus XP (1–{$xpCap}) ou pièces (1–{$coinsCap}).", 400);
                 }
                 if (!$isAdmin && eq_counter_hit("eq_tch_bulk_bonus:{$staffId}:{$classeId}", 86400) > 2) {
                     eq_fail('Limite atteinte : maximum 2 bonus collectifs par classe et par 24 h.', 429);
@@ -1144,6 +1163,7 @@ switch ($action) {
 
     case 'create_student': {
         eq_require_capability('classes.manage');
+        eq_teacher_policy_require($staff, 'canCreateStudentAccounts');
         $classeId = (int)($in['classeId'] ?? 0);
         $cls = eq_teacher_assert_class($staff, $classeId);
         if (!$isAdmin && eq_counter_hit('eq_tch_create_stu:' . $staffId, 3600) > 40) {
@@ -1275,6 +1295,7 @@ switch ($action) {
 
     case 'student_reset_temp_password': {
         eq_require_capability('students.help');
+        eq_teacher_policy_require($staff, 'canResetStudentPasswords');
         $joueurId = (int)($in['joueurId'] ?? 0);
         $student = eq_assert_teacher_student_access($staff, $joueurId);
         // SÉCURITÉ : un élève ajouté par simple e-mail (sans code ni création par l'enseignant)
@@ -1309,6 +1330,7 @@ switch ($action) {
     }
 
     case 'export_class_csv': {
+        eq_teacher_policy_require($staff, 'canExportCsv');
         $classeId = (int)($in['classeId'] ?? 0);
         $cls = eq_teacher_assert_class($staff, $classeId);
 

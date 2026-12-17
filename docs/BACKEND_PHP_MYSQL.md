@@ -1,4 +1,4 @@
-# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.2.0
+# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.3.0
 
 Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL/MariaDB canonique (`sql/schema.sql` — **29 tables, 0 vue**, incluant `succes_config`, `regles_jeu_config`, `signalements_questions`, `classes_groupes`, `classes_membres`, `evenements_config` et les 6 tables de l'Espace Enseignant), migrations push-safe (`outils/migrate.php`), **16 routes d'API** JSON/multipart (`ai.php`, `analytics.php`, `assignments.php`, `auth.php`, `catalog.php`, `classes.php`, `gate.php`, `logs.php`, `members.php`, `questions.php`, `quiz.php`, `session.php`, `sync.php`, `teacher.php`, `teacher-messages.php`, `upload.php`), RBAC `eleve`/`enseignant`/`admin`, sessions persistantes sans table dédiée (`EDUQUESTSID` + cookie HMAC `EDUQUEST_REM`) avec verrouillage isolé du panneau admin, édition groupée de progression (`members.php` `get_game_data`/`save_game_data`), intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
 
@@ -145,7 +145,7 @@ Le script canonique [`sql/schema.sql`](../sql/schema.sql) crée de façon idempo
 | `donnees_joueur` | Blocs JSON : `streak`, `boosters_history`, `attempts` (anti-triche), `adaptive` (anti-répétition 240 signatures) |
 | `configuration_globale` | Blocs serveur JSON/secret : `admin_data`, `admin_security` (PIN hash + délai d'inactivité), `admin_audit`, `site_gate`, `sql_seed_state`, `remember_secret` (clé HMAC-SHA256 pour `EDUQUEST_REM`) |
 | `configuration_site`, `configuration_ia` | Paramètres site et configuration IA/n8n avec `modifie_par_admin` (push-safe, secrets protégés serveur) |
-| `niveaux_config`, `filieres_config`, `matieres_config` | Catalogue scolaire SQL prioritaire (9 niveaux, 19 filières, 43 matières officielles) avec `modifie_par_admin` et `supprime` |
+| `niveaux_config`, `filieres_config`, `matieres_config` | Catalogue scolaire SQL prioritaire (9 niveaux, 19 filières, 47 matières officielles) avec `modifie_par_admin` et `supprime` |
 | `succes_config`, `regles_jeu_config` | Référentiel SQL des 79+ succès et des règles/barèmes de jeu (`modifie_par_admin`, `supprime`) |
 | `medias` | Images téléversées en admin (`nom`, `type_mime`, `taille`, `donnees` `MEDIUMBLOB`, `joueur_id`), servies par `media.php?id=N` |
 | `questions_bank` | Banque de questions SQL prioritaire (6 types : `qcm`, `vrai_faux`, `reponse_courte`, `texte_a_trous`, `texte_a_choix`, `drag_and_drop`), `filiere`, `chapitre`, `difficulte`, `source` (`manual`/`n8n`/`ai`/`import_js`/`import_file`), `question_hash` (déduplication SHA-1), `actif` |

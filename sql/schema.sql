@@ -1,5 +1,5 @@
 -- =============================================================================
--- SQL/SCHEMA.SQL — EDUQUEST v3.2.0 : Schéma SQL canonique (29 tables actives)
+-- SQL/SCHEMA.SQL — EDUQUEST v3.3.0 : Schéma SQL canonique (29 tables actives)
 -- =============================================================================
 -- Architecture SQL-Prioritaire & Persistance Push-Safe (AlwaysData / XAMPP)
 --
@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS filieres_config (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
--- A12. matieres_config : référentiel SQL des matières (43 officielles + custom)
+-- A12. matieres_config : référentiel SQL des matières (47 officielles + custom)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS matieres_config (
     id                VARCHAR(50)  PRIMARY KEY,
@@ -610,7 +610,7 @@ INSERT IGNORE INTO matieres_config (id, nom, icone, bande, classes_json, filiere
     ('svt', 'SVT', 'Image/ile/svt.svg', 'all', '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]', '["generale","sciences_spe","st2s","stl","sthr","stav"]', TRUE, FALSE, 9, 'Sciences de la Vie et de la Terre'),
     ('physique', 'Physique', 'Image/ile/physique.svg', 'all', '["6eme","5eme","4eme","3eme","2nde","1ere","terminale","bts1","bts2"]', '["generale","nsi_spe","sciences_spe","sti2d","st2s","stl","std2a","stav","bac_pro_ciel","bac_pro_melec","bts_ciel"]', TRUE, FALSE, 10, 'Électricité, mécanique, énergie, optique et physique appliquée BTS CIEL'),
     ('chimie', 'Chimie', 'Image/ile/chimie.svg', 'all', '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]', '["generale","sciences_spe","sti2d","st2s","stl","std2a","sthr","stav","bac_pro_ciel","bac_pro_melec"]', TRUE, FALSE, 11, 'Atomes, molécules, pH et réactions chimiques'),
-    ('techno', 'Technologie', 'Image/ile/technologie.svg', 'college', '["6eme","5eme","4eme","3eme"]', '["all"]', TRUE, FALSE, 12, 'Algorithmique, capteurs, matériaux et réseaux du collège'),
+    ('techno', 'Technologie', 'Image/ile/technologie.svg', 'college', '["5eme","4eme","3eme"]', '["all"]', TRUE, FALSE, 12, 'Objets techniques, matériaux, énergie, capteurs et algorithmes (5e à 3e ; plus enseignée en 6e depuis 2023)'),
     ('arts', 'Arts & Musique', 'Image/ile/arts.svg', 'all', '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]', '["generale","hlp_llce","std2a","s2tmd","bac_pro_ciel","bac_pro_melec","bac_pro_assp"]', TRUE, FALSE, 13, 'Histoire des arts, perspective, couleurs, arts appliqués et culture musicale'),
     ('philo', 'Philosophie', 'Image/ile/philo.svg', 'lycee', '["terminale"]', '["generale","nsi_spe","sciences_spe","hlp_llce","stmg","sti2d","st2s","stl","std2a","sthr","stav","s2tmd"]', TRUE, FALSE, 14, 'Concepts, auteurs et grandes notions de Terminale générale et technologique'),
     ('nsi', 'NSI & Numérique', 'Image/ile/nsi.svg', 'lycee', '["1ere","terminale","bts1","bts2"]', '["generale","nsi_spe","sciences_spe","bts_sio","bts_ciel"]', TRUE, FALSE, 15, 'Informatique, Python, algorithmique, Web, SQL et architectures'),
@@ -641,7 +641,12 @@ INSERT IGNORE INTO matieres_config (id, nom, icone, bande, classes_json, filiere
     ('rh_comm', 'RH & Communication', 'Image/ile/rh_comm.svg', 'lycee', '["2nde","1ere","terminale","bts1","bts2"]', '["stmg","bts_mco","bts_cg","sthr"]', TRUE, FALSE, 40, 'Recrutement, GEPP, motivation, QVCT, dialogue social CSE et communication'),
     ('architecture_habitat', 'Architecture & Habitat Durable', 'Image/ile/architecture_habitat.svg', 'lycee', '["2nde","1ere","terminale"]', '["sti2d","std2a","bac_pro_melec"]', TRUE, FALSE, 41, 'Thermique du bâtiment, RE2020, BIM, structures béton armé et habitat bioclimatique'),
     ('llce', 'Langues & Cultures (LLCE)', 'Image/ile/llce.svg', 'lycee', '["1ere","terminale"]', '["hlp_llce","generale"]', TRUE, FALSE, 42, 'Littératures et civilisations des mondes anglophone, germanophone et hispanophone'),
-    ('pse', 'Prévention, Santé & Environnement', 'Image/ile/pse.svg', 'lycee', '["2nde","1ere","terminale"]', '["bac_pro_ciel","bac_pro_melec","bac_pro_assp"]', TRUE, FALSE, 43, 'Secourisme SST, DUERP, prévention des risques professionnels, santé et environnement');
+    ('pse', 'Prévention, Santé & Environnement', 'Image/ile/pse.svg', 'lycee', '["2nde","1ere","terminale"]', '["bac_pro_ciel","bac_pro_melec","bac_pro_assp"]', TRUE, FALSE, 43, 'Secourisme SST, DUERP, prévention des risques professionnels, santé et environnement'),
+    -- Enseignements officiels ajoutés en v3.3.0 (17/12/2026) : tronc commun 2nde / voie générale, EPS et option LCA
+    ('snt', 'SNT (Sciences numériques & technologie)', 'Image/ile/snt.svg', 'lycee', '["2nde"]', '["generale","sthr","s2tmd"]', TRUE, FALSE, 44, 'Tronc commun de 2nde générale et technologique : Internet, Web, réseaux sociaux, données, localisation, objets connectés et photographie numérique'),
+    ('ens_sci', 'Enseignement scientifique', 'Image/ile/ens_sci.svg', 'lycee', '["1ere","terminale"]', '["generale","nsi_spe","sciences_spe","hlp_llce"]', TRUE, FALSE, 45, 'Tronc commun de la voie générale (1re/Tle) : Terre, Soleil, climat, énergie, vivant, et mathématiques spécifiques préparant l''épreuve anticipée de 1re'),
+    ('eps', 'EPS (Éducation physique & sportive)', 'Image/ile/eps.svg', 'all', '["6eme","5eme","4eme","3eme","2nde","1ere","terminale"]', '["all"]', TRUE, FALSE, 46, 'Règles des sports, échauffement, effort et santé, arbitrage, sécurité et savoir nager (connaissances théoriques)'),
+    ('lca', 'LCA (Latin & Grec)', 'Image/ile/lca.svg', 'all', '["5eme","4eme","3eme","2nde","1ere","terminale"]', '["generale","nsi_spe","sciences_spe","hlp_llce"]', TRUE, FALSE, 47, 'Option Langues et cultures de l''Antiquité de la 5e à la Terminale : étymologie, mythologie, civilisation gréco-romaine et bases de la langue');
 
 -- =============================================================================
 -- PREMIER ADMINISTRATEUR — à exécuter À PART, une seule fois

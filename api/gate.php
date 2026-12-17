@@ -1,6 +1,6 @@
 <?php
 /**
- * API/GATE.PHP — EDUQUEST v3.2.0 — Pilotage & déverrouillage du portail de tests
+ * API/GATE.PHP — EDUQUEST v3.3.0 — Pilotage & déverrouillage du portail de tests
  *
  * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
  *   - Public (avec CSRF + anti-force brute IP + logs complets `logs_connexion`) :

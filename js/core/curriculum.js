@@ -1,5 +1,5 @@
 /* =============================================================================
-   CURRICULUM.JS — EDUQUEST v3.2.0
+   CURRICULUM.JS — EDUQUEST v3.3.0
    Source unique de vérité du référentiel pédagogique (UMD).
 
    RÔLE ARCHITECTURAL :
@@ -10,7 +10,7 @@
      - 19 filières officielles (`FILIERES` : Voie Générale, Technologique,
        Bac Pro dont `bac_pro_ciel`, et Post-Bac BTS dont `bts_ciel`) avec
        résolution transparente de l'alias historique `'ciel'`
-     - 43 matières officielles (`SUBJECTS`) avec règles fines niveau × filière
+     - 47 matières officielles (`SUBJECTS`) avec règles fines niveau × filière
        (ex. Français retiré en Terminale Générale/Techno mais conservé en
        Terminale Bac Pro & BTS CGE ; Philosophie uniquement en Terminale G/T ;
        Technologie uniquement au Collège ; Espagnol dès la 5ème)
@@ -36,6 +36,9 @@
     const ALL_NIVEAUX = Object.freeze(['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2']);
     const COLLEGE_ONLY = Object.freeze(['6eme', '5eme', '4eme', '3eme']);
     const COLLEGE_LYCEE = Object.freeze(['6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale']);
+    /** Technologie : supprimée en 6e depuis la rentrée 2023 (arrêté du 7 avril 2023), enseignée de la 5e à la 3e. */
+    const COLLEGE_5EME_3EME = Object.freeze(['5eme', '4eme', '3eme']);
+    const FROM_5EME_TO_TLE = Object.freeze(['5eme', '4eme', '3eme', '2nde', '1ere', 'terminale']);
     const FROM_5EME_TO_BTS = Object.freeze(['5eme', '4eme', '3eme', '2nde', '1ere', 'terminale', 'bts1', 'bts2']);
     const LYCEE_ONLY = Object.freeze(['2nde', '1ere', 'terminale']);
     const LYCEE_1ERE_TLE = Object.freeze(['1ere', 'terminale']);
@@ -299,7 +302,7 @@
     });
 
     /* =========================================================================
-       3. RÉFÉRENTIEL DES 43 MATIÈRES & RÈGLES FINES (NIVEAU × FILIÈRE)
+       3. RÉFÉRENTIEL DES 47 MATIÈRES & RÈGLES FINES (NIVEAU × FILIÈRE)
        ========================================================================= */
 
     /**
@@ -389,9 +392,9 @@
         },
         {
             id: 'techno', name: 'Technologie', icon: '⚙', island: 'Image/ile/technologie.svg',
-            band: 'college', allowedNiveaux: COLLEGE_ONLY, allowedFilieres: ['all'],
+            band: 'college', allowedNiveaux: COLLEGE_5EME_3EME, allowedFilieres: ['all'],
             specialtyFilieres: [],
-            description: 'Objets techniques, matériaux, énergie, capteurs et algorithmes au collège',
+            description: 'Objets techniques, matériaux, énergie, capteurs et algorithmes (5e à 3e ; plus enseignée en 6e depuis 2023)',
         },
         {
             id: 'arts', name: 'Arts & Musique', icon: '🎨', island: 'Image/ile/arts.svg',
@@ -610,6 +613,34 @@
             specialtyFilieres: BAC_PRO_FILIERES,
             description: 'Secourisme SST, DUERP, prévention des risques professionnels, santé et environnement',
         },
+        /* --- Enseignements du tronc commun ajoutés le 17/12/2026 (alignement programmes officiels) --- */
+        {
+            id: 'snt', name: 'SNT (Sciences numériques & technologie)', icon: '🌐', island: 'Image/ile/snt.svg',
+            band: 'lycee', allowedNiveaux: Object.freeze(['2nde']),
+            allowedFilieres: ['generale', 'sthr', 's2tmd'],
+            specialtyFilieres: [],
+            description: 'Tronc commun de 2nde générale et technologique : Internet, Web, réseaux sociaux, données, localisation, objets connectés et photographie numérique',
+        },
+        {
+            id: 'ens_sci', name: 'Enseignement scientifique', icon: '🔭', island: 'Image/ile/ens_sci.svg',
+            band: 'lycee', allowedNiveaux: LYCEE_1ERE_TLE,
+            allowedFilieres: ['generale', 'nsi_spe', 'sciences_spe', 'hlp_llce'],
+            specialtyFilieres: [],
+            description: 'Tronc commun de la voie générale (1re/Tle) : Terre, Soleil, climat, énergie, vivant, et mathématiques spécifiques préparant l\'épreuve anticipée de 1re',
+        },
+        {
+            id: 'eps', name: 'EPS (Éducation physique & sportive)', icon: '🏃', island: 'Image/ile/eps.svg',
+            band: 'all', allowedNiveaux: COLLEGE_LYCEE, allowedFilieres: ['all'],
+            specialtyFilieres: [],
+            description: 'Règles des sports, échauffement, effort et santé, arbitrage, sécurité et savoir nager (connaissances théoriques)',
+        },
+        {
+            id: 'lca', name: 'LCA (Latin & Grec)', icon: '🏺', island: 'Image/ile/lca.svg',
+            band: 'all', allowedNiveaux: FROM_5EME_TO_TLE,
+            allowedFilieres: ['generale', 'nsi_spe', 'sciences_spe', 'hlp_llce'],
+            specialtyFilieres: ['hlp_llce'],
+            description: 'Option Langues et cultures de l\'Antiquité de la 5e à la Terminale : étymologie, mythologie, civilisation gréco-romaine et bases de la langue',
+        },
     ]);
 
     const SUBJECT_MAP = new Map(SUBJECTS.map(s => [s.id, s]));
@@ -629,7 +660,7 @@
     );
 
     /* =========================================================================
-       4. RÉFÉRENTIEL DES PROGRAMMES & CHAPITRES OFFICIELS (43 MATIÈRES)
+       4. RÉFÉRENTIEL DES PROGRAMMES & CHAPITRES OFFICIELS (47 MATIÈRES)
        ========================================================================= */
 
     function ch(id, label) { return Object.freeze({ id, label }); }
@@ -854,6 +885,21 @@
         pse: Object.freeze({
             lycee: [ch('sst-secourisme', 'Sauveteur Secouriste du Travail (SST) : protéger, examiner, alerter, secourir'), ch('risques-duerp', 'Approche par le risque, DUERP, EPC/EPI et TMS'), ch('sante-sommeil-addictions', 'Sommeil, rythme biologique, nutrition et prévention santé'), ch('environnement-droit', 'Gestion des déchets, empreinte carbone, AT/MP et droit de retrait')],
         }),
+        snt: Object.freeze({
+            '2nde': [ch('snt-internet', 'Internet : protocoles TCP/IP, adresses et DNS'), ch('snt-web', 'Le Web : HTML, CSS, URL et moteurs de recherche'), ch('snt-reseaux-sociaux', 'Réseaux sociaux : graphes, modèle économique et e-réputation'), ch('snt-donnees', 'Données structurées, métadonnées et cloud'), ch('snt-localisation', 'Localisation, cartographie et GPS'), ch('snt-objets-connectes', 'Informatique embarquée et objets connectés'), ch('snt-photo', 'La photographie numérique (pixels, capteurs, EXIF)')],
+        }),
+        ens_sci: Object.freeze({
+            '1ere': [ch('es-atomes-elements', 'Une longue histoire de la matière'), ch('es-vivant-cellule', 'Le vivant et son évolution'), ch('es-soleil-energie', 'Le Soleil, notre source d\'énergie'), ch('es-terre-forme', 'La Terre, un astre singulier'), ch('es-son-musique', 'Son et musique, porteurs d\'information'), ch('es-maths-automatismes', 'Mathématiques spécifiques : automatismes, proportions et évolutions (épreuve anticipée)')],
+            terminale: [ch('es-climat', 'Science, climat et société'), ch('es-transition-energetique', 'Le futur des énergies'), ch('es-biodiversite', 'Une histoire du vivant et biodiversité'), ch('es-ia-donnees', 'Intelligence artificielle et traitement des données')],
+        }),
+        eps: Object.freeze({
+            college: [ch('eps-echauffement-sante', 'Échauffement, effort et santé'), ch('eps-regles-sports-co', 'Règles des sports collectifs et rôle d\'arbitre'), ch('eps-athletisme', 'Athlétisme : courses, sauts et lancers'), ch('eps-savoir-nager', 'Savoir nager et sécurité aquatique'), ch('eps-gym-danse', 'Activités artistiques et gymniques')],
+            lycee: [ch('eps-entrainement', 'Planifier son entraînement (fréquence cardiaque, VMA)'), ch('eps-sports-co-tactique', 'Sports collectifs : règles, tactique et arbitrage'), ch('eps-sante-hygiene', 'Santé, sommeil, nutrition et prévention des blessures'), ch('eps-olympisme', 'Valeurs de l\'olympisme et éthique sportive')],
+        }),
+        lca: Object.freeze({
+            college: [ch('lca-alphabet-grec', 'Alphabet grec et premiers mots'), ch('lca-mythologie', 'Mythologie gréco-romaine : dieux et héros'), ch('lca-etymologie', 'Étymologie : racines latines et grecques du français'), ch('lca-rome-vie', 'Vie quotidienne à Rome et en Grèce'), ch('lca-declinaisons', 'Bases de la langue latine : cas et déclinaisons')],
+            lycee: [ch('lca-epopee', 'L\'épopée : Homère et Virgile'), ch('lca-cite-politique', 'La cité, la politique et la rhétorique (Cicéron, Démosthène)'), ch('lca-theatre-antique', 'Théâtre antique : tragédie et comédie'), ch('lca-philo-antique', 'Philosophies antiques : stoïcisme et épicurisme'), ch('lca-traduction', 'Traduction et réception de l\'Antiquité')],
+        }),
     });
 
     /* =========================================================================
@@ -1047,7 +1093,9 @@
         ALL_NIVEAUX,
         COLLEGE_ONLY,
         COLLEGE_LYCEE,
+        COLLEGE_5EME_3EME,
         FROM_5EME_TO_BTS,
+        FROM_5EME_TO_TLE,
         LYCEE_ONLY,
         LYCEE_1ERE_TLE,
         LYCEE_BTS,

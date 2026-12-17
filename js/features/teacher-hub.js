@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/FEATURES/TEACHER-HUB.JS — EDUQUEST v3.2.0
+   JS/FEATURES/TEACHER-HUB.JS — EDUQUEST v3.3.0
    Espace Classe côté Élève sur dashboard.php :
    - « Missions de mes profs » : progression calculée par le serveur, lancement
      direct de la matière cible et réclamation de la récompense (+XP / +pièces).

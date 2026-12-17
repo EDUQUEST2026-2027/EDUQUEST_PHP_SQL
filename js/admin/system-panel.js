@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/SYSTEM-PANEL.JS — EDUQUEST v3.2.0
+   JS/ADMIN/SYSTEM-PANEL.JS — EDUQUEST v3.3.0
    Helper API admin factorisé (EduAdminApi) + onglet « Système & SQL » :
    - État SQL prioritaire vs Mode Secours JS en temps réel
    - Santé MySQL (latence, version, 29 tables canoniques, tables manquantes)

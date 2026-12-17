@@ -1,12 +1,12 @@
 /* =============================================================================
-   ADMIN.JS — EDUQUEST v3.2.0
+   ADMIN.JS — EDUQUEST v3.3.0
    Interface du panneau d'administration (admin.php).
 
    PRINCIPE :
    - Accès PROTÉGÉ : le panneau exige un compte avec le rôle « admin ».
    - Onglets (pilotage intégral) :
        • Niveaux & Filières → 9 niveaux (6e → BTS 2) et 19 filières cohérentes par niveau (AdminStore)
-       • Matières & leçons  → 43 matières + personnalisées, 6 types de questions
+       • Matières & leçons  → 47 matières + personnalisées, 6 types de questions
        • Boutique & Succès  → 98 articles, 79 succès filtrés par filière, 9 quêtes
        • Membres            → comptes locaux (db.js, rôle élève/admin, XP/pièces/filière)
        • Réglages, IA & Crédits → feature flags, Multi-IA, export/import, reset
@@ -104,6 +104,10 @@
         { value: 'Image/ile/architecture_habitat.svg', label: 'Île d\'Architecture & Habitat Durable (STI2D / STD2A / MELEC)' },
         { value: 'Image/ile/llce.svg', label: 'Île de Langues & Cultures Étrangères (LLCE)' },
         { value: 'Image/ile/pse.svg', label: 'Île de Prévention, Santé & Environnement (PSE)' },
+        { value: 'Image/ile/snt.svg', label: 'Île des Sciences numériques & technologie (SNT, 2nde)' },
+        { value: 'Image/ile/ens_sci.svg', label: 'Île de l\'Enseignement scientifique (1re / Tle générale)' },
+        { value: 'Image/ile/eps.svg', label: 'Île de l\'EPS (Éducation physique & sportive)' },
+        { value: 'Image/ile/lca.svg', label: 'Île des Langues & cultures de l\'Antiquité (Latin & Grec)' },
     ];
 
     function renderSubjectIcon(icon, altText = '', extraClass = '') {
@@ -384,7 +388,7 @@
         { id: 'shop', group: 'gamification', icon: 'shop', label: 'Boutique', desc: 'Ajustez les auras, personnages SVG, titres, thèmes visuels et potions de la boutique.', keywords: 'boutique skins avatars themes titres boosters pieces' },
         { id: 'rewards', group: 'gamification', icon: 'gift', label: 'Récompenses & Quêtes', desc: 'Réglez le barème XP/pièces/étoiles et le pool de missions quotidiennes.', keywords: 'recompenses xp pieces quetes missions quotidiennes' },
         { id: 'events', group: 'gamification', icon: 'sparkle', label: 'Événements', desc: 'Planifiez des périodes spéciales avec multiplicateurs automatiques d\'XP et de pièces.', keywords: 'evenements bonus multiplicateur calendrier semaine' },
-        { id: 'settings', group: 'site', icon: 'settings', label: 'Réglages', desc: 'Personnalisez le titre, les annonces, le portail privé, le mode maintenance et les connecteurs IA/n8n.', keywords: 'reglages site maintenance annonce portail gate ia n8n webhook' },
+        { id: 'settings', group: 'site', icon: 'settings', label: 'Réglages', desc: 'Personnalisez le titre, les annonces, le portail privé, le mode maintenance, les droits de l\'Espace Enseignant et les connecteurs IA/n8n.', keywords: 'reglages site maintenance annonce portail gate ia n8n webhook enseignant prof droits limites' },
         { id: 'logs_security', group: 'site', icon: 'shield', label: 'Logs & Sécurité', desc: 'Surveillez les connexions, alertes brute-force, déblocages IP et le journal d\'audit administrateur.', keywords: 'logs securite audit bruteforce pin ip csv' },
         { id: 'system_sql', group: 'site', icon: 'bolt', label: 'Système & SQL', desc: 'Vérifiez la santé MySQL, lancez les migrations push-safe, restaurez depuis la corbeille ou sauvegardez en JSON.', keywords: 'systeme sql base migration corbeille restaurer sauvegarde snapshot json' },
         { id: 'credits', group: 'site', icon: 'sparkle', label: 'Crédits', desc: 'Mettez à jour la page Crédits, l\'équipe créatrice et les mentions légales.', keywords: 'credits equipe photos mentions legales' },
@@ -990,7 +994,7 @@
             : { ok: true, errors: [], warnings: [], stats: {} };
         const diagBanner = validation.ok
             ? `<div class="adm-note" style="border-left:3px solid #22c55e;">
-                <b>✓ Référentiel pédagogique cohérent</b> — ${esc(validation.stats.levels || 9)} niveaux, ${esc(validation.stats.filieres || count)} filières, ${esc(validation.stats.subjects || allSubs.length)} matières et ${esc(validation.stats.programs || 43)} programmes/chapitres officiels alignés.
+                <b>✓ Référentiel pédagogique cohérent</b> — ${esc(validation.stats.levels || 9)} niveaux, ${esc(validation.stats.filieres || count)} filières, ${esc(validation.stats.subjects || allSubs.length)} matières et ${esc(validation.stats.programs || 47)} programmes/chapitres officiels alignés.
                 ${validation.warnings && validation.warnings.length ? `<br><small style="color:#fbbf24;">Avertissements : ${validation.warnings.map(esc).join(' · ')}</small>` : ''}
                </div>`
             : `<div class="adm-note" style="border-left:3px solid #ef4444; color:#fecaca;">
@@ -1098,7 +1102,7 @@
         const open = list.find(x => x.id === S.subjectId) || null;
         const allFilieres = (typeof AdminStore !== 'undefined' && AdminStore.getFilieres) ? AdminStore.getFilieres() : [];
 
-        // Menu déroulant groupé par cycle (au lieu d'afficher les 43 matières)
+        // Menu déroulant groupé par cycle (au lieu d'afficher les 47 matières)
         const bandGroups = [
             { band: 'all', label: '🌐 Tous cycles' },
             { band: 'college', label: '🏫 Collège' },
@@ -2797,6 +2801,8 @@
                     </div>
                 </div>
             </div>
+
+            ${window.EduAdminTeacherPolicy ? window.EduAdminTeacherPolicy.renderShell() : ''}
 
             <div class="adm-card">
                 <div class="adm-toolbar">

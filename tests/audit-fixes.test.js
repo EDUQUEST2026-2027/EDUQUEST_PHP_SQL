@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/AUDIT-FIXES.TEST.JS — EDUQUEST v3.2.0
+   TESTS/AUDIT-FIXES.TEST.JS — EDUQUEST v3.3.0
    Suite de non-régression issue de l'audit complet multi-appareils & sécurité.
 
    MODULES & FICHIERS TESTÉS :
@@ -199,7 +199,7 @@ test.describe('Responsive multi-appareils (320px → 1440px), Vrai/Faux & Radar 
         assert.ok(robots.includes('Disallow: /outils/'));
 
         const manifest = JSON.parse(read('manifest.webmanifest'));
-        assert.ok(manifest.description.includes('43 matières officielles'));
+        assert.ok(manifest.description.includes('47 matières officielles'));
     });
 
     test('Crédits : AdminStore détecte QuotaExceededError et rollback proprement lors de saveCredits', () => {

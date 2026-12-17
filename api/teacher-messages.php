@@ -1,6 +1,6 @@
 <?php
 /**
- * API/TEACHER-MESSAGES.PHP — EDUQUEST v3.2.0 — Annonces de classe & Conseils individuels
+ * API/TEACHER-MESSAGES.PHP — EDUQUEST v3.3.0 — Annonces de classe & Conseils individuels
  *
  * Sécurité & Cloisonnement strict :
  *   - POST JSON + jeton CSRF obligatoire (`eq_api_init()`).
@@ -242,6 +242,7 @@ switch ($action) {
     }
 
     case 'send': {
+        eq_teacher_policy_require($staff, 'canSendMessages');
         if (!$isAdmin && eq_counter_hit("eq_tch_msg:{$staffId}", 3600) > 50) {
             eq_fail('Limite d\'envoi atteinte (50 messages / heure). Réessayez plus tard.', 429);
         }

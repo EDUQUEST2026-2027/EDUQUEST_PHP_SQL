@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/LOGS-PANEL.JS — EDUQUEST v3.2.0
+   JS/ADMIN/LOGS-PANEL.JS — EDUQUEST v3.3.0
    Onglet « Logs & Brute-Force » du panneau d'administration :
    - Alertes actives de brute-force (IPs suspectes + e-mails ciblés)
    - KPIs 24h (tentatives, succès, échecs, rate-limits HTTP 429)

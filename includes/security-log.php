@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   SECURITY-LOG.PHP — EDUQUEST v3.2.0 — Journalisation connexions & brute-force
+   SECURITY-LOG.PHP — EDUQUEST v3.3.0 — Journalisation connexions & brute-force
    -----------------------------------------------------------------------------
    Enregistre chaque tentative d'authentification (succès ET échec, élève, admin,
    code PIN, inscription, portail tests et blocages HTTP 429) dans la table SQL

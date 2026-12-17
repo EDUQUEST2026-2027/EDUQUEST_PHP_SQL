@@ -1,8 +1,8 @@
 /* =============================================================================
-   QUESTION-EXPANDER.JS — EDUQUEST v3.2.0
+   QUESTION-EXPANDER.JS — EDUQUEST v3.3.0
    Moteur d'extension massive de la banque de questions (>= 300 questions
    distinctes, variées et non répétitives pour CHAQUE couple matière × niveau,
-   soit > 60 900 exercices uniques sur les 43 matières officielles).
+   soit > 60 900 exercices uniques sur les 47 matières officielles).
 
    RÔLE ARCHITECTURAL :
    - Complète `FACT_BANKS` et les générateurs procéduraux de `js/question-bank.js`
@@ -117,7 +117,7 @@
     function e(t, d, c, x) { return [t, d, c, x || '']; }
 
     /* =========================================================================
-       1. BASES DE CONNAISSANCES STRUCTURÉES & CATÉGORISÉES (43 MATIÈRES)
+       1. BASES DE CONNAISSANCES STRUCTURÉES & CATÉGORISÉES (47 MATIÈRES)
        Chaque domaine dispose d'au moins 4 catégories × 4 à 6 notions vérifiées,
        ce qui permet des centaines de questions variées (définitions, rôles,
        intrus analytiques, comparaisons, Vrai/Faux, associations 3 paires,
@@ -2132,6 +2132,144 @@
                 e('Accident du travail vs trajet', 'AT sur le lieu/temps de travail ; accident de trajet sur l’itinéraire normal domicile-travail', 'Droit et environnement', 'tous deux indemnisés par la branche AT/MP'),
                 e('Triangle du feu', 'réunion simultanée d’un combustible, d’un comburant (O₂) et d’une énergie d’activation', 'Droit et environnement', 'supprimer un seul élément éteint l’incendie'),
                 e('Extincteur au CO₂', 'agent extincteur non conducteur adapté aux feux d’origine électrique et serveurs', 'Droit et environnement', 'étouffe le foyer sans endommager l’électronique'),
+            ],
+        },
+
+        /* --- Enseignements officiels ajoutés le 17/12/2026 (v3.3.0) --- */
+        snt: {
+            lycee: [
+                e('Protocole TCP', 'découpe les données en paquets numérotés et redemande ceux qui sont perdus', 'Internet', 'assure une transmission fiable de bout en bout'),
+                e('Protocole IP', 'achemine chaque paquet de routeur en routeur jusqu’à l’adresse de destination', 'Internet', 'chaque machine connectée possède une adresse IP'),
+                e('DNS', 'annuaire qui traduit un nom de domaine en adresse IP', 'Internet', 'interrogé à chaque visite d’un site par son nom'),
+                e('HTML', 'langage de balises qui structure le contenu d’une page Web', 'Le Web', 'titres, paragraphes, liens et images'),
+                e('CSS', 'langage de feuilles de style qui met en forme une page Web', 'Le Web', 'couleurs, polices et disposition'),
+                e('HTTPS', 'protocole d’échange de pages Web chiffré entre navigateur et serveur', 'Le Web', 'repéré par le cadenas du navigateur'),
+                e('Graphe social', 'modèle d’un réseau social où les sommets sont des personnes et les arêtes des relations', 'Réseaux sociaux', 'permet de calculer distances, diamètre et centre'),
+                e('Effet petit monde', 'idée qu’environ six intermédiaires relient deux personnes quelconques', 'Réseaux sociaux', 'popularisée par l’expérience de Milgram'),
+                e('E-réputation', 'image d’une personne ou d’une marque construite par ce qui est publié en ligne', 'Réseaux sociaux', 'se protège en maîtrisant ses publications'),
+                e('Fichier CSV', 'format texte de données tabulaires dont les valeurs sont séparées par des virgules', 'Données structurées', 'lisible par un tableur ou un programme Python'),
+                e('Métadonnée', 'donnée qui décrit une autre donnée (auteur, date, taille, position)', 'Données structurées', 'les données EXIF d’une photo en sont un exemple'),
+                e('Cloud', 'stockage et traitement de données sur des serveurs distants accessibles par Internet', 'Données structurées', 'implique des centres de données très consommateurs d’énergie'),
+                e('GPS', 'système de positionnement par satellites qui calcule une position par trilatération', 'Localisation', 'nécessite au moins 4 satellites pour une position 3D'),
+                e('Trame NMEA', 'ligne de texte normalisée transmise par un récepteur GPS', 'Localisation', 'contient heure, latitude, longitude et altitude'),
+                e('Latitude', 'coordonnée angulaire mesurée par rapport à l’équateur', 'Localisation', 'associée à la longitude pour repérer un point'),
+                e('Capteur', 'composant qui mesure une grandeur physique et la convertit en signal', 'Objets connectés', 'température, lumière, distance…'),
+                e('Actionneur', 'composant qui agit sur l’environnement à partir d’une commande', 'Objets connectés', 'moteur, LED, haut-parleur…'),
+                e('Système embarqué', 'système informatique intégré à un objet pour le piloter', 'Objets connectés', 'présent dans les voitures, montres et thermostats'),
+                e('Pixel', 'plus petit élément d’une image numérique', 'Photographie numérique', 'chaque pixel est codé en rouge, vert et bleu'),
+                e('Définition d’une image', 'nombre total de pixels, en largeur × hauteur', 'Photographie numérique', '4 000 × 3 000 = 12 millions de pixels'),
+                e('Données EXIF', 'métadonnées de prise de vue enregistrées dans une photo', 'Photographie numérique', 'peuvent contenir les coordonnées GPS du lieu'),
+            ],
+        },
+
+        ens_sci: {
+            '1ere': [
+                e('Fusion nucléaire', 'réaction au cœur du Soleil qui transforme l’hydrogène en hélium', 'Le Soleil, source d’énergie', 'une partie de la masse devient énergie (E = mc²)'),
+                e('Loi de Wien', 'relation λmax × T = constante entre température et couleur d’un corps chaud', 'Le Soleil, source d’énergie', 'une étoile bleue est plus chaude qu’une rouge'),
+                e('Albédo', 'fraction du rayonnement solaire réfléchie par une surface', 'Le Soleil, source d’énergie', 'environ 30 % pour la Terre'),
+                e('Photosynthèse', 'conversion de l’énergie lumineuse en énergie chimique par les végétaux', 'Le Soleil, source d’énergie', 'consomme CO₂ et eau, libère du dioxygène'),
+                e('Ératosthène', 'savant grec qui estima la circonférence terrestre par les ombres', 'La Terre, un astre singulier', 'comparaison de Syène et d’Alexandrie'),
+                e('Datation radiométrique', 'mesure d’âge fondée sur la désintégration d’isotopes radioactifs', 'La Terre, un astre singulier', 'donne environ 4,55 milliards d’années pour la Terre'),
+                e('Demi-vie', 'durée au bout de laquelle la moitié des noyaux radioactifs s’est désintégrée', 'La Terre, un astre singulier', 'environ 5 700 ans pour le carbone 14'),
+                e('Théorie cellulaire', 'principe selon lequel tout être vivant est constitué de cellules', 'Le vivant et son évolution', 'la cellule est l’unité du vivant'),
+                e('ADN', 'molécule support de l’information génétique', 'Le vivant et son évolution', 'formée de deux brins enroulés en double hélice'),
+                e('Biodiversité', 'variété du vivant à l’échelle des écosystèmes, des espèces et des gènes', 'Le vivant et son évolution', 'menacée par la destruction des habitats'),
+                e('Fréquence d’un son', 'nombre de vibrations par seconde, exprimé en hertz', 'Son et musique', 'détermine la hauteur de la note'),
+                e('Octave', 'intervalle entre deux notes dont la fréquence est doublée', 'Son et musique', 'le la3 à 440 Hz, le la4 à 880 Hz'),
+                e('Décibel', 'unité du niveau d’intensité sonore', 'Son et musique', 'au-delà de 85 dB l’oreille est en danger'),
+                e('Coefficient multiplicateur', 'nombre par lequel on multiplie une valeur pour appliquer une évolution', 'Mathématiques (épreuve anticipée)', '+20 % correspond à ×1,20'),
+                e('Taux d’évolution', 'rapport (valeur finale − valeur initiale) / valeur initiale', 'Mathématiques (épreuve anticipée)', 'de 50 à 60, le taux est de +20 %'),
+                e('Proportion', 'part d’une sous-population dans une population, entre 0 et 1', 'Mathématiques (épreuve anticipée)', '15 % de 80 représente 12'),
+            ],
+            terminale: [
+                e('Effet de serre', 'piégeage par certains gaz d’une partie du rayonnement infrarouge émis par la Terre', 'Science, climat et société', 'naturel mais renforcé par les activités humaines'),
+                e('Dioxyde de carbone (CO₂)', 'principal gaz à effet de serre émis par les activités humaines', 'Science, climat et société', 'issu surtout des combustibles fossiles'),
+                e('GIEC', 'groupe d’experts qui synthétise les connaissances scientifiques sur le climat', 'Science, climat et société', 'publie des rapports d’évaluation réguliers'),
+                e('Rétroaction climatique', 'mécanisme qui amplifie ou atténue une perturbation du climat', 'Science, climat et société', 'la fonte des glaces diminue l’albédo'),
+                e('Rendement', 'rapport entre l’énergie utile et l’énergie reçue par un convertisseur', 'Le futur des énergies', 'toujours inférieur à 100 %'),
+                e('Énergie renouvelable', 'source d’énergie qui se reconstitue à l’échelle humaine', 'Le futur des énergies', 'solaire, éolien, hydraulique'),
+                e('Combustible fossile', 'ressource carbonée formée en millions d’années', 'Le futur des énergies', 'charbon, pétrole, gaz naturel'),
+                e('Effet Joule', 'dissipation d’énergie sous forme de chaleur dans un conducteur parcouru par un courant', 'Le futur des énergies', 'cause des pertes dans les lignes électriques'),
+                e('Capture-marquage-recapture', 'méthode d’estimation de la taille d’une population animale', 'Une histoire du vivant', 'fondée sur la proportion d’individus marqués recapturés'),
+                e('Modèle de Hardy-Weinberg', 'modèle où les fréquences alléliques restent stables sans force évolutive', 'Une histoire du vivant', 'tout écart signale sélection, mutation, migration ou dérive'),
+                e('Dérive génétique', 'variation aléatoire des fréquences alléliques, forte dans les petites populations', 'Une histoire du vivant', 'peut faire disparaître un allèle par hasard'),
+                e('Sélection naturelle', 'reproduction différentielle des individus les mieux adaptés à leur milieu', 'Une histoire du vivant', 'mécanisme décrit par Darwin'),
+                e('Apprentissage automatique', 'entraînement d’un modèle à partir d’un grand nombre de données d’exemple', 'Intelligence artificielle', 'les biais des données se retrouvent dans le modèle'),
+                e('Réseau de neurones artificiels', 'modèle de calcul formé de couches de neurones reliés par des poids', 'Intelligence artificielle', 'utilisé en reconnaissance d’images'),
+                e('Jeu de test', 'ensemble de données non vues à l’entraînement servant à évaluer un modèle', 'Intelligence artificielle', 'permet de détecter le surapprentissage'),
+            ],
+        },
+
+        eps: {
+            college: [
+                e('Échauffement', 'préparation progressive du cœur, des muscles et des articulations avant l’effort', 'Santé et entraînement', 'limite le risque de blessure'),
+                e('Retour au calme', 'phase de fin de séance qui fait redescendre la fréquence cardiaque', 'Santé et entraînement', 'favorise la récupération'),
+                e('Hydratation', 'apport régulier d’eau par petites quantités pendant l’effort', 'Santé et entraînement', 'à commencer avant d’avoir soif'),
+                e('Fréquence cardiaque', 'nombre de battements du cœur par minute', 'Santé et entraînement', 'se mesure au poignet ou au cou'),
+                e('Handball', 'sport collectif à 7 joueurs par équipe, gardien compris', 'Sports collectifs', 'seul le gardien entre dans sa zone'),
+                e('Basket-ball', 'sport collectif à 5 joueurs où un panier lointain vaut 3 points', 'Sports collectifs', 'le lancer franc vaut 1 point'),
+                e('Volley-ball', 'sport collectif à 6 joueurs avec 3 touches maximum par équipe', 'Sports collectifs', 'réception, passe, attaque'),
+                e('Rugby à XV', 'sport collectif à 15 joueurs où la passe se fait vers l’arrière', 'Sports collectifs', 'l’essai vaut 5 points'),
+                e('Arbitre', 'personne qui fait respecter les règles et sanctionne les fautes', 'Sports collectifs', 'rôle social travaillé en EPS'),
+                e('Relais', 'course par équipe où un témoin est transmis entre coureurs', 'Athlétisme', 'la transmission se fait dans une zone délimitée'),
+                e('Saut en longueur', 'épreuve où l’on prend son appel sur une planche après une course d’élan', 'Athlétisme', 'mesuré depuis la planche d’appel'),
+                e('Lancer de poids', 'épreuve où l’on pousse un engin lourd d’une seule main depuis l’épaule', 'Athlétisme', 'on ne lance pas le poids comme une balle'),
+                e('Savoir-nager (ASSN)', 'attestation qui certifie que l’élève sait se déplacer dans l’eau en sécurité', 'Activités aquatiques et de pleine nature', 'préparée à l’école et au collège'),
+                e('Course d’orientation', 'activité où l’on trouve des balises avec une carte et une boussole', 'Activités aquatiques et de pleine nature', 'on oriente la carte vers le nord'),
+                e('Escalade', 'activité verticale pratiquée en cordée avec assurage', 'Activités aquatiques et de pleine nature', 'on vérifie le nœud en huit avant de grimper'),
+            ],
+            lycee: [
+                e('VMA', 'vitesse maximale aérobie, vitesse à laquelle la consommation d’oxygène est maximale', 'Entraînement et santé', 'sert à fixer les allures d’entraînement'),
+                e('Fréquence cardiaque maximale', 'nombre maximal de battements par minute, estimé par 220 − âge', 'Entraînement et santé', 'estimation à adapter à chacun'),
+                e('Filière aérobie', 'production d’énergie utilisant l’oxygène lors d’efforts longs', 'Entraînement et santé', 'sollicitée en endurance'),
+                e('Filière anaérobie alactique', 'production d’énergie immédiate sans oxygène pour des efforts de quelques secondes', 'Entraînement et santé', 'sollicitée lors d’un sprint court'),
+                e('Récupération', 'période qui permet à l’organisme de reconstituer ses réserves après l’effort', 'Entraînement et santé', 'le sommeil y joue un rôle majeur'),
+                e('Pierre de Coubertin', 'rénovateur des Jeux olympiques modernes', 'Olympisme et éthique', 'premiers Jeux modernes à Athènes en 1896'),
+                e('Anneaux olympiques', 'symbole de cinq anneaux entrelacés représentant l’union des continents', 'Olympisme et éthique', 'dessiné par Pierre de Coubertin'),
+                e('Dopage', 'usage de substances ou méthodes interdites pour améliorer la performance', 'Olympisme et éthique', 'contrôlé en France par l’AFLD'),
+                e('Fair-play', 'respect de l’adversaire, des règles et de l’arbitre', 'Olympisme et éthique', 'valeur fondamentale du sport'),
+                e('Badminton', 'sport de raquette où un set se gagne en 21 points', 'Sports de raquette et collectifs', 'on joue avec un volant'),
+                e('Tennis de table', 'sport de raquette où une manche se gagne en 11 points', 'Sports de raquette et collectifs', 'le service change tous les 2 points'),
+                e('Volley-ball', 'sport collectif à 6 joueurs avec 3 touches maximum par équipe', 'Sports de raquette et collectifs', 'un joueur ne touche pas deux fois de suite'),
+                e('Handball', 'sport collectif à 7 joueurs par équipe, gardien compris', 'Sports de raquette et collectifs', 'jeu en zone ou défense étagée'),
+            ],
+        },
+
+        lca: {
+            college: [
+                e('Zeus / Jupiter', 'roi des dieux de l’Olympe, maître de la foudre', 'Mythologie', 'frère de Poséidon et d’Hadès'),
+                e('Athéna / Minerve', 'déesse de la sagesse et de la guerre stratégique', 'Mythologie', 'protectrice d’Athènes, symbolisée par la chouette'),
+                e('Poséidon / Neptune', 'dieu des mers, armé d’un trident', 'Mythologie', 'ennemi d’Ulysse dans l’Odyssée'),
+                e('Hermès / Mercure', 'messager des dieux aux sandales ailées', 'Mythologie', 'dieu des voyageurs et du commerce'),
+                e('Ulysse', 'roi d’Ithaque qui met dix ans à rentrer de Troie', 'Mythologie', 'héros de l’Odyssée d’Homère'),
+                e('Romulus', 'fondateur légendaire de Rome en 753 av. J.-C.', 'Rome et la Grèce', 'frère jumeau de Rémus'),
+                e('Forum', 'place publique centrale de la ville romaine', 'Rome et la Grèce', 'lieu de la vie politique et commerciale'),
+                e('Pompéi', 'cité romaine ensevelie par le Vésuve en 79 apr. J.-C.', 'Rome et la Grèce', 'ses fouilles montrent la vie quotidienne romaine'),
+                e('Ecclésia', 'assemblée des citoyens athéniens qui vote les lois', 'Rome et la Grèce', 'se réunit sur la colline de la Pnyx'),
+                e('Racine « hippos »', 'mot grec signifiant cheval', 'Étymologie', 'hippodrome, hippopotame'),
+                e('Racine « aqua »', 'mot latin signifiant eau', 'Étymologie', 'aquarium, aqueduc'),
+                e('Racine « khronos »', 'mot grec signifiant temps', 'Étymologie', 'chronologie, chronomètre'),
+                e('Racine « bios »', 'mot grec signifiant vie', 'Étymologie', 'biologie, biographie'),
+                e('Nominatif', 'cas latin du sujet du verbe', 'Langue latine', 'rosa est au nominatif'),
+                e('Accusatif', 'cas latin du complément d’objet direct', 'Langue latine', 'rosam est à l’accusatif'),
+                e('Génitif', 'cas latin du complément du nom', 'Langue latine', 'rosae signifie « de la rose »'),
+            ],
+            lycee: [
+                e('Homère', 'poète grec auquel on attribue l’Iliade et l’Odyssée', 'Épopée et théâtre', 'fondateur de l’épopée occidentale'),
+                e('Virgile', 'poète latin auteur de l’Énéide', 'Épopée et théâtre', 'écrit sous le règne d’Auguste'),
+                e('Sophocle', 'dramaturge tragique athénien auteur d’Œdipe roi', 'Épopée et théâtre', 'avec Eschyle et Euripide'),
+                e('Aristophane', 'auteur comique athénien qui raille la vie politique', 'Épopée et théâtre', 'auteur des Nuées et de Lysistrata'),
+                e('Cicéron', 'orateur et homme politique romain auteur des Catilinaires', 'Cité et rhétorique', 'consul en 63 av. J.-C.'),
+                e('Cursus honorum', 'ordre des magistratures de la carrière politique romaine', 'Cité et rhétorique', 'questeur, édile, préteur, consul'),
+                e('Démosthène', 'orateur athénien qui dénonce Philippe de Macédoine', 'Cité et rhétorique', 'ses discours sont les Philippiques'),
+                e('Res publica', 'la « chose publique », forme de gouvernement de Rome avant l’Empire', 'Cité et rhétorique', 'repose sur le Sénat et les magistrats élus'),
+                e('Stoïcisme', 'philosophie qui distingue ce qui dépend de nous de ce qui n’en dépend pas', 'Philosophies antiques', 'Sénèque, Épictète, Marc Aurèle'),
+                e('Épicurisme', 'philosophie qui recherche l’absence de trouble par des plaisirs mesurés', 'Philosophies antiques', 'Épicure et Lucrèce'),
+                e('Carpe diem', 'formule d’Horace invitant à profiter du jour présent', 'Philosophies antiques', 'tirée des Odes'),
+                e('Sénèque', 'philosophe stoïcien, précepteur de Néron', 'Philosophies antiques', 'auteur des Lettres à Lucilius'),
+                e('Réception de l’Antiquité', 'reprise des œuvres et mythes antiques par les époques suivantes', 'Traduction et héritage', 'de la Renaissance au cinéma'),
+                e('Version latine', 'exercice de traduction d’un texte latin en français', 'Traduction et héritage', 'repose sur l’analyse des cas et des verbes'),
+                e('Ovide', 'poète latin auteur des Métamorphoses', 'Traduction et héritage', 'source de nombreux mythes repris par les peintres'),
             ],
         },
     };

@@ -1,6 +1,6 @@
 <?php
 /**
- * API/CLASSES.PHP — EDUQUEST v3.2.0 — Gestion des classes / groupes réels & codes d'invitation
+ * API/CLASSES.PHP — EDUQUEST v3.3.0 — Gestion des classes / groupes réels & codes d'invitation
  *
  * Requêtes : POST JSON + CSRF
  *   - Élève connecté :
@@ -76,6 +76,27 @@ function eq_assert_class_access(array $staff, int $classeId): array
         eq_fail('Accès refusé : cette classe appartient à un autre enseignant.', 403);
     }
     return $row;
+}
+
+/**
+ * Réglages admin (Réglages → Espace Enseignant) : droit de créer une classe et nombre maximal de
+ * classes actives par enseignant (0 = illimité). Sans effet pour un administrateur.
+ */
+function eq_assert_can_create_class(array $staff): void
+{
+    eq_teacher_policy_require($staff, 'canCreateClasses');
+    if (eq_is_admin($staff)) {
+        return;
+    }
+    $maxClasses = eq_teacher_policy_cap($staff, 'maxClasses', 200);
+    if ($maxClasses <= 0) {
+        return;
+    }
+    $archCond = eq_column_exists('classes_groupes', 'archivee') ? ' AND archivee = 0' : '';
+    $owned = (int)eq_query('SELECT COUNT(*) FROM classes_groupes WHERE prof_id = ?' . $archCond, [(int)$staff['id']])->fetchColumn();
+    if ($owned >= $maxClasses) {
+        eq_fail("Limite atteinte : {$maxClasses} classe(s) active(s) maximum par enseignant (réglage administrateur). Archivez une classe pour en créer une autre.", 403);
+    }
 }
 
 switch ($action) {
@@ -209,6 +230,7 @@ switch ($action) {
 
     case 'create': {
         $staff = eq_require_capability('classes.manage');
+        eq_assert_can_create_class($staff);
         $nom = eq_str_sub(trim((string)($in['nom'] ?? '')), 0, 100);
         if ($nom === '') {
             eq_fail('Nom de classe requis.', 400);
@@ -333,6 +355,7 @@ switch ($action) {
 
     case 'add_member': {
         $staff = eq_require_capability('classes.manage');
+        eq_teacher_policy_require($staff, 'canAddStudentsByEmail');
         $classeId = (int)($in['classeId'] ?? 0);
         $cls = eq_assert_class_access($staff, $classeId);
         if (eq_counter_hit('eq_cls_add:' . (int)$staff['id'], 600) > 30) {
@@ -386,6 +409,7 @@ switch ($action) {
 
     case 'add_members_batch': {
         $staff = eq_require_capability('classes.manage');
+        eq_teacher_policy_require($staff, 'canAddStudentsByEmail');
         $classeId = (int)($in['classeId'] ?? 0);
         $cls = eq_assert_class_access($staff, $classeId);
         if (!eq_is_admin($staff) && eq_counter_hit('eq_cls_batch:' . (int)$staff['id'], 600) > 10) {
@@ -488,6 +512,7 @@ switch ($action) {
 
     case 'duplicate': {
         $staff = eq_require_capability('classes.manage');
+        eq_assert_can_create_class($staff);
         $sourceId = (int)($in['id'] ?? 0);
         $src = eq_assert_class_access($staff, $sourceId);
         $newNom = eq_str_sub(trim((string)($in['nom'] ?? '')), 0, 100);

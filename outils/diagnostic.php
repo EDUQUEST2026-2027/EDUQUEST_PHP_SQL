@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   OUTILS/DIAGNOSTIC.PHP — EDUQUEST v3.2.0 — Diagnostic CLI PHP / MySQL
+   OUTILS/DIAGNOSTIC.PHP — EDUQUEST v3.3.0 — Diagnostic CLI PHP / MySQL
    -----------------------------------------------------------------------------
    À lancer en SSH ou terminal local, depuis la racine du projet :
        php outils/diagnostic.php

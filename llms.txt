@@ -1,6 +1,6 @@
 # EDUQUEST
 
-> Application web éducative française gamifiée (Collège, Lycée & BTS — 9 niveaux, 19 filières, 43 matières officielles) en PHP ≥ 8.1 + MySQL/MariaDB (prioritaire) + Vanilla ES6+ PWA, pilotée sans toucher au code depuis le panneau d'administration et connectée à l'IA via **n8n** (AlwaysData).
+> Application web éducative française gamifiée (Collège, Lycée & BTS — 9 niveaux, 19 filières, 47 matières officielles) en PHP ≥ 8.1 + MySQL/MariaDB (prioritaire) + Vanilla ES6+ PWA, pilotée sans toucher au code depuis le panneau d'administration et connectée à l'IA via **n8n** (AlwaysData).
 
 Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, identique à `package.json` et au `CHANGELOG.md`).
 
@@ -13,12 +13,12 @@ Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, ide
 - **Sécurité & Journaux Anti-Brute-Force** : toute tentative d'authentification (succès et échec : élève, admin, PIN, inscription, portail privé, HTTP 429) est journalisée dans `logs_connexion` (repli `storage/logs/auth-fallback.log`), et toute action admin dans `logs_audit`. Les routes `api/*.php` exigent `POST` + `Origin/Referer` + `X-CSRF-Token` (vérifié avant toute élévation ou lecture complète du corps) et contrôle RBAC (`eq_is_admin()` / `eq_require_capability()`).
 - **Optimisation AlwaysData & PWA** : compression Gzip/Brotli, cache immuable sur les assets statiques, `no-store` sur les pages PHP/API, protection `.htaccess` sur `sql/`, `storage/`, `includes/`, `outils/`, `tests/`, `docs/`, lazy-loading des **8** modules admin (`js/admin/*.js`).
 
-## Arborescence clé (38 fichiers PHP · 29 tables SQL)
+## Arborescence clé (44 fichiers PHP · 29 tables SQL)
 
 - [index.php](index.php) : Accueil, Options, connexion/inscription et lien vers l'Espace Enseignant ou l'administration pour le personnel.
 - [admin.php](admin.php) : Console d'administration sécurisée (16 rubriques en 5 domaines : Banque SQL & n8n, Suivi & Stats, Classes & Profs, Événements, Logs & Sécurité, Système & SQL…).
 - [prof.php](prof.php) : Espace Enseignant (classes, codes & QR d'invitation, suivi et fiche élève, coups de pouce, missions & devoirs, annonces & messages, questions). Voir [docs/ESPACE_ENSEIGNANT.md](docs/ESPACE_ENSEIGNANT.md).
-- [dashboard.php](dashboard.php) : Tableau de bord élève : classe/filière (19 filières), Bilan & Compétences (radar SVG 5 piliers), 43 matières, boutique (98 articles), 79 succès, missions des profs et messages de classe.
+- [dashboard.php](dashboard.php) : Tableau de bord élève : classe/filière (19 filières), Bilan & Compétences (radar SVG 5 piliers), 47 matières, boutique (98 articles), 79 succès, missions des profs et messages de classe.
 - [map.php](map.php) : Carte d'aventure d'une matière (niveaux 1 → 100) et quiz adaptatif (6 types : `qcm`, `vrai_faux`, `reponse_courte`, `texte_a_trous`, `texte_a_choix`, `drag_and_drop`).
 - [media.php](media.php) : Service isolé des images stockées en base (`medias`).
 - [credits.php](credits.php), [legal.php](legal.php) : Crédits & mentions légales / RGPD / cookies.
@@ -51,8 +51,8 @@ Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, ide
 - **8 modules `js/admin/*.js`** : `analytics-panel.js`, `classes-panel.js`, `events-panel.js`, `js-sql-importer.js`, `logs-panel.js`, `member-data-modal.js`, `questions-panel.js`, `system-panel.js`.
 - **9 modules `js/prof/*.js`** (Espace Enseignant) : `prof-api.js`, `prof-app.js`, `classes-view.js`, `class-detail-view.js`, `student-drawer.js`, `assignments-view.js`, `messages-view.js`, `questions-view.js`, `qr-svg.js`.
 - **9 modules `js/core/*.js` + `js/features/daily-quests.js` + `js/features/teacher-hub.js`** : `icons.js`, `curriculum.js`, `question-expander.js`, `audio-manager.js`, `quiz-timer.js`, `adaptive-engine.js`, `game-rules.js`, `quiz-session.js`, `skills-summary.js`.
-- [service-worker.js](service-worker.js) : Précachage minimal de 19 URLs cœur (`CORE_PRECACHE_URLS`) + Cache-First à la volée (`MEDIA_CACHE_NAME`) pour les 70 SVG (43 îles + 27 avatars) et scripts différés ; zéro mise en cache de pages PHP authentifiées, `/api/*` ou `media.php`.
-- **Tests (`tests/`)** : **24 suites `*.test.js`** + `tests/check-project.js` + `tests/test-helper.js` (`node tests/check-project.js`, `npm test` / `node --test tests/*.test.js`).
+- [service-worker.js](service-worker.js) : Précachage minimal de 19 URLs cœur (`CORE_PRECACHE_URLS`) + Cache-First à la volée (`MEDIA_CACHE_NAME`) pour les 70 SVG (47 îles + 27 avatars) et scripts différés ; zéro mise en cache de pages PHP authentifiées, `/api/*` ou `media.php`.
+- **Tests (`tests/`)** : **27 suites `*.test.js`** + `tests/check-project.js` + `tests/test-helper.js` (`node tests/check-project.js`, `npm test` / `node --test tests/*.test.js`).
 
 ## Documentation
 

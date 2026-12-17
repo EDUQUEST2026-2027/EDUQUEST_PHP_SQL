@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   MAP.PHP — EDUQUEST v3.2.0 (PHP 8 + MySQL SQL-First / secours PWA)
+   MAP.PHP — EDUQUEST v3.3.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Carte interactive d'une matière : parcours 1 → 100 niveaux, sélecteur
    d'avatar, Options sur place, expulsion hors programme et quiz adaptatif.
    eq_head_bridge(true, $eqMapSubject) charge uniquement la matière active.
@@ -43,7 +43,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  MAP.PHP — EDUQUEST v3.2.0 (PHP + MySQL)
+  MAP.PHP — EDUQUEST v3.3.0 (PHP + MySQL)
   Carte interactive : progression niveau par niveau (1 à 100), personnage, chronomètre et quiz adaptatif par filière.
 -->
 
@@ -53,7 +53,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Explore les îles du savoir — EDUQUEST</title>
     <meta name="description"
-        content="Gravis les 43 îles-matières (dont Allemand) niveau par niveau : chaque victoire rapporte XP, pièces et badges.">
+        content="Gravis les 47 îles-matières (dont Allemand) niveau par niveau : chaque victoire rapporte XP, pièces et badges.">
     <meta name="theme-color" content="#0d1330">
     <meta name="robots" content="index, follow">
     <meta property="og:type" content="website">
@@ -176,7 +176,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
          Cachée par défaut (attribut HTML5 'hidden').
 
          Quand la matière est reconnue (voir MATIERE_TO_SUBJECT_ID dans
-         app.js → initMap — les 43 matières officielles + matières custom),
+         app.js → initMap — les 47 matières officielles + matières custom),
          cette modale affiche une vraie question via QuizEngine. Le choix
          d'étoiles reste un repli pour une matière personnalisée sans leçon.
 

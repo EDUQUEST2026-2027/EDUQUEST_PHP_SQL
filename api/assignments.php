@@ -1,6 +1,6 @@
 <?php
 /**
- * API/ASSIGNMENTS.PHP — EDUQUEST v3.2.0 — Missions & Devoirs ciblés (Prof ⇄ Élève)
+ * API/ASSIGNMENTS.PHP — EDUQUEST v3.3.0 — Missions & Devoirs ciblés (Prof ⇄ Élève)
  *
  * Sécurité & Cloisonnement strict :
  *   - POST JSON + jeton CSRF obligatoire (`eq_api_init()`).
@@ -628,6 +628,7 @@ switch ($action) {
 
     case 'create':
     case 'update': {
+        eq_teacher_policy_require($staff, 'canCreateMissions');
         if (!$isAdmin && eq_counter_hit("eq_tch_asgn_mut:{$staffId}", 3600) > 40) {
             eq_fail('Trop de modifications de devoirs sur une heure. Réessayez plus tard.', 429);
         }
@@ -694,8 +695,9 @@ switch ($action) {
         }
         $objectifCible = max(1, min(300, (int)($in['objectifCible'] ?? 3)));
         $dateEcheance = eq_asgn_parse_due_date($in['dateEcheance'] ?? null);
-        $recompenseXp = max(0, min(500, (int)($in['recompenseXp'] ?? 50)));
-        $recompenseCoins = max(0, min(250, (int)($in['recompenseCoins'] ?? 25)));
+        // Plafonds réglables en admin (Réglages → Espace Enseignant), jamais au-delà de 500 XP / 250 pièces
+        $recompenseXp = max(0, min(eq_teacher_policy_cap($staff, 'missionMaxXp', 500), (int)($in['recompenseXp'] ?? 50)));
+        $recompenseCoins = max(0, min(eq_teacher_policy_cap($staff, 'missionMaxCoins', 250), (int)($in['recompenseCoins'] ?? 25)));
         $actif = !array_key_exists('actif', $in) || !empty($in['actif']) ? 1 : 0;
         $now = eq_now();
 

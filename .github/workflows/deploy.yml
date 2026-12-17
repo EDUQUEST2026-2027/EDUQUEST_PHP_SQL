@@ -109,6 +109,15 @@ jobs:
             mv -f includes/config.local.json.tmp includes/config.local.json
             echo "Configuration MySQL écrite dans includes/config.local.json"
 
+            # Sauvegarde complète de la base AVANT toute migration (storage/backups/, 10 dernières gardées).
+            # Si elle échoue, rien n'est migré : retour au code précédent et échec visible du déploiement.
+            if ! php outils/sauvegarde.php --keep=10; then
+              echo "::error::Sauvegarde SQL impossible : migration annulée, retour au commit précédent $PREVIOUS_COMMIT"
+              git reset --hard "$PREVIOUS_COMMIT"
+              clean_dev_files
+              exit 1
+            fi
+
             # Migrations SQL additives et push-safe (ne touche jamais aux réglages modifiés en admin)
             # En cas d'échec : retour au code précédent (compatible, les migrations étant additives)
             # puis échec du déploiement pour que l'erreur soit visible dans GitHub.
