@@ -128,7 +128,7 @@ mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --ro
 # 1. Contrôle syntaxique complet (JS + JSON + tous les 44 fichiers PHP si `php` est dans le PATH)
 node tests/check-project.js
 
-# 2. Exécution des 27 suites de tests Node.js (Windows PowerShell : npm.cmd test)
+# 2. Exécution des 28 suites de tests Node.js (Windows PowerShell : npm.cmd test)
 npm test
 
 # 3. Contrôle syntaxique explicite des 44 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
@@ -152,5 +152,5 @@ php outils/diagnostic.php
 - [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md) — Espace Enseignant `prof.php` : fonctionnalités, API, tables et cloisonnement
 - [API_PERSISTENCE.md](API_PERSISTENCE.md) — Clés `localStorage`, schéma `AdminStore` et synchro
 - [ANALYSE_TECHNIQUE.md](ANALYSE_TECHNIQUE.md) — Analyse détaillée des algorithmes, métriques et pistes d'évolution
-- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 27 suites de tests, numéro de version et ajout de contenus
+- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 28 suites de tests, numéro de version et ajout de contenus
 - [CHANGELOG.md](../CHANGELOG.md) — Historique complet des versions
