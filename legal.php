@@ -221,11 +221,25 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
 
             <div class="legal-note">
                 <b>Responsable de traitement, base légale et délégué à la protection des données.</b><br>
-                Responsable de traitement : <span class="legal-todo">[À COMPLÉTER : nom, adresse et contact du responsable de traitement]</span><br>
-                Délégué à la protection des données (DPO) : <span class="legal-todo">[À COMPLÉTER : nom et contact du DPO, ou « sans objet »]</span><br>
-                Base légale du traitement : <span class="legal-todo">[À COMPLÉTER : par exemple mission d'intérêt public d'un établissement scolaire, ou consentement ; choix à documenter par le responsable de traitement]</span><br>
-                Utilisateurs de moins de 15 ans : <span class="legal-todo">[À COMPLÉTER : modalités d'information et, si la base légale est le consentement, d'accord d'un titulaire de l'autorité parentale]</span><br>
-                Hébergeur et lieu d'hébergement des données : voir « Mentions légales » ci-dessus.
+                <b>Cadre du projet</b> : EDUQUEST est un projet pédagogique réalisé par des élèves du
+                lycée Saint-Félix-La Salle dans le cadre de leur scolarité. Il n'a aucun but commercial.<br>
+                <b>Responsable de traitement</b> : <span class="legal-todo">[À COMPLÉTER : nom de la personne ou de la structure responsable du site (par exemple l'établissement, représenté par son chef d'établissement, ou l'enseignant qui encadre le projet) et adresse postale]</span>.
+                Il décide des finalités du site et répond des données qu'il traite.<br>
+                <b>Délégué à la protection des données (DPO)</b> : si l'établissement a désigné un DPO, c'est lui qui
+                peut être contacté pour toute question sur vos données :
+                <span class="legal-todo">[À COMPLÉTER : nom et contact du DPO de l'établissement, ou « aucun DPO désigné »]</span>.<br>
+                <b>Bases légales (article 6 du RGPD)</b> :
+                <br>– le <b>consentement</b> (article 6.1.a) pour la création d'un compte et l'utilisation du jeu :
+                l'inscription est facultative et le compte peut être supprimé à tout moment depuis l'application ;
+                <br>– l'<b>intérêt légitime</b> (article 6.1.f) pour les journaux de sécurité et la limitation des essais
+                de connexion, qui protègent les comptes contre les attaques.<br>
+                <b>Utilisateurs de moins de 15 ans</b> : en France, un mineur de moins de 15 ans ne peut consentir
+                seul au traitement de ses données pour un service en ligne (article 45 de la loi Informatique et
+                Libertés, article 8 du RGPD). L'élève de moins de 15 ans doit donc créer son compte <b>avec l'accord
+                d'un parent ou d'un autre titulaire de l'autorité parentale</b>. Un parent peut à tout moment demander
+                l'accès aux données de son enfant ou leur suppression, en écrivant au contact indiqué dans « Vos droits ».<br>
+                <b>Hébergeur et lieu d'hébergement des données</b> : AlwaysData SAS, en France (voir « Mentions légales » ci-dessus).
+                Les données ne sont pas transférées hors de l'Union européenne par le site lui-même.
             </div>
 
             <h3>Destinataires et sous-traitants</h3>
@@ -233,7 +247,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
                 <li><b>Enseignants</b> : uniquement pour les élèves de leurs propres classes, après adhésion de l'élève à la classe (code ou invitation acceptée) : pseudo, progression, statistiques et messages. Ils ne reçoivent pas l'e-mail des élèves dans les statistiques et exports.</li>
                 <li><b>Administrateurs du site</b> : gestion des comptes, modération et journaux de sécurité.</li>
                 <li><b>Hébergeur</b> (AlwaysData SAS) : hébergement de la base de données et des fichiers.</li>
-                <li><b>Services d'intelligence artificielle et n8n</b> (si l'administrateur les a activés) : pour générer et corriger des questions, le serveur transmet à un workflow n8n et/ou à un fournisseur d'IA (par exemple Google Gemini ou OpenAI, selon la configuration) le contexte pédagogique de la question (matière, niveau, chapitre, difficulté, énoncés à éviter) et, pour la correction d'une question générée, la réponse saisie. Le serveur n'y envoie ni e-mail, ni pseudo, ni identifiant de compte. Si l'administrateur a configuré un appel direct depuis le navigateur (mode de secours), l'adresse IP de l'utilisateur est visible du fournisseur. Pays de traitement, contrat de sous-traitance et durée de conservation chez ces prestataires : <span class="legal-todo">[À COMPLÉTER : prestataires effectivement utilisés, localisation, garanties]</span>.</li>
+                <li><b>Services d'intelligence artificielle et n8n</b> (si l'administrateur les a activés) : pour générer et corriger des questions, le serveur transmet à un workflow n8n et/ou à un fournisseur d'IA (par exemple Google Gemini ou OpenAI, selon la configuration) le contexte pédagogique de la question (matière, niveau, chapitre, difficulté, énoncés à éviter) et, pour la correction d'une question générée, la réponse saisie. Le serveur n'y envoie ni e-mail, ni pseudo, ni identifiant de compte. Si l'administrateur a configuré un appel direct depuis le navigateur (mode de secours), l'adresse IP de l'utilisateur est visible du fournisseur. Ces envois ne contiennent aucune donnée permettant d'identifier un élève. Prestataires effectivement utilisés, pays de traitement et durée de conservation chez eux : <span class="legal-todo">[À COMPLÉTER : nom du fournisseur d'IA activé (par exemple Google Gemini), lieu d'hébergement du serveur n8n]</span>.</li>
                 <li><b>Aucun</b> réseau publicitaire, réseau social ni outil de mesure d'audience. Les polices de caractères sont hébergées par le site lui-même : aucune requête vers Google Fonts.</li>
             </ul>
 
@@ -241,7 +255,10 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
             <p>Mots de passe hachés, protection contre les essais répétés, séparation des rôles, journalisation des
             connexions et des actions d'administration (voir tableau ci-dessus pour les durées). Les adresses IP des
             nouvelles lignes de journal sont tronquées. Un incident de sécurité affectant des données personnelles
-            sera traité conformément aux articles 33 et 34 du RGPD : <span class="legal-todo">[À COMPLÉTER : procédure et contact]</span>.</p>
+            sera traité conformément aux articles 33 et 34 du RGPD : le responsable de traitement le documente,
+            le notifie à la CNIL dans les 72 heures lorsqu'il présente un risque pour les personnes, et prévient
+            directement les utilisateurs concernés si ce risque est élevé. Pour signaler une faille ou un comportement
+            suspect, écrivez au contact indiqué dans « Vos droits ».</p>
         </section>
 
         <!-- ================================================================
@@ -300,7 +317,9 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
             </ul>
             <p id="legalDroitContact" class="adm-hint"></p>
             <p class="adm-hint">Contact pour l'exercice des droits (responsable de traitement ou DPO) :
-            <span class="legal-todo">[À COMPLÉTER : adresse e-mail ou postale dédiée]</span></p>
+            <span class="legal-todo">[À COMPLÉTER : adresse e-mail dédiée au projet, par exemple une adresse de l'établissement]</span>.
+            Une réponse vous est apportée dans un délai d'un mois au plus (article 12 du RGPD). Un parent peut
+            exercer ces droits pour son enfant mineur.</p>
         </section>
 
         <!-- ================================================================

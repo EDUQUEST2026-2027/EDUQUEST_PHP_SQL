@@ -203,11 +203,16 @@ test('V-10/V-11 : politique de confidentialité corrigée et complétée, inform
     for (const frag of ['Journaux de sécurité', 'logs_connexion', 'Services d\'intelligence artificielle et n8n', 'Exporter mes données', 'Supprimer mon compte', 'eq_log_retention_days()', 'Destinataires et sous-traitants']) {
         assert.ok(legal.includes(frag), `legal.php : ${frag}`);
     }
-    // Aucune information juridique inventée : marqueurs « à compléter » visibles
-    assert.ok((legal.match(/legal-todo/g) || []).length >= 6);
-    assert.match(legal, /\[À COMPLÉTER : nom, adresse et contact du responsable de traitement\]/);
+    // Aucune information juridique inventée : seules les informations inconnues restent marquées « à compléter »
+    assert.ok((legal.match(/class="legal-todo"/g) || []).length >= 4);
+    assert.match(legal, /\[À COMPLÉTER : nom de la personne ou de la structure responsable du site/);
     assert.match(legal, /\[À COMPLÉTER : nom et contact du DPO/);
-    assert.match(legal, /\[À COMPLÉTER : par exemple mission d'intérêt public/);
+    assert.match(legal, /\[À COMPLÉTER : adresse e-mail dédiée au projet/);
+    // Bases légales et règle des moins de 15 ans rédigées (article 45 de la loi Informatique et Libertés)
+    assert.match(legal, /<b>consentement<\/b> \(article 6\.1\.a\)/);
+    assert.match(legal, /<b>intérêt légitime<\/b> \(article 6\.1\.f\)/);
+    assert.match(legal, /article 45 de la loi Informatique et\s+Libertés/);
+    assert.match(legal, /lycée Saint-Félix-La Salle/);
     const index = read('index.php');
     assert.match(index, /id="regPrivacyNotice"[\s\S]*?href="legal\.php#confidentialite"/);
     // Plus aucun appel aux polices Google dans les pages et feuilles de style
