@@ -110,6 +110,10 @@ done
 ### Sauvegardes automatiques (depuis la v3.3.0)
 Chaque déploiement lance `php outils/sauvegarde.php --keep=10` **avant** `outils/migrate.php` : la base complète est écrite dans `storage/backups/eduquest-AAAAMMJJ-HHMMSS.sql.gz` (droits 600, dossier interdit en HTTP, jamais versionné) et seules les 10 dernières sont gardées. Si la sauvegarde échoue, la migration n'est pas lancée et le code précédent est remis en place.
 
+### Copie anonymisée de la base (tests locaux, audits)
+
+Le workflow manuel **Export anonymisé de la base** (onglet Actions, branche `main`) lance `php outils/export-anonymise.php` sur AlwaysData en **lecture seule** : e-mails, pseudos, mots de passe, IP, user-agents, textes libres, secrets et médias sont remplacés **sur le serveur**, la sortie est chiffrée (age) à la volée et déposée dans une **release brouillon** à supprimer après récupération. Tous les comptes de la copie ont le mot de passe local `eduquest-local` (ex. `admin1@eduquest.test`, `prof2@eduquest.test`, `eleve3@eduquest.test`, le nombre étant l'id du compte). Les tables absentes de `sql/schema.sql` sont exportées avec toutes leurs valeurs texte masquées. Ne jamais importer cette copie en production.
+
 Restaurer une sauvegarde (manuellement, jamais automatique) :
 ```bash
 gunzip -c storage/backups/eduquest-AAAAMMJJ-HHMMSS.sql.gz | mysql -h "$DB_HOST" -u "$DB_USER" -p "$DB_NAME"
@@ -125,13 +129,13 @@ mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --ro
 
 ### Commandes de contrôle avant chaque mise à jour
 ```bash
-# 1. Contrôle syntaxique complet (JS + JSON + tous les 44 fichiers PHP si `php` est dans le PATH)
+# 1. Contrôle syntaxique complet (JS + JSON + tous les 45 fichiers PHP si `php` est dans le PATH)
 node tests/check-project.js
 
-# 2. Exécution des 27 suites de tests Node.js (Windows PowerShell : npm.cmd test)
+# 2. Exécution des 28 suites de tests Node.js (Windows PowerShell : npm.cmd test)
 npm test
 
-# 3. Contrôle syntaxique explicite des 44 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
+# 3. Contrôle syntaxique explicite des 45 fichiers PHP (Linux/macOS ; sous Windows PowerShell, boucle Get-ChildItem + php -l)
 find . -name "*.php" -exec php -l {} \;
 
 # 4. Migration push-safe + vérification de la connexion et des 29 tables sur AlwaysData
@@ -152,5 +156,5 @@ php outils/diagnostic.php
 - [ESPACE_ENSEIGNANT.md](ESPACE_ENSEIGNANT.md) — Espace Enseignant `prof.php` : fonctionnalités, API, tables et cloisonnement
 - [API_PERSISTENCE.md](API_PERSISTENCE.md) — Clés `localStorage`, schéma `AdminStore` et synchro
 - [ANALYSE_TECHNIQUE.md](ANALYSE_TECHNIQUE.md) — Analyse détaillée des algorithmes, métriques et pistes d'évolution
-- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 27 suites de tests, numéro de version et ajout de contenus
+- [GUIDE_CONTRIBUTION.md](GUIDE_CONTRIBUTION.md) — Standards de code, 28 suites de tests, numéro de version et ajout de contenus
 - [CHANGELOG.md](../CHANGELOG.md) — Historique complet des versions

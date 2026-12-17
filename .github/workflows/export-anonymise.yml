@@ -1,0 +1,75 @@
+name: Export anonymisé de la base (manuel)
+
+# Produit une copie ANONYMISÉE de la base de production pour les tests locaux et les audits.
+#   - Lancement manuel uniquement (onglet Actions > « Export anonymisé » > Run workflow).
+#   - Sur AlwaysData : `php outils/export-anonymise.php` en LECTURE SEULE (transaction READ ONLY,
+#     uniquement des SELECT / SHOW) ; l'anonymisation a lieu sur le serveur.
+#   - La sortie passe par le tunnel SSH et est chiffrée à la volée avec age (clé publique ci-dessous) :
+#     aucune donnée n'est écrite en clair, ni sur le serveur ni sur le runner.
+#   - Le fichier chiffré est déposé dans une release BROUILLON (visible seulement par les personnes
+#     ayant les droits d'écriture sur le dépôt), à supprimer après récupération.
+#   - Les journaux ne contiennent que des noms de tables et des nombres de lignes.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # création de la release brouillon
+
+concurrency:
+  group: export-anonymise
+  cancel-in-progress: false
+
+env:
+  # Clé publique age du destinataire (la clé privée n'est jamais dans le dépôt)
+  AGE_RECIPIENT: age1jpxfaspnd39etwvm9csyv2z5en2qv5xkjcfqumv3zt43qghlacqszj5qzu
+
+jobs:
+  export:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Installer age
+        run: sudo apt-get install -y -q age >/dev/null
+
+      - name: Exporter, anonymiser (sur le serveur) et chiffrer
+        env:
+          ALWAYSDATA_HOST: ${{ secrets.ALWAYSDATA_HOST }}
+          ALWAYSDATA_USER: ${{ secrets.ALWAYSDATA_USER }}
+          ALWAYSDATA_SSH_KEY: ${{ secrets.ALWAYSDATA_SSH_KEY }}
+          ALWAYSDATA_HOST_FINGERPRINT: ${{ secrets.ALWAYSDATA_HOST_FINGERPRINT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$ALWAYSDATA_SSH_KEY" > ~/.ssh/id_deploy
+          ssh-keyscan -T 15 "$ALWAYSDATA_HOST" 2>/dev/null > ~/.ssh/known_hosts
+          if [ -n "${ALWAYSDATA_HOST_FINGERPRINT:-}" ]; then
+            want="${ALWAYSDATA_HOST_FINGERPRINT#SHA256:}"
+            if ! ssh-keygen -lf ~/.ssh/known_hosts -E sha256 | grep -qF "SHA256:${want}"; then
+              echo "::error::Empreinte de la clé d'hôte AlwaysData différente : export annulé"
+              exit 1
+            fi
+          else
+            echo "::warning::Secret ALWAYSDATA_HOST_FINGERPRINT absent : clé d'hôte acceptée sans vérification"
+          fi
+          stamp=$(date -u +%Y%m%d-%H%M%S)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          # stdout (gzip) -> age : jamais en clair sur disque. stderr = résumé sans valeurs.
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$ALWAYSDATA_USER@$ALWAYSDATA_HOST" \
+            "cd \"$DEPLOY_PATH\" && php outils/export-anonymise.php" \
+            | age -r "$AGE_RECIPIENT" -o "eduquest-anonyme-$stamp.sql.gz.age"
+          rm -f ~/.ssh/id_deploy
+          ls -l "eduquest-anonyme-$stamp.sql.gz.age"
+
+      - name: Déposer le fichier chiffré dans une release brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "export-anonyme-$STAMP" "eduquest-anonyme-$STAMP.sql.gz.age" \
+            --repo "$GITHUB_REPOSITORY" --draft \
+            --title "Export anonymisé $STAMP (brouillon privé, à supprimer après récupération)" \
+            --notes "Copie anonymisée et chiffrée (age). Ne pas publier."
