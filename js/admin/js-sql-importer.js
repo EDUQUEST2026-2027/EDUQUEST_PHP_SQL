@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/JS-SQL-IMPORTER.JS — EDUQUEST v3.0.0
+   JS/ADMIN/JS-SQL-IMPORTER.JS — EDUQUEST v3.2.0
    Convertisseur & Importateur sécurisé JS / JSON → SQL :
    - Parse des littéraux JS (const/let/var, Object.freeze, commentaires, clés non
      quotées, guillemets simples, virgules finales) SANS eval() ni Function().
@@ -548,7 +548,7 @@
      */
     function toSql(kind, items, overwriteAdmin) {
         const list = Array.isArray(items) ? items : [];
-        const header = `-- EDUQUEST v3.0.0 — Export SQL (${kind}) — ${list.length} ligne(s)\n-- Généré le ${new Date().toISOString()}\nSET NAMES utf8mb4;\n\n`;
+        const header = `-- EDUQUEST v3.2.0 — Export SQL (${kind}) — ${list.length} ligne(s)\n-- Généré le ${new Date().toISOString()}\nSET NAMES utf8mb4;\n\n`;
         const flag = overwriteAdmin ? 1 : 0;
 
         if (kind === 'subjects') {

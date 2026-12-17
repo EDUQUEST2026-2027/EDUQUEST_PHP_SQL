@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/QUIZ-ENGINE.TEST.JS — EDUQUEST v2.1.2
+   TESTS/QUIZ-ENGINE.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : normalisation, distance de Levenshtein, tolérance fuzzy,
    échappement XSS et notation des formats de question.
 

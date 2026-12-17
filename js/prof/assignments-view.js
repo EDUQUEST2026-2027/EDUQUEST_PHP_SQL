@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/ASSIGNMENTS-VIEW.JS — EDUQUEST v3.3.0
+   JS/PROF/ASSIGNMENTS-VIEW.JS — EDUQUEST v3.2.0
    Vue « Missions & Devoirs » de l'Espace Enseignant (prof.php) :
    - Création / édition rapide d'un devoir pour une classe entière ou un élève ciblé
    - Barre de complétion en direct, détection des retardataires et suivi élève par élève

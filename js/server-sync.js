@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SERVER-SYNC.JS — EDUQUEST v3.0.0
+   SERVER-SYNC.JS — EDUQUEST v3.2.0
    Pont bidirectionnel SQL-First entre le client (localStorage) et MySQL (PHP).
 
    RÔLE ARCHITECTURAL :

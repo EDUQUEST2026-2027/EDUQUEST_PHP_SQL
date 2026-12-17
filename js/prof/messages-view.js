@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/MESSAGES-VIEW.JS — EDUQUEST v3.3.0
+   JS/PROF/MESSAGES-VIEW.JS — EDUQUEST v3.2.0
    Vue « Annonces & Messages » de l'Espace Enseignant (prof.php) :
    - Envoi d'annonces de classe épinglables et de conseils/encouragements individuels
    - Suivi des accusés de lecture (« Lu par X / Y élèves »)

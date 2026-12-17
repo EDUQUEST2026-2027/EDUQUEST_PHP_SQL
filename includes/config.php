@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   CONFIG.PHP — EDUQUEST v2.1.2 — Connexion à la base MySQL / MariaDB
+   CONFIG.PHP — EDUQUEST v3.2.0 — Connexion à la base MySQL / MariaDB
    -----------------------------------------------------------------------------
    ⚠ Ce fichier est versionné sur GitHub : n'y écrivez JAMAIS de mot de passe.
 

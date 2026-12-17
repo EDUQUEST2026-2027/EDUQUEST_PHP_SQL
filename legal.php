@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   LEGAL.PHP — EDUQUEST v3.0.0 (PHP 8 + MySQL SQL-First / secours PWA)
+   LEGAL.PHP — EDUQUEST v3.2.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Mentions légales (LCEN), politique de confidentialité RGPD (mode serveur
    PHP/MySQL et repli local), gestion des cookies CNIL et crédits dynamiques.
    ============================================================================= */
@@ -9,7 +9,7 @@ require __DIR__ . '/includes/bootstrap.php';
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  LEGAL.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
+  LEGAL.PHP — EDUQUEST v3.2.0 (PHP + MySQL)
   Page légale : mentions légales, politique de confidentialité et gestion des cookies.
 -->
 <head>

@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   N8N-CLIENT.PHP — EDUQUEST v3.0.0 — Client SERVEUR n8n & Multi-IA factorisé
+   N8N-CLIENT.PHP — EDUQUEST v3.2.0 — Client SERVEUR n8n & Multi-IA factorisé
    -----------------------------------------------------------------------------
    Remplace intégralement l'ancien connecteur Make par un client n8n moderne,
    sécurisé anti-SSRF et partagé entre :

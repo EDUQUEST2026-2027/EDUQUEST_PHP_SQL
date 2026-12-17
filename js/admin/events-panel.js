@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/EVENTS-PANEL.JS — EDUQUEST v3.1.0
+   JS/ADMIN/EVENTS-PANEL.JS — EDUQUEST v3.2.0
    Onglet « Événements planifiés » (Admin) :
    - Planification d'événements datés (XP ×1.5–×3, Pièces ×1.5–×3)
    - Ciblage optionnel par matière ou filières

@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   QUESTIONS.PHP — EDUQUEST v3.0.0 — Banque SQL prioritaire & correction SERVEUR
+   QUESTIONS.PHP — EDUQUEST v3.2.0 — Banque SQL prioritaire & correction SERVEUR
    -----------------------------------------------------------------------------
    SÉCURITÉ DES RÉPONSES :
    - Les questions envoyées au navigateur (eq_bank_questions_public) ne contiennent

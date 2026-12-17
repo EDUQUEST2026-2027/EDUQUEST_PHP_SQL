@@ -1,5 +1,5 @@
 /* =============================================================================
-   ADAPTIVE-ENGINE.JS — EDUQUEST v2.1.2
+   ADAPTIVE-ENGINE.JS — EDUQUEST v3.2.0
    Moteur d'apprentissage adaptatif & anti-répétition (UMD).
 
    RÔLE ARCHITECTURAL :

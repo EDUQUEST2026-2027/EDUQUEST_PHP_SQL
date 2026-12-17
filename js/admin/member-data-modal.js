@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/MEMBER-DATA-MODAL.JS — EDUQUEST v3.1.0
+   JS/ADMIN/MEMBER-DATA-MODAL.JS — EDUQUEST v3.2.0
    Module dédié d'édition de la progression, du suivi, des succès, des boosters,
    de la boutique et des classes d'un compte (strictement hors données personnelles).
    ============================================================================= */
@@ -117,7 +117,7 @@
                                 <input type="checkbox" ${classIdsSet.has(Number(c.id)) ? 'checked' : ''} onchange="ADM.mdToggleClass(${Number(c.id)}, this.checked)">
                                 <span><b>${esc(c.nom)}</b> <small style="color:var(--muted);">(${esc(c.code_invitation)})</small></span>
                             </label>`).join('')}
-                        </div>` : '<p class="adm-hint">Aucune classe active créée (onglet Classes &amp; Groupes).</p>'}
+                        </div>` : '<p class="adm-hint">Aucune classe active créée (onglet Classes &amp; Profs).</p>'}
                     </div>
                 </div>
                 <div class="adm-card" style="margin-top:12px; padding:12px; border-color:rgba(245,158,11,0.35);">

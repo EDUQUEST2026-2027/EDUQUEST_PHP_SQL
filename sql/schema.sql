@@ -1,5 +1,5 @@
 -- =============================================================================
--- SQL/SCHEMA.SQL — EDUQUEST v3.3.0 : Schéma SQL canonique (29 tables actives)
+-- SQL/SCHEMA.SQL — EDUQUEST v3.2.0 : Schéma SQL canonique (29 tables actives)
 -- =============================================================================
 -- Architecture SQL-Prioritaire & Persistance Push-Safe (AlwaysData / XAMPP)
 --
@@ -21,7 +21,7 @@ SET NAMES utf8mb4;
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- A1. joueurs : comptes élèves et administrateurs
+-- A1. joueurs : comptes élèves, enseignants et administrateurs
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS joueurs (
     id            INT AUTO_INCREMENT PRIMARY KEY,

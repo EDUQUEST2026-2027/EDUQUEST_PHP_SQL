@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/QUESTIONS-PANEL.JS — EDUQUEST v3.0.0
+   JS/ADMIN/QUESTIONS-PANEL.JS — EDUQUEST v3.2.0
    Onglet « Banque SQL & n8n » du panneau d'administration :
    - CRUD complet sur la table SQL `questions_bank` (6 types de quiz)
    - Générateur de lots via webhook n8n → persistance SQL avec déduplication

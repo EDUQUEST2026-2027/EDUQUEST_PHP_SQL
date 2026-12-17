@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/QUIZ-TIMER.TEST.JS — EDUQUEST v2.1.2
+   TESTS/QUIZ-TIMER.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : chronomètre unifié de quiz, configuration admin/client,
    enchaînement des exercices et rendu HTML.
 

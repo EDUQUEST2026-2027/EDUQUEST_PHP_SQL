@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/ADMIN-STORE.TEST.JS — EDUQUEST v2.1.2
+   TESTS/ADMIN-STORE.TEST.JS — EDUQUEST v3.2.0
    Suite unitaire : validation des leçons, matières personnalisées, configuration
    site/IA, export/import JSON et cohérence des avatars Boutique/CSS/Service Worker.
 

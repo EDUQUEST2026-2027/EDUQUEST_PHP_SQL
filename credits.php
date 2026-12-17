@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   CREDITS.PHP — EDUQUEST v2.1.2 (PHP 8 + MySQL / mode hors-ligne PWA)
+   CREDITS.PHP — EDUQUEST v3.2.0 (PHP 8 + MySQL / mode hors-ligne PWA)
    Page des 7 créateurs d'EDUQUEST : rendu dynamique synchronisé avec AdminStore
    et médias stockés en base (media.php?id=…) avec filtrage XSS strict des URLs.
    ============================================================================= */
@@ -9,7 +9,7 @@ require __DIR__ . '/includes/bootstrap.php';
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  CREDITS.PHP — EDUQUEST v2.1.2 (PHP + MySQL)
+  CREDITS.PHP — EDUQUEST v3.2.0 (PHP + MySQL)
   Page dédiée aux crédits des 7 créateurs d'EDUQUEST :
   Clément Amisse, Raphaël Grados, Sacha Siegel, François Lucas,
   Lucas Delferriere, Théo Piou & Aimane Toure — pilotable depuis le panel admin.
