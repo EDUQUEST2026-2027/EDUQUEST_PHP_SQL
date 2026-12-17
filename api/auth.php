@@ -3,14 +3,16 @@
  * API/AUTH.PHP — EDUQUEST v3.3.0 — Authentification, profil, PIN & journalisation sécurité
  *
  * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
- *   { action: 'login' | 'register' | 'logout' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }
+ *   { action: 'login' | 'register' | 'logout' | 'logout_everywhere' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }
  * Sécurité :
  *   - Limitation anti-force brute via `kv_counters` (8/e-mail, 30/IP, 10 inscriptions/IP, 5 PIN)
  *   - Journalisation systématique de TOUTES les tentatives (succès, échecs, HTTP 429) dans `logs_connexion`
  *     (aucun mot de passe ni code PIN n'est jamais enregistré)
  *   - Régénération d'ID de session + rotation CSRF à chaque connexion/déconnexion
  *   - Égalisation temporelle bcrypt (`eq_dummy_password_verify`) anti-énumération
- *   - Migration automatique d'un mot de passe provisoire en clair vers bcrypt
+ *   - Migration automatique d'un mot de passe provisoire en clair vers bcrypt (amorçage uniquement, V-22)
+ *   - Jetons « rester connecté » révocables : déconnexion, « déconnecter tous mes appareils » (V-06)
+ *   - Ancien format de PIN `sh2_` (SHA-256 simple) refusé seul ; converti en PBKDF2 au déverrouillage (V-23)
  *
  * @package EduQuest\API
  */
@@ -47,10 +49,15 @@ function eq_auth_success(int $uid, string $event = 'login'): void
     $csrf = eq_rotate_csrf();
     $_SESSION['uid'] = $uid;
     $_SESSION['sid_refreshed_at'] = time();
-    unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending']);
+    $_SESSION['auth_at'] = time(); // départ de l'expiration absolue de la connexion (V-06)
+    unset($_SESSION['admin_panel_ok'], $_SESSION['pin_ok'], $_SESSION['pin_ver'], $_SESSION['pwfp'], $_SESSION['admin_last_active'], $_SESSION['ai_pending'], $_SESSION['sess_gen']);
+    $gen = eq_session_generation($uid);
+    if ($gen !== null) {
+        $_SESSION['sess_gen'] = $gen;
+    }
     eq_query('UPDATE joueurs SET derniere_cnx = ? WHERE id = ?', [eq_now(), $uid]);
     eq_sync_profil($uid);
-    // Émet le cookie persistant 30 jours (maintient la session jeu pour élèves, enseignants et admins)
+    // Émet le jeton « rester connecté » de cet appareil (révocable, expiration absolue sessionDurationDays)
     $pwRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
     if ($pwRow && !empty($pwRow['password_hash'])) {
         eq_issue_remember_cookie($uid, (string)$pwRow['password_hash']);
@@ -95,13 +102,17 @@ function eq_auth_success(int $uid, string $event = 'login'): void
 }
 
 /**
- * Vérifie un secret (code PIN) contre un hash produit par `js/db.js` (PBKDF2-SHA256 ou SHA-256 salé).
+ * Vérifie un secret (code PIN) contre un hash produit par `js/db.js` (PBKDF2-SHA256).
+ * Audit V-23 : l'ancien format `sh2_` (SHA-256 simple salé, trop rapide à casser hors ligne) est
+ * REFUSÉ dès que PBKDF2 est disponible, sauf `$allowLegacy` (déverrouillage avec mot de passe,
+ * qui convertit aussitôt le PIN en PBKDF2 : voir eq_upgrade_legacy_pin()).
  *
- * @param string $secret Valeur saisie en clair
- * @param string $stored Empreinte stockée en base
+ * @param string $secret      Valeur saisie en clair
+ * @param string $stored      Empreinte stockée en base
+ * @param bool   $allowLegacy Accepter exceptionnellement le format `sh2_`
  * @return bool True si le secret correspond
  */
-function eq_verify_js_hash(string $secret, string $stored): bool
+function eq_verify_js_hash(string $secret, string $stored, bool $allowLegacy = false): bool
 {
     $parts = explode('_', $stored);
     if (count($parts) !== 3 || !ctype_xdigit($parts[1]) || strlen($parts[1]) % 2 !== 0) {
@@ -115,11 +126,42 @@ function eq_verify_js_hash(string $secret, string $stored): bool
         }
         return hash_equals($hex, hash_pbkdf2('sha256', $secret, $binSalt, 100000, 64));
     }
-    if ($kind === 'sh2') {
+    if ($kind === 'sh2' && ($allowLegacy || !function_exists('hash_pbkdf2'))) {
         return hash_equals($hex, hash('sha256', $salt . ':' . $secret));
     }
     return false;
 }
+
+/** Vrai si le PIN administrateur actif est encore à l'ancien format `sh2_` (audit V-23). */
+function eq_admin_pin_is_legacy(): bool
+{
+    if (!eq_admin_pin_enabled() || !function_exists('hash_pbkdf2')) {
+        return false;
+    }
+    $sec = eq_get_global_json('admin_security');
+    return str_starts_with((string)($sec['pinHash'] ?? ''), 'sh2_');
+}
+
+/**
+ * Convertit le PIN `sh2_` (vérifié juste avant, avec le mot de passe) au format PBKDF2-SHA256
+ * de `js/db.js` (`pbkdf2_<sel>_<dérivé>`, 100 000 itérations) : l'ancien hash disparaît de la base.
+ */
+function eq_upgrade_legacy_pin(string $pin, string $actorEmail): void
+{
+    $sec = eq_get_global_json('admin_security');
+    if (!is_array($sec)) {
+        return;
+    }
+    $salt = random_bytes(16);
+    $sec['pinHash'] = 'pbkdf2_' . bin2hex($salt) . '_' . hash_pbkdf2('sha256', $pin, $salt, 100000, 64);
+    eq_set_global('admin_security', json_encode($sec));
+    eq_append_server_audit($actorEmail, 'pin_upgraded', 'Code PIN administrateur converti de l\'ancien format SHA-256 vers PBKDF2');
+}
+
+/** Message affiché quand le PIN est encore à l'ancien format (V-23). */
+const EQ_LEGACY_PIN_MESSAGE = 'Le code PIN administrateur utilise un ancien format de hachage (SHA-256) qui n\'est plus accepté seul. '
+    . 'Déverrouillez le panneau avec votre mot de passe ET le code PIN : il sera converti au format sécurisé (PBKDF2). '
+    . 'Redéfinissez-le ensuite dans Sécurité → Code PIN.';
 
 switch ($action) {
 
@@ -314,11 +356,40 @@ switch ($action) {
             $_SESSION['pwfp'],
             $_SESSION['admin_last_active'],
             $_SESSION['sid_refreshed_at'],
-            $_SESSION['ai_pending']
+            $_SESSION['ai_pending'],
+            $_SESSION['auth_at'],
+            $_SESSION['sess_gen']
         );
         session_regenerate_id(true);
         $csrf = eq_rotate_csrf();
         eq_json(['ok' => true, 'csrf' => $csrf]);
+        break;
+    }
+
+    case 'logout_everywhere': {
+        // « Déconnecter tous mes appareils » (V-06) : supprime tous les jetons « rester connecté » du
+        // compte et ferme ses autres sessions PHP. L'appareil courant reste connecté avec un jeton neuf.
+        $user = eq_current_user();
+        if (!$user) {
+            eq_fail('Aucune session active.', 401);
+        }
+        $uid = (int)$user['id'];
+        $revoked = eq_revoke_all_devices($uid, true);
+        session_regenerate_id(true);
+        $csrf = eq_rotate_csrf();
+        $pwRow = eq_query('SELECT password_hash FROM joueurs WHERE id = ?', [$uid])->fetch();
+        if ($pwRow && !empty($pwRow['password_hash'])) {
+            eq_issue_remember_cookie($uid, (string)$pwRow['password_hash']);
+        }
+        eq_log_auth_event('logout_all', true, [
+            'email'  => (string)$user['email'],
+            'role'   => (string)$user['role'],
+            'reason' => 'user_request',
+        ]);
+        if ($user['role'] === 'admin') {
+            eq_append_server_audit((string)$user['email'], 'sessions_revoked', 'Déconnexion de tous ses appareils');
+        }
+        eq_json(['ok' => true, 'csrf' => $csrf, 'revokedDevices' => $revoked]);
         break;
     }
 
@@ -377,9 +448,11 @@ switch ($action) {
                 eq_fail($totp === '' ? 'Code de double authentification requis.' : 'Code de double authentification incorrect.', 401, ['totpRequired' => true]);
             }
         }
+        $pinLegacy = eq_admin_pin_is_legacy();
         if (eq_admin_pin_enabled()) {
             $sec = eq_get_global_json('admin_security');
-            if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''))) {
+            // V-23 : un PIN `sh2_` n'est accepté qu'ici, avec le mot de passe, puis converti aussitôt
+            if ($pin === '' || strlen($pin) > 64 || !eq_verify_js_hash($pin, (string)($sec['pinHash'] ?? ''), $pinLegacy)) {
                 eq_log_auth_event('pin_admin', false, [
                     'email'  => $email,
                     'role'   => 'admin',
@@ -388,6 +461,9 @@ switch ($action) {
                 eq_append_server_audit($email, 'pin_fail', 'Échec PIN au déverrouillage du panneau administrateur');
                 usleep(300000);
                 eq_fail('Code PIN administrateur incorrect.', 401);
+            }
+            if ($pinLegacy) {
+                eq_upgrade_legacy_pin($pin, $email);
             }
             $_SESSION['pin_ok'] = true;
             $_SESSION['pin_ver'] = eq_admin_pin_version();
@@ -414,6 +490,8 @@ switch ($action) {
             'csrf'               => $csrf,
             'user'               => eq_public_user($user),
             'adminPanelUnlocked' => true,
+            'pinUpgraded'        => $pinLegacy,
+            'notice'             => $pinLegacy ? 'Ancien code PIN converti au format sécurisé (PBKDF2). Redéfinissez-le dans Sécurité → Code PIN.' : null,
             'state'              => eq_build_state($user),
             'gate'               => eq_gate_public_config(true),
             'generatedAt'        => eq_ms(),
@@ -481,23 +559,14 @@ switch ($action) {
         }
         if (!empty($patch['password'])) {
             $pw = is_string($patch['password']) ? $patch['password'] : '';
-            $minPw = function_exists('eq_min_password_length') ? eq_min_password_length() : EQ_PASSWORD_MIN_LEN;
-            if (strlen($pw) < $minPw || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
-                eq_fail("Le mot de passe doit contenir entre {$minPw} et " . EQ_PASSWORD_MAX_LEN . ' caractères.');
+            if ($user['role'] === 'admin' && !eq_is_admin($user)) {
+                eq_fail('Validation administrateur (PIN) requise pour modifier ce mot de passe.', 403);
             }
-            if ($user['role'] === 'admin') {
-                if (!eq_is_admin($user)) {
-                    eq_fail('Validation administrateur (PIN) requise pour modifier ce mot de passe.', 403);
-                }
-                $pwErr = eq_validate_admin_password($pw);
-                if ($pwErr !== null) {
-                    eq_fail($pwErr);
-                }
-            } elseif ($user['role'] === 'enseignant') {
-                $pwErr = eq_validate_admin_password($pw);
-                if ($pwErr !== null) {
-                    eq_fail($pwErr);
-                }
+            // V-21 : politique commune (longueur minimale réglable, 72 octets max, mots de passe
+            // courants refusés) + eq_validate_admin_password() pour les enseignants et admins.
+            $pwErr = eq_password_policy_error($pw, (string)$user['role']);
+            if ($pwErr !== null) {
+                eq_fail($pwErr);
             }
             // SÉCURITÉ : mot de passe actuel exigé pour TOUS les rôles (une session volée ou laissée
             // ouverte ne permet plus de prendre définitivement le contrôle du compte).
@@ -520,8 +589,11 @@ switch ($action) {
             } else {
                 eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, (int)$user['id']]);
             }
-            // Invalide les autres sessions/appareils du compte et renouvelle celle-ci
+            // Invalide les autres sessions/appareils du compte (jetons supprimés) et renouvelle celle-ci
             eq_clear_remember_cookie((int)$user['id'], true);
+            if (eq_column_exists('joueurs', 'generation_sessions')) {
+                $_SESSION['sess_gen'] = eq_session_generation((int)$user['id']);
+            }
             session_regenerate_id(true);
             $_SESSION['pwfp'] = eq_password_fingerprint($newHash);
             eq_issue_remember_cookie((int)$user['id'], $newHash);
@@ -676,6 +748,16 @@ switch ($action) {
                 'reason' => 'pin_not_configured',
             ]);
             eq_fail('Code PIN non configuré : déverrouillez le panneau avec votre mot de passe.', 403);
+        }
+        if (eq_admin_pin_is_legacy()) {
+            // V-23 : l'ancien format SHA-256 ne suffit plus seul (une session restaurée par cookie
+            // ne prouve pas le mot de passe) : déverrouillage par mot de passe + PIN, qui le convertit.
+            eq_log_auth_event('pin_admin', false, [
+                'email'  => (string)$user['email'],
+                'role'   => 'admin',
+                'reason' => 'legacy_pin_format',
+            ]);
+            eq_fail(EQ_LEGACY_PIN_MESSAGE, 403, ['pinReconfigureRequired' => true]);
         }
         $key = 'eq_pin:' . (int)$user['id'];
         // Réservation atomique avant vérification + plafond global (le PIN est partagé par tous les admins)

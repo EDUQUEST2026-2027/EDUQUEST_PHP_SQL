@@ -444,6 +444,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                         <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" fill="currentColor" fill-opacity="0.14" />
                         <path d="M15 16l4-4-4-4M19 12H9" />
                     </svg> SE DÉCONNECTER</button>
+                <button type="button" class="option-button" id="logoutAllBtn" style="margin-top:8px;" title="Ferme aussi les sessions « rester connecté » des autres ordinateurs, tablettes et téléphones">📴 Déconnecter tous mes appareils</button>
             </div>
 
             <div class="login-tabs" id="loginTabs">

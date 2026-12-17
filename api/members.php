@@ -3,7 +3,7 @@
    API/MEMBERS.PHP — EDUQUEST v3.3.0 — Gestion administrateur des comptes
    -----------------------------------------------------------------------------
    Requête : POST JSON + jeton CSRF
-     { action: 'list' | 'create' | 'update' | 'update_data' | 'get_game_data' | 'save_game_data' | 'delete' | 'suspend' | 'reset_temp_password' | 'promote_batch', … }
+     { action: 'list' | 'create' | 'update' | 'update_data' | 'get_game_data' | 'save_game_data' | 'delete' | 'suspend' | 'reset_temp_password' | 'revoke_sessions' | 'promote_batch', … }
    Toutes les actions (hors statut minimal d'existence admin sur `list`) exigent
    une session administrateur active et PIN validé (`eq_require_admin_api()`).
    ============================================================================= */
@@ -366,16 +366,10 @@ switch ($action) {
                 eq_members_require_reauth($me, $patch['confirmPassword'] ?? null, $target);
             }
             $pw = is_string($patch['password']) ? $patch['password'] : '';
-            $minPw = function_exists('eq_min_password_length') ? eq_min_password_length() : EQ_PASSWORD_MIN_LEN;
-            if (strlen($pw) < $minPw || strlen($pw) > EQ_PASSWORD_MAX_LEN) {
-                eq_fail("Le mot de passe doit contenir entre {$minPw} et " . EQ_PASSWORD_MAX_LEN . ' caractères.');
-            }
-            // Vérifie la politique robuste sur le rôle EFFECTIF (bloque promotion + mot de passe faible)
-            if ($effectiveRole === 'admin' || $effectiveRole === 'enseignant') {
-                $pwErr = eq_validate_admin_password($pw);
-                if ($pwErr !== null) {
-                    eq_fail($pwErr);
-                }
+            // Politique des nouveaux mots de passe (V-21) sur le rôle EFFECTIF (bloque promotion + mot de passe faible)
+            $pwErr = eq_password_policy_error($pw, $effectiveRole);
+            if ($pwErr !== null) {
+                eq_fail($pwErr);
             }
         }
 
@@ -396,10 +390,17 @@ switch ($action) {
                 eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$newHash, $uid]);
             }
             eq_temp_password_set_expiry($uid); // V-19 : mot de passe fixé par l'admin = temporaire, limité dans le temps
+            eq_revoke_all_devices($uid);       // V-06 : jetons « rester connecté » du compte révoqués
             eq_append_server_audit($me ? $me['email'] : 'admin', 'password_reset', 'Mot de passe réinitialisé pour ' . $target['email']);
         }
         if (array_key_exists('role', $patch)) {
             eq_query('UPDATE joueurs SET role = ? WHERE id = ?', [$effectiveRole, $uid]);
+            // V-21 : le serveur ne peut pas vérifier qu'un mot de passe déjà haché respecte la politique
+            // administrateur. Toute PROMOTION en admin impose donc d'en choisir un nouveau (soumis à
+            // eq_validate_admin_password) à la prochaine connexion.
+            if ($effectiveRole === 'admin' && ($target['role'] ?? '') !== 'admin' && eq_column_exists('joueurs', 'doit_changer_mdp')) {
+                eq_query('UPDATE joueurs SET doit_changer_mdp = 1 WHERE id = ?', [$uid]);
+            }
             eq_append_server_audit($me ? $me['email'] : 'admin', 'member_role', 'Rôle de ' . $target['email'] . ' → ' . $effectiveRole);
         }
         $fresh = eq_find_member($target['email']);
@@ -833,6 +834,9 @@ switch ($action) {
         $reason = $suspend ? eq_str_sub(trim((string)($in['reason'] ?? '')), 0, 250) : null;
         $newStatus = $suspend ? 'suspendu' : 'actif';
         eq_query('UPDATE joueurs SET statut = ?, motif_suspension = ? WHERE id = ?', [$newStatus, $reason ?: null, $uid]);
+        if ($suspend) {
+            eq_revoke_all_devices($uid); // V-06 : aucun appareil ne reste connecté après réactivation
+        }
         eq_append_server_audit(
             $me ? $me['email'] : 'admin',
             $suspend ? 'member_suspended' : 'member_reactivated',
@@ -865,8 +869,23 @@ switch ($action) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), $uid]);
         }
         eq_temp_password_set_expiry($uid); // V-19 : mot de passe temporaire limité dans le temps
+        eq_revoke_all_devices($uid);       // V-06 : jetons « rester connecté » du compte révoqués
         eq_append_server_audit($me ? $me['email'] : 'admin', 'temp_password_issued', 'Mot de passe temporaire généré pour ' . $target['email']);
         eq_json(['ok' => true, 'tempPassword' => $temp, 'email' => $target['email']]);
+        break;
+    }
+
+    case 'revoke_sessions': {
+        // V-06 : « Déconnecter tous ses appareils » depuis la fiche membre (jetons « rester connecté »
+        // supprimés + sessions ouvertes fermées à leur prochaine requête). Sur son propre compte,
+        // la session courante de l'admin reste ouverte.
+        eq_require_admin_api();
+        $target = eq_find_member((string)($in['email'] ?? ''));
+        $uid = (int)$target['id'];
+        $isSelf = $me && (int)$me['id'] === $uid;
+        $revoked = eq_revoke_all_devices($uid, $isSelf);
+        eq_append_server_audit($me ? $me['email'] : 'admin', 'sessions_revoked', 'Déconnexion de tous les appareils de ' . $target['email'] . " ({$revoked} jeton(s))");
+        eq_json(['ok' => true, 'revokedDevices' => $revoked, 'email' => $target['email']]);
         break;
     }
 

@@ -38,12 +38,11 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 2. **Push sur `main`** : [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) déploie le code en SSH, génère `includes/config.local.json` (`umask 077`, ignoré par git), exécute la migration additive push-safe **`php outils/migrate.php`** (qui n'écrase jamais vos modifications admin) puis **`php outils/diagnostic.php`**.
 3. **Import initial (si base vide)** : exécuter [`sql/schema.sql`](sql/schema.sql) dans phpMyAdmin, ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`.
 4. **Configurer n8n** : dans `admin.php → Réglages → Pool Multi-IA`, renseigner l'URL du webhook **n8n** (génération / validation), l'en-tête secret (défaut `X-N8N-Token`) et le jeton partagé. Tester en 1 clic puis générer des lots de questions directement vers SQL depuis `admin.php → Banque SQL & n8n`.
-5. **Créer le premier administrateur** (une seule fois dans phpMyAdmin — aucun écran public de création d'admin) :
-   ```sql
-   INSERT INTO joueurs (email, username, password_hash, role)
-   VALUES ('vous@exemple.fr', 'Admin', 'MotDePasseProvisoire1', 'admin');
+5. **Créer le premier administrateur** (aucun écran public de création d'admin) en SSH, depuis la racine du site :
+   ```bash
+   php outils/create-admin.php vous@exemple.fr "Admin"
    ```
-   Le mot de passe provisoire en clair n'est accepté qu'une seule fois : il est automatiquement haché en **bcrypt** dès la première connexion sur `admin.php`.
+   Saisie masquée du mot de passe, haché directement en **bcrypt** (jamais écrit en clair dans la base). Sans SSH, l'ancienne requête `INSERT` avec un mot de passe en clair (fin de `sql/schema.sql`) n'est acceptée que tant qu'aucun administrateur haché n'existe (amorçage) : voir [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md).
 
 ---
 

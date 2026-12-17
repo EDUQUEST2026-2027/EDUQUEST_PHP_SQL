@@ -367,6 +367,8 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
             'doit_changer_mdp' => 'ADD COLUMN `doit_changer_mdp` TINYINT(1) NOT NULL DEFAULT 0',
             // Expiration du mot de passe temporaire (audit 17/12/2026, V-19) : NULL = pas d'expiration
             'mdp_temp_expire_le' => 'ADD COLUMN `mdp_temp_expire_le` DATETIME DEFAULT NULL',
+            // Génération de sessions (audit 17/12/2026, V-06) : 0 = aucune révocation « tous les appareils »
+            'generation_sessions' => 'ADD COLUMN `generation_sessions` INT NOT NULL DEFAULT 0',
         ],
         'classes_membres' => [
             'ajoute_par_prof' => 'ADD COLUMN `ajoute_par_prof` TINYINT(1) NOT NULL DEFAULT 0',
@@ -483,6 +485,64 @@ function eq_run_safe_migrations(?PDO $pdo = null, bool $verbose = false): array
         $log('Table des invitations de classe présente (consentement élève, V-04)');
     } else {
         $warn('Table classes_invitations absente : les ajouts par e-mail des enseignants seront refusés (HTTP 503) jusqu\'à la migration.');
+    }
+
+    // 2 bis-ter. Lot 5 de l'audit (17/12/2026) — ajouts strictement additifs :
+    //   - table `sessions_appareils` (V-06), créée à l'étape 1 : jetons « rester connecté » révocables.
+    //     Sans elle, le site garde l'ancien cookie HMAC sans état (aucune déconnexion des élèves) ;
+    //     avec elle, chaque ancien cookie encore valide est accepté une fois puis converti ;
+    //   - colonne `joueurs.generation_sessions` (ci-dessus) : « déconnecter tous mes appareils ».
+    try {
+        $remOk = $pdo->query("SHOW TABLES LIKE 'sessions_appareils'")->fetchColumn() !== false;
+    } catch (Throwable $e) {
+        $remOk = false;
+    }
+    if ($remOk) {
+        $log('Table des jetons persistants révocables présente (sessions_appareils, V-06)');
+    } else {
+        $warn('Table sessions_appareils absente : les cookies « rester connecté » restent au format HMAC non révocable jusqu\'à la migration.');
+    }
+
+    // 2 bis-quater. Politique de mot de passe (V-21) : l'ancien défaut de `minPasswordLength` (6) était
+    //   enregistré tel quel dès que l'admin sauvegardait ses réglages. On le relève UNE seule fois au
+    //   nouveau défaut (8) ; une autre valeur choisie par l'admin n'est jamais touchée, et l'admin peut
+    //   revenir à 6 ensuite (verrou dans configuration_globale). N'affecte que les NOUVEAUX mots de passe.
+    try {
+        $lockKey = 'migration_v21_min_password_length';
+        $done = $pdo->prepare('SELECT 1 FROM configuration_globale WHERE cle = ?');
+        $done->execute([$lockKey]);
+        if ($done->fetchColumn() === false) {
+            $bumped = 0;
+            $pdo->beginTransaction();
+            $rowAd = $pdo->query("SELECT valeur FROM configuration_globale WHERE cle = 'admin_data'")->fetch(PDO::FETCH_ASSOC);
+            if ($rowAd && !empty($rowAd['valeur'])) {
+                $ad = json_decode((string)$rowAd['valeur'], false);
+                if ($ad instanceof stdClass && isset($ad->siteConfig) && $ad->siteConfig instanceof stdClass
+                    && isset($ad->siteConfig->minPasswordLength) && (int)$ad->siteConfig->minPasswordLength === 6) {
+                    $ad->siteConfig->minPasswordLength = 8;
+                    $enc = json_encode($ad, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                    if (is_string($enc)) {
+                        $st = $pdo->prepare("UPDATE configuration_globale SET valeur = ?, modifie_le = ? WHERE cle = 'admin_data'");
+                        $st->execute([$enc, eq_now()]);
+                        $bumped++;
+                    }
+                }
+            }
+            if (isset($existingTables['configuration_site'])) {
+                $bumped += (int)$pdo->exec("UPDATE configuration_site SET valeur = '8' WHERE cle = 'minPasswordLength' AND TRIM(valeur) = '6'");
+            }
+            $lock = $pdo->prepare('INSERT INTO configuration_globale (cle, valeur, modifie_le) VALUES (?, ?, ?)');
+            $lock->execute([$lockKey, json_encode(['at' => eq_now(), 'updated' => $bumped]), eq_now()]);
+            $pdo->commit();
+            if ($bumped > 0) {
+                $log("Longueur minimale des nouveaux mots de passe élèves : ancien défaut 6 relevé à 8 ({$bumped} réglage(s))");
+            }
+        }
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $warn('Relèvement de minPasswordLength (V-21) ignoré : ' . $e->getMessage());
     }
 
     // 2 ter. Reprise UNIQUE des inscriptions antérieures au marqueur de consentement (audit 17/12/2026, V-01).

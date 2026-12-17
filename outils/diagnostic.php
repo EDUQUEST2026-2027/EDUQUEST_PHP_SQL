@@ -121,6 +121,7 @@ if ($pdo) {
         'classes_groupes',
         'classes_membres',
         'classes_invitations',
+        'sessions_appareils',
         'questions_historique',
         'notes_enseignant',
         'devoirs_missions',

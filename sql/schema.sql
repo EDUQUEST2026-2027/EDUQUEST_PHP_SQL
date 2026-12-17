@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS joueurs (
     motif_suspension VARCHAR(255)  DEFAULT NULL,
     doit_changer_mdp TINYINT(1)    NOT NULL DEFAULT 0,
     mdp_temp_expire_le DATETIME    DEFAULT NULL,             -- expiration du mot de passe temporaire (V-19)
+    generation_sessions INT        NOT NULL DEFAULT 0,       -- +1 = tous les appareils du compte déconnectés (V-06)
     niveau           VARCHAR(50)   DEFAULT NULL,             -- classe : 6eme … terminale, bts1, bts2
     filiere          VARCHAR(50)   DEFAULT NULL,             -- filière : generale, stmg, bts_ciel…
     xp               INT           NOT NULL DEFAULT 0,
@@ -347,6 +348,33 @@ CREATE TABLE IF NOT EXISTS kv_counters (
     `value`    INT NOT NULL DEFAULT 0,
     expires_at INT NOT NULL,
     INDEX idx_kv_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- A18b. sessions_appareils : jetons persistants « rester connecté » révocables
+--       (audit 17/12/2026, lot 5, V-06). Le cookie EDUQUEST_REM contient
+--       selecteur:validateur ; la base ne garde que l empreinte SHA-256 du
+--       validateur (validateur_hash), qui tourne à chaque restauration de session.
+--       Ligne supprimée à la déconnexion, toutes celles du compte au changement
+--       de mot de passe, à la suspension et par « déconnecter tous mes appareils ».
+--       Expiration absolue (expire_le) : réglage admin sessionDurationDays.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sessions_appareils (
+    id                   INT AUTO_INCREMENT PRIMARY KEY,
+    joueur_id            INT          NOT NULL,
+    selecteur            CHAR(24)     NOT NULL,
+    validateur_hash      CHAR(64)     NOT NULL,
+    validateur_prec_hash CHAR(64)     DEFAULT NULL,  -- validateur précédent, toléré 20 s (requêtes parallèles)
+    rotation_le          DATETIME     DEFAULT NULL,
+    empreinte_mdp        CHAR(32)     NOT NULL,      -- empreinte du hash du mot de passe à l émission
+    cree_le              DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    dernier_usage_le     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expire_le            DATETIME     NOT NULL,
+    user_agent           VARCHAR(160) DEFAULT NULL,
+    FOREIGN KEY (joueur_id) REFERENCES joueurs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_sessions_appareils_selecteur (selecteur),
+    INDEX idx_sessions_appareils_joueur (joueur_id),
+    INDEX idx_sessions_appareils_expire (expire_le)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------
@@ -671,12 +699,18 @@ INSERT IGNORE INTO matieres_config (id, nom, icone, bande, classes_json, filiere
     ('lca', 'LCA (Latin & Grec)', 'Image/ile/lca.svg', 'all', '["5eme","4eme","3eme","2nde","1ere","terminale"]', '["generale","nsi_spe","sciences_spe","hlp_llce"]', TRUE, FALSE, 47, 'Option Langues et cultures de l''Antiquité de la 5e à la Terminale : étymologie, mythologie, civilisation gréco-romaine et bases de la langue');
 
 -- =============================================================================
--- PREMIER ADMINISTRATEUR — à exécuter À PART, une seule fois
--- 1. Copier les 2 lignes ci-dessous SANS les « -- » du début
--- 2. Remplacer l'e-mail, le pseudo et le mot de passe par les tiens
--- 3. Les coller dans l'onglet SQL de phpMyAdmin → Exécuter
--- Le mot de passe écrit en clair est accepté UNE fois : il est automatiquement
--- remplacé par sa version hachée (bcrypt) à la première connexion sur admin.php.
+-- PREMIER ADMINISTRATEUR (audit V-22)
+-- Méthode recommandée, en SSH depuis la racine du site (mot de passe haché
+-- directement en bcrypt, saisie masquée, jamais écrit en clair dans la base) :
+--     php outils/create-admin.php toi@exemple.fr Admin
+-- Le script crée le compte ou promeut un compte existant (voir
+-- docs/REPRISE_ET_DEPLOIEMENT.md).
+-- Repli sans SSH (phpMyAdmin, onglet SQL) : copier les 2 lignes ci-dessous sans
+-- les deux tirets du début, remplacer e-mail, pseudo et mot de passe, Exécuter.
+-- Ce mot de passe en clair est accepté UNIQUEMENT tant qu aucun administrateur
+-- ne possède de mot de passe haché (amorçage) : il est remplacé par sa version
+-- bcrypt à la première connexion. Ensuite toute valeur en clair est refusée et
+-- journalisée.
 -- =============================================================================
 
 -- INSERT INTO joueurs (email, username, password_hash, role)

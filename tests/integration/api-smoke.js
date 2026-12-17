@@ -13,6 +13,8 @@
         fiche élève, note, aide, mission, annonce, export CSV.
      3. Le cloisonnement : un autre enseignant ne voit ni la classe ni l'élève.
      4. Le mot de passe provisoire est signalé puis levé après changement.
+     5. Lot 5 : jetons « rester connecté » révocables (rotation, rejeu, déconnexion,
+        tous les appareils, changement de mot de passe) et politique de mot de passe.
 
    Prérequis (voir .github/workflows/ci.yml) :
      - php outils/migrate.php sur une base de test
@@ -106,7 +108,7 @@ function apiActions() {
 }
 
 // Actions qui changent l'état de session ou suppriment : exclues du balayage « charge vide »
-const SKIP_IN_SWEEP = new Set(['logout', 'lock_admin', 'lock_session', 'delete', 'purge', 'purge_item', 'toggle', 'revoke', 'save', 'unlock']);
+const SKIP_IN_SWEEP = new Set(['logout', 'logout_everywhere', 'revoke_sessions', 'lock_admin', 'lock_session', 'delete', 'purge', 'purge_item', 'toggle', 'revoke', 'save', 'unlock']);
 
 test('Inscription élève et pages principales sans erreur serveur', { skip }, async () => {
     const c = new Client();
@@ -878,4 +880,230 @@ test('Mot de passe temporaire : expiration réglable par l\'admin, connexion ref
     await admin.call('members', { action: 'update', email, patch: { password: `${PASSWORD}-Fixe2` } });
     tempPasswordExpiry('expire', email);
     assert.equal((await new Client().call('auth', { action: 'login', email, password: `${PASSWORD}-Fixe2` })).status, 403);
+});
+
+// ---------------------------------------------------------------------------
+// LOT 5 de corrections de sécurité (décembre 2026) : jetons « rester connecté »
+// révocables (V-06) et politique des nouveaux mots de passe (V-21)
+// ---------------------------------------------------------------------------
+
+const REM = 'EDUQUEST_REM';
+const REM_FORMAT = /^[a-f0-9]{24}:[a-f0-9]{64}$/;
+
+/** Valeur du cookie persistant telle que PHP la lit (setcookie encode « : » en %3A). */
+const remOf = c => decodeURIComponent(c.cookies.get(REM) || '');
+
+/**
+ * Compte élève créé par l'admin (même politique de mot de passe que l'inscription, sans consommer
+ * le quota de 10 inscriptions par IP et par heure), puis connecté : renvoie aussi son client.
+ */
+async function adminCreatedStudent(label) {
+    const email = `ci-${label}-${uniq}@example.test`;
+    const { client: admin } = await login('ci-admin@example.test');
+    const r = await admin.call('members', { action: 'create', email, username: `Ci${label}${uniq}`, password: PASSWORD, role: 'eleve' });
+    assert.equal(r.status, 200, r.text.slice(0, 300));
+    const { client } = await login(email);
+    return { email, client };
+}
+
+/** Nouveau navigateur sans cookie de session PHP, avec seulement le cookie persistant donné. */
+function deviceWithRem(rem) {
+    const c = new Client();
+    c.cookies.set(REM, rem);
+    return c;
+}
+
+/** Ouvre une session à partir du seul cookie persistant ; renvoie l'utilisateur (ou null) et le client. */
+async function restoreWith(rem) {
+    const c = deviceWithRem(rem);
+    const { text } = await c.get('/api/session.php');
+    const json = JSON.parse(text);
+    c.csrf = json.csrf;
+    return { client: c, user: json.user };
+}
+
+test('Rester connecté : nouveau format, restauration avec rotation du validateur, rejeu refusé, déconnexion (V-06)', { skip }, async () => {
+    const stu = await adminCreatedStudent('rem');
+    const rem0 = stu.client.cookies.get(REM);
+    assert.match(remOf(stu.client), REM_FORMAT, 'cookie persistant au nouveau format selecteur:validateur');
+    assert.doesNotMatch(rem0, /^v2:/);
+
+    // Nouvelle session (sans cookie PHP) : restaurée, validateur tourné, nouvel identifiant de session
+    const r1 = await restoreWith(rem0);
+    assert.equal(r1.user && r1.user.email, stu.email, 'session restaurée depuis le cookie persistant');
+    const rem1 = r1.client.cookies.get(REM);
+    assert.match(remOf(r1.client), REM_FORMAT);
+    assert.notEqual(rem1, rem0, 'le validateur doit tourner à chaque restauration');
+    assert.equal(remOf(r1.client).split(':')[0], decodeURIComponent(rem0).split(':')[0], 'même sélecteur (même appareil)');
+    assert.equal((await r1.client.call('auth', { action: 'me' })).json.user.email, stu.email);
+    // Le cookie ne restaure jamais le panneau admin
+    assert.equal((await r1.client.call('auth', { action: 'me' })).json.adminPanelUnlocked, false);
+
+    // Rejeu : après une nouvelle rotation, le validateur d'origine (deux générations) est refusé
+    const r2 = await restoreWith(rem1);
+    assert.equal(r2.user && r2.user.email, stu.email);
+    const rem2 = r2.client.cookies.get(REM);
+    assert.notEqual(rem2, rem1);
+    const replay = await restoreWith(rem0);
+    assert.equal(replay.user, null, 'ancien validateur rejoué : refusé');
+    // Le rejeu d'un validateur périmé est traité comme un vol : le jeton de l'appareil est supprimé
+    assert.equal((await restoreWith(rem2)).user, null, 'jeton supprimé après rejeu');
+
+    // Déconnexion : le cookie persistant de l'appareil est révoqué en base
+    const { client: dev } = await login(stu.email);
+    const remDev = dev.cookies.get(REM);
+    assert.match(remOf(dev), REM_FORMAT);
+    const out = await dev.call('auth', { action: 'logout' });
+    assert.equal(out.status, 200, out.text);
+    assert.equal(dev.cookies.has(REM), false, 'cookie effacé du navigateur');
+    assert.equal((await restoreWith(remDev)).user, null, 'cookie copié avant la déconnexion : refusé');
+});
+
+test('Déconnecter tous mes appareils, changement de mot de passe, admin : tous les cookies persistants refusés (V-06)', { skip }, async () => {
+    const stu = await adminCreatedStudent('remall');
+    const a = await login(stu.email);
+    const b = await login(stu.email);
+    const remA = a.client.cookies.get(REM);
+    const remB = b.client.cookies.get(REM);
+    assert.ok(remA && remB && remA !== remB, 'un jeton par appareil');
+
+    const res = await stu.client.call('auth', { action: 'logout_everywhere' });
+    assert.equal(res.status, 200, res.text);
+    assert.ok(res.json.revokedDevices >= 3, `tous les jetons du compte supprimés (${res.json.revokedDevices})`);
+    for (const rem of [remA, remB]) {
+        assert.equal((await restoreWith(rem)).user, null, 'cookie persistant d\'un autre appareil refusé');
+    }
+    // Les sessions PHP déjà ouvertes sur les autres appareils sont fermées aussi
+    assert.equal((await a.client.call('auth', { action: 'me' })).json.user, null);
+    assert.equal((await b.client.call('auth', { action: 'me' })).json.user, null);
+    // L'appareil courant reste connecté, avec un jeton neuf
+    assert.equal((await stu.client.call('auth', { action: 'me' })).json.user.email, stu.email);
+    const remHere = stu.client.cookies.get(REM);
+    assert.match(remOf(stu.client), REM_FORMAT);
+    assert.equal((await restoreWith(remHere)).user.email, stu.email);
+
+    // Changement de mot de passe : les jetons des autres appareils tombent
+    const c = await login(stu.email);
+    const remC = c.client.cookies.get(REM);
+    const newPw = `${PASSWORD}-Rem5`;
+    const ch = await stu.client.call('auth', { action: 'profile', patch: { password: newPw, currentPassword: PASSWORD } });
+    assert.equal(ch.status, 200, ch.text.slice(0, 300));
+    assert.equal((await restoreWith(remC)).user, null, 'cookie persistant refusé après changement de mot de passe');
+    assert.equal((await c.client.call('auth', { action: 'me' })).json.user, null, 'session ouverte fermée');
+    assert.equal((await stu.client.call('auth', { action: 'me' })).json.user.email, stu.email, 'l\'appareil qui change le mot de passe reste connecté');
+
+    // Admin : « déconnecter tous ses appareils » depuis la fiche membre, et suspension
+    const d = await login(stu.email, newPw);
+    const remD = d.client.cookies.get(REM);
+    const { client: admin } = await login('ci-admin@example.test');
+    const rv = await admin.call('members', { action: 'revoke_sessions', email: stu.email });
+    assert.equal(rv.status, 200, rv.text);
+    assert.equal((await restoreWith(remD)).user, null, 'jeton révoqué par l\'admin');
+    assert.equal((await d.client.call('auth', { action: 'me' })).json.user, null);
+    // Un élève ou un enseignant ne peut pas révoquer les appareils d'un autre compte
+    const { client: prof } = await login('ci-prof1@example.test');
+    assert.equal((await prof.call('members', { action: 'revoke_sessions', email: stu.email })).status, 403);
+
+    const e = await login(stu.email, newPw);
+    const remE = e.client.cookies.get(REM);
+    assert.equal((await admin.call('members', { action: 'suspend', email: stu.email, suspend: true })).status, 200);
+    assert.equal((await admin.call('members', { action: 'suspend', email: stu.email, suspend: false })).status, 200);
+    assert.equal((await restoreWith(remE)).user, null, 'la réactivation ne fait pas revivre les anciens appareils');
+    await login(stu.email, newPw);
+});
+
+test('Politique des nouveaux mots de passe : 8 caractères, mots de passe courants refusés, 72 octets max ; comptes existants inchangés (V-21)', { skip }, async () => {
+    const reg = (password, label) => new Client().call('auth', { action: 'register', email: `ci-pw${label}-${uniq}@example.test`, username: `CiPw${label}${uniq}`, password });
+    // Inscription publique : 2 essais seulement (le quota de 10 inscriptions par IP et par heure est
+    // partagé avec le reste du fichier, balayage « charge vide » compris)
+    const short = await reg('Abcdef7', 'short');
+    assert.equal(short.status, 400, short.text);
+    assert.match(short.json.error, /au moins 8 caractères/);
+    const common = await reg('motdepasse123', 'common');
+    assert.equal(common.status, 400, common.text);
+    assert.match(common.json.error, /trop courant/);
+    // Même politique pour les comptes créés par l'admin (eq_create_account)
+    const { client: admin } = await login('ci-admin@example.test');
+    const create = (password, label) => admin.call('members', { action: 'create', email: `ci-pwa${label}-${uniq}@example.test`, username: `CiPwa${label}${uniq}`, password, role: 'eleve' });
+    // Le mot de passe de test de la CI respecte la politique (il sert aussi aux inscriptions ci-dessus)
+    const ok = await create(PASSWORD, 'ok');
+    assert.equal(ok.status, 200, ok.text.slice(0, 300));
+    const commonCase = await create('Password123', 'commoncase');
+    assert.equal(commonCase.status, 400, 'comparaison insensible à la casse : ' + commonCase.text);
+    const long = await create('a1'.repeat(37), 'long');
+    assert.equal(long.status, 400, long.text);
+    assert.match(long.json.error, /72 octets/);
+
+    // Changement depuis le profil : même politique
+    const stu = await adminCreatedStudent('pwpol');
+    const weak = await stu.client.call('auth', { action: 'profile', patch: { password: '12345678', currentPassword: PASSWORD } });
+    assert.equal(weak.status, 400, weak.text);
+
+    // Promotion en admin : changement de mot de passe imposé à la prochaine connexion
+    const promo = await adminCreatedStudent('promo');
+    const up = await admin.call('members', { action: 'update', email: promo.email, patch: { role: 'admin' } });
+    assert.equal(up.status, 200, up.text);
+    const l = await login(promo.email);
+    assert.equal(l.res.mustChangePassword, true, 'un compte promu admin doit choisir un nouveau mot de passe');
+    await admin.call('members', { action: 'update', email: promo.email, patch: { role: 'eleve' } });
+});
+
+test('outils/create-admin.php : refusé hors CLI-arguments valides, crée un admin haché qui se connecte (V-22)', { skip }, async () => {
+    const email = `ci-cliadmin-${uniq}@example.test`;
+    const run = (args, input) => spawnSync('php', [path.join(ROOT, 'outils/create-admin.php'), ...args], { encoding: 'utf8', env: process.env, input });
+    const weak = run([email, 'CiCli', '--password-stdin'], 'motdepasse1\n');
+    assert.notEqual(weak.status, 0, 'mot de passe faible refusé');
+    const ok = run([email, 'CiCli', '--password-stdin'], `${PASSWORD}\n`);
+    assert.equal(ok.status, 0, ok.stderr || ok.stdout);
+    const { res } = await login(email);
+    assert.equal(res.role, 'admin');
+    assert.equal(res.mustChangePassword, false);
+});
+
+/** Situation héritée préparée en base de TEST (ancien cookie HMAC, ancien PIN sh2_). */
+function lot5Helper(mode, arg = '') {
+    const r = spawnSync('php', [path.join(ROOT, 'tests/integration/lot5-helper.php'), mode, arg], { encoding: 'utf8', env: process.env });
+    assert.equal(r.status, 0, `lot5-helper.php ${mode} : ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout);
+}
+
+test('Ancien cookie HMAC (avant le lot 5) : accepté une seule fois puis converti au nouveau format (V-06)', { skip }, async () => {
+    const stu = await adminCreatedStudent('legacyrem');
+    const { cookie } = lot5Helper('v2cookie', stu.email);
+    assert.match(cookie, /^v2:/);
+    const first = await restoreWith(cookie);
+    assert.equal(first.user && first.user.email, stu.email, 'pas de déconnexion des élèves au déploiement');
+    assert.match(remOf(first.client), REM_FORMAT, 'converti au nouveau format révocable');
+    assert.equal((await restoreWith(cookie)).user, null, 'l\'ancien cookie ne sert qu\'une fois');
+    assert.equal((await restoreWith(first.client.cookies.get(REM))).user.email, stu.email, 'le jeton converti fonctionne');
+    // Après « déconnecter tous mes appareils », un ancien cookie HMAC du compte est refusé
+    const other = lot5Helper('v2cookie', stu.email).cookie;
+    await stu.client.call('auth', { action: 'logout_everywhere' });
+    assert.equal((await restoreWith(other)).user, null);
+});
+
+test('Ancien PIN admin sh2_ : refusé seul (verify_pin), converti en PBKDF2 au déverrouillage par mot de passe + PIN (V-23)', { skip }, async () => {
+    lot5Helper('legacypin', '4321');
+    try {
+        const { client: admin, res } = await login('ci-admin@example.test');
+        assert.equal(res.pinRequired, true);
+        const v = await admin.call('auth', { action: 'verify_pin', pin: '4321' });
+        assert.equal(v.status, 403, v.text);
+        assert.equal(v.json.pinReconfigureRequired, true);
+        assert.match(v.json.error, /ancien format/);
+        assert.equal((await admin.call('members', { action: 'get_game_data', email: 'ci-prof1@example.test' })).status, 403, 'panneau toujours verrouillé');
+        const bad = await admin.call('auth', { action: 'unlock_admin', email: 'ci-admin@example.test', password: PASSWORD, pin: '0000' });
+        assert.equal(bad.status, 401, bad.text);
+        assert.equal(lot5Helper('pinformat').format, 'sh2');
+        const ok = await admin.call('auth', { action: 'unlock_admin', email: 'ci-admin@example.test', password: PASSWORD, pin: '4321' });
+        assert.equal(ok.status, 200, ok.text.slice(0, 300));
+        assert.equal(ok.json.pinUpgraded, true);
+        assert.equal(lot5Helper('pinformat').format, 'pbkdf2', 'PIN converti en PBKDF2 côté serveur');
+        // Le même PIN fonctionne ensuite au format PBKDF2, y compris seul après une nouvelle connexion
+        const again = await login('ci-admin@example.test');
+        const v2 = await again.client.call('auth', { action: 'verify_pin', pin: '4321' });
+        assert.equal(v2.status, 200, v2.text.slice(0, 300));
+    } finally {
+        lot5Helper('clearpin');
+    }
 });

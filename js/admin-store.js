@@ -272,7 +272,7 @@ const AdminStore = (() => {
         coinMultiplier: 1.0,           // Multiplicateur global de pièces
         coinsMultiplier: 1.0,
         sessionDurationDays: 30,       // Durée de persistance des sessions de jeu (1..365 jours)
-        minPasswordLength: 6,          // Longueur minimale mot de passe élève (6..32 car.)
+        minPasswordLength: 8,          // Longueur minimale des NOUVEAUX mots de passe élèves (6..64 car., audit V-21)
         loginMaxAttempts: 8,           // Tentatives de connexion max avant blocage (15 min)
         maxXpDeltaPerSync: 2500,       // Plafond anti-triche XP par synchronisation
         maxCoinsDeltaPerSync: 1500,    // Plafond anti-triche pièces par synchronisation
@@ -2464,8 +2464,8 @@ const AdminStore = (() => {
             ? _parseIntPreserveZero(values.sessionDurationDays, cur.sessionDurationDays ?? 30, 1, 365)
             : (cur.sessionDurationDays ?? 30);
         const minPasswordLength = values.minPasswordLength != null
-            ? _parseIntPreserveZero(values.minPasswordLength, cur.minPasswordLength ?? 6, 6, 32)
-            : (cur.minPasswordLength ?? 6);
+            ? _parseIntPreserveZero(values.minPasswordLength, cur.minPasswordLength ?? 8, 6, 64)
+            : (cur.minPasswordLength ?? 8);
         const tempPasswordTtlHours = values.tempPasswordTtlHours != null
             ? _parseIntPreserveZero(values.tempPasswordTtlHours, cur.tempPasswordTtlHours ?? 72, 1, 720)
             : (cur.tempPasswordTtlHours ?? 72);

@@ -1323,6 +1323,7 @@ switch ($action) {
             eq_query('UPDATE joueurs SET password_hash = ? WHERE id = ?', [$hash, $joueurId]);
         }
         eq_temp_password_set_expiry($joueurId); // V-19 : mot de passe temporaire limité dans le temps
+        eq_revoke_all_devices($joueurId);       // V-06 : jetons « rester connecté » de l'élève révoqués
         eq_log_audit_event($staffEmail, 'teacher_temp_password', 'Mot de passe temporaire généré pour l\'élève ' . $student['email'], 'joueurs:' . $joueurId);
         eq_json([
             'ok'           => true,

@@ -66,7 +66,7 @@ test('SQL : parité stricte entre sql/schema.sql, includes/db.php et outils/diag
 
     // Extraction automatique des tables canoniques depuis sql/schema.sql
     const schemaTables = [...schema.matchAll(/CREATE TABLE IF NOT EXISTS\s+`?([a-z0-9_]+)`?/gi)].map(m => m[1]);
-    assert.equal(schemaTables.length, 30, `sql/schema.sql doit définir exactement 30 tables actives (dont classes_invitations, lot 4) (trouvé : ${schemaTables.length})`);
+    assert.equal(schemaTables.length, 31, `sql/schema.sql doit définir exactement 31 tables actives (dont classes_invitations, lot 4, et sessions_appareils, lot 5) (trouvé : ${schemaTables.length})`);
     assert.equal(new Set(schemaTables).size, schemaTables.length, 'Aucune table ne doit être dupliquée dans sql/schema.sql');
 
     // Aucune vue SQL inutilisée ni table obsolète

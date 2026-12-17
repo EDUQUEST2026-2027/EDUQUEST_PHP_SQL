@@ -2520,6 +2520,7 @@
                             <button type="button" class="adm-ico-btn" title="Réinitialiser le mot de passe" data-email="${esc(m.email)}" onclick="ADM.resetPass(this.dataset.email)">${ico('key', 14, 'cyan')}</button>
                             <button type="button" class="adm-ico-btn" title="Générer un mot de passe temporaire (usage unique)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" onclick="ADM.issueTempPassword(this.dataset.email)">🎫</button>
                             <button type="button" class="adm-ico-btn" title="${isSuspended ? 'Réactiver le compte' : 'Suspendre temporairement le compte'}" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-susp="${isSuspended ? '0' : '1'}" onclick="ADM.toggleSuspendMember(this.dataset.email, this.dataset.susp === '1')">${isSuspended ? '▶' : '⏸'}</button>
+                            <button type="button" class="adm-ico-btn" title="Déconnecter tous ses appareils (« rester connecté » révoqué)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" onclick="ADM.revokeMemberSessions(this.dataset.email)">📴</button>
                             <button type="button" class="adm-ico-btn" title="Réinitialiser la progression" data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.resetMemberProgress(this.dataset.email, this.dataset.name)">${ico('refresh', 14)}</button>
                             <button type="button" class="adm-ico-btn danger" title="Supprimer le compte" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.deleteMember(this.dataset.email, this.dataset.name)">${ico('close', 14, 'danger')}</button>
                         </div>
@@ -2658,6 +2659,7 @@
                         <div class="adm-field">
                             <label>Durée des sessions de jeu (jours)</label>
                             <input class="adm-input" type="number" id="admSiteSessionDays" min="1" max="365" value="${siteCfg.sessionDurationDays ?? 30}">
+                            <span class="adm-hint">Durée maximale « rester connecté », comptée depuis la connexion (jamais prolongée) : il faut ensuite se reconnecter.</span>
                         </div>
                     </div>
 
@@ -2672,7 +2674,8 @@
                         </div>
                         <div class="adm-field">
                             <label>Longueur min. mot de passe élève</label>
-                            <input class="adm-input" type="number" id="admSiteMinPwLen" min="6" max="32" value="${siteCfg.minPasswordLength ?? 6}">
+                            <input class="adm-input" type="number" id="admSiteMinPwLen" min="6" max="64" value="${siteCfg.minPasswordLength ?? 8}">
+                            <span class="adm-hint">Nouveaux mots de passe uniquement (6 à 64, 8 par défaut) ; les mots de passe courants sont toujours refusés.</span>
                         </div>
                     </div>
 
@@ -4567,6 +4570,17 @@
                 toast(suspend ? `Compte ${email} suspendu ✔` : `Compte ${email} réactivé ✔`, 'ok');
                 await refreshMembers();
                 renderTabContent();
+            } catch (err) {
+                toast((err && err.message) || 'Action impossible.', 'err');
+            }
+        },
+        async revokeMemberSessions(email) {
+            const api = window.EduAdminApi;
+            if (!api || !api.isSqlMode()) { toast('Nécessite le mode SQL.', 'err'); return; }
+            if (!confirm(`Déconnecter ${email} de tous ses appareils ? Il devra se reconnecter partout.`)) return;
+            try {
+                const res = await api.post('members.php', { action: 'revoke_sessions', email });
+                toast(`Appareils de ${email} déconnectés ✔ (${res.revokedDevices || 0} jeton(s) « rester connecté » révoqué(s))`, 'ok');
             } catch (err) {
                 toast((err && err.message) || 'Action impossible.', 'err');
             }

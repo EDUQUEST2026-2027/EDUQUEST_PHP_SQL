@@ -41,12 +41,13 @@ Ce guide est destiné à **toute personne externe** (développeur, enseignant, a
 1. Copier les fichiers du projet sur le serveur **en excluant** les fichiers dev non nécessaires en prod : `.git/`, `.github/`, `.vscode/`, `tests/`, `docs/`, `package.json` *(note : même s'ils restent présents, `.htaccess`, `sql/.htaccess` et `storage/.htaccess` interdisent tout accès HTTP)*.
 2. Créer `includes/config.local.php` à partir de [`includes/config.local.example.php`](../includes/config.local.example.php) avec vos identifiants MySQL et `debug => false` (permissions `chmod 600` recommandées).
 3. Importer [`sql/schema.sql`](../sql/schema.sql) dans phpMyAdmin, puis exécuter `php outils/migrate.php` (ou cliquer sur **« Migrer / réparer le schéma SQL »** dans `admin.php → Système & SQL`) — crée les **29 tables** (0 vue) sans écraser les données existantes.
-4. Créer le **premier compte administrateur** (une seule fois en SQL) :
-   ```sql
-   INSERT INTO joueurs (email, username, password_hash, role)
-   VALUES ('admin@votre-domaine.fr', 'Admin', 'UnMotDePasseSolide123', 'admin');
+4. Créer le **premier compte administrateur** en SSH, depuis la racine du site (audit V-22) :
+   ```bash
+   php outils/create-admin.php admin@votre-domaine.fr "Admin"
    ```
-5. Se connecter immédiatement sur `https://votre-domaine.fr/admin.php` (le mot de passe provisoire est instantanément remplacé par un hash **bcrypt**).
+   Le script demande le mot de passe deux fois (saisie masquée via `stty`), le hache directement en **bcrypt** et crée le compte (ou promeut un compte existant, réactivé, appareils « rester connecté » révoqués). Politique : 8 caractères à 72 octets, une lettre et un chiffre, pas un mot de passe courant. Pour un script : `--password-stdin` (mot de passe lu sur l'entrée standard) ; `--password=...` fonctionne mais laisse le mot de passe dans l'historique du shell. Le script refuse toute exécution HTTP (et `outils/` est bloqué par `.htaccess`).
+   *Sans accès SSH (repli)* : la requête `INSERT` commentée à la fin de [`sql/schema.sql`](../sql/schema.sql) avec un mot de passe en clair reste acceptée **uniquement tant qu'aucun administrateur ne possède de mot de passe haché** (amorçage) ; ensuite, toute valeur en clair dans `password_hash` est refusée et journalisée (`plaintext_password_refused`).
+5. Se connecter immédiatement sur `https://votre-domaine.fr/admin.php`, puis activer le **code PIN administrateur** (onglet *Sécurité*).
 6. Exécuter en SSH :
    ```bash
    php outils/diagnostic.php
