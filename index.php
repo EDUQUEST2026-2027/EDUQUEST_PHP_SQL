@@ -39,7 +39,9 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
-    <link rel="stylesheet" href="<?= eq_asset('css/style.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/home-modals.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/game-components.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/responsive-skills.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
 </head>
 
@@ -560,6 +562,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
     <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/pages/home-auth-options.js') ?>"></script>
     <script src="<?= eq_asset('js/app.js') ?>"></script>
     <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
     <script src="<?= eq_asset('js/features/forgot-password.js') ?>"></script>

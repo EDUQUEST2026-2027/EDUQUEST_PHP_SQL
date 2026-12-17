@@ -67,7 +67,10 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
-    <link rel="stylesheet" href="<?= eq_asset('css/style.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/home-modals.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/map.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/game-components.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/responsive-skills.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/quests.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
 </head>
@@ -325,6 +328,8 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
     <script src="<?= eq_asset('js/core/game-rules.js') ?>"></script>
     <script src="<?= eq_asset('js/core/quiz-session.js') ?>"></script>
     <script src="<?= eq_asset('js/features/daily-quests.js') ?>"></script>
+    <script src="<?= eq_asset('js/pages/home-auth-options.js') ?>"></script>
+    <script src="<?= eq_asset('js/pages/map-page.js') ?>"></script>
     <script src="<?= eq_asset('js/app.js') ?>"></script>
     <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
 </body>

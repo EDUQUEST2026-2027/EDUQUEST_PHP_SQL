@@ -1,0 +1,1704 @@
+/* ==========================================================================
+   5. MAP (map.php)
+   ========================================================================== */
+
+/* --- Conteneur global, fixe la page à 100vh sans défilement --- */
+.subject-page {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100dvh;
+}
+
+/* --- En-tête (Nom de la matière + Boutons) --- */
+.map-header {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    right: 18px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    pointer-events: none;
+    /* Pour pouvoir cliquer sur la map derrière */
+}
+
+.map-header>div {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    pointer-events: auto;
+    /* Rétablit le clic sur l'en-tête */
+}
+
+.map-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+
+.map-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    pointer-events: auto;
+    flex-shrink: 0;
+}
+
+.subject-icon {
+    font-size: clamp(2rem, 4.2vw, 3.3rem);
+    flex-shrink: 0;
+    filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35));
+}
+
+.map-header h1 {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(1.15rem, 2.5vw, 2.25rem);
+    line-height: 1.16;
+    color: #fff;
+    text-shadow:
+        0 0 12px rgba(200, 168, 75, 0.7),
+        0 0 30px rgba(200, 168, 75, 0.3),
+        3px 3px 0 rgba(85, 40, 0, 0.6),
+        0 6px 16px rgba(0, 0, 0, 0.7);
+    letter-spacing: 1px;
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Bouton Retour (plus petit que celui de l'accueil) */
+.back-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 18px;
+    font-family: 'Cinzel', serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: #fff;
+    background: rgba(100, 30, 30, 0.55);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(200, 80, 80, 0.35);
+    border-top-color: rgba(220, 110, 110, 0.5);
+    border-radius: 12px;
+    box-shadow:
+        0 2px 0 rgba(220, 110, 110, 0.1) inset,
+        0 6px 20px rgba(0, 0, 0, 0.5),
+        0 0 14px rgba(139, 58, 58, 0.15);
+    text-decoration: none;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+    pointer-events: auto;
+    transition: all 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    position: relative;
+    overflow: hidden;
+}
+
+.back-button:hover {
+    background: rgba(130, 45, 45, 0.7);
+    border-color: rgba(220, 100, 100, 0.55);
+    border-top-color: rgba(240, 130, 130, 0.65);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 20px rgba(139, 58, 58, 0.25);
+    text-shadow: 0 0 12px rgba(240, 130, 130, 0.5), 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* --- Conteneur du Chemin et des Niveaux --- */
+.level-map {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    /* v2.3 : la piste peut dépasser 100vh (jusqu'à 100 niveaux) */
+    overflow-x: hidden;
+    background: transparent;
+    /* Assombrit légèrement le bas de l'écran pour ancrer la route */
+    box-shadow: inset 0 -90px 90px rgba(11, 42, 18, 0.24);
+}
+
+/* Piste défilante contenant le chemin SVG, le personnage et les boutons de
+   niveau (générés par JS — voir buildLevelTrack dans app.js). La hauteur
+   est fixée dynamiquement selon TOTAL_LEVELS (inline style, voir JS). */
+.level-track {
+    position: relative;
+    width: 100%;
+}
+
+/* Bouton flottant de recentrage sur le personnage (apparaît si l'élève scrolle loin) */
+.map-recenter-btn {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 45;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(200, 168, 75, 0.55);
+    background: rgba(13, 19, 48, 0.9);
+    color: #f4e6be;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 14px rgba(200, 168, 75, 0.2);
+    backdrop-filter: blur(8px);
+    transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.map-recenter-btn:hover {
+    transform: translateY(-2px);
+    background: rgba(24, 34, 78, 0.96);
+    border-color: rgba(245, 208, 108, 0.85);
+}
+
+.map-recenter-btn[hidden] {
+    display: none;
+}
+
+/* Illustration de l'îlot de la matière, très discrète, derrière le chemin
+   et les niveaux (z-index négatif) — purement décorative. */
+.subject-bg-island {
+    position: fixed;
+    /* v2.3 : reste centré dans la fenêtre même quand .level-map défile */
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -55%);
+    width: min(70vw, 640px);
+    height: auto;
+    opacity: 0.1;
+    filter: blur(1px) saturate(0.7);
+    pointer-events: none;
+    z-index: 0;
+    user-select: none;
+}
+
+/* --- Chemin SVG --- */
+.path {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.path path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    /* L'épaisseur ne varie pas si on redimensionne l'écran */
+}
+
+/* Couches du chemin (Superposition 3D) */
+.path-shadow {
+    stroke: rgba(84, 53, 21, 0.25);
+    stroke-width: 46px;
+    transform: translateY(8px);
+    /* Décalé vers le bas pour l'ombre */
+}
+
+.path-ground {
+    stroke: #c8944f;
+    /* Terre/Sable */
+    stroke-width: 38px;
+}
+
+.path-light {
+    stroke: rgba(238, 190, 103, 0.52);
+    /* Reflet sur le dessus */
+    stroke-width: 22px;
+}
+
+/* --- Sélecteur rapide de personnage sur la carte (map.php) --- */
+.map-skin-btn {
+    width: 44px;
+    height: 44px;
+    padding: 2px;
+    border-radius: 50%;
+    border: 2px solid var(--skin-accent, rgba(200, 168, 75, 0.7));
+    background: rgba(8, 14, 28, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow:
+        0 0 14px color-mix(in srgb, var(--skin-accent, #c8a84b) 45%, transparent),
+        0 4px 14px rgba(0, 0, 0, 0.45);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    overflow: hidden;
+    font-size: 1.15rem;
+    color: #fff;
+    pointer-events: auto;
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.map-skin-btn:hover,
+.map-skin-btn:focus-visible {
+    transform: translateY(-2px) scale(1.06);
+    box-shadow:
+        0 0 20px color-mix(in srgb, var(--skin-accent, #c8a84b) 70%, transparent),
+        0 8px 20px rgba(0, 0, 0, 0.55);
+    outline: none;
+}
+
+.map-skin-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
+}
+
+.map-skin-popover {
+    position: fixed;
+    top: 76px;
+    right: 20px;
+    z-index: 10020;
+    width: min(350px, calc(100vw - 24px));
+    max-height: min(74vh, 480px);
+    display: flex;
+    flex-direction: column;
+    background: rgba(8, 14, 28, 0.95);
+    backdrop-filter: blur(28px) saturate(1.4);
+    -webkit-backdrop-filter: blur(28px) saturate(1.4);
+    border: 1px solid rgba(200, 168, 75, 0.35);
+    border-top-color: rgba(200, 168, 75, 0.6);
+    border-radius: 18px;
+    box-shadow:
+        0 20px 55px rgba(0, 0, 0, 0.78),
+        0 0 30px rgba(200, 168, 75, 0.14);
+    overflow: hidden;
+    animation: modal-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-skin-popover[hidden] {
+    display: none;
+}
+
+.map-skin-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.map-skin-popover-title {
+    font-family: 'Cinzel', serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.6px;
+}
+
+.map-skin-popover-close {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.18s ease, color 0.18s ease;
+}
+
+.map-skin-popover-close:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.map-skin-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(200, 168, 75, 0.45) rgba(15, 23, 42, 0.5);
+}
+
+.map-skin-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 6px 8px;
+    border-radius: 12px;
+    border: 1.5px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #eef2ff;
+    cursor: pointer;
+    text-align: center;
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.map-skin-item:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: var(--skin-accent, #c8a84b);
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.map-skin-item.is-active {
+    border-color: var(--skin-accent, #ffd166);
+    background: color-mix(in srgb, var(--skin-accent, #c8a84b) 18%, rgba(8, 14, 28, 0.7));
+    box-shadow: 0 0 14px color-mix(in srgb, var(--skin-accent, #c8a84b) 35%, transparent);
+}
+
+.map-skin-item.is-locked {
+    opacity: 0.48;
+    cursor: not-allowed;
+    filter: grayscale(0.35);
+}
+
+.map-skin-thumb {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    padding: 2px;
+    background: radial-gradient(circle at 35% 30%, var(--skin-accent, #c8a84b), #0a1628 75%);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--skin-accent, #c8a84b) 40%, transparent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.map-skin-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
+}
+
+.map-skin-fallback {
+    font-size: 1.4rem;
+}
+
+.map-skin-badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    padding: 1px 5px;
+    border-radius: 99px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.3;
+    border: 1.5px solid #080e1c;
+    white-space: nowrap;
+}
+
+.map-skin-badge.is-equipped {
+    background: #22c55e;
+    color: #052e16;
+}
+
+.map-skin-badge.is-locked {
+    background: #1e293b;
+    color: #ffd166;
+}
+
+.map-skin-name {
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.map-skin-popover-foot {
+    padding: 10px 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    text-align: center;
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.map-skin-shop-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #ffd166;
+    text-decoration: none;
+    transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.map-skin-shop-link:hover {
+    color: #fff3c4;
+    transform: translateX(2px);
+}
+
+/* --- Personnage CSS sur la carte (base neutre + skins dynamiques) --- */
+.character {
+    position: absolute;
+    z-index: 20;
+    width: 50px;
+    height: 70px;
+    /* Origine au centre en bas pour s'aligner sur les coordonnées */
+    transform: translate(-50%, -100%);
+    transform-origin: center bottom;
+    /* Animation fluide lors du déplacement de niveau en niveau (géré par JS style.left/top) */
+    transition: left 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+        top 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    pointer-events: none;
+}
+
+/* Le corps sautille sur place en permanence */
+.character-body {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    animation: character-bounce 1.8s ease-in-out infinite;
+    filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));
+}
+
+.character-head {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 32px;
+    height: 30px;
+    background: radial-gradient(circle at 40% 35%, #ffe0b2, #f5b971);
+    /* Peau neutre */
+    border-radius: 48% 48% 50% 50%;
+    border: 2.5px solid #c98643;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+    z-index: 3;
+}
+
+.character-eyes {
+    position: absolute;
+    top: 38%;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+}
+
+.eye {
+    display: block;
+    width: 5px;
+    height: 6px;
+    background: #2d1600;
+    border-radius: 50%;
+    animation: blink 4s infinite;
+    /* Clignement périodique */
+}
+
+.character-mouth {
+    position: absolute;
+    bottom: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 8px;
+    height: 4px;
+    background: #c75030;
+    border-radius: 0 0 50% 50%;
+    /* Sourire neutre */
+}
+
+.character-hat {
+    position: absolute;
+    bottom: 39px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 30px;
+    height: 14px;
+    background: linear-gradient(135deg, #3949ab, #283593);
+    border-radius: 60% 60% 20% 20% / 80% 80% 20% 20%;
+    border: 2px solid #1a237e;
+    z-index: 4;
+}
+
+.character-cape {
+    position: absolute;
+    bottom: -2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 34px;
+    height: 20px;
+    background: linear-gradient(to bottom, #5c6bc0, #3949ab);
+    border-radius: 6px 6px 12px 12px;
+    border: 2px solid #283593;
+    animation: cape-wave 2s ease-in-out infinite;
+    /* Ondule au vent */
+    z-index: 2;
+}
+
+.character-shadow {
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 30px;
+    height: 8px;
+    background: rgba(0, 0, 0, 0.25);
+    border-radius: 50%;
+    animation: shadow-pulse 1.8s ease-in-out infinite;
+    /* Suit le sautillement */
+}
+
+/* --- Variantes de personnages équipés sur la carte (Boutique & Sélecteur) --- */
+
+/* 1. David Martinez (Edgerunners — isolé pour ne pas fuiter sur les autres skins) */
+.character.skin-david-martinez .character-body {
+    filter: drop-shadow(-3px 0 0 rgba(0, 255, 170, 0.35)) drop-shadow(3px 0 0 rgba(0, 200, 255, 0.35));
+}
+
+.character.skin-david-martinez .character-head {
+    background: radial-gradient(circle at 40% 35%, #f3c6a5, #d99b72);
+    border-radius: 45% 45% 50% 50%;
+    border-color: #8d5531;
+}
+
+.character.skin-david-martinez .character-head::before,
+.character.skin-david-martinez .character-head::after {
+    content: "";
+    position: absolute;
+    top: 62%;
+    width: 5px;
+    height: 1.5px;
+    background: rgba(120, 65, 35, 0.75);
+}
+
+.character.skin-david-martinez .character-head::before {
+    left: 2px;
+    transform: rotate(15deg);
+}
+
+.character.skin-david-martinez .character-head::after {
+    right: 2px;
+    transform: rotate(-15deg);
+}
+
+.character.skin-david-martinez .eye {
+    height: 5px;
+    background: #3e1f0d;
+    border-top: 2px solid #1a0f08;
+    border-radius: 35% 35% 50% 50%;
+}
+
+.character.skin-david-martinez .character-mouth {
+    bottom: 5px;
+    left: 52%;
+    transform: translateX(-50%) rotate(-6deg);
+    height: 2.5px;
+    background: #fff;
+    border: 1px solid #7a3b1e;
+    border-radius: 1px 1px 4px 4px;
+}
+
+.character.skin-david-martinez .character-hat {
+    transform: translateX(-50%) rotate(-5deg);
+    background: linear-gradient(135deg, #2d1b12 0%, #1a0f0a 100%);
+    border-radius: 60% 40% 20% 20% / 80% 70% 20% 20%;
+    border-color: #120a06;
+    box-shadow:
+        -5px -2px 0 -1px #23140d,
+        5px -3px 0 -1px #23140d,
+        0px -5px 0 -1px #2d1b12;
+}
+
+.character.skin-david-martinez .character-hat::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 2px;
+    width: 10px;
+    height: 11px;
+    background: #23140d;
+    clip-path: polygon(0 0, 100% 0, 35% 100%);
+}
+
+.character.skin-david-martinez .character-hat::after {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 32px;
+    height: 4px;
+    background: rgba(45, 27, 18, 0.55);
+    border-radius: 3px;
+    z-index: -1;
+}
+
+.character.skin-david-martinez .character-cape {
+    width: 36px;
+    height: 22px;
+    background:
+        radial-gradient(circle at 50% 42%, #ffd700 1.5px, transparent 2px),
+        linear-gradient(to right,
+            #ffea00 0%, #ffea00 32%,
+            #181a1f 32%, #181a1f 68%,
+            #ffea00 68%, #ffea00 100%);
+    border-color: #c7a500;
+    box-shadow:
+        0 -4px 0 1px #1c1e24,
+        inset 0 2px 0 #00f0ff,
+        0 2px 6px rgba(255, 234, 0, 0.35);
+}
+
+/* 2. Fall Guys (Haricot rose avec couronne dorée) */
+.character.skin-fall-guys .character-body {
+    filter: drop-shadow(0 2px 6px rgba(255, 62, 157, 0.45));
+}
+
+.character.skin-fall-guys .character-head {
+    width: 34px;
+    height: 44px;
+    bottom: 4px;
+    background: #ffffff;
+    border: 6px solid #ff3e9d;
+    border-radius: 18px;
+    box-shadow: inset 0 0 0 2px #d9d9d9, 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.character.skin-fall-guys .eye {
+    width: 4px;
+    height: 9px;
+    background: #1d1e2c;
+    border: none;
+    border-radius: 99px;
+}
+
+.character.skin-fall-guys .character-mouth {
+    display: none;
+}
+
+.character.skin-fall-guys .character-hat {
+    bottom: 45px;
+    width: 24px;
+    height: 12px;
+    background: linear-gradient(135deg, #ffd700, #f59e0b);
+    border: 1.5px solid #b45309;
+    border-radius: 2px;
+    clip-path: polygon(0% 100%, 0% 15%, 25% 55%, 50% 0%, 75% 55%, 100% 15%, 100% 100%);
+}
+
+.character.skin-fall-guys .character-cape {
+    width: 28px;
+    height: 12px;
+    background: #ff3e9d;
+    border: 2px solid #b51763;
+    border-radius: 0 0 12px 12px;
+}
+
+/* 3. Hope (Fortnite — cheveux bleus, bonnet noir oreilles de chat & lunettes roses) */
+.character.skin-hope-fortnite .character-body {
+    filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.45));
+}
+
+.character.skin-hope-fortnite .character-head {
+    background: radial-gradient(circle at 40% 35%, #fce7d6, #e6be9a);
+    border-color: #2563eb;
+}
+
+.character.skin-hope-fortnite .character-eyes {
+    gap: 4px;
+    top: 34%;
+}
+
+.character.skin-hope-fortnite .eye {
+    width: 8px;
+    height: 7px;
+    background: #f43f5e;
+    border: 1.5px solid #ffd166;
+    border-radius: 50%;
+    animation: none;
+}
+
+.character.skin-hope-fortnite .character-hat {
+    bottom: 38px;
+    width: 32px;
+    height: 16px;
+    background: #18181b;
+    border: 2px solid #ec4899;
+    border-radius: 6px 6px 2px 2px;
+    clip-path: polygon(0% 100%, 5% 0%, 32% 38%, 68% 38%, 95% 0%, 100% 100%);
+}
+
+.character.skin-hope-fortnite .character-cape {
+    background: linear-gradient(to bottom, #2563eb 0%, #2563eb 35%, #18181b 35%, #18181b 100%);
+    border-color: #1e40af;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+}
+
+/* 4. Kasane Teto (UTAU / SynthV — couettes rouges en forets & uniforme gris/rouge) */
+.character.skin-kasane-teto .character-body {
+    filter: drop-shadow(0 0 6px rgba(225, 29, 72, 0.45));
+}
+
+.character.skin-kasane-teto .character-head {
+    background: radial-gradient(circle at 40% 35%, #ffe5d9, #f3c6b6);
+    border-color: #be123c;
+}
+
+.character.skin-kasane-teto .character-head::before,
+.character.skin-kasane-teto .character-head::after {
+    content: "";
+    position: absolute;
+    top: 10%;
+    width: 8px;
+    height: 24px;
+    background: repeating-linear-gradient(to bottom, #e11d48 0px, #e11d48 5px, #881337 5px, #881337 7px);
+    border-radius: 4px;
+}
+
+.character.skin-kasane-teto .character-head::before {
+    left: -9px;
+    transform: rotate(8deg);
+}
+
+.character.skin-kasane-teto .character-head::after {
+    right: -9px;
+    transform: rotate(-8deg);
+}
+
+.character.skin-kasane-teto .eye {
+    background: #be123c;
+    border-top: 1.5px solid #881337;
+}
+
+.character.skin-kasane-teto .character-hat {
+    background: linear-gradient(135deg, #e11d48, #be123c);
+    border-color: #881337;
+    box-shadow: 0 -4px 0 -1px #e11d48;
+}
+
+.character.skin-kasane-teto .character-hat::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 3px;
+    width: 10px;
+    height: 10px;
+    background: #e11d48;
+    clip-path: polygon(0 0, 100% 0, 35% 100%);
+}
+
+.character.skin-kasane-teto .character-cape {
+    background:
+        linear-gradient(to right,
+            #27272a 0%, #27272a 42%,
+            #e11d48 42%, #e11d48 58%,
+            #27272a 58%, #27272a 100%);
+    border-color: #e11d48;
+    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.35);
+}
+
+/* 5. Helldiver (Casque noir & jaune Super-Terre, visière ambre, cape) */
+.character.skin-helldiver .character-body {
+    filter: drop-shadow(0 0 6px rgba(255, 214, 10, 0.4));
+}
+
+.character.skin-helldiver .character-head {
+    background: #212529;
+    border: 2.5px solid #ffd60a;
+    border-radius: 42% 42% 45% 45%;
+}
+
+.character.skin-helldiver .character-eyes {
+    top: 34%;
+    gap: 0;
+}
+
+.character.skin-helldiver .eye {
+    width: 11px;
+    height: 6px;
+    background: #ffd60a;
+    border: none;
+    border-radius: 2px;
+    box-shadow: 0 0 6px #ffd60a;
+    animation: none;
+}
+
+.character.skin-helldiver .character-mouth {
+    width: 10px;
+    height: 6px;
+    bottom: 4px;
+    background: #495057;
+    border: 1px solid #ffd60a;
+    border-radius: 2px;
+}
+
+.character.skin-helldiver .character-hat {
+    bottom: 40px;
+    width: 12px;
+    height: 8px;
+    background: #ffd60a;
+    border: 1.5px solid #111;
+    border-radius: 3px 3px 0 0;
+}
+
+.character.skin-helldiver .character-cape {
+    background: linear-gradient(to right, #161a1d 0%, #2b2d42 50%, #161a1d 100%);
+    border: 2px solid #ffd60a;
+    box-shadow: 0 -3px 0 1px #111, 0 2px 8px rgba(255, 214, 10, 0.3);
+}
+
+/* 6. Space Marine (Ultramarine bleu & or, lentilles rouges, épaulières massives) */
+.character.skin-space-marine .character-body {
+    filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.5));
+}
+
+.character.skin-space-marine .character-head {
+    background: radial-gradient(circle at 40% 35%, #2563eb, #1e3a8a);
+    border: 2.5px solid #fbbf24;
+    border-radius: 40% 40% 45% 45%;
+}
+
+.character.skin-space-marine .eye {
+    width: 7px;
+    height: 4px;
+    background: #ef4444;
+    border: none;
+    border-radius: 2px;
+    box-shadow: 0 0 6px #ef4444;
+    animation: none;
+}
+
+.character.skin-space-marine .character-mouth {
+    width: 12px;
+    height: 7px;
+    bottom: 3px;
+    background: #1e3a8a;
+    border: 1.5px solid #93c5fd;
+    clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+    border-radius: 0;
+}
+
+.character.skin-space-marine .character-hat {
+    bottom: 41px;
+    width: 10px;
+    height: 9px;
+    background: #fbbf24;
+    border: 1.5px solid #1e3a8a;
+    border-radius: 3px 3px 0 0;
+}
+
+.character.skin-space-marine .character-cape {
+    width: 42px;
+    background:
+        radial-gradient(circle at 50% 45%, #fbbf24 3px, transparent 4px),
+        linear-gradient(to bottom, #1d4ed8, #1e3a8a);
+    border: 2.5px solid #fbbf24;
+    border-radius: 10px 10px 8px 8px;
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.5);
+}
+
+/* 7. Doom Guy / Doom Slayer (Armure Praetor verte, visière verte lumineuse) */
+.character.skin-doom-guy .character-body {
+    filter: drop-shadow(0 0 7px rgba(239, 35, 60, 0.45));
+}
+
+.character.skin-doom-guy .character-head {
+    background: #4f772d;
+    border: 2.5px solid #283618;
+    border-radius: 38% 38% 45% 45%;
+}
+
+.character.skin-doom-guy .character-eyes {
+    top: 32%;
+    gap: 0;
+}
+
+.character.skin-doom-guy .eye {
+    width: 11px;
+    height: 8px;
+    background: #38b000;
+    border: 1px solid #132a13;
+    border-radius: 2px;
+    box-shadow: inset 0 2px 0 #70e000, 0 0 6px #38b000;
+    animation: none;
+}
+
+.character.skin-doom-guy .character-mouth {
+    width: 12px;
+    height: 5px;
+    bottom: 4px;
+    background: #2b2d42;
+    border: 1px solid #1b261d;
+    border-radius: 2px;
+}
+
+.character.skin-doom-guy .character-hat {
+    bottom: 40px;
+    width: 16px;
+    height: 6px;
+    background: #3a5a40;
+    border: 1.5px solid #ef233c;
+    border-radius: 3px 3px 0 0;
+}
+
+.character.skin-doom-guy .character-cape {
+    width: 40px;
+    background:
+        radial-gradient(circle at 50% 45%, #ef233c 2px, transparent 3px),
+        linear-gradient(to bottom, #588157, #3a5a40);
+    border: 2px solid #283618;
+    border-radius: 8px;
+    box-shadow: 0 -3px 0 1px #283618, 0 2px 8px rgba(56, 176, 0, 0.35);
+}
+
+/* 8. Robot Assistant (personnage par défaut harmonisé avec le Dashboard) */
+.character.skin-robot .character-body {
+    filter: drop-shadow(0 0 6px rgba(143, 184, 201, 0.5));
+}
+
+.character.skin-robot .character-head {
+    background: linear-gradient(135deg, #cbd5e1, #94a3b8);
+    border: 2.5px solid #475569;
+    border-radius: 8px;
+}
+
+.character.skin-robot .eye {
+    width: 6px;
+    height: 6px;
+    background: #00f5d4;
+    border: none;
+    border-radius: 2px;
+    box-shadow: 0 0 6px #00f5d4;
+}
+
+.character.skin-robot .character-mouth {
+    width: 12px;
+    height: 3px;
+    bottom: 5px;
+    background: #334155;
+    border: 1px solid #00f5d4;
+    border-radius: 1px;
+}
+
+.character.skin-robot .character-hat {
+    bottom: 42px;
+    width: 4px;
+    height: 10px;
+    background: #94a3b8;
+    border: 1px solid #475569;
+    border-radius: 2px;
+    box-shadow: 0 -4px 0 2px #00f5d4;
+}
+
+.character.skin-robot .character-cape {
+    background: linear-gradient(to bottom, #94a3b8, #64748b);
+    border: 2px solid #475569;
+    box-shadow: inset 0 2px 0 #00f5d4;
+}
+
+/* 9. Archimage du Savoir */
+.character.skin-mage .character-body {
+    filter: drop-shadow(0 0 6px rgba(157, 78, 221, 0.5));
+}
+
+.character.skin-mage .character-head {
+    border-radius: 50%;
+}
+
+.character.skin-mage .character-hat {
+    bottom: 36px;
+    width: 0;
+    height: 0;
+    background: transparent;
+    border-left: 18px solid transparent;
+    border-right: 18px solid transparent;
+    border-bottom: 30px solid #5a189a;
+    border-top: none;
+    border-radius: 4px;
+}
+
+.character.skin-mage .character-hat::before {
+    content: "⭐";
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    filter: drop-shadow(0 0 3px rgba(255, 235, 59, 0.8));
+}
+
+.character.skin-mage .character-hat::after {
+    content: "";
+    position: absolute;
+    top: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 42px;
+    height: 8px;
+    background: linear-gradient(to bottom, #9d4edd, #5a189a);
+    border-radius: 50%;
+    border: 2px solid #3c096c;
+}
+
+.character.skin-mage .character-cape {
+    background: linear-gradient(to bottom, #7b2cbf, #3c096c);
+    border: 2px solid #ffd166;
+    box-shadow: 0 2px 6px rgba(157, 78, 221, 0.4);
+}
+
+/* 10. Astronaute Céleste */
+.character.skin-astronaute .character-body {
+    filter: drop-shadow(0 0 6px rgba(241, 250, 238, 0.45));
+}
+
+.character.skin-astronaute .character-head {
+    background: #f8fafc;
+    border: 2.5px solid #94a3b8;
+    border-radius: 50%;
+}
+
+.character.skin-astronaute .character-hat,
+.character.skin-astronaute .character-mouth {
+    display: none;
+}
+
+.character.skin-astronaute .character-eyes {
+    top: 26%;
+    gap: 0;
+}
+
+.character.skin-astronaute .eye {
+    width: 11px;
+    height: 12px;
+    background: linear-gradient(135deg, #38bdf8, #1d4ed8);
+    border: none;
+    border-radius: 6px;
+    animation: none;
+}
+
+.character.skin-astronaute .character-cape {
+    background: linear-gradient(to bottom, #f8fafc, #e2e8f0);
+    border: 2px solid #64748b;
+    box-shadow: inset 0 2px 0 #ef4444;
+}
+
+/* 11. Figures historiques (Einstein, Marie Curie, Colomb, Lovelace, Pythagore, Da Vinci, Hugo) */
+.character.skin-einstein .character-hat {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    box-shadow: -5px -2px 0 -1px #e2e8f0, 5px -3px 0 -1px #e2e8f0, 0px -5px 0 -1px #f8fafc;
+}
+
+.character.skin-einstein .character-cape {
+    background: linear-gradient(to bottom, #64748b, #475569);
+    border-color: #334155;
+}
+
+.character.skin-marie-curie .character-body {
+    filter: drop-shadow(0 0 6px rgba(107, 202, 130, 0.4));
+}
+
+.character.skin-marie-curie .character-hat {
+    background: #78350f;
+    border-color: #451a03;
+    border-radius: 50%;
+}
+
+.character.skin-marie-curie .character-cape {
+    background: linear-gradient(to bottom, #065f46, #064e3b);
+    border-color: #6bca82;
+    box-shadow: 0 0 8px rgba(107, 202, 130, 0.5);
+}
+
+.character.skin-christophe-colomb .character-hat {
+    background: #7c2d12;
+    border-color: #f59e0b;
+    border-radius: 4px 4px 12px 12px;
+}
+
+.character.skin-christophe-colomb .character-cape {
+    background: linear-gradient(to bottom, #991b1b, #7f1d1d);
+    border-color: #f59e0b;
+}
+
+.character.skin-lovelace .character-hat {
+    background: #4c1d95;
+    border-color: #ec4899;
+}
+
+.character.skin-lovelace .character-cape {
+    background: linear-gradient(to bottom, #db2777, #9d174d);
+    border-color: #f472b6;
+}
+
+.character.skin-pythagore .character-hat {
+    background: #fef3c7;
+    border-color: #f59e0b;
+}
+
+.character.skin-pythagore .character-cape {
+    background: linear-gradient(135deg, #ffffff 0%, #ffffff 55%, #f59e0b 55%, #d97706 100%);
+    border-color: #d97706;
+}
+
+.character.skin-davinci .character-hat {
+    background: #991b1b;
+    border-color: #fbbf24;
+}
+
+.character.skin-davinci .character-cape {
+    background: linear-gradient(to bottom, #7c2d12, #451a03);
+    border-color: #fbbf24;
+}
+
+.character.skin-hugo .character-hat {
+    background: #cbd5e1;
+    border-color: #64748b;
+}
+
+.character.skin-hugo .character-cape {
+    background: linear-gradient(to bottom, #1e293b, #0f172a);
+    border-color: #457b9d;
+}
+
+.character.skin-nikola-tesla .character-hat {
+    background: #1e293b;
+    border-color: #38bdf8;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+}
+
+.character.skin-nikola-tesla .character-cape {
+    background: linear-gradient(to bottom, #0f172a, #0284c7);
+    border-color: #7dd3fc;
+}
+
+.character.skin-pasteur .character-hat {
+    background: #1f2937;
+    border-color: #4ade80;
+}
+
+.character.skin-pasteur .character-cape {
+    background: linear-gradient(to bottom, #14532d, #052e16);
+    border-color: #4ade80;
+}
+
+.character.skin-rosalind-franklin .character-hat {
+    background: #3e2723;
+    border-color: #34d399;
+}
+
+.character.skin-rosalind-franklin .character-cape {
+    background: linear-gradient(to bottom, #f8fafc, #cbd5e1);
+    border-color: #10b981;
+}
+
+.character.skin-galilee .character-hat {
+    background: #1e3a8a;
+    border-color: #60a5fa;
+}
+
+.character.skin-galilee .character-cape {
+    background: linear-gradient(to bottom, #1d4ed8, #1e3a8a);
+    border-color: #fde047;
+}
+
+.character.skin-alan-turing .character-hat {
+    background: #334155;
+    border-color: #22d3ee;
+}
+
+.character.skin-alan-turing .character-cape {
+    background: linear-gradient(to bottom, #0e7490, #164e63);
+    border-color: #67e8f9;
+}
+
+.character.skin-hypatie .character-hat {
+    background: #7e22ce;
+    border-color: #facc15;
+}
+
+.character.skin-hypatie .character-cape {
+    background: linear-gradient(to bottom, #9333ea, #581c87);
+    border-color: #fde047;
+}
+
+.character.skin-cleopatre .character-hat {
+    background: #facc15;
+    border-color: #06b6d4;
+}
+
+.character.skin-cleopatre .character-cape {
+    background: linear-gradient(to bottom, #f8fafc, #fbbf24);
+    border-color: #f59e0b;
+}
+
+.character.skin-samourai-cyber .character-hat {
+    background: #1e1b4b;
+    border-color: #f43f5e;
+    box-shadow: 0 0 10px rgba(244, 63, 94, 0.55);
+}
+
+.character.skin-samourai-cyber .character-cape {
+    background: linear-gradient(to bottom, #18181b, #881337);
+    border-color: #22d3ee;
+}
+
+.character.skin-alchimiste-etoile .character-hat {
+    background: #3b0764;
+    border-color: #a855f7;
+    box-shadow: 0 0 10px rgba(168, 85, 247, 0.55);
+}
+
+.character.skin-alchimiste-etoile .character-cape {
+    background: linear-gradient(to bottom, #581c87, #2e1065);
+    border-color: #34d399;
+}
+
+.character.skin-chevalier-astral .character-hat {
+    background: linear-gradient(135deg, #fef08a, #f59e0b);
+    border-color: #38bdf8;
+    box-shadow: 0 0 10px rgba(250, 204, 21, 0.65);
+}
+
+.character.skin-chevalier-astral .character-cape {
+    background: linear-gradient(to bottom, #f59e0b, #b45309);
+    border-color: #fef08a;
+}
+
+/* --- Boutons de Niveaux (Level Dots) --- */
+
+/* État de base : Débloqué mais pas commencé (Doré/Sable) */
+.level-dot {
+    position: absolute;
+    z-index: 8;
+    display: grid;
+    place-items: center;
+    width: clamp(44px, 5.5vw, 60px);
+    height: clamp(44px, 5.5vw, 60px);
+    cursor: pointer;
+    touch-action: manipulation;
+    color: #5f310e;
+    border: 4px solid #f8e190;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 32% 25%, rgba(255, 255, 255, 0.9) 0 9%, transparent 10%),
+        radial-gradient(circle at 50% 52%, #ffdf55 0 40%, #d59122 68%, #86531a 100%);
+    box-shadow:
+        inset 0 5px 0 rgba(255, 255, 255, 0.5),
+        inset 0 -8px 0 rgba(103, 57, 17, 0.22),
+        0 6px 0 #7c4f1e,
+        0 14px 16px rgba(44, 80, 27, 0.24);
+    transform: translate(-50%, -50%);
+    /* Centré sur les coordonnées */
+    transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+/* Hitbox étendue : zone invisible de 14px pour un confort de clic maximal sans scintillement */
+.level-dot::after {
+    content: '';
+    position: absolute;
+    inset: -14px;
+    border-radius: 50%;
+    pointer-events: auto;
+}
+
+.level-dot>* {
+    pointer-events: none;
+}
+
+.level-number {
+    font-size: 1.1rem;
+    font-weight: bold;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+/* Étiquettes des étoiles (injectées par JS, ex: ⭐⭐☆) */
+.level-stars-display {
+    position: absolute;
+    bottom: -22px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.6rem;
+    white-space: nowrap;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+    letter-spacing: 1px;
+    min-height: 14px;
+}
+
+/* Survol d'un niveau jouable (s'élève) */
+.level-dot:hover:not(.locked),
+.level-dot.selected:not(.locked) {
+    transform: translate(-50%, calc(-50% - 8px)) scale(1.07);
+    filter: drop-shadow(0 0 12px rgba(255, 246, 124, 0.9));
+}
+
+/* État Verrouillé : Grisé (Classe ajoutée par JS) */
+.level-dot.locked {
+    cursor: not-allowed;
+    color: #8a8278;
+    border-color: #5a5550;
+    background:
+        radial-gradient(circle at 32% 25%, rgba(255, 255, 255, 0.12) 0 9%, transparent 10%),
+        radial-gradient(circle at 50% 52%, #4a4a4a 0 40%, #333333 68%, #1a1a1a 100%);
+    box-shadow:
+        inset 0 5px 0 rgba(255, 255, 255, 0.08),
+        inset 0 -8px 0 rgba(0, 0, 0, 0.35),
+        0 6px 0 #2a2a2a,
+        0 14px 16px rgba(0, 0, 0, 0.22);
+    filter: grayscale(80%) brightness(0.6);
+    opacity: 0.7;
+}
+
+.level-dot.locked .level-number {
+    color: #777;
+    text-shadow: none;
+}
+
+/* Tremble si on clique sur un verrouillé (évite la boucle de clignotement au survol) */
+.level-dot.locked:active,
+.level-dot.locked.is-shaking {
+    transform: translate(-50%, -50%);
+    filter: grayscale(80%) brightness(0.6);
+    animation: locked-shake 0.4s ease;
+}
+
+/* État Actif : Niveau courant en cours à faire (Bleu/Magique) */
+.level-dot.active {
+    color: #fff;
+    border-color: #b9ddff;
+    background:
+        radial-gradient(circle at 32% 25%, rgba(255, 255, 255, 0.9) 0 9%, transparent 10%),
+        radial-gradient(circle at 50% 52%, #4ea5ff 0 40%, #2868d8 68%, #17367e 100%);
+    box-shadow:
+        inset 0 5px 0 rgba(255, 255, 255, 0.55),
+        inset 0 -8px 0 rgba(16, 47, 107, 0.3),
+        0 6px 0 #174785,
+        0 14px 16px rgba(44, 80, 27, 0.24);
+    animation: active-glow 2s ease-in-out infinite;
+    /* Pulse lumineuse */
+}
+
+/* État Complété : Réussi avec des étoiles (Vert) */
+.level-dot.completed {
+    color: #2d5a00;
+    border-color: #a8e66e;
+    background:
+        radial-gradient(circle at 32% 25%, rgba(255, 255, 255, 0.9) 0 9%, transparent 10%),
+        radial-gradient(circle at 50% 52%, #7ed321 0 40%, #5ba518 68%, #3d7a0a 100%);
+    box-shadow:
+        inset 0 5px 0 rgba(255, 255, 255, 0.55),
+        inset 0 -8px 0 rgba(30, 80, 10, 0.3),
+        0 6px 0 #2d5a05,
+        0 14px 16px rgba(44, 80, 27, 0.24);
+}
+
+.level-dot.completed .level-number {
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* Positions calculées dynamiquement par JS (levelCoords, v2.3) — voir
+   buildLevelTrack dans app.js. Les anciennes règles .level-1..level-6 codées
+   en dur ont été retirées (jusqu'à 100 niveaux : plus question de les lister
+   une par une). */
+
+/* --- Modale de Complétion de Niveau --- */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    animation: fade-in 0.3s ease;
+}
+
+/* Utilisé par JS pour afficher/cacher : modal.hidden = true */
+.modal-overlay[hidden] {
+    display: none;
+}
+
+.modal {
+    background: rgba(8, 14, 28, 0.92);
+    backdrop-filter: blur(32px) saturate(1.5);
+    border: 1px solid rgba(200, 168, 75, 0.3);
+    border-top: 1px solid rgba(200, 168, 75, 0.55);
+    border-radius: 22px;
+    padding: 32px 36px;
+    text-align: center;
+    box-shadow:
+        0 2px 0 rgba(200, 168, 75, 0.1) inset,
+        0 24px 70px rgba(0, 0, 0, 0.75),
+        0 0 40px rgba(200, 168, 75, 0.1);
+    max-width: 480px;
+    width: 90%;
+    max-height: 88vh;
+    max-height: 88dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(200, 168, 75, 0.5) rgba(15, 23, 42, 0.6);
+    animation: modal-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+}
+
+.modal::-webkit-scrollbar,
+.dash-modal::-webkit-scrollbar {
+    width: 6px;
+}
+
+.modal::-webkit-scrollbar-track,
+.dash-modal::-webkit-scrollbar-track {
+    background: rgba(15, 23, 42, 0.6);
+    border-radius: 4px;
+}
+
+.modal::-webkit-scrollbar-thumb,
+.dash-modal::-webkit-scrollbar-thumb {
+    background: rgba(200, 168, 75, 0.5);
+    border-radius: 4px;
+}
+
+.modal h2 {
+    font-family: 'Cinzel', serif;
+    font-size: 1.7rem;
+    font-weight: 900;
+    color: #fff;
+    text-shadow:
+        0 0 12px rgba(200, 168, 75, 0.7),
+        0 0 30px rgba(200, 168, 75, 0.3),
+        2px 2px 0 rgba(85, 40, 0, 0.5);
+    margin-bottom: 8px;
+    letter-spacing: 2px;
+}
+
+.modal-subtitle {
+    color: #b0c4de;
+    font-size: 0.95rem;
+    margin-bottom: 24px;
+}
+
+/* Les 3 boutons d'étoiles (simulation) */
+.modal-stars-choice {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 24px;
+}
+
+.star-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 18px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    cursor: pointer;
+    color: #fff;
+    transition: all 0.2s ease;
+}
+
+.star-choice:hover {
+    background: rgba(255, 217, 133, 0.2);
+    border-color: #ffd985;
+    /* Or/Jaune vif */
+    transform: translateY(-4px) scale(1.05);
+    box-shadow: 0 8px 20px rgba(255, 217, 133, 0.2);
+}
+
+.star-choice span:first-child {
+    font-size: 1.4rem;
+}
+
+.star-label {
+    font-size: 0.75rem;
+    color: #8aa;
+}
+
+/* Boutons d'action dans la modale */
+.modal-close-btn {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    color: #aaa;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: all 0.2s ease;
+    margin-bottom: 10px;
+}
+
+.modal-close-btn:hover {
+    background: rgba(178, 67, 50, 0.4);
+    border-color: #b24332;
+    color: #fff;
+}
+
+/* --- Animations Locales (Map) --- */
+@keyframes character-bounce {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes shadow-pulse {
+
+    0%,
+    100% {
+        transform: translateX(-50%) scale(1);
+        opacity: 0.25;
+    }
+
+    50% {
+        transform: translateX(-50%) scale(0.7);
+        opacity: 0.15;
+    }
+}
+
+@keyframes cape-wave {
+
+    0%,
+    100% {
+        transform: translateX(-50%) skewX(0deg);
+    }
+
+    25% {
+        transform: translateX(-50%) skewX(5deg);
+    }
+
+    75% {
+        transform: translateX(-50%) skewX(-5deg);
+    }
+}
+
+@keyframes blink {
+
+    0%,
+    45%,
+    55%,
+    100% {
+        transform: scaleY(1);
+    }
+
+    50% {
+        transform: scaleY(0.1);
+    }
+}
+
+@keyframes active-glow {
+
+    0%,
+    100% {
+        box-shadow:
+            inset 0 5px 0 rgba(255, 255, 255, 0.55),
+            inset 0 -8px 0 rgba(16, 47, 107, 0.3),
+            0 6px 0 #174785,
+            0 14px 16px rgba(44, 80, 27, 0.24),
+            0 0 15px rgba(78, 165, 255, 0.3);
+    }
+
+    50% {
+        box-shadow:
+            inset 0 5px 0 rgba(255, 255, 255, 0.55),
+            inset 0 -8px 0 rgba(16, 47, 107, 0.3),
+            0 6px 0 #174785,
+            0 14px 16px rgba(44, 80, 27, 0.24),
+            0 0 25px rgba(78, 165, 255, 0.6);
+    }
+}
+
+@keyframes locked-shake {
+
+    0%,
+    100% {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    20% {
+        transform: translate(-50%, -50%) rotate(-3deg);
+    }
+
+    40% {
+        transform: translate(-50%, -50%) rotate(3deg);
+    }
+
+    60% {
+        transform: translate(-50%, -50%) rotate(-2deg);
+    }
+
+    80% {
+        transform: translate(-50%, -50%) rotate(2deg);
+    }
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes modal-pop {
+    from {
+        transform: scale(0.8);
+        opacity: 0;
+    }
+
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+/* Les règles responsive mobile de la carte (.map-header, .map-skin-popover, .level-track, .modal)
+   sont unifiées en fin de feuille dans le bloc @media (max-width: 768px) pour éviter tout conflit de cascade. */
+
+

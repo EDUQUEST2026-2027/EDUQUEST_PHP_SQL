@@ -1,0 +1,2079 @@
+/* =============================================================================
+   7. MULTI-TYPES DE QUESTION (quiz-engine.js) & BADGES (onglet Succès)
+   Inclut : grille Vrai/Faux 2 colonnes (.dash-vf-row), réponse courte,
+   texte à trous / texte à choix avec banque de mots, association cliquer-associer
+   et cartes de succès débloqués/verrouillés.
+   ============================================================================= */
+
+/* Pseudo affiché dans le header du dashboard quand un compte est connecté */
+.dash-user-greeting {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: min(280px, 100%);
+    min-width: 0;
+    font-size: 13px;
+    color: var(--c-gold);
+    font-weight: 600;
+}
+
+.dash-user-greeting-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --- Grille Vrai / Faux (.dash-vf-row / .dash-vf-btn) ---
+   Disposition CSS Grid 2 colonnes égales sans espace résiduel entre boutons. */
+.dash-vf-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 4px;
+}
+
+.dash-vf-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    margin-bottom: 0;
+    text-align: center;
+    font-weight: 700;
+}
+
+/* --- Réponse courte --- */
+.dash-short-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(200, 168, 75, 0.3);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--c-white);
+    font-size: 14px;
+    margin-bottom: 10px;
+}
+
+.dash-short-input:focus {
+    outline: none;
+    border-color: var(--c-gold);
+}
+
+.dash-short-submit {
+    width: 100%;
+}
+
+/* --- Texte à trous & Texte à choix --- */
+.dash-blanks-sentence {
+    line-height: 2.2;
+    font-size: 15px;
+    color: var(--c-white);
+}
+
+.dash-blank-input {
+    width: 110px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(200, 168, 75, 0.35);
+    border-radius: 6px;
+    padding: 4px 8px;
+    color: var(--c-white);
+    font-size: 14px;
+    text-align: center;
+    margin: 0 3px;
+}
+
+.dash-blank-input:focus {
+    outline: none;
+    border-color: var(--c-gold);
+}
+
+.dash-blank-input.correct {
+    border-color: var(--c-green-light);
+    background: rgba(107, 202, 130, 0.15);
+}
+
+.dash-blank-input.wrong {
+    border-color: var(--c-red);
+    background: rgba(139, 58, 58, 0.2);
+}
+
+.dash-blank-select {
+    display: inline-block;
+    width: auto;
+    min-width: 130px;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    margin: 2px 4px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(200, 168, 75, 0.5);
+    border-radius: 6px;
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    cursor: pointer;
+    outline: none;
+    transition: all 0.2s ease;
+}
+
+.dash-blank-select:focus {
+    border-color: #ffa502;
+    box-shadow: 0 0 10px rgba(255, 165, 2, 0.4);
+}
+
+.dash-blank-select option {
+    background: #0d142a;
+    color: #fff;
+}
+
+.dash-wordbank-container {
+    margin: 14px 0 16px;
+    padding: 10px 14px;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px dashed rgba(200, 168, 75, 0.4);
+    border-radius: 8px;
+    text-align: left;
+}
+
+.dash-wordbank-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffa502;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    display: block;
+}
+
+.dash-wordbank-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.dash-word-chip {
+    background: rgba(200, 168, 75, 0.15);
+    border: 1px solid rgba(200, 168, 75, 0.45);
+    color: #fce7a2;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 99px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.dash-word-chip:hover:not(:disabled) {
+    background: rgba(200, 168, 75, 0.35);
+    border-color: #ffd166;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(200, 168, 75, 0.25);
+}
+
+.dash-word-chip:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.dash-word-chip:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.dash-blanks-submit {
+    width: 100%;
+    margin-top: 12px;
+}
+
+/* --- Association ("drag & drop" en cliquer-associer) --- */
+.dash-dd-hint {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.55);
+    margin-bottom: 10px;
+}
+
+.dash-dd-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.dash-dd-chip {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(200, 168, 75, 0.3);
+    border-radius: 999px;
+    padding: 8px 14px;
+    color: var(--c-white);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.dash-dd-chip.selected {
+    border-color: var(--c-gold);
+    background: rgba(200, 168, 75, 0.2);
+}
+
+.dash-dd-chip.placed {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.dash-dd-target {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px dashed rgba(200, 168, 75, 0.35);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: var(--c-white);
+    font-size: 13px;
+    margin-bottom: 6px;
+    cursor: pointer;
+}
+
+.dash-dd-drop {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--c-gold);
+    min-height: 14px;
+}
+
+.dash-dd-submit {
+    width: 100%;
+    margin-top: 6px;
+}
+
+.dash-dd-submit:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* --- Badges (onglet Succès — architecture autonome, sans héritage .dash-skin-card) --- */
+.dash-badges-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+    align-items: stretch;
+    margin-top: 4px;
+    width: 100%;
+}
+
+.dash-badge-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 16px;
+    height: auto;
+    align-self: stretch;
+    min-width: 0;
+    text-align: left;
+    border-radius: 14px;
+    background: rgba(10, 18, 36, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.dash-badge-card.is-unlocked {
+    border-color: rgba(200, 168, 75, 0.68);
+    background: linear-gradient(155deg, rgba(200, 168, 75, 0.16), rgba(12, 22, 44, 0.88) 55%);
+    box-shadow: 0 6px 20px rgba(200, 168, 75, 0.18), 0 8px 22px rgba(0, 0, 0, 0.36);
+}
+
+.dash-badge-card.is-unlocked:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 26px rgba(200, 168, 75, 0.3);
+}
+
+.dash-badge-card.locked {
+    opacity: 0.78;
+    background: rgba(11, 19, 36, 0.66);
+    border-color: rgba(148, 163, 184, 0.18);
+}
+
+.dash-badge-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+}
+
+.dash-badge-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 26px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.dash-badge-card.is-unlocked .dash-badge-icon {
+    background: rgba(200, 168, 75, 0.16);
+    border-color: rgba(200, 168, 75, 0.45);
+    box-shadow: 0 0 14px rgba(200, 168, 75, 0.2);
+}
+
+.dash-badge-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.dash-badge-title {
+    margin: 0;
+    font-family: 'Cinzel', serif;
+    font-weight: 700;
+    font-size: 14.5px;
+    line-height: 1.3;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.dash-badge-card.locked .dash-badge-title {
+    color: rgba(226, 232, 240, 0.88);
+}
+
+.dash-badge-desc {
+    margin: 0;
+    font-size: 13px;
+    color: rgba(220, 230, 250, 0.8);
+    line-height: 1.45;
+    width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.dash-badge-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dash-badge-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.45px;
+    line-height: 1.2;
+}
+
+.dash-badge-status.is-unlocked {
+    color: #86efac;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(74, 222, 128, 0.35);
+}
+
+.dash-badge-status.is-locked {
+    color: #9fb0d8;
+    background: rgba(148, 163, 184, 0.1);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.dash-badges-head-main {
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.dash-badges-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    max-width: 420px;
+}
+
+.dash-badges-progress-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+}
+
+.dash-badges-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #5fd4e6, #ffd166);
+    transition: width 0.35s ease;
+}
+
+.dash-badges-progress-pct {
+    font-family: var(--font-pixel-ui);
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffd166;
+    white-space: nowrap;
+}
+
+/* =============================================================================
+   AJOUTS v2.2 — Skins "personnage" (portraits au lieu d'un halo de couleur)
+   ============================================================================= */
+.dash-avatar img,
+.dash-skin-orb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
+}
+
+/* =============================================================================
+   8. POLISH, ACCESSIBILITÉ & PRÉFÉRENCES SYSTÈME (couche transversale)
+   -----------------------------------------------------------------------------
+   - Accessibilité : anneau :focus-visible doré WCAG sur tout élément interactif
+   - Confort de lecture : ::selection, scrollbar thématique et footer lisible
+   - Fidélité visuelle : image-rendering pixelated (PNG) vs auto (SVG)
+   - Préférences système : @media (prefers-reduced-motion: reduce), @media print
+     et mode économie d'énergie (body.eco-mode-active)
+   ============================================================================= */
+
+/* --- Focus clavier (navigation au tabulateur) ---
+   Tous les éléments interactifs reçoivent un anneau doré net, cohérent avec
+   l'esthétique pixel-art (contraste garanti pour l'accessibilité WCAG). */
+.menu-button:focus-visible,
+.option-button:focus-visible,
+.level-dot:focus-visible,
+.dash-tab:focus-visible,
+.dash-subject-card:focus-visible,
+.dash-skin-btn:focus-visible,
+.dash-option-btn:focus-visible,
+.dash-btn-primary:focus-visible,
+.dash-btn-ghost:focus-visible,
+.dash-dd-chip:focus-visible,
+.dash-dd-target:focus-visible,
+.dash-short-input:focus-visible,
+.dash-blank-input:focus-visible,
+.login-input:focus-visible {
+    outline: 2px solid var(--ui-accent, var(--c-gold));
+    outline-offset: 3px;
+}
+
+/* --- Sélection de texte --- */
+::selection {
+    background: rgba(200, 168, 75, 0.35);
+    color: #fff;
+}
+
+/* --- Scrollbar intégrée au thème --- */
+::-webkit-scrollbar {
+    width: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(6, 13, 26, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(200, 168, 75, 0.25);
+    border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(200, 168, 75, 0.45);
+}
+
+/* --- Illustrations pixel-art : rendu net (pas d'interpolation floue) --- */
+.logo-image,
+.dash-skin-orb img,
+.dash-avatar img,
+.map-skin-btn img,
+.map-skin-thumb img {
+    image-rendering: pixelated;
+}
+
+/* Les illustrations vectorielles SVG (logo & portraits) gardent un rendu vectoriel lisse */
+.logo-image[src$=".svg"],
+.dash-skin-orb img[src$=".svg"],
+.dash-avatar img[src$=".svg"],
+.map-skin-btn img[src$=".svg"],
+.map-skin-thumb img[src$=".svg"] {
+    image-rendering: auto;
+}
+
+/* --- Footer : lisible et bien dégagé --- */
+.footer {
+    bottom: 10px;
+    color: rgba(200, 168, 75, 0.45);
+    z-index: 101;
+}
+
+/* --- focus-visible des cartes matières du dashboard (clavier) --- */
+.dash-subject-card:focus-visible {
+    border-color: var(--ui-accent, var(--c-gold));
+    transform: translateY(-4px);
+}
+
+/* --- Niveaux verrouillés : curseur cohérent même au clavier --- */
+.level-dot.locked:focus-visible {
+    cursor: not-allowed;
+}
+
+/* --- Tab actif : renforcement discret de l'indicateur --- */
+.dash-tab.active {
+    box-shadow:
+        0 0 14px rgba(200, 168, 75, 0.15),
+        0 -2px 0 rgba(200, 168, 75, 0.55) inset;
+}
+
+/* --- Respect des préférences système : réduire les animations --- */
+@media (prefers-reduced-motion: reduce) {
+
+    .star,
+    .cloud,
+    .logo-image,
+    .level-dot.active,
+    .dash-map-wrap circle,
+    .dash-node-group circle {
+        animation: none !important;
+    }
+
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+}
+
+/* --- Impression : inutile d'imprimer le fond spatial --- */
+@media print {
+
+    .background,
+    .stars,
+    .clouds {
+        display: none;
+    }
+}
+
+/* --- Mode économie d'énergie --- */
+body.eco-mode-active * {
+    animation: none !important;
+}
+
+body.eco-mode-active .stars,
+body.eco-mode-active .clouds {
+    display: none !important;
+}
+
+/* Sélecteur de classe dans le dashboard */
+.dash-grade-wrap {
+    display: inline-flex;
+    align-items: center;
+}
+
+.dash-grade-select {
+    background: rgba(13, 20, 42, 0.85);
+    color: #ffd166;
+    border: 1px solid rgba(200, 168, 75, 0.45);
+    border-radius: 8px;
+    padding: 6px 14px;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    outline: none;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 0 10px rgba(200, 168, 75, 0.1);
+    transition: all 0.25s ease;
+}
+
+.dash-grade-select:hover,
+.dash-grade-select:focus {
+    border-color: #ffd166;
+    box-shadow: 0 0 14px rgba(255, 209, 102, 0.4), inset 0 0 12px rgba(200, 168, 75, 0.2);
+    transform: translateY(-1px);
+}
+
+.dash-grade-select option {
+    background: #070b1a;
+    color: white;
+}
+
+
+/* =============================================================================
+   9. SYSTÈME DE STREAK, COMBOS & MULTIPLICATEUR DE SCORE
+   ============================================================================= */
+
+.dash-streak-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(255, 71, 87, 0.12);
+    border: 1px solid rgba(255, 71, 87, 0.3);
+    padding: 6px 12px;
+    border-radius: 99px;
+    font-family: var(--font-pixel-ui);
+    font-size: 11px;
+    font-weight: 700;
+    color: #ff6b81;
+    white-space: nowrap;
+    text-shadow: 0 0 8px rgba(255, 71, 87, 0.4);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-streak-pill.is-hot {
+    background: linear-gradient(135deg, rgba(255, 71, 87, 0.25), rgba(255, 165, 2, 0.25));
+    border-color: rgba(255, 165, 2, 0.6);
+    color: #ffa502;
+    box-shadow: 0 0 14px rgba(255, 165, 2, 0.35);
+    animation: streakGlowPulse 2s infinite ease-in-out;
+}
+
+.dash-streak-flame {
+    font-size: 14px;
+    display: inline-block;
+    filter: drop-shadow(0 0 4px #ff4757);
+    animation: flameWiggle 1.2s infinite alternate ease-in-out;
+}
+
+.dash-streak-count {
+    font-size: 13px;
+    font-weight: 800;
+    color: #fff;
+}
+
+.dash-streak-label {
+    font-size: 9px;
+    opacity: 0.85;
+    letter-spacing: 0.5px;
+}
+
+.dash-combo-tag {
+    background: linear-gradient(90deg, #ff4757, #ffa502);
+    color: #fff;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    box-shadow: 0 0 10px rgba(255, 165, 2, 0.6);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    animation: comboTagPop 0.4s ease-out;
+}
+
+/* Barre de Combo dans la modale de quiz */
+.dash-quiz-combo-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    margin-bottom: 12px;
+    transition: all 0.3s ease;
+}
+
+.dash-quiz-combo-bar.is-lit {
+    background: linear-gradient(90deg, rgba(255, 71, 87, 0.15), rgba(255, 165, 2, 0.15));
+    border-color: rgba(255, 165, 2, 0.5);
+    box-shadow: 0 0 14px rgba(255, 165, 2, 0.25);
+}
+
+.dash-combo-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dash-combo-txt {
+    font-family: var(--font-pixel-ui);
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffbe0b;
+}
+
+.dash-combo-txt b {
+    font-size: 13px;
+    color: #fff;
+}
+
+.dash-combo-subtitle {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.6);
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+}
+
+.dash-combo-mult-badge {
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 165, 2, 0.3);
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-family: var(--font-pixel-ui);
+    font-size: 10px;
+    color: #ffa502;
+}
+
+.dash-combo-mult-badge b {
+    color: #fff;
+    font-size: 12px;
+}
+
+/* Animations */
+@keyframes flameWiggle {
+    0% {
+        transform: rotate(-5deg) scale(0.95);
+    }
+
+    100% {
+        transform: rotate(5deg) scale(1.1);
+    }
+}
+
+@keyframes streakGlowPulse {
+
+    0%,
+    100% {
+        box-shadow: 0 0 10px rgba(255, 165, 2, 0.25);
+    }
+
+    50% {
+        box-shadow: 0 0 20px rgba(255, 71, 87, 0.5);
+    }
+}
+
+@keyframes comboTagPop {
+    0% {
+        transform: scale(0.7);
+        opacity: 0;
+    }
+
+    70% {
+        transform: scale(1.15);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+/* =============================================================================
+   INDICE PÉDAGOGIQUE & EXPLICATIONS ENRICHIES (Étape 6)
+   ============================================================================= */
+
+.dash-hint-container {
+    margin: 8px 0 14px 0;
+    text-align: left;
+}
+
+.dash-hint-toggle-btn {
+    background: rgba(255, 209, 102, 0.12);
+    border: 1px solid rgba(255, 209, 102, 0.35);
+    color: #ffd166;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.25s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.dash-hint-toggle-btn:hover {
+    background: rgba(255, 209, 102, 0.22);
+    border-color: #ffd166;
+    box-shadow: 0 0 12px rgba(255, 209, 102, 0.35);
+    transform: translateY(-1px);
+}
+
+.dash-hint-toggle-btn.active {
+    background: rgba(255, 209, 102, 0.28);
+    border-color: #ffd166;
+    color: #fff;
+}
+
+.dash-hint-drawer {
+    margin-top: 8px;
+    padding: 12px 16px;
+    background: rgba(20, 28, 55, 0.92);
+    border-left: 4px solid #ffd166;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    animation: hintFadeIn 0.3s ease;
+}
+
+@keyframes hintFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.dash-hint-badge {
+    display: inline-block;
+    font-family: 'Rajdhani', monospace;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #ffd166;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+}
+
+.dash-hint-text {
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.45;
+    color: #e2e8f0;
+}
+
+/* Explications de feedback enrichies */
+.dash-feedback-badge {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dash-feedback-exp {
+    margin-top: 8px;
+    padding: 8px 12px;
+    background: rgba(0, 0, 0, 0.25);
+    border-radius: 8px;
+    border-left: 3px solid rgba(255, 255, 255, 0.3);
+}
+
+.dash-feedback.ok .dash-feedback-exp {
+    border-left-color: #6bca82;
+    background: rgba(45, 80, 22, 0.25);
+}
+
+.dash-feedback.ko .dash-feedback-exp {
+    border-left-color: #ff6b6b;
+    background: rgba(139, 58, 58, 0.25);
+}
+
+.dash-feedback-exp-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #ffd166;
+    margin-bottom: 4px;
+}
+
+.dash-feedback-exp-content {
+    font-size: 0.95rem;
+    line-height: 1.4;
+    color: #f1f5f9;
+}
+
+/* =========================================================================
+   10. BARRE DE NAVIGATION BASSE MOBILE & DÉSACTIVATION DES ANIMATIONS
+   ========================================================================= */
+
+/* Par défaut sur grand écran / bureau : la barre basse est masquée */
+.dash-bottom-nav {
+    display: none;
+}
+
+/* (Les règles @media mobile de la barre de navigation basse, du dashboard, de la carte et des modales
+   sont regroupées en fin de fichier dans un bloc unifié sans conflit de cascade.) */
+
+/* =========================================================================
+   DÉSACTIVATION DES ANIMATIONS ESTHÉTIQUES (Étape 10)
+   ========================================================================= */
+body.no-animations,
+body.no-animations * {
+    animation: none !important;
+}
+
+body.no-animations *::before,
+body.no-animations *::after {
+    animation: none !important;
+}
+
+body.no-animations .dash-subject-island {
+    animation: none !important;
+    transform: none !important;
+}
+
+body.no-animations .logo-image {
+    animation: none !important;
+    transform: none !important;
+}
+
+body.no-animations .cloud {
+    display: none !important;
+}
+
+body.no-animations .level-dot.active {
+    animation: none !important;
+}
+
+body.no-animations .star,
+body.no-animations .matiere-icon,
+body.no-animations .dash-map-wrap circle,
+body.no-animations .dash-node-group circle,
+body.no-animations .quest-board::before,
+body.no-animations .quest-card,
+body.no-animations .quest-claim-btn,
+body.no-animations .quest-chest,
+body.no-animations .quest-icon,
+body.no-animations .quest-chest-icon {
+    animation: none !important;
+    transform: none !important;
+}
+
+body.no-animations *,
+body.no-animations *::before,
+body.no-animations *::after {
+    transition-duration: 0.05s !important;
+}
+
+/* --- Lien GitHub des Crédits (Étape 11) --- */
+.footer-github-link {
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    transition: background-color 0.2s ease, color 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.footer-github-link:hover {
+    background: rgba(95, 212, 230, 0.18);
+    color: #bbf2f6 !important;
+    border-bottom: none !important;
+}
+
+.options-project-info a:hover {
+    text-decoration: underline !important;
+    filter: brightness(1.2);
+}
+
+/* =========================================================================
+   11. PERSONNALISATION D'APPARENCE, QUITTER, CHRONO, BADGE CLASSE & IA
+   ========================================================================= */
+
+/* Cohérence de luminosité sur tous les boutons interactifs */
+.dash-btn-primary,
+.dash-btn-ghost,
+.back-button,
+.dash-back-btn {
+    filter: brightness(var(--btn-brightness, 0.80));
+}
+
+.dash-btn-primary:hover,
+.dash-btn-ghost:hover,
+.back-button:hover,
+.dash-back-btn:hover {
+    filter: brightness(calc(var(--btn-brightness, 0.80) + 0.16));
+}
+
+/* --- Section Apparence dans #modalOptions --- */
+.options-section-title {
+    font-family: 'Cinzel', serif;
+    font-size: 0.92rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--ui-accent, var(--c-gold));
+    margin: 22px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ui-accent, #c8a84b) 28%, transparent);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.color-presets-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+}
+
+/* Sélecteur des thèmes débloqués depuis la Boutique dans Options */
+.options-theme-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+
+.options-theme-count {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(200, 168, 75, 0.16);
+    border: 1px solid rgba(200, 168, 75, 0.35);
+    color: #f3cf7a;
+    margin-left: 6px;
+}
+
+.options-theme-shop-link {
+    background: rgba(200, 168, 75, 0.14);
+    border: 1px solid rgba(200, 168, 75, 0.42);
+    color: #f3cf7a;
+    border-radius: 10px;
+    padding: 5px 12px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.18s ease, border-color 0.2s ease;
+}
+
+.options-theme-shop-link:hover {
+    background: rgba(200, 168, 75, 0.26);
+    border-color: #f3cf7a;
+    transform: translateY(-1px);
+}
+
+.options-theme-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+}
+
+.options-theme-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(12, 20, 38, 0.72);
+    color: #eef4ff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.86rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.options-theme-card:hover:not(.is-locked) {
+    transform: translateY(-1px);
+    border-color: rgba(200, 168, 75, 0.65);
+    background: rgba(22, 34, 62, 0.88);
+}
+
+.options-theme-card.is-active {
+    border-color: var(--tc, #c8a84b);
+    background: color-mix(in srgb, var(--tc, #c8a84b) 18%, rgba(12, 20, 38, 0.92));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tc, #c8a84b) 45%, transparent), 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.options-theme-card.is-locked {
+    opacity: 0.58;
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(8, 13, 26, 0.55);
+}
+
+.options-theme-card.is-locked:hover {
+    opacity: 0.82;
+    border-color: rgba(200, 168, 75, 0.45);
+}
+
+.options-theme-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    background: radial-gradient(circle at 35% 30%, #ffffff55, var(--tc, #c8a84b) 65%, #0a1020 100%);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tc, #c8a84b) 45%, transparent);
+}
+
+.options-theme-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.options-theme-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+}
+
+.options-theme-status {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.62);
+    line-height: 1.2;
+}
+
+.options-theme-card.is-active .options-theme-status {
+    color: #6bca82;
+}
+
+.options-theme-card.is-locked .options-theme-status {
+    color: #f3cf7a;
+}
+
+.color-swatch {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    padding: 0;
+    flex: 0 0 auto;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.color-swatch:hover {
+    transform: scale(1.16);
+    border-color: #ffffff;
+}
+
+.color-swatch.active {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28), 0 0 14px currentColor;
+    transform: scale(1.12);
+}
+
+.color-picker-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: auto;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.72);
+    font-weight: 600;
+}
+
+.color-picker-input {
+    width: 34px;
+    height: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 2px;
+    cursor: pointer;
+}
+
+.appearance-reset-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+}
+
+.btn-appearance-reset {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.8);
+    padding: 6px 14px;
+    border-radius: 10px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.btn-appearance-reset:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: var(--ui-accent, var(--c-gold));
+    color: #fff;
+}
+
+/* --- Modale de confirmation Quitter (#modalQuitConfirm) --- */
+.quit-modal-card {
+    width: min(440px, calc(100vw - 32px));
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    background: rgba(8, 14, 26, 0.94);
+    backdrop-filter: blur(28px);
+    -webkit-backdrop-filter: blur(28px);
+    border: 1px solid rgba(220, 100, 100, 0.35);
+    border-top-color: rgba(255, 150, 150, 0.45);
+    border-radius: 22px;
+    padding: 28px 26px;
+    text-align: center;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), 0 0 36px rgba(139, 58, 58, 0.22);
+    animation: panelSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.quit-modal-icon {
+    font-size: 2.6rem;
+    margin-bottom: 10px;
+}
+
+.quit-modal-title {
+    font-family: 'Cinzel', serif;
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: #fff;
+    margin-bottom: 10px;
+    letter-spacing: 1.5px;
+}
+
+.quit-modal-text {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1.02rem;
+    color: rgba(255, 255, 255, 0.78);
+    line-height: 1.45;
+    margin-bottom: 22px;
+}
+
+.quit-modal-actions {
+    display: flex;
+    gap: 12px;
+}
+
+/* --- Badge classe en lecture seule sur map.php (remplace #mapGradeSelect) --- */
+.map-grade-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(10, 18, 36, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid color-mix(in srgb, var(--ui-accent, #c8a84b) 48%, transparent);
+    color: #ffd166;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.96rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+    pointer-events: auto;
+    user-select: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.map-grade-badge > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --- Transition dynamique d'expulsion vers le tableau de bord (map.php) --- */
+.map-expel-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(4, 9, 20, 0.88);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+}
+
+.map-expel-overlay[hidden] {
+    display: none;
+}
+
+.map-expel-overlay.visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.map-expel-card {
+    width: min(460px, calc(100vw - 32px));
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 28px 26px;
+    border-radius: 22px;
+    background: rgba(12, 20, 38, 0.95);
+    border: 1px solid rgba(255, 209, 102, 0.45);
+    text-align: center;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75);
+    transform: translateY(18px) scale(0.96);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-expel-overlay.visible .map-expel-card {
+    transform: translateY(0) scale(1);
+}
+
+.map-expel-icon {
+    font-size: 2.8rem;
+    margin-bottom: 10px;
+}
+
+.map-expel-title {
+    font-family: 'Cinzel', serif;
+    font-size: 1.35rem;
+    color: #ffd166;
+    margin-bottom: 8px;
+}
+
+.map-expel-text {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1.02rem;
+    color: rgba(255, 255, 255, 0.84);
+    line-height: 1.45;
+    margin-bottom: 18px;
+}
+
+.map-expel-bar {
+    width: 100%;
+    height: 6px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+}
+
+.map-expel-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #ffd166, #6bca82);
+    transition: width 1.15s linear;
+}
+
+.map-expel-overlay.visible .map-expel-bar-fill {
+    width: 100%;
+}
+
+/* --- Chronomètre unifié & lisible (map.php & dashboard.php) --- */
+.quiz-chrono-container {
+    margin: 0 0 14px;
+    padding: 8px 12px 10px;
+    background: rgba(8, 15, 30, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.quiz-chrono-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #e2e8f0;
+}
+
+.quiz-chrono-label {
+    font-family: var(--font-pixel-ui, 'Rajdhani', monospace);
+    font-size: 0.9rem;
+    color: #6bca82;
+    letter-spacing: 0.5px;
+}
+
+.quiz-chrono-track {
+    width: 100%;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.quiz-chrono-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #4a7c59, #6bca82);
+    transition: width 0.22s linear, background-color 0.25s ease;
+}
+
+.quiz-chrono-container.is-warning {
+    border-color: rgba(255, 193, 7, 0.55);
+}
+
+.quiz-chrono-container.is-warning .quiz-chrono-label {
+    color: #ffd166;
+}
+
+.quiz-chrono-container.is-warning .quiz-chrono-fill {
+    background: linear-gradient(90deg, #e09f3e, #ffd166);
+}
+
+.quiz-chrono-container.is-urgent {
+    border-color: rgba(239, 83, 80, 0.75);
+    box-shadow: 0 0 18px rgba(239, 83, 80, 0.3);
+    animation: chronoUrgentPulse 0.75s ease-in-out infinite;
+}
+
+.quiz-chrono-container.is-urgent .quiz-chrono-label {
+    color: #ff6b6b;
+}
+
+.quiz-chrono-container.is-urgent .quiz-chrono-fill {
+    background: linear-gradient(90deg, #c62828, #ff5252);
+}
+
+@keyframes chronoUrgentPulse {
+
+    0%,
+    100% {
+        box-shadow: 0 0 10px rgba(239, 83, 80, 0.25);
+    }
+
+    50% {
+        box-shadow: 0 0 22px rgba(239, 83, 80, 0.58);
+    }
+}
+
+/* --- Bandeau méta du quiz (Étoiles en jeu + Palier adaptatif / Source IA) --- */
+.quiz-meta-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.quiz-stars-stake,
+.quiz-source-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.84rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.quiz-stars-stake {
+    background: rgba(255, 209, 102, 0.14);
+    border: 1px solid rgba(255, 209, 102, 0.35);
+    color: #ffd166;
+}
+
+.quiz-stars-stake.penalized {
+    background: rgba(255, 138, 101, 0.16);
+    border-color: rgba(255, 138, 101, 0.45);
+    color: #ffab91;
+}
+
+.quiz-source-pill {
+    background: rgba(95, 212, 230, 0.12);
+    border: 1px solid rgba(95, 212, 230, 0.32);
+    color: #9ae4f0;
+}
+
+.quiz-source-pill.is-ai {
+    background: rgba(157, 78, 221, 0.18);
+    border-color: rgba(199, 125, 255, 0.45);
+    color: #e0aaff;
+}
+
+.quiz-source-pill.tier-remediation {
+    border-color: rgba(107, 202, 130, 0.45);
+    color: #a8f0b8;
+}
+
+.quiz-source-pill.tier-approfondissement {
+    border-color: rgba(255, 183, 3, 0.5);
+    color: #ffd166;
+}
+
+/* (Les ajustements mobile de .map-grade-badge et .quit-modal-actions sont unifiés en fin de feuille.) */
+
+/* =========================================================================
+   12. HARMONISATION MOBILE & PC : MARGES, ALIGNEMENTS, FILIÈRES,
+   SÉRIE (🔥) vs COMBO (⚡) ET BANDEAU DU BAS REPLIABLE
+   ========================================================================= */
+
+/* --- Bouton fermeture rapide ✕ sur les modales Options & Connexion --- */
+.options-container,
+.login-container {
+    position: relative;
+}
+
+.modal-top-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 10;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(12, 20, 38, 0.72);
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease, color 0.2s ease;
+}
+
+.modal-top-close:hover {
+    background: rgba(200, 80, 80, 0.45);
+    border-color: rgba(255, 130, 130, 0.65);
+    color: #fff;
+    transform: scale(1.06);
+}
+
+/* --- Rythme vertical uniforme entre TOUTES les sections du dashboard --- */
+#dashboard-app {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+#dashboard-app .dash-hud {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+#dashboard-app .dash-tabs {
+    margin: 0;
+}
+
+#dashboard-app .dash-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+#dashboard-app .dash-footer-note {
+    margin-top: 8px;
+}
+
+.dash-section-title {
+    font-family: 'Cinzel', serif;
+    font-size: 21px;
+    color: #fff;
+    margin: 0;
+    letter-spacing: 0.8px;
+    text-shadow: 0 0 10px rgba(200, 168, 75, 0.4), 2px 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+/* --- En-tête dashboard & sélecteurs Classe + Filière alignés --- */
+.dash-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.dash-header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.dash-header-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dash-filiere-select {
+    color: #8be9fd;
+    border-color: rgba(95, 212, 230, 0.45);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 0 10px rgba(95, 212, 230, 0.12);
+}
+
+.dash-filiere-select:hover,
+.dash-filiere-select:focus {
+    border-color: #8be9fd;
+    box-shadow: 0 0 14px rgba(95, 212, 230, 0.4), inset 0 0 12px rgba(95, 212, 230, 0.2);
+}
+
+/* --- Séparation nette : 🔥 Série (feu) vs ⚡ Énergie Combo (électrique) --- */
+.dash-hud-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.dash-stats-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dash-streak-pill,
+.dash-combo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 34px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    appearance: none;
+    transition: transform 0.18s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.dash-streak-pill:hover,
+.dash-combo-pill:hover {
+    transform: translateY(-1px);
+}
+
+.dash-streak-pill {
+    background: rgba(255, 107, 53, 0.14);
+    border: 1px solid rgba(255, 120, 60, 0.4);
+    color: #ffb085;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.dash-streak-pill.is-hot {
+    background: linear-gradient(135deg, rgba(255, 71, 87, 0.28), rgba(255, 159, 67, 0.26));
+    border-color: rgba(255, 159, 67, 0.72);
+    color: #ffd08a;
+    box-shadow: 0 0 14px rgba(255, 120, 60, 0.35);
+}
+
+.dash-combo-pill {
+    background: rgba(76, 201, 240, 0.13);
+    border: 1px solid rgba(76, 201, 240, 0.4);
+    color: #9be7ff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.dash-combo-pill.is-lit {
+    background: linear-gradient(135deg, rgba(76, 201, 240, 0.26), rgba(255, 209, 102, 0.22));
+    border-color: rgba(76, 201, 240, 0.78);
+    color: #e2f8ff;
+    box-shadow: 0 0 14px rgba(76, 201, 240, 0.38);
+}
+
+.dash-pill-icon {
+    font-size: 14px;
+    line-height: 1;
+}
+
+.dash-streak-count,
+.dash-combo-val {
+    font-size: 14px;
+    font-weight: 800;
+    color: #fff;
+}
+
+.dash-pill-label {
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    opacity: 0.9;
+}
+
+.dash-stats-pills.is-compact .dash-streak-pill,
+.dash-stats-pills.is-compact .dash-combo-pill {
+    padding: 4px 8px;
+    min-height: 30px;
+    font-size: 12px;
+}
+
+/* Barre Énergie Combo dans la modale de quiz (⚡ = Combo, 🔥 = Série) */
+.dash-quiz-combo-bar {
+    border-color: rgba(76, 201, 240, 0.25);
+}
+
+.dash-quiz-combo-bar.is-lit {
+    background: linear-gradient(90deg, rgba(76, 201, 240, 0.16), rgba(255, 209, 102, 0.14));
+    border-color: rgba(76, 201, 240, 0.58);
+    box-shadow: 0 0 14px rgba(76, 201, 240, 0.22);
+}
+
+.dash-combo-bolt {
+    font-size: 18px;
+    line-height: 1;
+    filter: drop-shadow(0 0 6px rgba(76, 201, 240, 0.75));
+}
+
+.dash-combo-txt {
+    color: #9be7ff;
+}
+
+.dash-combo-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dash-quiz-streak-mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 107, 53, 0.2);
+    border: 1px solid rgba(255, 159, 67, 0.45);
+    color: #ffd08a;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.dash-combo-mult-badge {
+    border-color: rgba(76, 201, 240, 0.45);
+    color: #9be7ff;
+}
+
+/* --- En-tête Matières, bandeau programme officiel & filtres Spécialités --- */
+.dash-subjects-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.dash-curriculum-bar {
+    margin-top: 4px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    color: rgba(226, 232, 240, 0.78);
+}
+
+.dash-curriculum-bar b {
+    color: #ffd166;
+}
+
+.dash-subject-filters {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dash-filter-chip {
+    background: rgba(8, 14, 24, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.8);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+    white-space: nowrap;
+}
+
+.dash-filter-chip:hover {
+    border-color: rgba(200, 168, 75, 0.5);
+    color: #fff;
+}
+
+.dash-filter-chip.active {
+    background: rgba(200, 168, 75, 0.24);
+    border-color: var(--c-gold, #c8a84b);
+    color: #ffd166;
+    box-shadow: 0 0 10px rgba(200, 168, 75, 0.22);
+}
+
+/* --- Alignement uniforme des cartes Matières, Boutique & Succès --- */
+.dash-subjects-grid {
+    margin-top: 6px;
+    align-items: stretch;
+}
+
+.dash-subject-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 30px 14px 14px;
+    height: 100%;
+    min-width: 0;
+}
+
+.dash-subject-card h3 {
+    width: 100%;
+    max-width: 100%;
+    text-align: center;
+    margin-top: 6px;
+    margin-bottom: 10px;
+    line-height: 1.25;
+    min-height: 2.5em;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    hyphens: auto;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.dash-subject-card .dash-progress-track {
+    width: 100%;
+    margin-top: auto;
+}
+
+.dash-subject-card.is-specialty {
+    border-color: rgba(95, 212, 230, 0.34);
+    box-shadow:
+        0 2px 0 rgba(95, 212, 230, 0.10) inset,
+        3px 3px 0 rgba(0, 0, 0, 0.35),
+        0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.dash-subject-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(76, 201, 240, 0.18);
+    border: 1px solid rgba(76, 201, 240, 0.52);
+    color: #9be7ff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    line-height: 1.2;
+    max-width: calc(100% - 68px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-skin-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.dash-skin-card .dash-skin-btn {
+    margin-top: auto;
+}
+
+/* --- Bandeau du bas mobile repliable + bouton de réouverture --- */
+.dash-bnav-reopen-btn {
+    display: none;
+}
+
+/* (Les règles responsive mobile sont regroupées dans le bloc unifié en fin de fichier ci-dessous.) */
+
+/* ==========================================================================
+   13. SUCCÈS / ACHIEVEMENTS — FILTRAGE & TRI PAR FILIÈRE
+   ========================================================================== */
+.dash-badges-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.dash-badges-subtitle {
+    margin-top: 4px;
+    font-size: 0.9rem;
+    color: rgba(215, 226, 255, 0.76);
+}
+
+.dash-badges-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    background: rgba(10, 18, 40, 0.65);
+    border: 1px solid rgba(200, 168, 75, 0.24);
+    border-radius: 12px;
+}
+
+.dash-badges-modes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dash-badges-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dash-badge-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 13px;
+    min-height: 36px;
+    border-radius: 999px;
+    border: 1px solid rgba(200, 168, 75, 0.3);
+    background: rgba(15, 25, 55, 0.72);
+    color: #dbe4ff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.16s ease;
+}
+
+.dash-badge-filter-btn:hover {
+    border-color: rgba(95, 212, 230, 0.7);
+    color: #ffffff;
+}
+
+.dash-badge-filter-btn.active {
+    background: linear-gradient(135deg, rgba(200, 168, 75, 0.32), rgba(95, 212, 230, 0.22));
+    border-color: var(--c-gold, #c8a84b);
+    color: #ffffff;
+    box-shadow: 0 0 12px rgba(200, 168, 75, 0.24);
+}
+
+.dash-badge-filter-btn.show-all-btn {
+    border-color: rgba(95, 212, 230, 0.45);
+}
+
+.dash-badge-select {
+    background: rgba(7, 13, 30, 0.85);
+    border: 1px solid rgba(200, 168, 75, 0.35);
+    border-radius: 8px;
+    color: #eef3ff;
+    padding: 7px 10px;
+    min-height: 38px;
+    min-width: 0;
+    max-width: min(260px, 100%);
+    text-overflow: ellipsis;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dash-badge-scope-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    margin-bottom: 4px;
+    max-width: 100%;
+    min-width: 0;
+    flex-shrink: 0;
+    background: rgba(95, 212, 230, 0.14);
+    border: 1px solid rgba(95, 212, 230, 0.35);
+    color: #9ae4f0;
+}
+
+.dash-badge-scope-pill > svg {
+    flex-shrink: 0;
+}
+
+.dash-badge-scope-pill > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.dash-badge-scope-pill.is-global {
+    background: rgba(200, 168, 75, 0.14);
+    border-color: rgba(200, 168, 75, 0.35);
+    color: #f4d88c;
+}
+
+.dash-badge-card.is-other-filiere {
+    border-style: dashed;
+    opacity: 0.84;
+}
+
+.dash-badges-empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 28px 16px;
+    background: rgba(12, 20, 44, 0.55);
+    border: 1px dashed rgba(200, 168, 75, 0.3);
+    border-radius: 12px;
+    color: rgba(220, 230, 255, 0.82);
+}
+

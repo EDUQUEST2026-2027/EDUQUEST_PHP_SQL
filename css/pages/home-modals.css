@@ -1,0 +1,1018 @@
+/* ==========================================================================
+   STYLE.CSS — EDUQUEST v3.3.0
+   Design system principal des pages applicatives, modales, animations,
+   avatars CSS, moteur multi-types de quiz et synthèse de compétences.
+
+   DÉPENDANCES :
+   - Utilise les tokens CSS définis dans css/global.css (ex. var(--c-night),
+     var(--ui-accent), var(--btn-brightness)). global.css doit TOUJOURS être
+     chargé AVANT style.css dans le HTML.
+   - Polices : Silkscreen hébergée localement dans /fonts (@font-face),
+     Cinzel & Rajdhani chargées via <link> dans le HTML.
+   - Complété par css/quests.css pour le tableau des quêtes journalières.
+
+   SOMMAIRE DES SECTIONS :
+   0.  Polices pixel locales (Silkscreen) & Utilitaire .pixel-corners
+   1.  Accueil (index.php) : logo, menu, écran de sortie, @media max-height ≤ 600px
+   2.  Options (#modalOptions) : panneau, sliders, checkboxes, @media max-height ≤ 700px
+   3.  Connexion & Inscription (#modalLogin) : onglets, formulaires, @media max-height ≤ 600px
+   5.  Carte des niveaux (map.php) : en-tête, piste, chemin SVG, sélecteur
+       rapide & 27 skins de personnage, points de niveau, modale de complétion
+   6.  Tableau de bord (dashboard.php) : HUD, onglets, grilles & îles matières,
+       vue carte, modale de quiz, boutique de skins, bouton retour
+   7.  Multi-types de question (quiz-engine.js) : grille Vrai/Faux 2 colonnes
+       (.dash-vf-row), réponse courte, texte à trous / banque de mots,
+       association cliquer-associer, badges (onglet Succès) & portraits de skins
+   8.  Polish & Accessibilité : :focus-visible WCAG, ::selection, scrollbar,
+       rendu pixel-art/SVG, prefers-reduced-motion, @media print,
+       mode économie d'énergie (body.eco-mode-active), sélecteur de classe
+   9.  Streak, Combos, Multiplicateur, Indice pédagogique & Explications enrichies
+   10. Barre de navigation basse mobile (.dash-bottom-nav),
+       désactivation des animations (body.no-animations) & crédits GitHub
+   11. Personnalisation d'apparence (#modalOptions), modale Quitter,
+       badge classe carte, transition d'expulsion, chronomètre & bandeau IA
+   12. Harmonisation PC/Mobile : fermeture rapide, rythme vertical,
+       sélecteurs Classe + Filière, séparation Série 🔥 / Combo ⚡, filtres
+   13. Succès / Achievements : filtrage & tri par filière
+   14. Responsive téléphone unifié (≤ 768px → ≤ 640px → ≤ 600px → ≤ 400px → ≤ 350px)
+       incluant .map-header .audio-toggle-fab.in-header & zoom anti-iOS
+   15. Protection globale anti-débordement & Tablettes (769px → 1100px)
+   16. Synthèse de niveau & Compétences (Bilan / Compétences : bouton HUD,
+       carte Rang & Coach, radar SVG 5 piliers, KPIs, points forts / axes,
+       matrice des matières, responsive ≤ 900px & ≤ 768px)
+   17. Adaptation ultra-compacte (smartphones 320px → ≤ 420px : barre basse
+       7 onglets, en-tête carte & .audio-toggle-fab.in-header, Bilan & Compétences)
+   ========================================================================== */
+
+/* ==========================================================================
+   POLICES PIXEL — Silkscreen hébergée localement dans /fonts (100% hors-ligne).
+   Polices sous licence SIL Open Font License — voir fonts/OFL-*.txt.
+   ========================================================================== */
+@font-face {
+    font-family: 'Silkscreen';
+    src: url('../../fonts/Silkscreen-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Silkscreen';
+    src: url('../../fonts/Silkscreen-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-display: swap;
+}
+
+:root {
+    /* Pour les boutons, onglets, libellés de HUD, nombres (XP/pièces/niveaux). */
+    --font-pixel-ui: 'Silkscreen', var(--font-mono, monospace);
+}
+
+/* Coins "en escalier" façon boîte de dialogue de jeu 8-bit — technique CSS
+   pure (clip-path), sans image. Réutilisée sur les boutons, cartes et
+   modales du dashboard pour une cohérence visuelle façon RPG rétro. */
+.pixel-corners {
+    clip-path: polygon(0 8px, 8px 8px, 8px 0,
+            calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px,
+            100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%,
+            8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px));
+}
+
+/* ==========================================================================
+   1. ACCUEIL (index.php)
+   ========================================================================== */
+
+/* --- Conteneur principal de la page d'accueil --- */
+.container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* Centre horizontalement */
+    justify-content: center;
+    /* Centre verticalement */
+    min-height: 100vh;
+    min-height: 100dvh;
+    /* Occupe toute la hauteur de l'écran (barres mobiles incluses) */
+    padding: 20px;
+    padding-bottom: 120px;
+    /* Laisse la place pour le footer + bouton */
+    position: relative;
+}
+
+/* --- Logo Principal — Effet Néon Doré + Scan --- */
+.logo {
+    margin-bottom: clamp(32px, 7vh, 64px);
+    /* S'adapte à la hauteur de l'écran */
+    position: relative;
+    /* Apparition depuis le haut avec léger dé-zoom et flou */
+    animation: logoEntrance 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Logo officiel vectoriel (Image/logo.svg) — affiché dans .logo sur index.php. */
+.logo-image {
+    display: block;
+    width: clamp(200px, 34vw, 320px);
+    height: auto;
+    margin: 0 auto;
+    animation: logoImagePulse 4s ease-in-out infinite;
+}
+
+/* Sous-titre discret sous le logo */
+.logo::after {
+    content: '— EDUQUEZ-VOUS EN JOUANT —';
+    display: block;
+    text-align: center;
+    font-family: 'Rajdhani', monospace;
+    font-size: clamp(0.6rem, 1.5vw, 0.85rem);
+    letter-spacing: clamp(4px, 1vw, 8px);
+    color: rgba(200, 168, 75, 0.55);
+    margin-top: 10px;
+    text-shadow: 0 0 10px rgba(200, 168, 75, 0.3);
+}
+
+/* --- Menu de Navigation (Accueil) --- */
+.menu {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(18px, 3.5vh, 36px);
+    width: 100%;
+    max-width: 440px;
+    /* Limite la largeur sur grand écran */
+    /* Le menu apparaît après le logo (délai de 0.3s) */
+    animation: menuEntrance 1s 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Dimensions spécifiques des boutons sur l'accueil (plus gros) */
+.menu-button {
+    padding: clamp(16px, 2.8vh, 26px) clamp(24px, 5vw, 52px);
+    font-size: clamp(0.85rem, 1.8vw, 1.05rem);
+    border-radius: 0;
+    letter-spacing: 1.5px;
+    border-width: 2px !important;
+    /* Contour net façon pixel-art, plus épais que le 1px des variantes */
+    clip-path: polygon(0 8px, 8px 8px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px));
+    /* Ombre pixel dure (décalée, sans flou), en plus des lueurs propres à
+       chaque variante ci-dessous — remplace la sensation "verre" par un
+       rendu "cartouche de jeu" plus proche de Codédex. Retirée au clic
+       pour simuler un bouton qui s'enfonce. */
+    box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.45);
+}
+
+.menu-button:active {
+    box-shadow: 0 0 0 rgba(0, 0, 0, 0.45) !important;
+    /* !important : doit primer sur le glow de :hover pendant le clic */
+}
+
+/* Bouton JOUER (Primaire) — Vert forêt dominant */
+.menu-button.primary {
+    background: rgba(45, 80, 22, 0.45);
+    border: 1px solid rgba(74, 124, 89, 0.4);
+    border-top-color: rgba(107, 202, 130, 0.4);
+    /* Reflet lumineux haut */
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(107, 202, 130, 0.12) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 10px 40px rgba(0, 0, 0, 0.55),
+        0 0 20px rgba(74, 124, 89, 0.15);
+}
+
+.menu-button.primary:hover {
+    background: rgba(60, 105, 30, 0.6);
+    border-color: rgba(107, 202, 130, 0.55);
+    border-top-color: rgba(107, 202, 130, 0.6);
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(107, 202, 130, 0.15) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 20px 60px rgba(0, 0, 0, 0.6),
+        0 0 35px rgba(74, 124, 89, 0.3),
+        0 0 80px rgba(74, 124, 89, 0.1);
+    text-shadow: 0 0 20px rgba(107, 202, 130, 0.6), 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+/* Bouton OPTIONS (Défaut) — Brun/Or */
+.menu-button:not(.primary):not(.secondary):not(.danger) {
+    background: rgba(107, 68, 35, 0.38);
+    border: 1px solid rgba(200, 168, 75, 0.25);
+    border-top-color: rgba(200, 168, 75, 0.4);
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(255, 255, 255, 0.08) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 10px 40px rgba(0, 0, 0, 0.55),
+        0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.menu-button:not(.primary):not(.secondary):not(.danger):hover {
+    background: rgba(140, 90, 45, 0.55);
+    border-color: rgba(200, 168, 75, 0.5);
+    border-top-color: rgba(200, 168, 75, 0.65);
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(200, 168, 75, 0.12) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 20px 60px rgba(0, 0, 0, 0.6),
+        0 0 30px rgba(200, 168, 75, 0.2);
+    text-shadow: 0 0 18px rgba(200, 168, 75, 0.5), 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+/* Bouton SE CONNECTER (Secondaire) — Bleu acier */
+.menu-button.secondary {
+    background: rgba(74, 92, 124, 0.38);
+    border: 1px solid rgba(120, 150, 200, 0.3);
+    border-top-color: rgba(150, 185, 230, 0.4);
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(255, 255, 255, 0.08) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 10px 40px rgba(0, 0, 0, 0.55),
+        0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.menu-button.secondary:hover {
+    background: rgba(90, 110, 150, 0.55);
+    border-color: rgba(150, 185, 230, 0.55);
+    border-top-color: rgba(180, 210, 255, 0.6);
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(180, 210, 255, 0.1) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 20px 60px rgba(0, 0, 0, 0.6),
+        0 0 30px rgba(74, 92, 124, 0.3);
+    text-shadow: 0 0 18px rgba(150, 185, 230, 0.6), 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+/* Bouton QUITTER (Danger) — Rouge intense */
+.menu-button.danger {
+    background: rgba(100, 30, 30, 0.38);
+    border: 1px solid rgba(200, 80, 80, 0.3);
+    border-top-color: rgba(220, 110, 110, 0.4);
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(255, 255, 255, 0.08) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 10px 40px rgba(0, 0, 0, 0.55),
+        0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.menu-button.danger:hover {
+    background: rgba(130, 45, 45, 0.55);
+    border-color: rgba(220, 100, 100, 0.55);
+    border-top-color: rgba(240, 130, 130, 0.6);
+    box-shadow:
+        5px 5px 0 rgba(0, 0, 0, 0.45),
+        0 2px 0 rgba(240, 130, 130, 0.1) inset,
+        0 -1px 0 rgba(0, 0, 0, 0.3) inset,
+        0 20px 60px rgba(0, 0, 0, 0.6),
+        0 0 30px rgba(139, 58, 58, 0.3);
+    text-shadow: 0 0 18px rgba(240, 130, 130, 0.6), 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+/* --- Écran de Sortie (clic sur Quitter) --- */
+.exit-message {
+    text-align: center;
+    animation: fadeIn 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.exit-title {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(1.8rem, 5vw, 3.2rem);
+    color: #fff;
+    text-shadow: 0 0 20px rgba(200, 168, 75, 0.6), 3px 3px 8px rgba(0, 0, 0, 0.8);
+    margin-bottom: 28px;
+    letter-spacing: 3px;
+}
+
+.exit-subtitle {
+    font-family: 'Rajdhani', monospace;
+    font-size: clamp(1rem, 2.5vw, 1.5rem);
+    color: rgba(255, 255, 255, 0.75);
+    letter-spacing: 2px;
+}
+
+/* --- Animations Locales (Accueil) --- */
+/* Halo doré animé sur l'image du logo (drop-shadow respecte la transparence). */
+@keyframes logoImagePulse {
+
+    0%,
+    100% {
+        filter: drop-shadow(0 0 10px rgba(200, 168, 75, 0.6)) drop-shadow(0 4px 14px rgba(0, 0, 0, 0.6));
+    }
+
+    50% {
+        filter: drop-shadow(0 0 26px rgba(200, 168, 75, 0.9)) drop-shadow(0 4px 14px rgba(0, 0, 0, 0.6));
+    }
+}
+
+@keyframes logoEntrance {
+    from {
+        opacity: 0;
+        transform: translateY(-30px) scale(0.9);
+        filter: blur(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        filter: blur(0);
+    }
+}
+
+@keyframes menuEntrance {
+    from {
+        opacity: 0;
+        transform: translateY(24px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* --- Responsive hauteur réduite (Accueil) --- */
+@media (max-height: 600px) {
+    .logo {
+        margin-bottom: 12px;
+    }
+
+    .menu {
+        gap: 10px;
+    }
+
+    .menu-button {
+        padding: 11px 18px;
+        font-size: 0.95rem;
+    }
+
+    .logo::after {
+        display: none;
+    }
+
+    /* Cache le sous-titre si manque de place */
+}
+
+
+/* ==========================================================================
+   2. OPTIONS (Modale #modalOptions)
+   ========================================================================== */
+
+/* --- Panneau Principal (Glassmorphisme) --- */
+.options-container {
+    width: 100%;
+    max-width: 620px;
+    background: rgba(8, 14, 24, 0.72);
+    /* backdrop-filter: floute l'arrière plan derrière le panneau */
+    backdrop-filter: blur(32px) saturate(1.5);
+    -webkit-backdrop-filter: blur(32px) saturate(1.5);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 28px;
+    padding: clamp(28px, 4.5vw, 50px);
+    box-shadow:
+        0 2px 0 rgba(255, 255, 255, 0.08) inset,
+        0 32px 80px rgba(0, 0, 0, 0.7),
+        0 0 60px rgba(200, 168, 75, 0.06);
+    animation: panelSlideIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    position: relative;
+    /* Pour les petits écrans : ajoute un scroll interne au lieu de déborder sous le footer */
+    max-height: 85vh;
+    max-height: 85dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Coins décoratifs dorés (en haut à gauche et en bas à droite) */
+.options-container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 60px;
+    height: 60px;
+    background: linear-gradient(135deg, rgba(200, 168, 75, 0.3) 0%, transparent 60%);
+    border-top-left-radius: 28px;
+    pointer-events: none;
+}
+
+.options-container::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 60px;
+    height: 60px;
+    background: linear-gradient(315deg, rgba(200, 168, 75, 0.2) 0%, transparent 60%);
+    border-bottom-right-radius: 28px;
+    pointer-events: none;
+}
+
+/* En-tête "⚙ OPTIONS" */
+.options-header {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(1.6rem, 4vw, 2.5rem);
+    font-weight: 900;
+    color: #fff;
+    text-shadow:
+        0 0 12px rgba(200, 168, 75, 0.6),
+        0 0 35px rgba(200, 168, 75, 0.25),
+        3px 3px 8px rgba(0, 0, 0, 0.9);
+    margin-bottom: clamp(24px, 4vh, 44px);
+    text-align: center;
+    padding-bottom: clamp(14px, 2.5vh, 24px);
+    border-bottom: 1px solid rgba(200, 168, 75, 0.2);
+    letter-spacing: 4px;
+}
+
+/* --- Groupes et Libellés --- */
+.option-group {
+    margin-bottom: clamp(14px, 2.2vh, 24px);
+}
+
+.option-label {
+    display: block;
+    font-family: 'Rajdhani', monospace;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: clamp(1rem, 2.5vw, 1.15rem);
+    font-weight: 600;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+    text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+/* --- Sliders de Volume (Range Input) --- */
+.slider-container {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 16px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-top-color: rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    box-shadow: 0 2px 0 rgba(255, 255, 255, 0.05) inset;
+}
+
+.slider {
+    flex: 1;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    outline: none;
+    -webkit-appearance: none;
+    /* Nécessaire pour styliser les sliders sur Webkit (Chrome/Safari) */
+    appearance: none;
+    transition: background 0.25s;
+    cursor: pointer;
+}
+
+.slider:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+/* Le "pouce" (thumb) du slider = le bouton qu'on fait glisser (Webkit) */
+.slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    background: linear-gradient(135deg, #8fd4a0 0%, #4a7c59 100%);
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 12px rgba(74, 124, 89, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.slider::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+    box-shadow: 0 0 20px rgba(107, 202, 130, 0.7), 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+/* Pouce du slider pour Firefox */
+.slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    background: linear-gradient(135deg, #8fd4a0 0%, #4a7c59 100%);
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 12px rgba(74, 124, 89, 0.5);
+}
+
+/* Texte de la valeur du volume (ex: 75%) */
+.volume-value {
+    font-family: 'Cinzel', serif;
+    color: rgba(200, 168, 75, 0.9);
+    font-weight: 700;
+    min-width: 48px;
+    text-align: right;
+    font-size: 1rem;
+    letter-spacing: 1px;
+    text-shadow: 0 0 8px rgba(200, 168, 75, 0.4);
+}
+
+/* --- Checkboxes Personnalisées --- */
+/* La stratégie est de cacher l'input radio natif (display:none) et de
+   styliser un faux checkbox (.checkbox) avec un symbole (✓) dynamique */
+.checkbox-container {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    cursor: pointer;
+    padding: clamp(12px, 1.8vh, 18px) 16px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-top-color: rgba(255, 255, 255, 0.13);
+    border-radius: 14px;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Effet de brillance au survol */
+.checkbox-container::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.04) 50%, transparent 60%);
+    transform: translateX(-100%) skewX(-15deg);
+    transition: transform 0.5s;
+    pointer-events: none;
+}
+
+.checkbox-container:hover::before {
+    transform: translateX(200%) skewX(-15deg);
+}
+
+.checkbox-container:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.14);
+    transform: translateX(4px);
+    box-shadow: -3px 0 0 rgba(200, 168, 75, 0.3);
+}
+
+/* Changement de style quand la case est cochée (:has() est supporté par les navs modernes) */
+.checkbox-container:has(input:checked) {
+    border-color: rgba(74, 124, 89, 0.35);
+    border-top-color: rgba(107, 202, 130, 0.4);
+    box-shadow: 0 0 14px rgba(74, 124, 89, 0.1);
+}
+
+/* État désactivé (grisé) par JS si le son global est off */
+.checkbox-container.disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.checkbox-container .option-label {
+    margin: 0;
+}
+
+/* La "fausse" case carrée */
+.checkbox {
+    width: 32px;
+    height: 32px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-top-color: rgba(255, 255, 255, 0.32);
+    border-radius: 10px;
+    cursor: pointer;
+    position: relative;
+    transition: all 0.3s;
+    flex: 0 0 auto;
+    box-shadow: 0 2px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+.checkbox input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    pointer-events: none;
+}
+
+/* Masqué visuellement mais accessible au clavier (Tab + Espace) */
+.checkbox-container:has(input:focus-visible) {
+    outline: 2px solid var(--c-gold, #c8a84b);
+    outline-offset: 2px;
+}
+
+/* La coche "✓" */
+.checkbox-mark {
+    display: none;
+    /* Cachée par défaut */
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    color: #6bca82;
+    /* Vert vif */
+    font-size: 1.2rem;
+    font-weight: bold;
+    text-shadow: 0 0 12px rgba(107, 202, 130, 0.8);
+}
+
+/* Si input:checked, la coche devient flex et lance l'animation (pop) */
+.checkbox input:checked+.checkbox-mark {
+    display: flex;
+    animation: checkPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Le fond de la fausse case devient vert si cochée */
+.checkbox-container:has(input:checked) .checkbox {
+    background: rgba(74, 124, 89, 0.3);
+    border-color: rgba(107, 202, 130, 0.5);
+    box-shadow: 0 0 14px rgba(74, 124, 89, 0.35), 0 2px 0 rgba(107, 202, 130, 0.1) inset;
+}
+
+/* --- Boutons d'Action (Options) --- */
+.options-buttons {
+    display: flex;
+    gap: 14px;
+    margin-top: clamp(22px, 3.5vh, 40px);
+}
+
+/* Les boutons normaux prennent la classe .option-button ou .menu-button de global.css,
+   plus des ajustements mineurs ci-dessous si nécessaire. */
+
+/* --- Animation Locale --- */
+@keyframes checkPop {
+    0% {
+        transform: scale(0) rotate(-15deg);
+        opacity: 0;
+    }
+
+    60% {
+        transform: scale(1.3) rotate(5deg);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scale(1) rotate(0);
+        opacity: 1;
+    }
+}
+
+/* --- Responsive hauteur réduite (Options) --- */
+@media (max-height: 700px) {
+    .options-container {
+        padding: 16px;
+    }
+
+    .options-header {
+        margin-bottom: 14px;
+        padding-bottom: 10px;
+        font-size: 1.4rem;
+    }
+
+    .option-group {
+        margin-bottom: 10px;
+    }
+
+    .checkbox-container {
+        padding: 9px 12px;
+    }
+}
+
+
+/* ==========================================================================
+   3. CONNEXION & INSCRIPTION (Modale #modalLogin)
+   ========================================================================== */
+
+/* --- Panneau de Connexion/Inscription --- */
+.login-container {
+    width: 100%;
+    max-width: 490px;
+    background: rgba(8, 14, 24, 0.72);
+    backdrop-filter: blur(32px) saturate(1.5);
+    -webkit-backdrop-filter: blur(32px) saturate(1.5);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 28px;
+    padding: clamp(28px, 5vw, 48px);
+    box-shadow:
+        0 2px 0 rgba(255, 255, 255, 0.07) inset,
+        0 32px 80px rgba(0, 0, 0, 0.7),
+        0 0 60px rgba(74, 92, 124, 0.07);
+    animation: panelSlideIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    position: relative;
+    /* Évite le débordement sur les petits écrans */
+    max-height: 85vh;
+    max-height: 85dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Coins décoratifs bleu acier */
+.login-container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 55px;
+    height: 55px;
+    background: linear-gradient(135deg, rgba(74, 92, 124, 0.35) 0%, transparent 60%);
+    border-top-left-radius: 28px;
+    pointer-events: none;
+}
+
+.login-container::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 55px;
+    height: 55px;
+    background: linear-gradient(315deg, rgba(74, 92, 124, 0.2) 0%, transparent 60%);
+    border-bottom-right-radius: 28px;
+    pointer-events: none;
+}
+
+/* Boîte descriptive au-dessus des inputs */
+.login-description {
+    text-align: center;
+    margin-bottom: 24px;
+    padding: 13px 18px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-top-color: rgba(255, 255, 255, 0.13);
+    border-radius: 12px;
+}
+
+.login-description-text {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 1.02rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+}
+
+/* --- Inputs (Champs de saisie) --- */
+.login-input {
+    width: 100%;
+    padding: 15px 18px;
+    font-size: 1rem;
+    font-family: 'Rajdhani', monospace;
+    font-weight: 600;
+    letter-spacing: 1px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-top-color: rgba(255, 255, 255, 0.18);
+    border-radius: 14px;
+    color: #fff;
+    margin-bottom: 14px;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.login-input::placeholder {
+    color: rgba(255, 255, 255, 0.3);
+    letter-spacing: 0.5px;
+}
+
+/* Effet néon bleu acier au focus sur un champ */
+.login-input:focus {
+    outline: none;
+    border-color: rgba(150, 185, 230, 0.55);
+    border-top-color: rgba(180, 210, 255, 0.6);
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow:
+        0 2px 0 rgba(255, 255, 255, 0.06) inset,
+        0 0 0 3px rgba(74, 92, 124, 0.18),
+        0 0 20px rgba(74, 92, 124, 0.2);
+}
+
+/* --- Onglets (Se connecter / Créer un compte) --- */
+.login-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 12px 0 18px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 14px;
+    padding: 4px;
+    width: 100%;
+}
+
+.login-tab {
+    flex: 1;
+    padding: 10px 0;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.55);
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: background 0.25s, color 0.25s, box-shadow 0.25s;
+}
+
+/* Onglet actif (cliqué) → surlignage or */
+.login-tab.active {
+    background: rgba(255, 215, 0, 0.18);
+    color: #ffd700;
+    box-shadow: 0 0 12px rgba(255, 215, 0, 0.18);
+}
+
+.login-tab:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.8);
+}
+
+/* --- Panneau d'Information (quand l'utilisateur est connecté — version légère & structurée) --- */
+.user-info-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    margin-bottom: 14px;
+    padding: 18px 20px;
+    background: rgba(12, 20, 44, 0.72);
+    border: 1px solid rgba(200, 168, 75, 0.28);
+    border-radius: 16px;
+    width: 100%;
+    box-sizing: border-box;
+    animation: fadeIn 0.35s ease;
+}
+
+.acct-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.user-info-text {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #f3dc99;
+    margin: 0;
+    letter-spacing: 0.03em;
+}
+
+.acct-btn-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(239, 83, 80, 0.48);
+    background: rgba(160, 44, 44, 0.26);
+    color: #ffd6d6;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.acct-btn-logout:hover {
+    background: rgba(190, 50, 50, 0.45);
+    border-color: rgba(255, 120, 120, 0.7);
+    transform: translateY(-1px);
+}
+
+.acct-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.acct-label {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(180, 196, 236, 0.8);
+}
+
+.acct-join-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    flex-wrap: wrap;
+}
+.acct-join-row .login-input {
+    flex: 1 1 160px;
+    margin: 0;
+    padding: 9px 12px;
+    min-height: 40px;
+    text-transform: uppercase;
+    font-size: 0.92rem;
+}
+
+.acct-btn-join {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 16px;
+    min-height: 40px;
+    border-radius: 10px;
+    border: 1px solid rgba(200, 168, 75, 0.55);
+    background: linear-gradient(145deg, rgba(200, 168, 75, 0.28), rgba(200, 168, 75, 0.12));
+    color: #fff6dc;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.94rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.acct-btn-join:hover {
+    background: linear-gradient(145deg, rgba(200, 168, 75, 0.42), rgba(200, 168, 75, 0.22));
+    border-color: #f3dc99;
+    transform: translateY(-1px);
+}
+
+.acct-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.acct-btn-soft {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(154, 167, 216, 0.25);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e6ecff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.acct-btn-soft:hover {
+    background: rgba(95, 212, 230, 0.12);
+    border-color: rgba(95, 212, 230, 0.45);
+    color: #fff;
+}
+
+.acct-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.84rem;
+}
+
+.acct-privacy-link {
+    color: rgba(180, 196, 236, 0.85);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.acct-privacy-link:hover {
+    color: #5fd4e6;
+}
+
+.acct-danger-link {
+    background: transparent;
+    border: 1px solid rgba(239, 83, 80, 0.35);
+    color: #ff9c9c;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.acct-danger-link:hover {
+    background: rgba(239, 83, 80, 0.16);
+    border-color: rgba(239, 83, 80, 0.65);
+    color: #ffd6d6;
+}
+
+@media (max-width: 520px) {
+    .acct-actions-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* --- Responsive hauteur réduite (Login) --- */
+@media (max-height: 600px) {
+    .login-container {
+        padding: 16px;
+    }
+
+    .login-input {
+        padding: 10px 14px;
+        margin-bottom: 10px;
+    }
+}
+
+

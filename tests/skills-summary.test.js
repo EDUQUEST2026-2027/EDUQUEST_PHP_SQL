@@ -221,7 +221,7 @@ test('Configuration espace de travail PHP (.vscode + dev-router) valide et compl
 
 test('Intégration dashboard.php, app.js et service-worker.js pour la vue Bilan & Compétences', () => {
     const dashPhp = read('dashboard.php');
-    const appJs = read('js/app.js');
+    const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
     const swJs = read('service-worker.js');
 
     assert.match(dashPhp, /js\/core\/skills-summary\.js/);

@@ -157,7 +157,7 @@ test('QuestionBank.extend préserve intactes les questions serverValidated (sans
 });
 
 test('data:image/svg+xml est rejeté dans AdminStore, app.js et admin.js', () => {
-    const appSrc = read('js/app.js');
+    const appSrc = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
     const adminSrc = read('js/admin.js');
     const storeSrc = read('js/admin-store.js');
 
@@ -373,14 +373,14 @@ test('DB.verifyAdminSession en mode serveur PHP refuse une usurpation localStora
 });
 
 test('Bugs app.js corrigés : pas de filiereObj non déclaré et garde anti-triche sur .star-choice', () => {
-    const appSrc = read('js/app.js');
+    const appSrc = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(read).join('\n');
     assert.doesNotMatch(appSrc, /const trackSuffix = filiereObj \?/);
     assert.match(appSrc, /let currentFiliereObj = null;/);
     assert.match(appSrc, /carteSubject && Array\.isArray\(carteSubject\.lessons\) && carteSubject\.lessons\[currentModalLevel - 1\]/);
 });
 
 test('Règles CSS anti-débordement pour les titres longs présentes sur toutes les pages', () => {
-    const styleCss = read('css/style.css');
+    const styleCss = ['css/style.css', 'css/pages/home-modals.css', 'css/pages/map.css', 'css/pages/dashboard.css', 'css/pages/game-components.css', 'css/pages/responsive-skills.css'].map(read).join('\n');
     const questsCss = read('css/quests.css');
     const adminCss = read('css/admin.css');
     const globalCss = read('css/global.css');

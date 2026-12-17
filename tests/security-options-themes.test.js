@@ -143,7 +143,7 @@ describe('Options sur place (zéro redirection accueil) & Thèmes Boutique → O
     it('Aucun lien de navigation ne renvoie plus vers index.php#options dans les pages de jeu', () => {
         const dashHtml = fs.readFileSync(path.join(ROOT, 'dashboard.php'), 'utf8');
         const mapHtml = fs.readFileSync(path.join(ROOT, 'map.php'), 'utf8');
-        const appJs = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+        const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(p => fs.readFileSync(path.join(ROOT, p), 'utf8')).join('\n');
 
         assert.equal(dashHtml.includes('index.php#options'), false, 'dashboard.php ne doit plus renvoyer vers index.php#options');
         assert.equal(mapHtml.includes('index.php#options'), false, 'map.php ne doit plus renvoyer vers index.php#options');
@@ -155,7 +155,7 @@ describe('Options sur place (zéro redirection accueil) & Thèmes Boutique → O
 
     it('Les thèmes de la boutique sont verrouillés par défaut sauf Astral et se débloquent à l\'achat', () => {
         const indexHtml = fs.readFileSync(path.join(ROOT, 'index.php'), 'utf8');
-        const appJs = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+        const appJs = ['js/app.js', 'js/pages/home-auth-options.js', 'js/pages/map-page.js', 'js/pages/dashboard-page.js'].map(p => fs.readFileSync(path.join(ROOT, p), 'utf8')).join('\n');
         const swJs = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
 
         assert.ok(indexHtml.includes('id="optionsThemeGrid"'), 'index.php doit contenir la grille des thèmes débloqués');

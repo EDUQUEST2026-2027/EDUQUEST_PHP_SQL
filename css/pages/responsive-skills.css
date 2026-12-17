@@ -1,0 +1,2216 @@
+/* ==========================================================================
+   14. RESPONSIVE TÉLÉPHONE UNIFIÉ (≤ 680px → ≤ 640px → ≤ 600px → ≤ 400px → ≤ 350px)
+   Strictement limité aux smartphones : les tablettes (≥ 681px, y compris iPad 768px)
+   disposent de leur propre interface dédiée dans la section 15 ci-dessous.
+   ========================================================================== */
+@media (max-width: 680px) {
+
+    /* --- 1. Viewport dynamique & Accueil --- */
+    .container {
+        min-height: 100dvh;
+        padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(108px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .logo {
+        margin-bottom: clamp(22px, 5vh, 42px);
+    }
+
+    .logo-image {
+        width: clamp(170px, 52vw, 250px);
+    }
+
+    .menu {
+        gap: clamp(14px, 2.6vh, 22px);
+    }
+
+    .menu-button {
+        font-size: 1rem;
+        min-height: 52px;
+        padding: 14px 20px;
+        letter-spacing: 1.2px;
+    }
+
+    .site-announcement-banner {
+        width: calc(100% - 16px);
+        font-size: 0.9rem;
+        padding: 9px 12px;
+        margin-bottom: 14px;
+    }
+
+    /* --- 2. Hiérarchie Z-index modales & flou GPU allégé --- */
+    .dash-overlay,
+    .modal-overlay {
+        z-index: 10050;
+        padding: max(12px, env(safe-area-inset-top, 12px)) 10px max(12px, env(safe-area-inset-bottom, 12px));
+    }
+
+    .options-container,
+    .login-container,
+    .modal,
+    .dash-modal,
+    .quit-modal-card,
+    .dash-hud,
+    .dash-subject-card,
+    .dash-skin-card,
+    .quest-board,
+    .map-skin-popover {
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+    }
+
+    /* --- 3. Modales Options, Connexion & Quitter --- */
+    .options-container,
+    .login-container {
+        padding: 18px 14px;
+        border-radius: 20px;
+        width: 100%;
+        max-height: 90vh;
+        max-height: 90dvh;
+        margin: 0 auto;
+    }
+
+    .options-container .options-header,
+    .login-container .options-header {
+        font-size: 1.38rem;
+        letter-spacing: 2px;
+        padding-inline: 38px;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+    }
+
+    .modal-top-close {
+        width: 40px;
+        height: 40px;
+        top: 10px;
+        right: 10px;
+        font-size: 17px;
+    }
+
+    .checkbox-container {
+        gap: 12px;
+        padding: 11px 12px;
+    }
+
+    .checkbox-container:hover {
+        transform: none;
+    }
+
+    .options-container p.adm-hint {
+        padding-left: 10px !important;
+    }
+
+    .color-presets-row {
+        gap: 8px;
+        padding: 10px 12px;
+    }
+
+    .color-swatch {
+        width: 36px;
+        height: 36px;
+    }
+
+    .login-input {
+        padding: 13px 14px;
+        margin-bottom: 12px;
+    }
+
+    .options-buttons {
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 18px;
+    }
+
+    .options-buttons .option-button {
+        width: 100%;
+        min-height: 48px;
+        font-size: 0.96rem;
+    }
+
+    /* --- 4. Prévention du zoom auto iOS sur tous les champs/selects (≥ 16px) --- */
+    .login-input,
+    .dash-short-input,
+    .dash-blank-input,
+    .dash-blank-select,
+    .dash-grade-select,
+    .dash-filiere-select,
+    .dash-badge-select {
+        font-size: 16px;
+    }
+
+    /* --- 5. Tableau de bord (dashboard.php) --- */
+    .dash-tabs,
+    .dash-back-btn,
+    .options-wheel.floating {
+        display: none !important;
+    }
+
+    /* Conteneur principal : laisse footer (global.css) gérer la marge sous-barre sans conflit :has() */
+    #dashboardPage {
+        padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 14px !important;
+        min-height: auto;
+    }
+
+    #dashboard-app {
+        gap: 16px;
+        padding-bottom: 0 !important;
+    }
+
+    /* En-tête dashboard : seule la marque réserve la place du bouton audio, les sélecteurs prennent 100% */
+    .dash-header {
+        padding: 2px 0 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .dash-header-left {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        width: 100%;
+    }
+
+    .dash-brand {
+        padding-right: 48px;
+        min-height: 40px;
+        align-items: center;
+        font-size: 1.25rem;
+    }
+
+    .dash-header-controls {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 8px;
+        width: 100%;
+    }
+
+    .dash-grade-select,
+    .dash-filiere-select {
+        width: 100%;
+        max-width: none;
+        min-height: 42px;
+        padding: 6px 10px;
+    }
+
+    .dash-user-greeting {
+        margin-left: 0;
+        max-width: none;
+        font-size: 0.9rem;
+    }
+
+    /* HUD mobile : Avatar + XP sur ligne 1, 🔥 Série + ⚡ Combo + Pièces sur ligne 2 */
+    .dash-hud {
+        flex-wrap: wrap;
+        border-radius: 16px;
+        padding: 10px 12px;
+        gap: 10px;
+    }
+
+    .dash-avatar {
+        width: 38px;
+        height: 38px;
+        font-size: 12px;
+    }
+
+    .dash-hud-mid {
+        flex: 1 1 calc(100% - 54px);
+    }
+
+    .dash-hud-right {
+        width: 100%;
+        justify-content: space-between;
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        gap: 6px;
+    }
+
+    .dash-stats-pills {
+        flex: 1;
+        gap: 6px;
+    }
+
+    .dash-streak-pill,
+    .dash-combo-pill {
+        padding: 4px 9px;
+        min-height: 34px;
+        font-size: 12.5px;
+    }
+
+    .dash-streak-pill .dash-pill-label,
+    .dash-combo-pill .dash-pill-label {
+        display: inline;
+        font-size: 10.5px;
+    }
+
+    .dash-coins {
+        padding: 5px 10px;
+        font-size: 12px;
+    }
+
+    /* Filtres matières & boutique scrollables horizontalement au doigt */
+    .dash-subject-filters,
+    .dash-shop-filters {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+    }
+
+    .dash-shop-filters {
+        margin: 12px 0 14px 0;
+    }
+
+    .dash-subject-filters::-webkit-scrollbar,
+    .dash-shop-filters::-webkit-scrollbar {
+        display: none;
+    }
+
+    .dash-shop-filter-btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+        min-height: 38px;
+        padding: 7px 12px;
+        font-size: 12.5px;
+    }
+
+    .dash-filter-chip {
+        flex-shrink: 0;
+        min-height: 36px;
+    }
+
+    /* Grilles Matières, Boutique & Succès : 2 colonnes compactes sur smartphone */
+    .dash-subjects-grid,
+    .dash-skins-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .dash-subject-card {
+        padding: 30px 10px 12px;
+    }
+
+    .dash-subject-card h3 {
+        font-size: clamp(12px, 3.4vw, 14px);
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        min-height: 0;
+    }
+
+    .dash-subject-card .dash-pct {
+        top: 9px;
+        right: 9px;
+        font-size: 10px;
+    }
+
+    .dash-subject-badge {
+        top: 8px;
+        left: 8px;
+        font-size: 10px;
+        max-width: calc(100% - 70px);
+    }
+
+    .dash-subject-island-wrap {
+        width: 66px;
+        height: 66px;
+    }
+
+    .dash-subject-island {
+        max-width: 100%;
+        max-height: 100%;
+    }
+
+    .dash-skin-card {
+        padding: 14px 10px;
+    }
+
+    .dash-skin-orb {
+        width: 52px;
+        height: 52px;
+        margin-bottom: 8px;
+    }
+
+    .dash-skin-name {
+        font-size: 13px;
+    }
+
+    .dash-skin-btn {
+        padding: 9px 6px;
+        font-size: 11px;
+        min-height: 40px;
+    }
+
+    .dash-badge-card {
+        padding: 14px;
+        gap: 8px;
+    }
+
+    .dash-badge-icon {
+        width: 42px;
+        height: 42px;
+        font-size: 22px;
+    }
+
+    .dash-badge-title {
+        font-size: 14px;
+    }
+
+    .dash-badge-desc {
+        font-size: 12.8px;
+    }
+
+    /* Barre de navigation inférieure (z-index 900 < modales 10050) */
+    .dash-bottom-nav {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        align-items: center;
+        gap: 2px;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 900;
+        height: calc(60px + env(safe-area-inset-bottom, 0px));
+        padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+        background: rgba(9, 14, 30, 0.95);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-top: 1px solid rgba(200, 168, 75, 0.35);
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.7), 0 -1px 0 rgba(255, 255, 255, 0.08) inset;
+        transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+
+    .dash-bottom-nav.is-collapsed {
+        transform: translateY(115%);
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .dash-bnav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 0;
+        min-height: 48px;
+        background: transparent;
+        border: none;
+        outline: none;
+        cursor: pointer;
+        color: rgba(255, 255, 255, 0.62);
+        text-decoration: none;
+        font-family: 'Rajdhani', sans-serif;
+        font-weight: 700;
+        transition: color 0.2s ease, transform 0.15s ease;
+        padding: 4px 2px;
+        position: relative;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .dash-bnav-item:active {
+        transform: scale(0.92);
+    }
+
+    .dash-bnav-icon {
+        width: 24px;
+        height: 24px;
+        font-size: 1.15rem;
+        line-height: 1;
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.2s ease, filter 0.2s ease;
+    }
+
+    .dash-bnav-label {
+        font-size: 0.65rem;
+        letter-spacing: 0.3px;
+        text-transform: uppercase;
+        line-height: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .dash-bnav-item.active {
+        color: var(--c-gold, #ffd166);
+    }
+
+    .dash-bnav-item.active .dash-bnav-icon {
+        transform: translateY(-2px) scale(1.12);
+        filter: drop-shadow(0 0 8px rgba(200, 168, 75, 0.6));
+    }
+
+    .dash-bnav-item.active::before {
+        content: '';
+        position: absolute;
+        top: -4px;
+        width: 24px;
+        height: 3px;
+        border-radius: 999px;
+        background: var(--c-gold, #ffd166);
+        box-shadow: 0 0 10px rgba(200, 168, 75, 0.8);
+        pointer-events: none;
+    }
+
+    .dash-bnav-badge {
+        position: absolute;
+        top: -5px;
+        right: -10px;
+        background: #ef5350;
+        color: #fff;
+        font-size: 9px;
+        font-weight: 800;
+        padding: 1px 5px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    .dash-bnav-close-btn {
+        color: rgba(255, 165, 165, 0.82);
+        border-left: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .dash-bnav-close-btn:hover,
+    .dash-bnav-close-btn:active {
+        color: #ff8a8a;
+    }
+
+    .dash-bnav-reopen-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        position: fixed;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        z-index: 899;
+        min-height: 44px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        border: 1px solid rgba(200, 168, 75, 0.58);
+        background: rgba(9, 14, 30, 0.94);
+        color: #ffd166;
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 0.92rem;
+        font-weight: 800;
+        letter-spacing: 0.4px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 12px rgba(200, 168, 75, 0.25);
+        cursor: pointer;
+    }
+
+    /* --- 6. Modales de Quiz (Dashboard & Carte) --- */
+    .dash-modal,
+    .modal {
+        width: 100%;
+        max-height: 90vh;
+        max-height: 90dvh;
+        padding: 18px 14px;
+        border-radius: 16px;
+        overscroll-behavior: contain;
+    }
+
+    .modal h2 {
+        font-size: 1.35rem;
+        letter-spacing: 1px;
+    }
+
+    .dash-modal h3 {
+        font-size: 16px;
+        line-height: 1.4;
+        margin-bottom: 14px;
+    }
+
+    .quiz-meta-strip {
+        gap: 6px;
+    }
+
+    .ai-pool-badge,
+    .quiz-source-pill,
+    .quiz-stars-stake {
+        max-width: 100%;
+        white-space: normal;
+        line-height: 1.25;
+        font-size: 0.78rem;
+    }
+
+    .dash-quiz-combo-bar {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 10px;
+    }
+
+    .dash-option-btn {
+        padding: 12px 14px;
+        min-height: 48px;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+    }
+
+    .dash-vf-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 48px;
+        width: 100%;
+        margin: 0;
+    }
+
+    .dash-blank-input {
+        width: min(140px, 46vw);
+        padding: 6px 8px;
+    }
+
+    .dash-blank-select {
+        max-width: 100%;
+        min-height: 40px;
+    }
+
+    .dash-word-chip {
+        min-height: 38px;
+        padding: 7px 13px;
+        font-size: 13.5px;
+    }
+
+    .dash-dd-chip {
+        min-height: 40px;
+        padding: 8px 14px;
+        font-size: 14px;
+    }
+
+    .dash-dd-target {
+        min-height: 48px;
+        padding: 11px 12px;
+        font-size: 14px;
+    }
+
+    .dash-modal-actions {
+        flex-direction: column-reverse;
+        gap: 8px;
+        width: 100%;
+        margin-top: 14px;
+    }
+
+    .dash-modal-actions .dash-btn-primary,
+    .dash-modal-actions .dash-btn-ghost {
+        width: 100%;
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 13.5px;
+        padding: 11px 16px;
+        box-sizing: border-box;
+    }
+
+    .modal-stars-choice {
+        flex-direction: column;
+    }
+
+    .modal-close-btn {
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* --- 7. Carte des niveaux (map.php) — En-tête unifié 2 lignes plein bord --- */
+    .subject-page {
+        width: 100%;
+        height: 100dvh;
+        min-height: 100dvh;
+    }
+
+    .level-map {
+        width: 100%;
+        height: 100dvh;
+        min-height: 100dvh;
+    }
+
+    .map-header {
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 8px;
+        background: rgba(8, 14, 28, 0.92);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-bottom: 1px solid rgba(200, 168, 75, 0.25);
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        z-index: 20;
+    }
+
+    .map-header>div:first-child {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+
+    .map-header .subject-icon {
+        font-size: 1.55rem;
+        flex-shrink: 0;
+    }
+
+    .map-header h1 {
+        display: block;
+        -webkit-line-clamp: unset;
+        line-clamp: unset;
+        font-size: clamp(1.02rem, 4.2vw, 1.3rem);
+        letter-spacing: 0.4px;
+        margin: 0;
+        max-width: none;
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .map-grade-badge {
+        font-size: 0.78rem;
+        padding: 4px 9px;
+        flex-shrink: 0;
+        max-width: 44%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .map-header>div:last-child {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 6px;
+        flex-wrap: nowrap;
+    }
+
+    .map-header-stats-slot {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .map-header .dash-pill-label {
+        display: none;
+    }
+
+    .map-header .dash-streak-pill,
+    .map-header .dash-combo-pill {
+        min-height: 36px;
+        padding: 4px 8px;
+        font-size: 12px;
+        gap: 4px;
+    }
+
+    /* Boutons circulaires d'en-tête carte (audio rapide, options, sélecteur de skin) */
+    .map-header .audio-toggle-fab.in-header,
+    .map-header .options-wheel,
+    .map-header .map-skin-btn {
+        width: 38px;
+        height: 38px;
+        font-size: 1rem;
+        flex-shrink: 0;
+    }
+
+    .map-header .back-button {
+        min-height: 38px;
+        padding: 6px 10px;
+        font-size: 0.78rem;
+        letter-spacing: 0.4px;
+        border-radius: 9px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        margin-left: auto;
+    }
+
+    .map-skin-popover {
+        top: calc(96px + env(safe-area-inset-top, 0px));
+        left: 10px;
+        right: 10px;
+        width: auto;
+        max-height: 68dvh;
+        z-index: 10020;
+    }
+
+    .level-track {
+        padding-top: 96px !important;
+    }
+
+    .character {
+        transform: translate(-50%, -100%) scale(0.8);
+        transform-origin: center bottom;
+    }
+}
+
+/* --- Breakpoint ≤ 640px : Succès en 1 colonne lisible + barre d'outils empilée --- */
+@media (max-width: 640px) {
+    .dash-badges-head {
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .dash-badges-progress {
+        max-width: 100%;
+    }
+
+    #dashBadgesToggleAllBtn {
+        width: 100%;
+        justify-content: center;
+        min-height: 44px;
+    }
+
+    .dash-badges-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 10px;
+        gap: 8px;
+    }
+
+    .dash-badges-modes {
+        width: 100%;
+    }
+
+    .dash-badges-modes .dash-badge-filter-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        min-height: 42px;
+    }
+
+    .dash-badges-controls {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .dash-badge-select {
+        width: 100%;
+        max-width: 100%;
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .dash-badges-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+}
+
+/* --- Breakpoint ≤ 600px : actions de la modale Quitter en colonne --- */
+@media (max-width: 600px) {
+    .quit-modal-actions {
+        flex-direction: column;
+    }
+}
+
+/* --- Breakpoint ≤ 400px : masquage des libellés textuels Série / Combo --- */
+@media (max-width: 400px) {
+    .dash-pill-label {
+        display: none !important;
+    }
+}
+
+/* --- Breakpoint ≤ 350px : grilles Matières et Boutique en 1 colonne --- */
+@media (max-width: 350px) {
+
+    .dash-subjects-grid,
+    .dash-skins-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ==========================================================================
+   15. PROTECTION GLOBALE ANTI-DÉBORDEMENT & TABLETTES (769px → 1100px)
+   Empêche les titres longs ou chaînes sans espaces de provoquer un scroll
+   horizontal sur tous les composants de dashboard.php, map.php et index.php.
+   ========================================================================== */
+.dash-section-title,
+.dash-curriculum-bar,
+.dash-eyebrow,
+.dash-map-title h2,
+.dash-badges-subtitle,
+.dash-feedback,
+.dash-feedback-exp-content,
+.dash-hint-text,
+.dash-dd-chip,
+.dash-dd-target,
+.dash-word-chip,
+.modal h2,
+.modal-subtitle,
+.options-header,
+.user-info-text,
+.exit-title,
+.exit-subtitle,
+.map-expel-title,
+.map-expel-text {
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-subjects-head > div,
+.dash-badges-head > div,
+.dash-map-title {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dash-dd-chip,
+.dash-dd-target,
+.dash-word-chip {
+    white-space: normal;
+}
+
+/* ==========================================================================
+   15b. INTERFACE TABLETTE COMPLÈTE (681px → 1280px : iPad Mini/Air/Pro, Galaxy Tab)
+   Couvre tous les formats tablettes en portrait (744–920px) et paysage (921–1280px)
+   sans basculer en mode téléphone ni provoquer de chevauchements bureau.
+   ========================================================================== */
+@media (max-width: 1280px) and (min-width: 681px) {
+    /* --- 1. Accueil (index.php) sur tablette --- */
+    .container {
+        padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(92px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .menu {
+        max-width: 480px;
+        gap: clamp(14px, 2.4vh, 22px);
+    }
+
+    .menu-button {
+        min-height: 56px;
+        padding: 16px 28px;
+        font-size: 1.02rem;
+    }
+
+    /* --- 2. Dashboard (dashboard.php) : pleine largeur confortable & dégagement boutons flottants --- */
+    #dashboardPage {
+        padding: calc(18px + env(safe-area-inset-top, 0px)) 20px 28px !important;
+        min-height: auto;
+    }
+
+    #dashboard-app {
+        max-width: 100% !important;
+        width: 100%;
+        gap: 18px;
+    }
+
+    .dash-header {
+        align-items: flex-start;
+        gap: 10px 14px;
+        padding-right: 118px;
+    }
+
+    .dash-header-left {
+        flex: 1 1 100%;
+        gap: 10px 14px;
+        align-items: center;
+    }
+
+    .dash-header-controls {
+        flex: 1 1 320px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .dash-grade-select,
+    .dash-filiere-select {
+        width: 100%;
+        max-width: 100%;
+        min-height: 44px;
+        font-size: 16px;
+        padding: 8px 12px;
+    }
+
+    .dash-user-greeting {
+        margin-left: 0;
+        max-width: 100%;
+        font-size: 0.95rem;
+    }
+
+    /* --- 3. HUD tablette aéré --- */
+    .dash-hud {
+        flex-wrap: wrap;
+        border-radius: 20px;
+        padding: 12px 16px;
+        gap: 10px 14px;
+    }
+
+    .dash-hud-mid {
+        flex: 1 1 280px;
+    }
+
+    .dash-hud-right {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .dash-streak-pill,
+    .dash-combo-pill {
+        min-height: 38px;
+        padding: 6px 12px;
+    }
+
+    /* --- 4. Barre d'onglets principale tactile (toujours visible sur tablette) --- */
+    .dash-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        width: 100%;
+    }
+
+    .dash-tab {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 48px;
+        padding: 10px 8px;
+        font-size: 12px;
+        line-height: 1.25;
+        text-align: center;
+        white-space: normal;
+    }
+
+    .dash-bottom-nav,
+    .dash-bnav-reopen-btn {
+        display: none !important;
+    }
+
+    /* --- 5. Onglet Succès : en-tête, barre d'outils & grille sans débordement --- */
+    .dash-badges-head {
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    #dashBadgesToggleAllBtn {
+        min-height: 44px;
+        padding: 8px 16px;
+    }
+
+    .dash-badges-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 12px 14px;
+    }
+
+    .dash-badges-modes {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+        gap: 8px;
+    }
+
+    .dash-badges-modes .dash-badge-filter-btn {
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 10px;
+    }
+
+    .dash-badges-controls {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 10px;
+    }
+
+    .dash-badge-select {
+        width: 100%;
+        max-width: 100%;
+        min-height: 44px;
+        font-size: 16px;
+        padding: 8px 12px;
+    }
+
+    .dash-badges-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    /* --- 6. Grilles Matières & Boutique --- */
+    .dash-subjects-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .dash-skins-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .dash-skin-btn {
+        min-height: 44px;
+        padding: 10px 12px;
+    }
+
+    .dash-shop-filters,
+    .dash-subject-filters {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+        gap: 8px;
+    }
+
+    .dash-shop-filters::-webkit-scrollbar,
+    .dash-subject-filters::-webkit-scrollbar {
+        display: none;
+    }
+
+    .dash-shop-filter-btn,
+    .dash-filter-chip {
+        flex-shrink: 0;
+        min-height: 42px;
+        padding: 8px 14px;
+    }
+
+    /* --- 7. Modales (Quiz, Options, Connexion) tactiles et confortables --- */
+    .dash-modal,
+    .modal,
+    .options-container,
+    .login-container {
+        width: min(700px, calc(100vw - 32px));
+        max-width: min(700px, calc(100vw - 32px));
+        max-height: 88dvh;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .login-input,
+    .dash-short-input,
+    .dash-blank-input,
+    .dash-blank-select {
+        font-size: 16px;
+    }
+
+    .dash-option-btn,
+    .dash-vf-btn,
+    .dash-dd-target,
+    .option-button,
+    .dash-modal-actions .dash-btn-primary,
+    .dash-modal-actions .dash-btn-ghost {
+        min-height: 48px;
+    }
+
+    .dash-word-chip,
+    .dash-dd-chip {
+        min-height: 42px;
+        padding: 8px 14px;
+    }
+
+    /* --- 8. Carte des niveaux (map.php) sur tablette --- */
+    .map-header {
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+        top: 10px;
+        left: 12px;
+        right: 12px;
+        border-radius: 14px;
+        background: rgba(8, 14, 28, 0.86);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(200, 168, 75, 0.25);
+        box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+    }
+
+    .map-header-left {
+        flex: 1 1 100%;
+    }
+
+    .map-header-actions {
+        width: 100%;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .map-header .options-wheel,
+    .map-header .map-skin-btn,
+    .map-header .audio-toggle-fab.in-header {
+        width: 44px;
+        height: 44px;
+    }
+
+    .map-skin-popover {
+        top: calc(120px + env(safe-area-inset-top, 0px));
+        right: 14px;
+        max-height: 68dvh;
+    }
+
+    .level-track {
+        padding-top: 132px;
+    }
+
+    .map-recenter-btn {
+        bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+        min-height: 46px;
+        padding: 10px 18px;
+    }
+}
+
+/* Tablettes en portrait (681px → 920px : iPad Mini 744px, iPad 768px, Galaxy Tab 800px, iPad Air 820px, iPad Pro 11" 834px) */
+@media (max-width: 920px) and (min-width: 681px) {
+    .dash-header-controls {
+        flex: 1 1 100%;
+    }
+
+    .dash-hud-right {
+        width: 100%;
+        justify-content: space-between;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .dash-badges-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dash-subjects-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .dash-skins-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Tablettes étroites (681px → 760px) : 4 onglets en grille 2×2 bien lisibles */
+@media (max-width: 760px) and (min-width: 681px) {
+    .dash-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Tablettes en paysage avec hauteur utile réduite (ex. iPad 1024×768, 1180×820, Android 1280×800) */
+@media (max-height: 820px) and (min-width: 681px) and (max-width: 1280px) {
+    #mainPage .logo {
+        margin-bottom: clamp(16px, 3vh, 28px);
+    }
+
+    #mainPage .logo-image {
+        width: clamp(150px, 22vw, 220px);
+    }
+
+    #mainPage .menu {
+        gap: 12px;
+    }
+
+    #mainPage .menu-button {
+        min-height: 50px;
+        padding: 13px 26px;
+    }
+}
+
+/* Écrans tactiles (tablettes / mobiles) : évite les états :hover collés après un tap */
+@media (hover: none) and (pointer: coarse) {
+    .dash-subject-card:hover,
+    .dash-skin-card:hover,
+    .dash-badge-card.is-unlocked:hover,
+    .dash-tab:hover:not(.active),
+    .dash-streak-pill:hover,
+    .dash-combo-pill:hover,
+    .menu-button:hover {
+        transform: none;
+    }
+}
+
+/* ==========================================================================
+   16. SYNTHÈSE DE NIVEAU & COMPÉTENCES (Bilan / Compétences — EDUQUEST v2.1.2)
+   Alimenté par js/core/skills-summary.js et renderSkills() dans js/app.js.
+   Inclut : bouton rapide HUD, carte Rang & conseil coach, radar SVG 5 piliers,
+   cartes KPIs, points forts / axes à consolider, matrice des matières et
+   breakpoints responsive ≤ 900px et ≤ 768px.
+   ========================================================================== */
+/* --- Bouton d'accès rapide « Bilan » dans le HUD --- */
+.dash-hud-bilan-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(95, 212, 230, 0.42);
+    background: rgba(95, 212, 230, 0.14);
+    color: #9be7ff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.dash-hud-bilan-btn:hover,
+.dash-hud-bilan-btn.active {
+    background: rgba(95, 212, 230, 0.28);
+    border-color: #5fd4e6;
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.dash-skills-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.dash-skills-head > div {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dash-skills-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 16px;
+    align-items: stretch;
+}
+
+.dash-skills-card {
+    background: rgba(8, 14, 24, 0.68);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(200, 168, 75, 0.22);
+    border-top-color: rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.dash-skills-card-title {
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #f4de94;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 0.4px;
+    overflow-wrap: break-word;
+}
+
+.dash-skills-rank-card {
+    background:
+        radial-gradient(120% 110% at 0% 0%, color-mix(in srgb, var(--rank-color, #ffd166) 18%, transparent), transparent 60%),
+        rgba(8, 14, 24, 0.72);
+    border-color: color-mix(in srgb, var(--rank-color, #ffd166) 42%, rgba(255, 255, 255, 0.12));
+}
+
+.dash-skills-rank-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.dash-skills-rank-emblem {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--rank-color, #ffd166);
+    background: color-mix(in srgb, var(--rank-color, #ffd166) 16%, rgba(10, 18, 36, 0.9));
+    border: 1px solid color-mix(in srgb, var(--rank-color, #ffd166) 55%, transparent);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--rank-color, #ffd166) 24%, transparent);
+}
+
+.dash-skills-rank-headings {
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-rank-eyebrow {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--rank-color, #ffd166);
+}
+
+.dash-skills-rank-title {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(1.1rem, 2.2vw, 1.45rem);
+    color: #fff;
+    margin: 2px 0 4px;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-skills-rank-desc {
+    font-size: 13.5px;
+    color: rgba(226, 232, 240, 0.76);
+    line-height: 1.38;
+    margin: 0;
+}
+
+.dash-skills-level-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dash-skills-level-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: rgba(226, 232, 240, 0.85);
+}
+
+.dash-skills-level-num {
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.dash-skills-next-rank {
+    font-size: 12.5px;
+    color: rgba(200, 214, 240, 0.72);
+    line-height: 1.35;
+}
+
+.dash-skills-coach {
+    margin-top: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(200, 168, 75, 0.12);
+    border: 1px solid rgba(200, 168, 75, 0.34);
+    color: #fff3cf;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: break-word;
+}
+
+.dash-skills-bar-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    overflow: hidden;
+}
+
+.dash-skills-bar-track.is-lg {
+    height: 10px;
+}
+
+.dash-skills-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #5fd4e6;
+    transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-skills-bar-fill.is-muted { background: rgba(148, 163, 184, 0.5); }
+.dash-skills-bar-fill.is-warn { background: #ff9f43; }
+.dash-skills-bar-fill.is-cyan { background: #5fd4e6; }
+.dash-skills-bar-fill.is-emerald { background: #6bca82; }
+.dash-skills-bar-fill.is-gold { background: linear-gradient(90deg, #ffd166, #ff9f43); }
+
+/* --- Radar SVG 5 piliers & barres de détail --- */
+.dash-skills-radar-layout {
+    display: grid;
+    grid-template-columns: minmax(180px, 225px) minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    flex: 1;
+}
+
+.dash-skills-radar-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+
+.dash-skills-radar-svg {
+    width: 100%;
+    max-width: 245px;
+    height: auto;
+    display: block;
+    overflow: visible;
+}
+
+.dash-skills-pillars {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.dash-skills-pillar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.dash-skills-pillar-top {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 13px;
+    min-width: 0;
+}
+
+.dash-skills-pillar-name {
+    font-weight: 700;
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.dash-skills-pillar-detail {
+    font-size: 12px;
+    color: rgba(200, 214, 240, 0.68);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+}
+
+.dash-skills-pillar-val {
+    font-weight: 700;
+    font-size: 12.5px;
+    flex-shrink: 0;
+}
+
+/* --- Grille des indicateurs clés (KPIs) --- */
+.dash-skills-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.dash-skills-kpi {
+    background: rgba(8, 14, 24, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 13px 15px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dash-skills-kpi-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(200, 214, 240, 0.78);
+}
+
+.dash-skills-kpi-val {
+    font-family: 'Cinzel', serif;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1.2;
+}
+
+.dash-skills-kpi-sub {
+    font-size: 12px;
+    color: rgba(200, 214, 240, 0.64);
+    line-height: 1.3;
+    overflow-wrap: break-word;
+}
+
+/* --- Points forts & Axes à consolider --- */
+.dash-skills-insights {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.dash-skills-mini-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dash-skills-mini-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #fff;
+    text-align: left;
+    font-family: inherit;
+    min-width: 0;
+}
+
+button.dash-skills-mini-item {
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+
+button.dash-skills-mini-item:hover {
+    border-color: rgba(107, 202, 130, 0.55);
+    background: rgba(107, 202, 130, 0.1);
+    transform: translateY(-1px);
+}
+
+.dash-skills-mini-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-mini-name {
+    font-family: 'Cinzel', serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-skills-mini-sub {
+    font-size: 12.5px;
+    color: rgba(200, 214, 240, 0.72);
+    line-height: 1.3;
+    overflow-wrap: break-word;
+}
+
+.dash-skills-action-btn {
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid rgba(200, 168, 75, 0.55);
+    background: rgba(200, 168, 75, 0.2);
+    color: #ffd166;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.dash-skills-action-btn:hover {
+    background: rgba(200, 168, 75, 0.35);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.dash-skills-empty-hint {
+    font-size: 13.5px;
+    color: rgba(200, 214, 240, 0.66);
+    padding: 10px 4px;
+    line-height: 1.45;
+}
+
+/* --- Matrice détaillée par matière --- */
+.dash-skills-matrix-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dash-skills-subject-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dash-skills-subject-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #fff;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+
+.dash-skills-subject-row:hover {
+    border-color: rgba(200, 168, 75, 0.48);
+    background: rgba(200, 168, 75, 0.08);
+    transform: translateY(-1px);
+}
+
+.dash-skills-subj-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-subj-thumb {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: rgba(10, 18, 36, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.dash-skills-subj-img {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+}
+
+.dash-skills-subj-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.dash-skills-subj-title-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.dash-skills-subj-name {
+    font-family: 'Cinzel', serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.dash-skills-spec-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: rgba(95, 212, 230, 0.16);
+    border: 1px solid rgba(95, 212, 230, 0.42);
+    color: #9be7ff;
+    flex-shrink: 0;
+}
+
+.dash-skills-subj-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: rgba(200, 214, 240, 0.68);
+    margin-top: 2px;
+}
+
+.dash-skills-subj-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: 210px;
+    flex-shrink: 0;
+}
+
+.dash-skills-subj-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.dash-skills-pill,
+.dash-skills-tier-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+.dash-skills-pill.is-muted { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+.dash-skills-pill.is-warn,
+.dash-skills-tier-tag.is-warn { background: rgba(255, 159, 67, 0.16); color: #ffbe76; border: 1px solid rgba(255, 159, 67, 0.45); }
+.dash-skills-pill.is-cyan,
+.dash-skills-tier-tag.is-cyan { background: rgba(95, 212, 230, 0.14); color: #9be7ff; border: 1px solid rgba(95, 212, 230, 0.38); }
+.dash-skills-pill.is-emerald { background: rgba(107, 202, 130, 0.16); color: #8be9a1; border: 1px solid rgba(107, 202, 130, 0.45); }
+.dash-skills-pill.is-gold,
+.dash-skills-tier-tag.is-gold { background: rgba(255, 209, 102, 0.18); color: #ffd166; border: 1px solid rgba(255, 209, 102, 0.5); }
+
+.dash-skills-subj-meter {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dash-skills-subj-pct {
+    font-size: 12px;
+    font-weight: 700;
+    color: #eef4ff;
+    min-width: 34px;
+    text-align: right;
+}
+
+/* --- Responsive Bilan & Compétences : tablettes (≤ 1024px & ≤ 920px) --- */
+@media (max-width: 1024px) {
+    .dash-skills-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 920px) {
+    .dash-skills-hero {
+        grid-template-columns: 1fr;
+    }
+    .dash-skills-insights {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+    .dash-skills-radar-layout {
+        grid-template-columns: minmax(160px, 210px) minmax(0, 1fr);
+    }
+}
+
+/* --- Responsive Bilan & Compétences : mobiles (≤ 680px) --- */
+@media (max-width: 680px) {
+    .dash-skills-card {
+        padding: 14px;
+        border-radius: 14px;
+    }
+    .dash-skills-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .dash-skills-kpi {
+        padding: 11px 12px;
+    }
+    .dash-skills-kpi-val {
+        font-size: 1.25rem;
+    }
+    .dash-skills-insights {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    .dash-skills-radar-layout {
+        grid-template-columns: 1fr;
+    }
+    .dash-skills-subject-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 11px 12px;
+    }
+    .dash-skills-subj-right {
+        width: 100%;
+        align-items: stretch;
+    }
+    .dash-skills-subj-badges {
+        justify-content: flex-start;
+    }
+}
+
+/* ==========================================================================
+   17. ADAPTATION ULTRA-COMPACTE (SMARTPHONES 320px → ≤ 420px)
+   Garantit zéro débordement horizontal sur les écrans les plus étroits :
+   - Barre de navigation basse (7 onglets lisibles dès 320px)
+   - En-tête carte (map.php) incluant .audio-toggle-fab.in-header & popover skins
+   - Vue Bilan & Compétences (.dash-skills-*)
+   ========================================================================== */
+@media (max-width: 420px) {
+    /* Barre basse 7 onglets parfaitement lisible dès 320px */
+    .dash-bottom-nav {
+        gap: 1px;
+        padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
+    }
+    .dash-bnav-item {
+        padding: 3px 1px;
+        gap: 2px;
+    }
+    .dash-bnav-icon {
+        width: 20px;
+        height: 20px;
+    }
+    .dash-bnav-icon .eq-icon {
+        width: 18px;
+        height: 18px;
+    }
+    .dash-bnav-label {
+        font-size: 0.55rem;
+        letter-spacing: 0.1px;
+    }
+    .dash-bnav-badge {
+        top: -4px;
+        right: -7px;
+        padding: 1px 4px;
+        font-size: 8px;
+    }
+
+    /* En-tête carte (map.php) : évite tout débordement horizontal de la ligne 2 en 320-360px */
+    .map-header {
+        padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 7px;
+    }
+    .map-header > div:last-child {
+        gap: 4px;
+        flex-wrap: wrap;
+    }
+    .map-header .dash-streak-pill,
+    .map-header .dash-combo-pill {
+        min-height: 32px;
+        padding: 3px 6px;
+        font-size: 11px;
+        gap: 3px;
+    }
+    .map-header .audio-toggle-fab.in-header,
+    .map-header .options-wheel,
+    .map-header .map-skin-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 0.92rem;
+    }
+    .map-header .back-button {
+        min-height: 34px;
+        padding: 5px 8px;
+        font-size: 0.72rem;
+        letter-spacing: 0.2px;
+    }
+    .map-skin-popover {
+        top: calc(104px + env(safe-area-inset-top, 0px));
+        left: 8px;
+        right: 8px;
+    }
+
+    /* Bilan & Compétences sur petit écran (320-420px) */
+    .dash-skills-rank-top {
+        gap: 10px;
+    }
+    .dash-skills-rank-emblem {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+    }
+    .dash-skills-kpi {
+        padding: 10px;
+    }
+    .dash-skills-kpi-val {
+        font-size: 1.12rem;
+    }
+    .dash-skills-mini-item.is-focus {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .dash-skills-radar-svg {
+        max-width: 100%;
+    }
+}
+
+/* ==========================================================================
+   18. OPTIMISATION RENDU, MÉMOIRE & GPU MOBILE (content-visibility & blur)
+   - content-visibility: auto évite le layout/paint des cartes hors écran
+     (43 matières, 98 articles boutique, 79 succès, synthèse compétences).
+   - Sur mobile (≤ 768px), allège le backdrop-filter sur les cartes défilantes
+     pour garantir 60 FPS fluides et réduire la consommation batterie.
+   ========================================================================== */
+.dash-subject-card,
+.dash-shop-card,
+.dash-skills-subj-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+}
+
+@media (max-width: 1280px) {
+    .dash-subject-card,
+    .dash-shop-card,
+    .dash-badge-card,
+    .dash-skills-card,
+    .dash-skills-rank-card,
+    .dash-skills-kpi {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+/* ==========================================================================
+   19. SÉQUENCES PÉDAGOGIQUES (DASHBOARD & CARTE DES NIVEAUX)
+   ========================================================================== */
+.dash-subject-seq {
+    font-size: 0.74rem;
+    line-height: 1.25;
+    color: rgba(196, 181, 253, 0.9);
+    margin: 2px 0 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    text-align: center;
+}
+
+.map-sequence-banner {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(90%, 420px);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(18, 22, 42, 0.86);
+    border: 1px solid rgba(167, 139, 250, 0.42);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    font-size: 0.78rem;
+    color: #ede9fe;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.map-sequence-banner .map-seq-num {
+    font-weight: 800;
+    color: #ffd166;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 0.7rem;
+}
+
+.map-sequence-banner .map-seq-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.map-sequence-banner .map-seq-range {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: #5fd4e6;
+    opacity: 0.9;
+}
+
+.dash-seq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.dash-seq-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(200, 168, 75, 0.22);
+    border-radius: 12px;
+    padding: 10px 14px;
+}
+
+.dash-seq-card.is-active {
+    border-color: rgba(167, 139, 250, 0.55);
+    background: rgba(139, 92, 246, 0.08);
+}
+
+.dash-seq-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    cursor: pointer;
+    list-style: none;
+}
+
+.dash-seq-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(167, 139, 250, 0.2);
+    color: #ddd6fe;
+}
+
+.dash-seq-name {
+    font-weight: 600;
+    color: #f8fafc;
+    flex: 1;
+    min-width: 140px;
+}
+
+.dash-seq-meta {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.dash-seq-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.dash-seq-step {
+    min-width: 38px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.dash-seq-step.is-done {
+    background: rgba(74, 180, 115, 0.22);
+    border-color: rgba(107, 202, 130, 0.5);
+    color: #a7f3d0;
+}
+
+.dash-seq-step.is-current {
+    background: rgba(255, 209, 102, 0.22);
+    border-color: rgba(255, 209, 102, 0.75);
+    color: #ffd166;
+}
+
+.dash-seq-step.is-locked {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* Bouton discret de signalement d'erreur de question (modale de quiz) */
+.dash-quiz-report-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 12px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: rgba(200, 214, 240, 0.65);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.dash-quiz-report-btn:hover {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.1);
+}
+
+/* ==========================================================================
+   POLISH UX : MODALES QUIZ COMPACTES (ANTI-COUPURE), BOUTON CODE CLASSE & OPTIONS
+   ========================================================================== */
+#dashJoinClassBtn {
+    flex: 0 0 auto !important;
+    width: fit-content !important;
+    max-width: fit-content !important;
+    justify-self: start;
+    align-self: center;
+    white-space: nowrap;
+    padding: 7px 14px;
+}
+
+#level-modal .modal,
+.dash-modal {
+    padding: 20px 26px;
+    max-height: calc(100dvh - 28px);
+}
+#level-modal .modal h2 {
+    font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+    margin-bottom: 6px;
+}
+#level-modal .modal .modal-subtitle {
+    margin-bottom: 12px;
+    line-height: 1.45;
+}
+#level-modal .quiz-meta-strip {
+    margin-bottom: 8px;
+}
+#level-modal #map-chrono-bar-container,
+#level-modal #map-combo-bar-container {
+    margin-bottom: 8px;
+}
+.modal-quiz-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.modal-quiz-footer .dash-modal-actions {
+    margin-top: 0;
+    margin-left: auto;
+}
+.modal-quiz-footer .dash-quiz-report-btn {
+    margin-top: 0;
+}
+
+/* Barre d'actions sticky en bas de la modale Options (Sauvegarder / Fermer toujours visibles) */
+.options-container .options-buttons {
+    position: sticky;
+    bottom: -28px;
+    margin-top: 18px;
+    padding: 12px 0 4px;
+    background: linear-gradient(180deg, rgba(8, 14, 24, 0) 0%, rgba(8, 14, 24, 0.96) 28%, rgba(8, 14, 24, 0.98) 100%);
+    z-index: 4;
+}
