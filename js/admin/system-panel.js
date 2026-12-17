@@ -305,7 +305,7 @@
                         </tbody>
                     </table>
                 </div>
-                ${seed ? `<p class="adm-hint" style="margin-top:8px;">Dernier amorçage SQL : version <code>${api.esc(seed.schemaVersion || seed.version || '—')}</code> (${api.esc(api.fmtDate(seed.lastMigratedAt || seed.seededAt || seed.updatedAt || ''))}).</p>` : ''}
+                ${seed ? `<p class="adm-hint" style="margin-top:8px;">Dernier amorçage SQL : version <code>${api.esc(seed.schemaVersion || seed.version || '—')}</code>${seed.commit ? ` · commit <code>${api.esc(seed.commit)}</code>` : ''} (${api.esc(api.fmtDate(seed.lastMigratedAt || seed.seededAt || seed.updatedAt || ''))}).</p>` : ''}
             </div>
 
             <div class="adm-card">
