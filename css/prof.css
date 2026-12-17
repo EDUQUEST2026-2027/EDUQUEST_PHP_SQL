@@ -819,6 +819,9 @@ body {
     .prf-top-right { gap: 6px; }
     .prf-top-right .prf-btn { padding: 6px 10px; font-size: 0.84rem; }
     .prf-root { padding: 14px 14px 48px; }
+    /* Rétablit la colonne unique : la règle « .prf-layout { 264px … } » de la refonte, placée
+       après le premier bloc mobile, laissait sinon le contenu dans une colonne de 264 px. */
+    .prf-layout { grid-template-columns: minmax(0, 1fr); }
     .prf-card { padding: 16px; }
     .prf-hero { padding: 18px 16px; }
 }

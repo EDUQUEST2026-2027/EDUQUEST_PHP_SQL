@@ -163,6 +163,13 @@ body>* {
     z-index: 1;
 }
 
+/* #admApp ne doit PAS créer de contexte d'empilement : sinon le tiroir de navigation mobile
+   (.adm-sidebar, z-index 10060) et les modales (.adm-modal-backdrop) qu'il contient restent
+   sous la barre collante .adm-top (z-index 20), qui masque le haut du menu et des modales. */
+body>.adm-main {
+    z-index: auto;
+}
+
 /* --------------------------------------------------------------------------
    3. BARRE SUPÉRIEURE & CONTRÔLE AUDIO RAPIDE (.audio-toggle-fab)
    -------------------------------------------------------------------------- */

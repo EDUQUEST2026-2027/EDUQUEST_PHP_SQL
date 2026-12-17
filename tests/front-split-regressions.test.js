@@ -13,6 +13,9 @@
       aucune déclaration globale de premier niveau n'est dupliquée entre les
       scripts d'une même page (SyntaxError « already been declared »).
    3. Toutes les feuilles et scripts découpés sont précachés par le service worker.
+   4. Refonte UI admin/prof (9450891) : le tiroir de navigation mobile et les
+      modales d'admin.php passent au-dessus de la barre collante, et prof.php
+      repasse en une colonne sur mobile.
 
    EXÉCUTION : node --test tests/front-split-regressions.test.js
    ============================================================================= */
@@ -84,3 +87,20 @@ test('le service worker précache les feuilles et scripts découpés', () => {
     for (const f of files) assert.ok(sw.includes(`'${f}'`), `CORE_PRECACHE_URLS doit contenir ${f}`);
 });
 
+test('admin.php : #admApp ne crée pas de contexte d\'empilement sous la barre collante', () => {
+    const css = read('css/admin.css');
+    // « body>* { z-index: 1 } » enfermait le tiroir .adm-sidebar (z-index 10060) sous .adm-top (z-index 20)
+    assert.match(css, /body>\*\s*\{[^}]*z-index:\s*1;/);
+    assert.match(css, /body>\.adm-main\s*\{\s*z-index:\s*auto;\s*\}/);
+    assert.ok(css.indexOf('body>.adm-main') > css.indexOf('body>* {'), 'la dérogation doit suivre la règle body>*');
+});
+
+test('prof.php : la grille repasse en une colonne sous 900 px après la refonte', () => {
+    const css = read('css/prof.css');
+    const desktop = css.lastIndexOf('grid-template-columns: 264px minmax(0, 1fr);');
+    assert.ok(desktop > 0, 'règle bureau de la refonte attendue');
+    const lastMobile = css.lastIndexOf('@media (max-width: 900px)');
+    assert.ok(lastMobile > desktop, 'un bloc mobile doit suivre la règle bureau');
+    const block = css.slice(lastMobile);
+    assert.match(block, /\.prf-layout\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*\}/);
+});
