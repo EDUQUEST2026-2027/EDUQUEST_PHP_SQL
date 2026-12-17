@@ -341,6 +341,226 @@ switch ($action) {
         break;
     }
 
+    case 'add_members_batch': {
+        $staff = eq_require_capability('classes.manage');
+        $classeId = (int)($in['classeId'] ?? 0);
+        $cls = eq_assert_class_access($staff, $classeId);
+        if (!eq_is_admin($staff) && eq_counter_hit('eq_cls_batch:' . (int)$staff['id'], 600) > 10) {
+            eq_fail('Trop d\'imports par lot rapprochés. Patientez quelques minutes.', 429);
+        }
+        $rawList = $in['emails'] ?? '';
+        if (is_array($rawList)) {
+            $tokens = $rawList;
+        } else {
+            $tokens = preg_split('/[\r\n,;\s]+/', (string)$rawList) ?: [];
+        }
+        $emails = [];
+        foreach ($tokens as $tok) {
+            $em = eq_normalize_email((string)$tok);
+            if ($em !== '' && filter_var($em, FILTER_VALIDATE_EMAIL)) {
+                $emails[$em] = true;
+            }
+            if (count($emails) >= 60) {
+                break;
+            }
+        }
+        if (!$emails) {
+            eq_fail('Aucune adresse e-mail valide détectée (max 60 par import).', 400);
+        }
+        $emailList = array_keys($emails);
+        $ph = implode(', ', array_fill(0, count($emailList), '?'));
+        $foundRows = eq_query(
+            "SELECT id, username, email, role FROM joueurs WHERE email IN ({$ph})",
+            $emailList
+        )->fetchAll();
+        $foundMap = [];
+        foreach ($foundRows as $fr) {
+            if (eq_normalize_role($fr['role'] ?? '') === 'eleve') {
+                $foundMap[eq_normalize_email((string)$fr['email'])] = $fr;
+            }
+        }
+        $existingIds = [];
+        foreach (eq_query('SELECT joueur_id FROM classes_membres WHERE classe_id = ?', [$classeId])->fetchAll(PDO::FETCH_COLUMN) as $eid) {
+            $existingIds[(int)$eid] = true;
+        }
+        $alignLevel = !empty($in['alignLevel']);
+        $nowBatch = eq_now();
+        $added = [];
+        $already = [];
+        $notFound = [];
+
+        foreach ($emailList as $em) {
+            if (!isset($foundMap[$em])) {
+                $notFound[] = $em;
+                continue;
+            }
+            $stu = $foundMap[$em];
+            $sid = (int)$stu['id'];
+            if (isset($existingIds[$sid])) {
+                $already[] = $em;
+                continue;
+            }
+            eq_query(
+                'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
+                [$classeId, $sid, $nowBatch]
+            );
+            $existingIds[$sid] = true;
+            if ($alignLevel && !empty($cls['niveau_defaut'])) {
+                $nivDef = (string)$cls['niveau_defaut'];
+                eq_query('UPDATE joueurs SET niveau = ? WHERE id = ?', [$nivDef, $sid]);
+                eq_upsert('parametres', [
+                    'joueur_id'   => $sid,
+                    'cle'         => 'niveau_actuel',
+                    'valeur'      => $nivDef,
+                    'type_valeur' => 'string',
+                    'modifie_le'  => $nowBatch,
+                ], ['joueur_id', 'cle']);
+            }
+            if ($alignLevel && !empty($cls['filiere_defaut'])) {
+                $filDef = (string)$cls['filiere_defaut'];
+                eq_query('UPDATE joueurs SET filiere = ? WHERE id = ?', [$filDef, $sid]);
+                eq_upsert('parametres', [
+                    'joueur_id'   => $sid,
+                    'cle'         => 'filiere_actuelle',
+                    'valeur'      => $filDef,
+                    'type_valeur' => 'string',
+                    'modifie_le'  => $nowBatch,
+                ], ['joueur_id', 'cle']);
+            }
+            $added[] = ['id' => $sid, 'username' => (string)$stu['username'], 'email' => (string)$stu['email']];
+        }
+        eq_log_audit_event(
+            (string)$staff['email'],
+            'class_members_batch',
+            'Import lot classe « ' . $cls['nom'] . ' » : ' . count($added) . ' ajouté(s), ' . count($already) . ' déjà inscrit(s), ' . count($notFound) . ' introuvable(s)',
+            'classes_groupes:' . $classeId
+        );
+        eq_json([
+            'ok'        => true,
+            'added'     => $added,
+            'addedCount'=> count($added),
+            'already'   => $already,
+            'notFound'  => $notFound,
+        ]);
+        break;
+    }
+
+    case 'duplicate': {
+        $staff = eq_require_capability('classes.manage');
+        $sourceId = (int)($in['id'] ?? 0);
+        $src = eq_assert_class_access($staff, $sourceId);
+        $newNom = eq_str_sub(trim((string)($in['nom'] ?? '')), 0, 100);
+        if ($newNom === '') {
+            $newNom = eq_str_sub((string)$src['nom'] . ' (copie)', 0, 100);
+        }
+        $copyMembers = !empty($in['copyMembers']);
+        $code = eq_generate_class_code($newNom);
+        $now = eq_now();
+        $ownerId = (int)($src['prof_id'] ?: $staff['id']);
+        if (eq_column_exists('classes_groupes', 'archivee')) {
+            eq_query(
+                'INSERT INTO classes_groupes (nom, code_invitation, niveau_defaut, filiere_defaut, matiere_principale, description, annee_scolaire, prof_id, actif, archivee, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)',
+                [
+                    $newNom,
+                    $code,
+                    $src['niveau_defaut'] ?? null,
+                    $src['filiere_defaut'] ?? null,
+                    $src['matiere_principale'] ?? null,
+                    $src['description'] ?? null,
+                    $src['annee_scolaire'] ?? null,
+                    $ownerId,
+                    $now,
+                    $now,
+                ]
+            );
+        } else {
+            eq_query(
+                'INSERT INTO classes_groupes (nom, code_invitation, niveau_defaut, filiere_defaut, prof_id, actif, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+                [$newNom, $code, $src['niveau_defaut'] ?? null, $src['filiere_defaut'] ?? null, $ownerId, $now, $now]
+            );
+        }
+        $newId = (int)eq_pdo()->lastInsertId();
+        $copiedCount = 0;
+        if ($copyMembers && $newId > 0) {
+            $mIds = eq_query(
+                "SELECT cm.joueur_id FROM classes_membres cm JOIN joueurs j ON j.id = cm.joueur_id WHERE cm.classe_id = ? AND j.role = 'eleve'",
+                [$sourceId]
+            )->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($mIds as $mid) {
+                eq_query(
+                    'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
+                    [$newId, (int)$mid, $now]
+                );
+                $copiedCount++;
+            }
+        }
+        eq_log_audit_event(
+            (string)$staff['email'],
+            'class_duplicated',
+            "Duplication classe « {$src['nom']} » → « {$newNom} » (code {$code}, {$copiedCount} élève(s) copié(s))",
+            'classes_groupes:' . $newId
+        );
+        eq_json(['ok' => true, 'id' => $newId, 'code' => $code, 'copiedMembers' => $copiedCount]);
+        break;
+    }
+
+    case 'transfer_member': {
+        $staff = eq_require_capability('classes.manage');
+        $fromClasseId = (int)($in['fromClasseId'] ?? 0);
+        $toClasseId = (int)($in['toClasseId'] ?? 0);
+        $mode = ((string)($in['mode'] ?? 'move')) === 'copy' ? 'copy' : 'move';
+        if ($fromClasseId <= 0 || $toClasseId <= 0 || $fromClasseId === $toClasseId) {
+            eq_fail('Choisissez une classe de destination différente.', 400);
+        }
+        $fromCls = eq_assert_class_access($staff, $fromClasseId);
+        $toCls = eq_assert_class_access($staff, $toClasseId);
+
+        $rawIds = is_array($in['joueurIds'] ?? null) ? $in['joueurIds'] : [(int)($in['joueurId'] ?? 0)];
+        $studentIds = [];
+        foreach ($rawIds as $rid) {
+            $sid = (int)$rid;
+            if ($sid > 0) {
+                $studentIds[$sid] = true;
+            }
+            if (count($studentIds) >= 80) {
+                break;
+            }
+        }
+        if (!$studentIds) {
+            eq_fail('Aucun élève sélectionné.', 400);
+        }
+        $nowTr = eq_now();
+        $processed = 0;
+        foreach (array_keys($studentIds) as $sid) {
+            $inSrc = eq_query(
+                'SELECT 1 FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1',
+                [$fromClasseId, $sid]
+            )->fetchColumn();
+            if ($inSrc === false) {
+                continue;
+            }
+            eq_query(
+                'INSERT IGNORE INTO classes_membres (classe_id, joueur_id, rejoint_le) VALUES (?, ?, ?)',
+                [$toClasseId, $sid, $nowTr]
+            );
+            if ($mode === 'move') {
+                eq_query(
+                    'DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?',
+                    [$fromClasseId, $sid]
+                );
+            }
+            $processed++;
+        }
+        eq_log_audit_event(
+            (string)$staff['email'],
+            'class_member_transfer',
+            ($mode === 'move' ? 'Déplacement' : 'Copie') . " de {$processed} élève(s) : « {$fromCls['nom']} » → « {$toCls['nom']} »",
+            'classes_groupes:' . $toClasseId
+        );
+        eq_json(['ok' => true, 'processed' => $processed, 'mode' => $mode]);
+        break;
+    }
+
     case 'regen_code': {
         $staff = eq_require_capability('classes.manage');
         $id = (int)($in['id'] ?? 0);

@@ -187,3 +187,34 @@ test('Panel Enseignant V2 : missions ciblées, messagerie pédagogique et hub é
     assert.match(profPhp, /js\/prof\/assignments-view\.js/);
     assert.match(profPhp, /js\/prof\/messages-view\.js/);
 });
+
+test('Panel Enseignant V3 : gestion avancée des classes, actions groupées, questions intégrées et liberté joueurs', () => {
+    const classesApi = read('api/classes.php');
+    const teacherApi = read('api/teacher.php');
+    const profPhp = read('prof.php');
+    const profApp = read('js/prof/prof-app.js');
+    const classDetailJs = read('js/prof/class-detail-view.js');
+    const teacherHubJs = read('js/features/teacher-hub.js');
+
+    // Nouvelles actions PHP sécurisées & cloisonnées
+    for (const act of ['add_members_batch', 'duplicate', 'transfer_member']) {
+        assert.match(classesApi, new RegExp(`case '${act}':`), `Action ${act} manquante dans api/classes.php`);
+    }
+    assert.match(teacherApi, /case 'class_bulk_help':/);
+    assert.match(teacherApi, /eq_teacher_assert_class\(/);
+
+    // Vue Questions & Signalements intégrée dans prof.php
+    assert.ok(fs.existsSync(path.join(ROOT, 'js/prof/questions-view.js')), 'js/prof/questions-view.js manquant');
+    assert.match(profPhp, /js\/prof\/questions-view\.js/);
+    assert.match(profApp, /EduProfQuestionsView/);
+
+    // Actions groupées & import par lot dans le suivi de classe
+    assert.match(classDetailJs, /add_members_batch/);
+    assert.match(classDetailJs, /class_bulk_help/);
+    assert.match(classDetailJs, /transfer_member/);
+
+    // Liberté des utilisateurs normaux : masquer si aucune classe/mission/message + pouvoir quitter une classe librement
+    assert.match(teacherHubJs, /my_classes/);
+    assert.match(teacherHubJs, /action:\s*'leave'/);
+    assert.match(teacherHubJs, /if \(asgnCount === 0 && msgCount === 0 && clsCount === 0\) return '';/);
+});

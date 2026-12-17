@@ -801,6 +801,181 @@ switch ($action) {
         break;
     }
 
+    case 'class_bulk_help': {
+        eq_require_capability('students.help');
+        $classeId = (int)($in['classeId'] ?? 0);
+        $cls = eq_teacher_assert_class($staff, $classeId);
+        $helpType = (string)($in['helpType'] ?? '');
+        $now = eq_now();
+
+        $rawIds = is_array($in['joueurIds'] ?? null) ? $in['joueurIds'] : [];
+        $requestedIds = [];
+        foreach ($rawIds as $rid) {
+            $sid = (int)$rid;
+            if ($sid > 0) {
+                $requestedIds[$sid] = true;
+            }
+            if (count($requestedIds) >= 80) {
+                break;
+            }
+        }
+
+        if ($requestedIds) {
+            $idList = array_keys($requestedIds);
+            $ph = implode(', ', array_fill(0, count($idList), '?'));
+            $targets = eq_query(
+                "SELECT j.id, j.email, j.niveau
+                 FROM classes_membres cm
+                 JOIN joueurs j ON j.id = cm.joueur_id
+                 WHERE cm.classe_id = ? AND j.role = 'eleve' AND j.id IN ({$ph})",
+                array_merge([$classeId], $idList)
+            )->fetchAll();
+        } else {
+            $targets = eq_query(
+                "SELECT j.id, j.email, j.niveau
+                 FROM classes_membres cm
+                 JOIN joueurs j ON j.id = cm.joueur_id
+                 WHERE cm.classe_id = ? AND j.role = 'eleve'
+                 LIMIT 80",
+                [$classeId]
+            )->fetchAll();
+        }
+
+        if (!$targets) {
+            eq_fail('Aucun élève ciblé dans cette classe.', 400);
+        }
+
+        $affected = 0;
+        switch ($helpType) {
+            case 'set_adaptive_tier': {
+                $matiere = strtolower(trim((string)($in['matiere'] ?? '')));
+                $tier = trim((string)($in['tier'] ?? ''));
+                $niveauOverride = trim((string)($in['niveau'] ?? ($cls['niveau_defaut'] ?? '')));
+                if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', $matiere)) {
+                    eq_fail('Matière invalide.', 400);
+                }
+                if ($niveauOverride !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveauOverride)) {
+                    $niveauOverride = '';
+                }
+                if (!in_array($tier, ['remediation', 'standard', 'approfondissement'], true)) {
+                    eq_fail('Palier adaptatif invalide.', 400);
+                }
+                foreach ($targets as $stu) {
+                    $sid = (int)$stu['id'];
+                    $niv = $niveauOverride !== '' ? $niveauOverride : ((string)($stu['niveau'] ?: '6eme'));
+                    $bKey = $matiere . '::' . $niv;
+                    $adRaw = eq_query("SELECT valeur FROM donnees_joueur WHERE joueur_id = ? AND cle = 'adaptive'", [$sid])->fetchColumn();
+                    $adMap = is_string($adRaw) ? (json_decode($adRaw, true) ?: []) : [];
+                    if (!isset($adMap[$bKey]) || !is_array($adMap[$bKey])) {
+                        $adMap[$bKey] = [
+                            'tier'            => $tier,
+                            'seenSignatures'  => [],
+                            'recentQuestions' => [],
+                            'recentResults'   => [],
+                            'streak'          => 0,
+                        ];
+                    } else {
+                        $adMap[$bKey]['tier'] = $tier;
+                    }
+                    eq_upsert('donnees_joueur', [
+                        'joueur_id'  => $sid,
+                        'cle'        => 'adaptive',
+                        'valeur'     => (string)json_encode($adMap, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                        'modifie_le' => $now,
+                    ], ['joueur_id', 'cle']);
+                    $affected++;
+                }
+                eq_log_audit_event($staffEmail, 'teacher_bulk_set_tier', "Palier {$matiere} → {$tier} appliqué à {$affected} élève(s) de « {$cls['nom']} »", 'classes_groupes:' . $classeId);
+                eq_json(['ok' => true, 'affected' => $affected, 'tier' => $tier]);
+                break;
+            }
+
+            case 'unlock_level': {
+                $matiere = strtolower(trim((string)($in['matiere'] ?? '')));
+                $niveauOverride = trim((string)($in['niveau'] ?? ($cls['niveau_defaut'] ?? '')));
+                $niveauNum = (int)($in['niveauNum'] ?? 0);
+                if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', $matiere)) {
+                    eq_fail('Matière invalide.', 400);
+                }
+                if ($niveauOverride !== '' && !preg_match('/^[a-zA-Z0-9_-]{1,50}$/', $niveauOverride)) {
+                    $niveauOverride = '';
+                }
+                if ($niveauNum < 1 || $niveauNum > 100) {
+                    eq_fail('Numéro de niveau invalide (1 à 100).', 400);
+                }
+                $pdo = eq_pdo();
+                $pdo->beginTransaction();
+                try {
+                    foreach ($targets as $stu) {
+                        $sid = (int)$stu['id'];
+                        $niv = $niveauOverride !== '' ? $niveauOverride : ((string)($stu['niveau'] ?: '6eme'));
+                        for ($n = 1; $n <= $niveauNum; $n++) {
+                            eq_query(
+                                'INSERT INTO progression (joueur_id, matiere, niveau, niveau_num, etoiles, debloque, modifie_le)
+                                 VALUES (?, ?, ?, ?, 0, 1, ?)
+                                 ON DUPLICATE KEY UPDATE debloque = 1, modifie_le = VALUES(modifie_le)',
+                                [$sid, $matiere, $niv, $n, $now]
+                            );
+                        }
+                        $affected++;
+                    }
+                    $pdo->commit();
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
+                }
+                eq_log_audit_event($staffEmail, 'teacher_bulk_unlock', "Déblocage jusqu'au niveau {$niveauNum} ({$matiere}) pour {$affected} élève(s) de « {$cls['nom']} »", 'classes_groupes:' . $classeId);
+                eq_json(['ok' => true, 'affected' => $affected, 'unlockedUpTo' => $niveauNum]);
+                break;
+            }
+
+            case 'encourage_bonus': {
+                $xpBonus = max(0, min(150, (int)($in['xpBonus'] ?? 0)));
+                $coinsBonus = max(0, min(75, (int)($in['coinsBonus'] ?? 0)));
+                $motif = eq_str_sub(trim((string)($in['motif'] ?? 'Bonus collectif enseignant')), 0, 140);
+                if ($xpBonus <= 0 && $coinsBonus <= 0) {
+                    eq_fail('Indiquez un bonus XP (1–150) ou pièces (1–75).', 400);
+                }
+                if (!$isAdmin && eq_counter_hit("eq_tch_bulk_bonus:{$staffId}:{$classeId}", 86400) > 2) {
+                    eq_fail('Limite atteinte : maximum 2 bonus collectifs par classe et par 24 h.', 429);
+                }
+                foreach ($targets as $stu) {
+                    $sid = (int)$stu['id'];
+                    eq_query(
+                        'UPDATE joueurs SET xp = LEAST(5000000, xp + ?), coins = LEAST(5000000, coins + ?) WHERE id = ?',
+                        [$xpBonus, $coinsBonus, $sid]
+                    );
+                    $updated = eq_query('SELECT xp, coins FROM joueurs WHERE id = ?', [$sid])->fetch();
+                    eq_upsert('parametres', [
+                        'joueur_id'   => $sid,
+                        'cle'         => 'dash_xp',
+                        'valeur'      => (string)(int)($updated['xp'] ?? 0),
+                        'type_valeur' => 'string',
+                        'modifie_le'  => $now,
+                    ], ['joueur_id', 'cle']);
+                    eq_upsert('parametres', [
+                        'joueur_id'   => $sid,
+                        'cle'         => 'dash_coins',
+                        'valeur'      => (string)(int)($updated['coins'] ?? 0),
+                        'type_valeur' => 'string',
+                        'modifie_le'  => $now,
+                    ], ['joueur_id', 'cle']);
+                    eq_sync_profil($sid);
+                    $affected++;
+                }
+                eq_log_audit_event($staffEmail, 'teacher_bulk_bonus', "Bonus collectif (+{$xpBonus} XP, +{$coinsBonus} pièces) accordé à {$affected} élève(s) de « {$cls['nom']} » — {$motif}", 'classes_groupes:' . $classeId);
+                eq_json(['ok' => true, 'affected' => $affected]);
+                break;
+            }
+
+            default:
+                eq_fail('Type d\'action collective inconnu.', 400);
+        }
+        break;
+    }
+
     case 'note_save': {
         if (!eq_table_exists('notes_enseignant')) {
             eq_fail('Table notes_enseignant absente. Exécutez la migration SQL.', 503);

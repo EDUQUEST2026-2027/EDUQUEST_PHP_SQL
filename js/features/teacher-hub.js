@@ -14,9 +14,10 @@
         initialized: false,
         loading: false,
         collapsed: false,
-        activeTab: 'missions', // 'missions' | 'messages'
+        activeTab: 'missions', // 'missions' | 'messages' | 'classes'
         assignments: [],
         messages: [],
+        classes: [],
         unreadCount: 0,
         claimingId: 0,
         callbacks: {
@@ -86,9 +87,11 @@
             const results = await Promise.all([
                 root.EduSync.postApi('assignments.php', { action: 'my_assignments' }).catch(function () { return null; }),
                 root.EduSync.postApi('teacher-messages.php', { action: 'inbox' }).catch(function () { return null; }),
+                root.EduSync.postApi('classes.php', { action: 'my_classes' }).catch(function () { return null; }),
             ]);
             const asgnRes = results[0];
             const msgRes = results[1];
+            const clsRes = results[2];
             if (asgnRes && asgnRes.ok) {
                 state.assignments = Array.isArray(asgnRes.assignments) ? asgnRes.assignments : [];
             }
@@ -96,9 +99,14 @@
                 state.messages = Array.isArray(msgRes.messages) ? msgRes.messages : [];
                 state.unreadCount = Number(msgRes.unreadCount) || 0;
             }
+            if (clsRes && clsRes.ok) {
+                state.classes = Array.isArray(clsRes.classes) ? clsRes.classes : [];
+            }
             // Bascule automatiquement sur l'onglet actif pertinent
             if (state.assignments.length === 0 && state.messages.length > 0) {
                 state.activeTab = 'messages';
+            } else if (state.assignments.length === 0 && state.messages.length === 0 && state.classes.length > 0) {
+                state.activeTab = 'classes';
             } else if (state.messages.length === 0 && state.assignments.length > 0) {
                 state.activeTab = 'missions';
             }
@@ -190,8 +198,28 @@
         emitUpdate({ walletChanged: false });
     }
 
+    async function leaveClass(classeId, classeNom) {
+        const id = Number(classeId) || 0;
+        if (!id || !canUseSqlApi()) return;
+        const label = classeNom ? (' « ' + classeNom + ' »') : '';
+        if (!confirm('Quitter la classe' + label + ' ? Tu conserves 100 % de ton compte, tes XP, tes pièces et ta progression libre.')) {
+            return;
+        }
+        try {
+            await root.EduSync.postApi('classes.php', { action: 'leave', classeId: id });
+            state.classes = state.classes.filter(function (c) { return Number(c.id) !== id; });
+            state.assignments = state.assignments.filter(function (a) { return Number(a.classeId) !== id; });
+            state.messages = state.messages.filter(function (m) { return Number(m.classeId) !== id; });
+            state.unreadCount = state.messages.filter(function (m) { return !m.isRead; }).length;
+            emitUpdate({ walletChanged: false });
+            notify('Tu as quitté la classe' + label + '. Bon jeu libre sur EduQuest !');
+        } catch (err) {
+            notify((err && err.message) || 'Impossible de quitter cette classe.', 'error');
+        }
+    }
+
     function setTab(tab) {
-        state.activeTab = tab === 'messages' ? 'messages' : 'missions';
+        state.activeTab = (tab === 'messages' || tab === 'classes') ? tab : 'missions';
         state.collapsed = false;
         emitUpdate({ walletChanged: false });
     }
@@ -271,11 +299,36 @@
             }).join('') + '</div>';
     }
 
+    function renderClassesList() {
+        if (!state.classes.length) {
+            return '<div class="thub-empty">Tu n\'es inscrit dans aucune classe : tu profites librement de tout EduQuest !</div>';
+        }
+        return '<div class="thub-list">' + state.classes.map(function (c) {
+            const cid = Number(c.id);
+            const nom = String(c.nom || 'Classe');
+            return '<article class="thub-card">'
+                + '<div class="thub-card-main">'
+                + '<div class="thub-meta-row">'
+                + '<span class="thub-tag">🏫 Classe active</span>'
+                + (c.niveau_defaut ? '<span class="thub-tag">' + esc(levelName(c.niveau_defaut)) + '</span>' : '')
+                + (c.rejoint_le ? '<span class="thub-date">Rejoint le ' + esc(fmtShortDate(c.rejoint_le)) + '</span>' : '')
+                + '</div>'
+                + '<h3 class="thub-card-title">' + esc(nom) + '</h3>'
+                + '<div class="thub-card-sub">Les missions sont optionnelles : tu restes libre de jouer à toutes les matières et tous les niveaux.</div>'
+                + '</div>'
+                + '<div class="thub-card-side">'
+                + '<button type="button" class="thub-read-btn" data-leave-cid="' + cid + '" data-leave-nom="' + esc(nom) + '" onclick="window.TeacherHub.leaveClass(this.dataset.leaveCid, this.dataset.leaveNom)">Quitter</button>'
+                + '</div>'
+                + '</article>';
+        }).join('') + '</div>';
+    }
+
     function renderHtml() {
         if (!canUseSqlApi()) return '';
         const asgnCount = state.assignments.length;
         const msgCount = state.messages.length;
-        if (asgnCount === 0 && msgCount === 0) return '';
+        const clsCount = state.classes.length;
+        if (asgnCount === 0 && msgCount === 0 && clsCount === 0) return '';
 
         const claimableCount = state.assignments.filter(function (a) { return a.canClaim; }).length;
         const todoCount = state.assignments.filter(function (a) { return a.statut !== 'termine'; }).length;
@@ -299,11 +352,14 @@
             + (msgCount > 0
                 ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'messages' ? 'is-active' : '') + '" onclick="window.TeacherHub.setTab(\'messages\')">💬 Messages (' + msgCount + ')' + (unread > 0 ? ' · <b>' + unread + '</b>' : '') + '</button>'
                 : '')
+            + (clsCount > 0
+                ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'classes' ? 'is-active' : '') + '" onclick="window.TeacherHub.setTab(\'classes\')">🏫 Mes classes (' + clsCount + ')</button>'
+                : '')
             + '<button type="button" class="quest-toggle-btn" onclick="window.TeacherHub.toggleCollapse()" aria-expanded="' + String(!state.collapsed) + '" title="' + (state.collapsed ? 'Afficher' : 'Réduire') + '">'
             + (state.collapsed ? '▸' : '▾')
             + '</button>'
             + '</div></div>'
-            + (state.collapsed ? '' : (state.activeTab === 'messages' ? renderMessagesList() : renderMissionsList()))
+            + (state.collapsed ? '' : (state.activeTab === 'messages' ? renderMessagesList() : (state.activeTab === 'classes' ? renderClassesList() : renderMissionsList())))
             + '</section>';
     }
 
@@ -328,6 +384,7 @@
         renderHtml: renderHtml,
         claim: claim,
         markRead: markRead,
+        leaveClass: leaveClass,
         launchSubject: launchSubject,
         toggleCollapse: toggleCollapse,
         setTab: setTab,

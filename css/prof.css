@@ -600,3 +600,16 @@ body {
     .prf-grid-3, .prf-grid-4 { grid-template-columns: 1fr; }
     .prf-grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Impression propre (fiche code classe & QR Code) */
+@media print {
+    body { background: #ffffff !important; color: #111827 !important; }
+    .prf-top, .prf-sidebar, .prf-toast, .prf-no-print, #prfApp { display: none !important; }
+    #prfModalHost { position: static !important; }
+    .prf-modal-center { position: static !important; background: transparent !important; backdrop-filter: none !important; padding: 0 !important; }
+    .prf-modal-card { box-shadow: none !important; border: 2px solid #111827 !important; background: #ffffff !important; color: #111827 !important; max-height: none !important; width: 100% !important; }
+    .prf-modal-card h2, .prf-modal-card p, .prf-modal-card code { color: #111827 !important; }
+    .prf-project-code { background: #f3f4f6 !important; color: #111827 !important; border-color: #111827 !important; }
+    .prf-qr-box { border: 1px solid #111827; }
+    #prfProjClose { display: none !important; }
+}

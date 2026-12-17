@@ -275,6 +275,8 @@
             contentHtml = window.EduProfAssignmentsView.render();
         } else if (state.tab === 'messages' && window.EduProfMessagesView) {
             contentHtml = window.EduProfMessagesView.render();
+        } else if (state.tab === 'questions' && window.EduProfQuestionsView) {
+            contentHtml = window.EduProfQuestionsView.render();
         } else if (state.tab === 'alerts') {
             contentHtml = renderAlertsBody();
         } else {
@@ -283,6 +285,7 @@
 
         const activeAsgn = Number(k.activeAssignments || 0);
         const sentMsgs = Number(k.sentMessages || 0);
+        const openReports = Number(k.openReports || 0);
 
         root.innerHTML = '<div class="prf-layout">'
             + '<aside class="prf-sidebar' + (state.navOpen ? ' is-open' : '') + '" id="prfSidebar">'
@@ -297,7 +300,7 @@
             + '<button type="button" class="prf-nav-btn' + (state.tab === 'assignments' ? ' is-active' : '') + '" onclick="PROF.go(\'assignments\')"><span>🎯 Missions &amp; Devoirs</span>' + (activeAsgn > 0 ? '<small class="prf-hint">' + activeAsgn + '</small>' : '') + '</button>'
             + '<button type="button" class="prf-nav-btn' + (state.tab === 'messages' ? ' is-active' : '') + '" onclick="PROF.go(\'messages\')"><span>💬 Annonces &amp; Messages</span>' + (sentMsgs > 0 ? '<small class="prf-hint">' + sentMsgs + '</small>' : '') + '</button>'
             + '<div class="prf-nav-sep"></div>'
-            + '<a class="prf-nav-btn" href="admin.php" title="Gérer vos questions SQL, matières et signalements"><span>📝 Questions &amp; Cours</span><span>↗</span></a>'
+            + '<button type="button" class="prf-nav-btn' + (state.tab === 'questions' ? ' is-active' : '') + '" onclick="PROF.go(\'questions\')"><span>📝 Questions &amp; Cours</span>' + (openReports > 0 ? '<span class="prf-nav-badge" title="Signalements ouverts">' + openReports + '</span>' : '') + '</button>'
             + (isAdmin ? '<a class="prf-nav-btn" href="admin.php" title="Console d\'administration complète"><span>🛡️ Console Admin</span><span>↗</span></a>' : '')
             + '<button type="button" class="prf-nav-btn" id="prfLogoutBtn"><span>🚪 Déconnexion</span></button>'
             + '</nav></aside>'
@@ -331,6 +334,8 @@
             window.EduProfAssignmentsView.bind();
         } else if (state.tab === 'messages' && window.EduProfMessagesView && window.EduProfMessagesView.bind) {
             window.EduProfMessagesView.bind();
+        } else if (state.tab === 'questions' && window.EduProfQuestionsView && window.EduProfQuestionsView.bind) {
+            window.EduProfQuestionsView.bind();
         }
     }
 
@@ -376,6 +381,8 @@
                 await window.EduProfAssignmentsView.load();
             } else if (state.tab === 'messages' && window.EduProfMessagesView) {
                 await window.EduProfMessagesView.load();
+            } else if (state.tab === 'questions' && window.EduProfQuestionsView) {
+                await window.EduProfQuestionsView.load();
             }
         },
         openClass: async function (classeId) {

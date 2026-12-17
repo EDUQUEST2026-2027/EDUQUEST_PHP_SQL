@@ -1,10 +1,12 @@
 /* =============================================================================
-   JS/PROF/CLASS-DETAIL-VIEW.JS — EDUQUEST v3.2.0
+   JS/PROF/CLASS-DETAIL-VIEW.JS — EDUQUEST v3.4.0
    Tableau de bord détaillé d'une classe :
-   - KPIs, ajout manuel d'élève par e-mail, passage d'année en 1 clic, export CSV
-   - Onglet 1 : Liste des élèves, alertes & accès direct à la Fiche Élève
+   - KPIs, actions rapides (+ Mission, + Annonce, Modifier, Projeter, Export CSV)
+   - Onglet 1 : Liste des élèves, sélection multiple, actions groupées (déblocage,
+     palier adaptatif, bonus collectif, transfert/copie), ajout simple & par lot
    - Onglet 2 : Matrice visuelle Élèves × Matières (code couleur de maîtrise)
    - Onglet 3 : Questions SQL les plus ratées par la classe
+   - Onglet 4 : Classement interne & Missions actives de la classe
    ============================================================================= */
 (function () {
     'use strict';
@@ -15,29 +17,138 @@
         loading: false,
         error: '',
         data: null,
-        subTab: 'students', // 'students' | 'matrix' | 'hard_questions'
+        classAssignments: [],
+        subTab: 'students', // 'students' | 'matrix' | 'hard_questions' | 'activity'
         search: '',
         statusFilter: 'all', // 'all' | 'struggling' | 'attention'
+        selectedIds: {},     // { [joueurId]: true }
+        bulkOpen: false,
+        bulkAction: 'unlock_level', // 'unlock_level' | 'set_adaptive_tier' | 'encourage_bonus' | 'transfer'
+        batchOpen: false,
+        batchResult: null,
     };
 
+    function selectedIdList() {
+        return Object.keys(state.selectedIds)
+            .filter(function (k) { return state.selectedIds[k]; })
+            .map(function (k) { return Number(k); })
+            .filter(function (n) { return n > 0; });
+    }
+
     async function load(classeId) {
-        state.classeId = Number(classeId) || 0;
-        if (!state.classeId) return;
+        const nextId = Number(classeId) || 0;
+        if (!nextId) return;
+        if (nextId !== state.classeId) {
+            state.selectedIds = {};
+            state.batchResult = null;
+        }
+        state.classeId = nextId;
         state.loading = true;
         state.error = '';
         if (window.PROF) window.PROF.rerender();
         try {
-            state.data = await api.post('teacher.php', {
-                action: 'class_dashboard',
-                classeId: state.classeId,
-            });
+            const results = await Promise.all([
+                api.post('teacher.php', { action: 'class_dashboard', classeId: state.classeId }),
+                api.post('assignments.php', { action: 'list', classeId: state.classeId, includeInactive: 0 }).catch(function () { return null; }),
+            ]);
+            state.data = results[0];
+            state.classAssignments = (results[1] && Array.isArray(results[1].assignments)) ? results[1].assignments : [];
         } catch (err) {
             state.error = (err && err.message) || 'Impossible de charger cette classe.';
             state.data = null;
+            state.classAssignments = [];
         } finally {
             state.loading = false;
             if (window.PROF) window.PROF.rerender();
         }
+    }
+
+    function renderBulkPanel(cls, members) {
+        if (!state.bulkOpen || !members.length) return '';
+        const sel = selectedIdList();
+        const scopeLabel = sel.length > 0
+            ? (sel.length + ' élève(s) sélectionné(s)')
+            : ('toute la classe (' + members.length + ' élève(s))');
+        const subjects = api.getSubjects();
+        const defaultMat = cls.matiere_principale || (subjects[0] && subjects[0].id) || 'maths';
+        const otherClasses = (window.PROF ? window.PROF.getClasses() : []).filter(function (c) {
+            return Number(c.id) !== Number(cls.id) && !c.archivee;
+        });
+
+        let fieldsHtml = '';
+        if (state.bulkAction === 'unlock_level') {
+            fieldsHtml = '<div class="prf-grid-3">'
+                + '<div class="prf-field"><label for="prfBulkMat">Matière</label>'
+                + '<select class="prf-select" id="prfBulkMat">'
+                + subjects.map(function (s) {
+                    return '<option value="' + api.esc(s.id) + '"' + (s.id === defaultMat ? ' selected' : '') + '>' + api.esc(s.name) + '</option>';
+                }).join('')
+                + '</select></div>'
+                + '<div class="prf-field"><label for="prfBulkLevelNum">Débloquer jusqu\'au niveau (1–100)</label>'
+                + '<input class="prf-input" type="number" id="prfBulkLevelNum" min="1" max="100" value="5"></div>'
+                + '<div class="prf-field" style="justify-content:flex-end;">'
+                + '<button type="submit" class="prf-btn prf-btn-cyan">🔓 Débloquer pour ' + api.esc(scopeLabel) + '</button></div>'
+                + '</div>';
+        } else if (state.bulkAction === 'set_adaptive_tier') {
+            fieldsHtml = '<div class="prf-grid-3">'
+                + '<div class="prf-field"><label for="prfBulkMat">Matière</label>'
+                + '<select class="prf-select" id="prfBulkMat">'
+                + subjects.map(function (s) {
+                    return '<option value="' + api.esc(s.id) + '"' + (s.id === defaultMat ? ' selected' : '') + '>' + api.esc(s.name) + '</option>';
+                }).join('')
+                + '</select></div>'
+                + '<div class="prf-field"><label for="prfBulkTier">Palier adaptatif</label>'
+                + '<select class="prf-select" id="prfBulkTier">'
+                + '<option value="remediation">🌱 Consolidation</option>'
+                + '<option value="standard" selected>⚡ Standard</option>'
+                + '<option value="approfondissement">🚀 Défi +</option>'
+                + '</select></div>'
+                + '<div class="prf-field" style="justify-content:flex-end;">'
+                + '<button type="submit" class="prf-btn prf-btn-cyan">Appliquer à ' + api.esc(scopeLabel) + '</button></div>'
+                + '</div>';
+        } else if (state.bulkAction === 'encourage_bonus') {
+            fieldsHtml = '<div class="prf-grid-4">'
+                + '<div class="prf-field"><label for="prfBulkXp">Bonus XP (0–150)</label>'
+                + '<input class="prf-input" type="number" id="prfBulkXp" min="0" max="150" value="40"></div>'
+                + '<div class="prf-field"><label for="prfBulkCoins">Bonus Pièces (0–75)</label>'
+                + '<input class="prf-input" type="number" id="prfBulkCoins" min="0" max="75" value="15"></div>'
+                + '<div class="prf-field"><label for="prfBulkMotif">Motif</label>'
+                + '<input class="prf-input" id="prfBulkMotif" maxlength="140" value="Bravo pour votre travail en séance !"></div>'
+                + '<div class="prf-field" style="justify-content:flex-end;">'
+                + '<button type="submit" class="prf-btn prf-btn-ok">🎁 Accorder à ' + api.esc(scopeLabel) + '</button></div>'
+                + '</div>';
+        } else if (state.bulkAction === 'transfer') {
+            fieldsHtml = otherClasses.length === 0
+                ? '<div class="prf-note">Créez au moins une autre classe active pour déplacer ou copier des élèves vers un autre groupe.</div>'
+                : '<div class="prf-grid-3">'
+                  + '<div class="prf-field"><label for="prfBulkTargetCls">Classe de destination</label>'
+                  + '<select class="prf-select" id="prfBulkTargetCls">'
+                  + otherClasses.map(function (c) {
+                      return '<option value="' + Number(c.id) + '">' + api.esc(c.nom) + ' (' + api.esc(api.levelLabel(c.niveau_defaut)) + ')</option>';
+                  }).join('')
+                  + '</select></div>'
+                  + '<div class="prf-field"><label for="prfBulkTransferMode">Opération</label>'
+                  + '<select class="prf-select" id="prfBulkTransferMode">'
+                  + '<option value="move">↪ Déplacer (retirer de cette classe)</option>'
+                  + '<option value="copy">📑 Copier (garder dans les deux classes)</option>'
+                  + '</select></div>'
+                  + '<div class="prf-field" style="justify-content:flex-end;">'
+                  + '<button type="submit" class="prf-btn prf-btn-cyan" ' + (sel.length === 0 ? 'disabled title="Cochez au moins un élève"' : '') + '>Appliquer (' + sel.length + ' élève(s))</button></div>'
+                  + '</div>';
+        }
+
+        return '<div class="prf-card prf-card-gold" style="margin-bottom:14px; padding:14px 16px;">'
+            + '<div class="prf-toolbar" style="margin-bottom:10px;">'
+            + '<strong style="color:var(--gold-soft);">⚡ Actions groupées — ' + api.esc(scopeLabel) + '</strong>'
+            + '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-left:auto;">'
+            + '<button type="button" class="prf-subtab' + (state.bulkAction === 'unlock_level' ? ' is-active' : '') + '" data-bulk-act="unlock_level">🔓 Débloquer niveaux</button>'
+            + '<button type="button" class="prf-subtab' + (state.bulkAction === 'set_adaptive_tier' ? ' is-active' : '') + '" data-bulk-act="set_adaptive_tier">🌱 Palier adaptatif</button>'
+            + '<button type="button" class="prf-subtab' + (state.bulkAction === 'encourage_bonus' ? ' is-active' : '') + '" data-bulk-act="encourage_bonus">🎁 Bonus collectif</button>'
+            + '<button type="button" class="prf-subtab' + (state.bulkAction === 'transfer' ? ' is-active' : '') + '" data-bulk-act="transfer">↪ Transférer / Copier</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfBulkClose">✕</button>'
+            + '</div></div>'
+            + '<form id="prfBulkForm">' + fieldsHtml + '</form>'
+            + '</div>';
     }
 
     function renderStudentsTab(d, cls) {
@@ -49,26 +160,40 @@
             if (!q) return true;
             return (m.username + ' ' + m.email + ' ' + (m.niveau || '')).toLowerCase().includes(q);
         });
+        const selCount = selectedIdList().length;
 
         return '<div class="prf-toolbar">'
-            + '<div style="display:flex; gap:6px; flex-wrap:wrap;">'
+            + '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">'
             + '<button type="button" class="prf-subtab' + (state.statusFilter === 'all' ? ' is-active' : '') + '" data-cd-filt="all">Tous (' + members.length + ')</button>'
             + '<button type="button" class="prf-subtab' + (state.statusFilter === 'attention' ? ' is-active' : '') + '" data-cd-filt="attention">À suivre / aider</button>'
             + '<button type="button" class="prf-subtab' + (state.statusFilter === 'struggling' ? ' is-active' : '') + '" data-cd-filt="struggling">En difficulté</button>'
+            + (members.length > 0
+                ? '<button type="button" class="prf-btn prf-btn-sm ' + (state.bulkOpen ? '' : 'prf-btn-ghost') + '" id="prfToggleBulkBtn">⚡ Actions groupées' + (selCount > 0 ? ' (' + selCount + ')' : '') + '</button>'
+                : '')
             + '</div>'
             + '<div class="prf-right" style="min-width:230px;">'
             + '<input ' + api.searchAttrs('prfCdSearch', '🔍 Rechercher un élève…', state.search) + '>'
             + '</div></div>'
 
+            + renderBulkPanel(cls, members)
+
             + (members.length === 0
-                ? '<div class="prf-note">Aucun élève inscrit pour le moment. Partagez le code <b>' + api.esc(cls.code_invitation) + '</b> ou ajoutez un élève ci-dessous.</div>'
+                ? '<div class="prf-note">Aucun élève inscrit pour le moment. Partagez le code <b>' + api.esc(cls.code_invitation) + '</b> ou ajoutez des élèves ci-dessous.</div>'
                 : (filtered.length === 0
                     ? '<div class="prf-note">Aucun élève ne correspond à ce filtre.</div>'
-                    : '<div class="prf-table-wrap"><table class="prf-table">'
-                      + '<thead><tr><th>Élève</th><th>Niveau / Filière</th><th>Progression</th><th>Moy. ★</th><th>XP / Série</th><th>Dernière cnx</th><th>Suivi</th><th>Actions</th></tr></thead><tbody>'
+                    : '<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; font-size:0.84rem;" class="prf-hint">'
+                      + '<span>Sélection : <b>' + selCount + '</b></span>'
+                      + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfSelAllBtn">Tout cocher</button>'
+                      + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfSelStrugglingBtn">En difficulté</button>'
+                      + (selCount > 0 ? '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfSelClearBtn">Effacer</button>' : '')
+                      + '</div>'
+                      + '<div class="prf-table-wrap"><table class="prf-table">'
+                      + '<thead><tr><th style="width:32px;"></th><th>Élève</th><th>Niveau / Filière</th><th>Progression</th><th>Moy. ★</th><th>XP / Série</th><th>Dernière cnx</th><th>Suivi</th><th>Actions</th></tr></thead><tbody>'
                       + filtered.map(function (m) {
                           const mid = Number(m.id);
+                          const isChecked = Boolean(state.selectedIds[mid]);
                           return '<tr class="prf-row-click" data-cd-student="' + mid + '">'
+                              + '<td onclick="event.stopPropagation();"><input type="checkbox" class="prf-stu-chk" data-chk-stu="' + mid + '"' + (isChecked ? ' checked' : '') + ' aria-label="Sélectionner ' + api.esc(m.username) + '"></td>'
                               + '<td><b>' + api.esc(m.username) + '</b><br><small class="prf-hint">' + api.esc(m.email) + '</small></td>'
                               + '<td>' + api.esc(api.levelLabel(m.niveau)) + (m.filiere ? '<br><small class="prf-hint">' + api.esc(api.filiereLabel(m.filiere)) + '</small>' : '') + '</td>'
                               + '<td><b>' + api.esc(m.completedLevels) + '</b> niv.<br><small class="prf-hint">' + api.esc(m.perfectLevels) + ' parfait(s) 3★</small></td>'
@@ -86,11 +211,34 @@
 
             + '<form id="prfAddStudentForm" class="prf-toolbar" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">'
             + '<strong style="font-size:0.92rem;">➕ Ajouter un élève existant :</strong>'
-            + '<input class="prf-input" type="email" id="prfAddStuEmail" placeholder="email.eleve@exemple.fr" style="max-width:260px;" required>'
-            + '<label class="prf-hint" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">'
-            + '<input type="checkbox" id="prfAddStuAlign" checked> Aligner son niveau/filière sur la classe</label>'
-            + '<button type="submit" class="prf-btn prf-btn-ok prf-btn-sm">+ Ajouter à la classe</button>'
-            + '</form>';
+            + '<input class="prf-input" type="email" id="prfAddStuEmail" placeholder="email.eleve@exemple.fr" style="max-width:250px;" required>'
+            + '<label class="prf-hint" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;" title="Optionnel : laisse intact le niveau personnel de l\'élève si décoché">'
+            + '<input type="checkbox" id="prfAddStuAlign"> Aligner niveau/filière</label>'
+            + '<button type="submit" class="prf-btn prf-btn-ok prf-btn-sm">+ Ajouter</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm prf-right" id="prfToggleBatchBtn">' + (state.batchOpen ? '✕ Fermer import lot' : '📥 Import par lot (e-mails)') + '</button>'
+            + '</form>'
+
+            + (state.batchOpen
+                ? '<form id="prfBatchAddForm" class="prf-card" style="margin-top:10px; padding:14px; background:rgba(8,13,32,0.75);">'
+                  + '<h4 style="color:var(--cyan); margin-bottom:4px;">📥 Ajouter plusieurs élèves en une fois</h4>'
+                  + '<p class="prf-hint" style="margin-bottom:8px;">Collez une liste d\'adresses e-mail (une par ligne, ou séparées par virgules / points-virgules, max 60). Les comptes élèves existants seront ajoutés sans perturber leur liberté d\'utilisation.</p>'
+                  + '<textarea class="prf-textarea" id="prfBatchEmails" placeholder="eleve1@ecole.fr\neleve2@ecole.fr\neleve3@ecole.fr"></textarea>'
+                  + '<div class="prf-toolbar" style="margin-top:8px; margin-bottom:0;">'
+                  + '<label class="prf-hint" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">'
+                  + '<input type="checkbox" id="prfBatchAlign"> Aligner leur niveau/filière sur la classe</label>'
+                  + '<button type="submit" class="prf-btn prf-btn-ok prf-btn-sm prf-right">📥 Lancer l\'import</button>'
+                  + '</div>'
+                  + (state.batchResult
+                      ? '<div class="prf-note ' + (state.batchResult.notFound.length ? 'warn' : 'ok') + '" style="margin-top:10px;">'
+                        + '<b>Résultat :</b> ' + api.esc(state.batchResult.addedCount) + ' ajouté(s), '
+                        + api.esc(state.batchResult.already.length) + ' déjà inscrit(s)'
+                        + (state.batchResult.notFound.length
+                            ? ', ' + api.esc(state.batchResult.notFound.length) + ' introuvable(s) (' + api.esc(state.batchResult.notFound.slice(0, 8).join(', ')) + (state.batchResult.notFound.length > 8 ? '…' : '') + ')'
+                            : '')
+                        + '</div>'
+                      : '')
+                  + '</form>'
+                : '');
     }
 
     function renderMatrixTab(d) {
@@ -155,6 +303,60 @@
             + '</tbody></table></div>';
     }
 
+    function renderActivityTab(d, cls) {
+        const members = Array.isArray(d.members) ? d.members : [];
+        const asgns = Array.isArray(state.classAssignments) ? state.classAssignments : [];
+        const topXp = members.slice().sort(function (a, b) { return (b.xp || 0) - (a.xp || 0); }).slice(0, 5);
+        const topStars = members.slice().sort(function (a, b) { return (b.totalStars || 0) - (a.totalStars || 0); }).slice(0, 5);
+        const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
+
+        return '<div class="prf-grid-2">'
+            + '<div class="prf-card" style="padding:14px;">'
+            + '<h4 style="color:var(--gold-soft); margin-bottom:10px;">🏆 Dynamique de classe (Top XP &amp; Étoiles)</h4>'
+            + (members.length === 0
+                ? '<div class="prf-note">Aucun élève inscrit pour le moment.</div>'
+                : '<div class="prf-grid-2" style="gap:10px;">'
+                  + '<div><div class="prf-hint" style="margin-bottom:6px;"><b>Top XP</b></div>'
+                  + topXp.map(function (m, i) {
+                      return '<div style="display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--border); font-size:0.92rem; cursor:pointer;" data-cd-student="' + Number(m.id) + '">'
+                          + '<span>' + medals[i] + ' <b>' + api.esc(m.username) + '</b></span>'
+                          + '<span style="color:var(--gold-soft);">' + api.esc(m.xp) + ' XP</span></div>';
+                  }).join('')
+                  + '</div>'
+                  + '<div><div class="prf-hint" style="margin-bottom:6px;"><b>Top Étoiles ★</b></div>'
+                  + topStars.map(function (m, i) {
+                      return '<div style="display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--border); font-size:0.92rem; cursor:pointer;" data-cd-student="' + Number(m.id) + '">'
+                          + '<span>' + medals[i] + ' <b>' + api.esc(m.username) + '</b></span>'
+                          + '<span style="color:var(--cyan);">' + api.esc(m.totalStars) + ' ★</span></div>';
+                  }).join('')
+                  + '</div></div>')
+            + '</div>'
+
+            + '<div class="prf-card" style="padding:14px;">'
+            + '<div class="prf-toolbar" style="margin-bottom:8px;">'
+            + '<h4 style="color:var(--cyan); margin:0;">🎯 Missions actives (' + asgns.length + ')</h4>'
+            + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm prf-right" id="prfCdNewAsgnBtn">+ Nouvelle mission</button>'
+            + '</div>'
+            + (asgns.length === 0
+                ? '<div class="prf-note">Aucune mission active pour cette classe. Créez-en une pour guider vos élèves !</div>'
+                : '<div style="display:flex; flex-direction:column; gap:9px;">'
+                  + asgns.slice(0, 6).map(function (a) {
+                      const st = a.stats || {};
+                      const pct = Number(st.completionPct || 0);
+                      return '<div style="padding:10px; border-radius:10px; background:rgba(8,13,32,0.7); border:1px solid var(--border);">'
+                          + '<div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:4px;">'
+                          + '<strong>' + api.esc(a.titre) + '</strong>'
+                          + '<span class="prf-pill ' + (pct >= 80 ? 'ok' : 'attention') + '">' + api.esc(st.completedCount || 0) + '/' + api.esc(st.totalTargets || 0) + '</span>'
+                          + '</div>'
+                          + '<div class="prf-hint" style="font-size:0.82rem; margin-bottom:5px;">📚 ' + api.esc(a.matiereNom)
+                          + (a.dateEcheance ? (' · ⏰ ' + api.esc(api.fmtDate(a.dateEcheance))) : '') + '</div>'
+                          + '<div class="prf-prog-track"><div class="prf-prog-fill" style="width:' + pct + '%"></div></div>'
+                          + '</div>';
+                  }).join('')
+                  + '</div>')
+            + '</div></div>';
+    }
+
     function render() {
         if (state.loading && !state.data) {
             return '<div class="prf-card"><div class="prf-note">Chargement du suivi de la classe…</div></div>';
@@ -176,6 +378,7 @@
         let subBody = '';
         if (state.subTab === 'matrix') subBody = renderMatrixTab(d);
         else if (state.subTab === 'hard_questions') subBody = renderHardQuestionsTab(d);
+        else if (state.subTab === 'activity') subBody = renderActivityTab(d, cls);
         else subBody = renderStudentsTab(d, cls);
 
         return '<div class="prf-card">'
@@ -187,11 +390,14 @@
             + (cls.matiere_principale ? ' · <b>' + api.esc(api.subjectLabel(cls.matiere_principale)) + '</b>' : '')
             + (cls.annee_scolaire ? ' · ' + api.esc(cls.annee_scolaire) : '')
             + '</div></div>'
-            + '<div class="prf-right" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">'
+            + '<div class="prf-right" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">'
             + '<span class="prf-code-box">' + api.esc(cls.code_invitation) + '</span>'
-            + (!cls.archivee ? '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" id="prfCdProjectBtn">📽 Projeter code &amp; QR</button>' : '')
-            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfCdCsvBtn">⬇ Export CSV</button>'
-            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfCdRefreshBtn">↻</button>'
+            + (!cls.archivee ? '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" id="prfCdProjectBtn">📽 Projeter</button>' : '')
+            + (!cls.archivee ? '<button type="button" class="prf-btn prf-btn-sm" id="prfCdQuickMissionBtn">🎯 + Mission</button>' : '')
+            + (!cls.archivee ? '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfCdQuickMsgBtn">💬 + Annonce</button>' : '')
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfCdEditBtn" title="Modifier la classe">✏️</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfCdCsvBtn">⬇ CSV</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" id="prfCdRefreshBtn" title="Actualiser">↻</button>'
             + '</div></div>'
 
             + '<div class="prf-kpis" style="margin-top:10px;">'
@@ -219,6 +425,7 @@
             + '<button type="button" class="prf-subtab' + (state.subTab === 'students' ? ' is-active' : '') + '" data-cd-tab="students">👥 Élèves &amp; Alertes (' + (d.members ? d.members.length : 0) + ')</button>'
             + '<button type="button" class="prf-subtab' + (state.subTab === 'matrix' ? ' is-active' : '') + '" data-cd-tab="matrix">🧩 Matrice Élèves × Matières</button>'
             + '<button type="button" class="prf-subtab' + (state.subTab === 'hard_questions' ? ' is-active' : '') + '" data-cd-tab="hard_questions">🔥 Questions ratées (' + (d.hardQuestions ? d.hardQuestions.length : 0) + ')</button>'
+            + '<button type="button" class="prf-subtab' + (state.subTab === 'activity' ? ' is-active' : '') + '" data-cd-tab="activity">🏆 Classement &amp; Missions (' + state.classAssignments.length + ')</button>'
             + '</div>'
             + subBody
             + '</div>';
@@ -232,6 +439,38 @@
         if (projBtn && window.EduProfClassesView) {
             projBtn.addEventListener('click', function () {
                 window.EduProfClassesView.showProjectionModal(state.data.classe);
+            });
+        }
+
+        const quickMissionBtn = document.getElementById('prfCdQuickMissionBtn');
+        if (quickMissionBtn) {
+            quickMissionBtn.addEventListener('click', function () {
+                if (window.PROF) window.PROF.go('assignments', { openCreate: true, classeId: state.classeId });
+            });
+        }
+
+        const newAsgnBtn = document.getElementById('prfCdNewAsgnBtn');
+        if (newAsgnBtn) {
+            newAsgnBtn.addEventListener('click', function () {
+                if (window.PROF) window.PROF.go('assignments', { openCreate: true, classeId: state.classeId });
+            });
+        }
+
+        const quickMsgBtn = document.getElementById('prfCdQuickMsgBtn');
+        if (quickMsgBtn) {
+            quickMsgBtn.addEventListener('click', function () {
+                if (window.PROF) window.PROF.go('messages', { openCompose: true, classeId: state.classeId });
+            });
+        }
+
+        const editBtn = document.getElementById('prfCdEditBtn');
+        if (editBtn && window.EduProfClassesView) {
+            editBtn.addEventListener('click', function () {
+                const cls = state.data && state.data.classe;
+                if (cls && window.PROF) {
+                    window.PROF.go('classes');
+                    window.EduProfClassesView.openForm(cls);
+                }
             });
         }
 
@@ -294,6 +533,117 @@
             });
         }
 
+        // Sélection multiple & actions groupées
+        const toggleBulkBtn = document.getElementById('prfToggleBulkBtn');
+        if (toggleBulkBtn) {
+            toggleBulkBtn.addEventListener('click', function () {
+                state.bulkOpen = !state.bulkOpen;
+                window.PROF.rerender();
+            });
+        }
+        const bulkClose = document.getElementById('prfBulkClose');
+        if (bulkClose) {
+            bulkClose.addEventListener('click', function () {
+                state.bulkOpen = false;
+                window.PROF.rerender();
+            });
+        }
+        root.querySelectorAll('[data-bulk-act]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                state.bulkAction = b.getAttribute('data-bulk-act');
+                window.PROF.rerender();
+            });
+        });
+        root.querySelectorAll('[data-chk-stu]').forEach(function (chk) {
+            chk.addEventListener('change', function () {
+                const sid = Number(chk.getAttribute('data-chk-stu'));
+                if (chk.checked) state.selectedIds[sid] = true;
+                else delete state.selectedIds[sid];
+                window.PROF.rerender();
+            });
+        });
+        const selAllBtn = document.getElementById('prfSelAllBtn');
+        if (selAllBtn) {
+            selAllBtn.addEventListener('click', function () {
+                ((state.data && state.data.members) || []).forEach(function (m) {
+                    state.selectedIds[Number(m.id)] = true;
+                });
+                window.PROF.rerender();
+            });
+        }
+        const selStrBtn = document.getElementById('prfSelStrugglingBtn');
+        if (selStrBtn) {
+            selStrBtn.addEventListener('click', function () {
+                state.selectedIds = {};
+                ((state.data && state.data.members) || []).forEach(function (m) {
+                    if (m.status === 'struggling' || m.status === 'attention') {
+                        state.selectedIds[Number(m.id)] = true;
+                    }
+                });
+                window.PROF.rerender();
+            });
+        }
+        const selClrBtn = document.getElementById('prfSelClearBtn');
+        if (selClrBtn) {
+            selClrBtn.addEventListener('click', function () {
+                state.selectedIds = {};
+                window.PROF.rerender();
+            });
+        }
+
+        const bulkForm = document.getElementById('prfBulkForm');
+        if (bulkForm) {
+            bulkForm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                const sel = selectedIdList();
+                try {
+                    if (state.bulkAction === 'transfer') {
+                        if (!sel.length) {
+                            api.toast('Cochez au moins un élève à transférer.', 'err');
+                            return;
+                        }
+                        const toClasseId = Number((document.getElementById('prfBulkTargetCls') || {}).value) || 0;
+                        const mode = (document.getElementById('prfBulkTransferMode') || {}).value || 'move';
+                        const res = await api.post('classes.php', {
+                            action: 'transfer_member',
+                            fromClasseId: state.classeId,
+                            toClasseId: toClasseId,
+                            joueurIds: sel,
+                            mode: mode,
+                        });
+                        state.selectedIds = {};
+                        api.toast((res.processed || 0) + ' élève(s) ' + (mode === 'move' ? 'déplacé(s)' : 'copié(s)') + ' ✔', 'ok');
+                        await load(state.classeId);
+                        await window.PROF.reloadOverview();
+                        return;
+                    }
+                    const payload = {
+                        action: 'class_bulk_help',
+                        classeId: state.classeId,
+                        helpType: state.bulkAction,
+                        joueurIds: sel,
+                    };
+                    if (state.bulkAction === 'unlock_level') {
+                        payload.matiere = (document.getElementById('prfBulkMat') || {}).value || '';
+                        payload.niveauNum = Number((document.getElementById('prfBulkLevelNum') || {}).value) || 1;
+                    } else if (state.bulkAction === 'set_adaptive_tier') {
+                        payload.matiere = (document.getElementById('prfBulkMat') || {}).value || '';
+                        payload.tier = (document.getElementById('prfBulkTier') || {}).value || 'standard';
+                    } else if (state.bulkAction === 'encourage_bonus') {
+                        payload.xpBonus = Number((document.getElementById('prfBulkXp') || {}).value) || 0;
+                        payload.coinsBonus = Number((document.getElementById('prfBulkCoins') || {}).value) || 0;
+                        payload.motif = String((document.getElementById('prfBulkMotif') || {}).value || '').trim();
+                    }
+                    const res = await api.post('teacher.php', payload);
+                    api.toast('Action appliquée à ' + (res.affected || 0) + ' élève(s) ✔', 'ok');
+                    await load(state.classeId);
+                    await window.PROF.reloadOverview();
+                } catch (err) {
+                    api.toast((err && err.message) || 'Action groupée impossible.', 'err');
+                }
+            });
+        }
+
         root.querySelectorAll('[data-cd-student]').forEach(function (row) {
             row.addEventListener('click', function () {
                 window.PROF.openStudent(Number(row.getAttribute('data-cd-student')), 'progress', state.classeId);
@@ -321,6 +671,7 @@
                 if (!confirm('Retirer cet élève de la classe ? (Son compte et sa progression sont conservés.)')) return;
                 try {
                     await api.post('classes.php', { action: 'remove_member', classeId: state.classeId, joueurId: jid });
+                    delete state.selectedIds[jid];
                     api.toast('Élève retiré de la classe ✔', 'ok');
                     await load(state.classeId);
                     await window.PROF.reloadOverview();
@@ -349,6 +700,45 @@
                     await window.PROF.reloadOverview();
                 } catch (err) {
                     api.toast((err && err.message) || 'Ajout impossible.', 'err');
+                }
+            });
+        }
+
+        const toggleBatchBtn = document.getElementById('prfToggleBatchBtn');
+        if (toggleBatchBtn) {
+            toggleBatchBtn.addEventListener('click', function () {
+                state.batchOpen = !state.batchOpen;
+                window.PROF.rerender();
+            });
+        }
+
+        const batchForm = document.getElementById('prfBatchAddForm');
+        if (batchForm) {
+            batchForm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                const emails = String((document.getElementById('prfBatchEmails') || {}).value || '').trim();
+                const alignLevel = Boolean((document.getElementById('prfBatchAlign') || {}).checked);
+                if (!emails) {
+                    api.toast('Collez au moins une adresse e-mail.', 'err');
+                    return;
+                }
+                try {
+                    const res = await api.post('classes.php', {
+                        action: 'add_members_batch',
+                        classeId: state.classeId,
+                        emails: emails,
+                        alignLevel: alignLevel,
+                    });
+                    state.batchResult = {
+                        addedCount: Number(res.addedCount || 0),
+                        already: Array.isArray(res.already) ? res.already : [],
+                        notFound: Array.isArray(res.notFound) ? res.notFound : [],
+                    };
+                    api.toast((res.addedCount || 0) + ' élève(s) ajouté(s) à la classe ✔', 'ok');
+                    await load(state.classeId);
+                    await window.PROF.reloadOverview();
+                } catch (err) {
+                    api.toast((err && err.message) || 'Import par lot impossible.', 'err');
                 }
             });
         }

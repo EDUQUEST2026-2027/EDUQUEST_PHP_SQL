@@ -45,9 +45,10 @@
             + (qrSvg ? '<div class="prf-qr-wrap"><div class="prf-qr-box">' + qrSvg + '</div></div>' : '')
             + '<p class="prf-hint" style="margin-bottom:12px;">Scannez le QR Code ou saisissez ce code dans votre compte EduQuest.<br>'
             + '<code style="color:var(--cyan); word-break:break-all;">' + api.esc(joinUrl) + '</code></p>'
-            + '<div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">'
+            + '<div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;" class="prf-no-print">'
             + '<button type="button" class="prf-btn" id="prfProjCopyCode">📋 Copier le code</button>'
             + '<button type="button" class="prf-btn prf-btn-cyan" id="prfProjCopyUrl">🔗 Copier le lien direct</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost" id="prfProjPrint">🖨 Imprimer</button>'
             + '</div>'
             + '</div></div>';
 
@@ -59,6 +60,63 @@
         if (cc) cc.addEventListener('click', function () { api.copyText(cls.code_invitation, 'Code ' + cls.code_invitation + ' copié ✔'); });
         const cu = document.getElementById('prfProjCopyUrl');
         if (cu) cu.addEventListener('click', function () { api.copyText(joinUrl, 'Lien d\'invitation copié ✔'); });
+        const pr = document.getElementById('prfProjPrint');
+        if (pr) pr.addEventListener('click', function () { window.print(); });
+    }
+
+    function showDuplicateModal(cls) {
+        const host = document.getElementById('prfModalHost');
+        if (!host || !cls) return;
+        const suggestedName = String(cls.nom || 'Classe') + ' (Groupe 2)';
+        host.innerHTML = '<div class="prf-modal-center" id="prfDupBackdrop">'
+            + '<div class="prf-modal-card">'
+            + '<div class="prf-toolbar" style="margin-bottom:8px;">'
+            + '<h3 style="margin:0; font-family:\'Cinzel\',serif; color:var(--gold-soft);">📋 Dupliquer la classe</h3>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm prf-right" id="prfDupClose">✕ Fermer</button>'
+            + '</div>'
+            + '<p class="prf-hint" style="margin-bottom:12px;">Crée une nouvelle classe avec un nouveau code d\'invitation en reprenant les réglages de <b>' + api.esc(cls.nom) + '</b> (niveau, filière, matière, année).</p>'
+            + '<form id="prfDupForm" style="display:flex; flex-direction:column; gap:12px;">'
+            + '<div class="prf-field"><label for="prfDupNom">Nom de la nouvelle classe *</label>'
+            + '<input class="prf-input" id="prfDupNom" maxlength="100" required value="' + api.esc(suggestedName) + '"></div>'
+            + '<label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:0.93rem;">'
+            + '<input type="checkbox" id="prfDupMembers"> Copier aussi les ' + api.esc(cls.nb_eleves || 0) + ' élève(s) déjà inscrits</label>'
+            + '<div style="display:flex; gap:8px; flex-wrap:wrap;">'
+            + '<button type="submit" class="prf-btn prf-btn-ok" id="prfDupSubmit">✨ Créer la copie</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost" id="prfDupCancel">Annuler</button>'
+            + '</div></form></div></div>';
+
+        const bd = document.getElementById('prfDupBackdrop');
+        if (bd) bd.addEventListener('click', function (e) { if (e.target === bd) closeModal(); });
+        const cl = document.getElementById('prfDupClose');
+        if (cl) cl.addEventListener('click', closeModal);
+        const ca = document.getElementById('prfDupCancel');
+        if (ca) ca.addEventListener('click', closeModal);
+        const fm = document.getElementById('prfDupForm');
+        if (fm) {
+            fm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                const nom = String((document.getElementById('prfDupNom') || {}).value || '').trim();
+                const copyMembers = Boolean((document.getElementById('prfDupMembers') || {}).checked);
+                if (!nom) return;
+                const btn = document.getElementById('prfDupSubmit');
+                if (btn) btn.disabled = true;
+                try {
+                    const res = await api.post('classes.php', {
+                        action: 'duplicate',
+                        id: Number(cls.id),
+                        nom: nom,
+                        copyMembers: copyMembers,
+                    });
+                    closeModal();
+                    api.toast('Classe dupliquée — Nouveau code : ' + res.code + ' ✔', 'ok');
+                    await window.PROF.reloadOverview();
+                } catch (err) {
+                    api.toast((err && err.message) || 'Duplication impossible.', 'err');
+                } finally {
+                    if (btn) btn.disabled = false;
+                }
+            });
+        }
     }
 
     function openForm(cls) {
@@ -181,6 +239,7 @@
                           + '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:6px; border-top:1px solid var(--border);">'
                           + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" onclick="PROF.openClass(' + cid + ')">📊 Ouvrir le suivi</button>'
                           + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cls-edit="' + cid + '" title="Modifier">✏️</button>'
+                          + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cls-dup="' + cid + '" title="Dupliquer la classe">📑</button>'
                           + (!c.archivee ? '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cls-regen="' + cid + '" title="Nouveau code">🔑</button>' : '')
                           + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-cls-arch="' + cid + '" data-arch-val="' + (c.archivee ? '0' : '1') + '" title="' + (c.archivee ? 'Réactiver' : 'Archiver') + '">' + (c.archivee ? '♻️' : '📦') + '</button>'
                           + '<button type="button" class="prf-btn prf-btn-danger prf-btn-sm prf-right" data-cls-del="' + cid + '" title="Supprimer la classe">🗑</button>'
@@ -247,6 +306,14 @@
                 const id = Number(b.getAttribute('data-cls-edit'));
                 const cls = window.PROF.getClasses().find(function (c) { return Number(c.id) === id; });
                 if (cls) openForm(cls);
+            });
+        });
+
+        root.querySelectorAll('[data-cls-dup]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                const id = Number(b.getAttribute('data-cls-dup'));
+                const cls = window.PROF.getClasses().find(function (c) { return Number(c.id) === id; });
+                if (cls) showDuplicateModal(cls);
             });
         });
 

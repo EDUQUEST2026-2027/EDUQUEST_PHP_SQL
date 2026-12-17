@@ -70,6 +70,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <script src="<?= eq_asset('js/prof/class-detail-view.js') ?>"></script>
     <script src="<?= eq_asset('js/prof/assignments-view.js') ?>"></script>
     <script src="<?= eq_asset('js/prof/messages-view.js') ?>"></script>
+    <script src="<?= eq_asset('js/prof/questions-view.js') ?>"></script>
     <script src="<?= eq_asset('js/prof/student-drawer.js') ?>"></script>
     <script src="<?= eq_asset('js/prof/prof-app.js') ?>"></script>
     <script src="<?= eq_asset('js/cookies.js') ?>"></script>
