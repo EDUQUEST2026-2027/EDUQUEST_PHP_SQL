@@ -1345,7 +1345,7 @@ test('Export des questions : un enseignant n\'exporte que les siennes, l\'admin 
     const sLines = sample.json.csv.split('\r\n');
     assert.ok(sLines[0].includes('commentaire'), 'colonnes de relecture');
     assert.ok(sLines.length - 1 >= 1 && sLines.length - 1 <= 2, `2 questions maths au plus (${sLines.length - 1})`);
-    assert.ok(sLines.slice(1).every(l => l.split(';')[1] === 'maths'));
+    assert.ok(sLines.slice(1).every(l => l.split(';')[1] === '"maths"'), 'que des questions de maths');
     const profSample = await prof.call('questions', { action: 'export_csv', sample_per_subject: 2 });
     assert.ok(!profSample.json.csv.split('\r\n')[0].includes('commentaire'), 'pas d\'échantillon pour un enseignant');
 });
