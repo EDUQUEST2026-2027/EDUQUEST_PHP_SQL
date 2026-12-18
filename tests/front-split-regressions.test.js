@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/FRONT-SPLIT-REGRESSIONS.TEST.JS — EDUQUEST v3.3.1
+   TESTS/FRONT-SPLIT-REGRESSIONS.TEST.JS — EDUQUEST v3.4.0
    Garde-fous contre les régressions du découpage modulaire v3.4 (fe085c0) de
    css/style.css → css/pages/*.css et de js/app.js → js/pages/*.js.
 

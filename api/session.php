@@ -1,6 +1,6 @@
 <?php
 /**
- * API/SESSION.PHP — EDUQUEST v3.3.0 — Reprise silencieuse de session & rafraîchissement CSRF
+ * API/SESSION.PHP — EDUQUEST v3.4.0 — Reprise silencieuse de session & rafraîchissement CSRF
  *
  * Permet à un onglet resté ouvert longtemps (ex. mise en veille tablette / purge `/tmp` PHP)
  * de récupérer un jeton CSRF frais et de restaurer silencieusement la session jeu via le

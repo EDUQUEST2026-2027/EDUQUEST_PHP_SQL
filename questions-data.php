@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   QUESTIONS-DATA.PHP — EDUQUEST v3.3.0 — Questions publiques SQL en fichier JS cachable
+   QUESTIONS-DATA.PHP — EDUQUEST v3.4.0 — Questions publiques SQL en fichier JS cachable
    -----------------------------------------------------------------------------
    map.php et dashboard.php embarquaient les questions publiques de questions_bank
    directement dans la page (plusieurs centaines de Ko, Cache-Control: no-store :

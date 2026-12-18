@@ -1,8 +1,8 @@
-# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v3.3.0 — PHP ≥ 8.1 & MySQL Prioritaire + n8n)
+# EDUQUEST — Révision gamifiée (Collège, Lycée & BTS · v3.4.0 — PHP ≥ 8.1 & MySQL Prioritaire + n8n)
 
 Application web française open source d'apprentissage et de révision sous forme d'aventure spatiale et ludique : l'élève choisit sa **classe** (`6e → Terminale`, `BTS 1 & 2`) et, dès le lycée, sa **filière** parmi **19 voies officielles filtrées par niveau** (6 en 2nde, 15 en 1ère/Terminale, 4 en BTS 1 & 2), explore **47 îles du savoir** conformes aux programmes officiels (dont **Allemand** de la 6e au BTS 2), répond à **6 formats de quiz interactifs**, suit sa **synthèse de niveau & compétences (radar à 5 piliers)**, accomplit des missions quotidiennes, gagne de l'XP, des pièces et **79 succès**, et personnalise son avatar dans une boutique de **98 articles** (100 % icônes & illustrations **SVG** sur thème unifié *Astral & Or*).
 
-**Version 3.3.0 : matières alignées sur les programmes officiels 2026 (SNT, Enseignement scientifique, EPS, LCA ; Technologie retirée de la 6e), droits et limites de l'Espace Enseignant réglables depuis l'admin, sauvegarde SQL automatique avant chaque déploiement, 2FA admin (TOTP), contrôle qualité & chapitres des questions, durcissements sécurité & RGPD (invitations de classe, sessions révocables, export/suppression de compte, CSP en observation).** **Version 3.2.0 : nouvel Espace Enseignant (`prof.php`) avec gestion des classes, suivi individuel, missions & devoirs et annonces, en plus de l'architecture SQL-First (MySQL/MariaDB prioritaire, JS en mode secours uniquement), sessions persistantes 30 jours (`EDUQUESTSID` + `sessions_appareils` / cookie `EDUQUEST_REM`) + verrouillage isolé du panneau admin, RBAC Enseignant, classes réelles, suivi pédagogique, événements planifiés, IA 100 % n8n et pilotage intégral depuis le panneau admin.** Les comptes, classes, invitations, missions et messages enseignants, signalements, événements, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), rapports CSP (`csp_rapports`), progression, quêtes, inventaire et médias sont stockés dans **MySQL / MariaDB** (**32 tables, 0 vue**, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
+**Version 3.4.0 (version de clôture, 18/12/2026) : accord parental à l'inscription, relecture des questions par échantillon, sauvegarde quotidienne, image de partage, fiche élève filtrée par niveau.** **Version 3.3.0 : matières alignées sur les programmes officiels 2026 (SNT, Enseignement scientifique, EPS, LCA ; Technologie retirée de la 6e), droits et limites de l'Espace Enseignant réglables depuis l'admin, sauvegarde SQL automatique avant chaque déploiement, 2FA admin (TOTP), contrôle qualité & chapitres des questions, durcissements sécurité & RGPD (invitations de classe, sessions révocables, export/suppression de compte, CSP en observation).** **Version 3.2.0 : nouvel Espace Enseignant (`prof.php`) avec gestion des classes, suivi individuel, missions & devoirs et annonces, en plus de l'architecture SQL-First (MySQL/MariaDB prioritaire, JS en mode secours uniquement), sessions persistantes 30 jours (`EDUQUESTSID` + `sessions_appareils` / cookie `EDUQUEST_REM`) + verrouillage isolé du panneau admin, RBAC Enseignant, classes réelles, suivi pédagogique, événements planifiés, IA 100 % n8n et pilotage intégral depuis le panneau admin.** Les comptes, classes, invitations, missions et messages enseignants, signalements, événements, niveaux, filières, matières, questions (`questions_bank`), réglages site & IA/n8n, journaux connexions/brute-force (`logs_connexion`), journal d'audit (`logs_audit`), rapports CSP (`csp_rapports`), progression, quêtes, inventaire et médias sont stockés dans **MySQL / MariaDB** (**32 tables, 0 vue**, [`sql/schema.sql`](sql/schema.sql)). Les fichiers JS statiques ne servent qu'en **mode secours** si SQL est inaccessible. Toute modification effectuée sur `admin.php` est protégée (`modifie_par_admin = 1` / `supprime = 1`) contre les futurs `git push` et migrations.
 
 ---
 
@@ -18,7 +18,7 @@ Application web française open source d'apprentissage et de révision sous form
 | [docs/API_PERSISTENCE.md](docs/API_PERSISTENCE.md) | Priorité SQL sur `localStorage`, reprise silencieuse 419, protection push-safe (`modifie_par_admin`/`supprime`) & `AdminStore` |
 | [docs/ANALYSE_TECHNIQUE.md](docs/ANALYSE_TECHNIQUE.md) | Analyse technique complète du dépôt : métriques, algorithmes (SkillsSummary, AdaptiveEngine, QuestionBank), responsive & QA |
 | [docs/GUIDE_CONTRIBUTION.md](docs/GUIDE_CONTRIBUTION.md) | Installation locale (VS Code + XAMPP), tests, ajout de questions/matières, standards PHPDoc/JSDoc, règle du numéro de version |
-| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.3.0` |
+| [CHANGELOG.md](CHANGELOG.md) | Historique détaillé des versions jusqu'à `v3.4.0` |
 
 ---
 
@@ -46,7 +46,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 
 ---
 
-## ✨ Fonctionnalités clés (`v3.3.0`)
+## ✨ Fonctionnalités clés (`v3.4.0`)
 
 - **🎓 Espace Enseignant (`prof.php`) — nouveau en v3.2.0 :**
   - Classes avec code d'invitation, lien direct et **QR Code SVG local** à projeter ; ajout, création, transfert et retrait d'élèves ; archivage et duplication.

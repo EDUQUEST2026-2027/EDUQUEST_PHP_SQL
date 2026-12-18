@@ -1,4 +1,4 @@
-# Analyse Technique Complète du Dépôt — EDUQUEST v3.3.0
+# Analyse Technique Complète du Dépôt — EDUQUEST v3.4.0
 
 Ce rapport synthétise l'analyse structurelle, algorithmique, sécuritaire et ergonomique de l'ensemble du dépôt EDUQUEST après durcissement de sécurité, passage SQL-First et audit PHP/SQL complet.
 

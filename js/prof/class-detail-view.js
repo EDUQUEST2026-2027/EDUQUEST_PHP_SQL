@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/CLASS-DETAIL-VIEW.JS — EDUQUEST v3.3.0
+   JS/PROF/CLASS-DETAIL-VIEW.JS — EDUQUEST v3.4.0
    Tableau de bord détaillé d'une classe :
    - KPIs, actions rapides (+ Mission, + Annonce, Modifier, Projeter, Export CSV)
    - Onglet 1 : Liste des élèves, sélection multiple, actions groupées (déblocage,

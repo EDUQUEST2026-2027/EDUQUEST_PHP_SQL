@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/SECURITY-AUDIT-2026.TEST.JS — EDUQUEST v3.3.0
+   TESTS/SECURITY-AUDIT-2026.TEST.JS — EDUQUEST v3.4.0
    Non-régression des correctifs de l'audit de sécurité (voir docs/SECURITE.md).
 
    Tests statiques (lecture du code source) : aucun serveur PHP / MySQL requis.

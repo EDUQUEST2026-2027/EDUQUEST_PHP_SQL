@@ -1,5 +1,5 @@
 -- =============================================================================
--- SQL/SCHEMA.SQL — EDUQUEST v3.3.0 : Schéma SQL canonique (29 tables actives)
+-- SQL/SCHEMA.SQL — EDUQUEST v3.4.0 : Schéma SQL canonique (29 tables actives)
 -- =============================================================================
 -- Architecture SQL-Prioritaire & Persistance Push-Safe (AlwaysData / XAMPP)
 --

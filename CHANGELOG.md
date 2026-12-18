@@ -4,7 +4,22 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
-## [Non publié] — revue de nuit du 17/12/2026
+## [3.4.0] — 2026-12-18
+
+Version de clôture : regroupe toutes les évolutions publiées en production depuis la v3.3.0 (PR #12 à #24).
+
+### Ajouté (18/12/2026)
+- **Inscription : case obligatoire « J'ai 15 ans ou plus, ou l'accord de mes parents »** (PR #21). Le serveur exige `ageOk` et garde la preuve dans `donnees_joueur.rgpd_inscription`.
+- **Relecture des questions par échantillon** (PR #23) : bouton « Échantillon relecture » dans la Banque SQL (15 questions par matière, export CSV avec colonnes `avis` / `commentaire`).
+- **Sauvegarde quotidienne** : `php outils/sauvegarde.php --dossier=quotidien --keep=14`, à lancer par une tâche planifiée AlwaysData (voir `docs/REPRISE_ET_DEPLOIEMENT.md`).
+- **Image de partage** (PR #22) : PNG 1200×630 et `og:image` en URL absolue (`eq_abs_url()`).
+- **Espace Enseignant** (PR #24) : l'onglet Aide de la fiche élève ne propose que les matières du niveau et de la filière de l'élève.
+
+### Modifié
+- Toutes les pages passent par `eq_asset()` (cache-busting), code mort retiré (PR #21).
+- Contenu en production (via le panneau admin, pas le code) : questions MELEC, 167 énoncés « ___ » réécrits, chapitres vides complétés ; 7 218 questions, 0 chapitre sans question.
+
+### Revue de nuit du 17/12/2026
 
 ### Corrigé
 - **Feuilles CSS manquantes après le découpage v3.4** : `index.php`, `dashboard.php` et `map.php` rechargent les 5 feuilles `css/pages/*.css` (modales de l'accueil affichées dans le flux, boutons du quiz de la carte sans style). Cache PWA `eduquest-cache-v3.3.1`.
@@ -18,10 +33,6 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 ### Tests
 - `tests/front-split-regressions.test.js`, `tests/revue-back-2026-12.test.js` et nouveaux cas d'intégration (`tests/integration/api-smoke.js`).
 
----
-
-## [Non publié]
-
 ### Sécurité & Confidentialité
 - **Suppression de l'accès au panneau admin depuis les crédits** : retrait des boutons « Panel Admin » et « Modifier les photos dans l'Admin » dans `credits.php` ainsi que de la logique associée dans `js/pages/credits-page.js` (test de non-régression ajouté dans `tests/credits.test.js`).
 - **Lots 4 à 8 de l'audit de sécurité (PR #12)** : invitations de classe acceptées par l'élève (`classes_invitations`), codes de classe aléatoires à 8 caractères + limite par IP, expiration des mots de passe temporaires, sessions d'appareils révocables (`sessions_appareils`), export et suppression RGPD en autonomie (`includes/privacy.php`), rétention planifiée et IP tronquées, clés de compteurs HMAC, redirection HTTPS sûre, retrait des scripts inline (`js/core/server-bridge.js`, `js/pages/*.js`) et CSP stricte en mode observation (`csp_rapports`, `api/csp-report.php`, `js/admin/csp-panel.js`).
@@ -34,16 +45,14 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 - **Espace Enseignant limité à 2 matières** (missions, questions, classes) : `prof.php` charge le catalogue en portée « menu », qui ne contenait pas les matières ; seules les matières personnalisées apparaissaient. La portée « menu » de `eq_catalog_public_payload()` inclut maintenant la liste légère des matières (sans leçons).
 - **Historique des réponses jamais enregistré en production** : `questions_historique` existait déjà sous un ancien format (table n8n homonyme), `CREATE TABLE IF NOT EXISTS` la laissait en place et chaque écriture de `api/quiz.php` échouait en silence (0 ligne). Les statistiques « questions les plus ratées » (Espace Enseignant, Suivi & Stats) restaient donc vides. `outils/migrate.php` renomme désormais l'ancienne table en `questions_historique_ancienne_AAAAMMJJ` (données conservées, jamais supprimées) et recrée la table au bon format ; l'échec d'écriture est journalisé ; `outils/diagnostic.php` vérifie le format et liste les tables hors schéma.
 
----
-
-## [Non publié] — pilotage admin des classes et des élèves
+### Pilotage admin des classes et des élèves
 
 ### Ajouté
 - **Attribution des classes** (admin) : sélecteur « Responsable » directement dans la liste (« Aucun » possible, classes sans responsable signalées), carte « Répartition des enseignants » (classes et élèves par enseignant) et transfert de toutes les classes d'un enseignant vers un autre (`api/classes.php` : `set_teacher`, `reassign_all`).
 - **Sous-onglet « 👥 Élèves & classes »** (`js/admin/students-classes-panel.js`) : recherche, filtre « sans classe » / par classe / par niveau, sélection multiple puis déplacer, ajouter ou retirer, avec alignement du niveau/filière (`admin_students`, `admin_students_apply`, transaction + journal d'audit).
 - **Consentement** : un déplacement garde l'origine de l'inscription (code = consentie, e-mail/admin = non consentie, marquée ✉) ; un ajout par l'admin est non consenti.
 
-## [Non publié] — panneau admin (PR #13)
+### Panneau admin (PR #13)
 
 ### Chapitres des questions
 - **Plus d'attribution au hasard** : les questions générées sans chapitre étaient rattachées par `index % nbChapitres` (« Résous l'équation… » rangé dans « Arithmétique et nombres premiers »). En maths, chaque type d'exercice porte maintenant son chapitre officiel (`MATH_KIND_CHAPTERS`) ; ailleurs, classement par mots-clés (racines françaises, mots-clés par chapitre) et, sans aucun indice, séquence finale « Révision mixte ».

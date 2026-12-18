@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/CLASSES-VIEW.JS — EDUQUEST v3.3.0
+   JS/PROF/CLASSES-VIEW.JS — EDUQUEST v3.4.0
    Gestion complète des classes de l'enseignant :
    - Cartes de classes actives & archivées avec recherche rapide
    - Création & édition (nom, niveau, filière, matière principale, année, note)

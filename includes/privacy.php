@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   PRIVACY.PHP — EDUQUEST v3.3.0 — Données personnelles : export, effacement, conservation
+   PRIVACY.PHP — EDUQUEST v3.4.0 — Données personnelles : export, effacement, conservation
    -----------------------------------------------------------------------------
    Lot 6 de l'audit du 17/12/2026 (V-09, V-12, V-29, V-43) :
      - clé de compteur HMAC (plus de sha1 non salé de l'e-mail ni de l'IP) ;

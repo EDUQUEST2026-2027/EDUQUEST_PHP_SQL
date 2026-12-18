@@ -1,6 +1,6 @@
 <?php
 /**
- * API/TEACHER.PHP — EDUQUEST v3.3.0 — Espace Enseignant dédié (Suivi, Fiche Élève & Coups de pouce)
+ * API/TEACHER.PHP — EDUQUEST v3.4.0 — Espace Enseignant dédié (Suivi, Fiche Élève & Coups de pouce)
  *
  * Sécurité & Cloisonnement strict :
  *   - Réservé aux rôles `enseignant` et `admin` (`eq_require_capability('teacher.panel')`).

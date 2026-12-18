@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   INCLUDES/TEACHER-POLICY.PHP — EDUQUEST v3.3.0
+   INCLUDES/TEACHER-POLICY.PHP — EDUQUEST v3.4.0
    Droits et limites de l'Espace Enseignant, pilotés depuis le panneau admin
    (onglet Réglages → « Espace Enseignant »), sans toucher au code.
 

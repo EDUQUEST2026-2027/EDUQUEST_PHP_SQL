@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/STUDENT-DRAWER.JS — EDUQUEST v3.3.0
+   JS/PROF/STUDENT-DRAWER.JS — EDUQUEST v3.4.0
    Tiroir latéral « Fiche Élève » pour l'accompagnement individuel :
    - Onglet 1 : Progression par matière & quêtes du jour
    - Onglet 2 : Difficultés (questions SQL récemment ratées)

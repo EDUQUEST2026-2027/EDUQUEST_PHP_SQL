@@ -1,5 +1,5 @@
 /* =============================================================================
-   DAILY-QUESTS.JS — EDUQUEST v3.3.0
+   DAILY-QUESTS.JS — EDUQUEST v3.4.0
    Système de quêtes journalières déterministes & coffre bonus quotidien.
 
    RÔLE ARCHITECTURAL :

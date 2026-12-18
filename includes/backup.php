@@ -1,6 +1,6 @@
 <?php
 /**
- * INCLUDES/BACKUP.PHP — EDUQUEST v3.3.0 — Sauvegardes complètes de la base SQL
+ * INCLUDES/BACKUP.PHP — EDUQUEST v3.4.0 — Sauvegardes complètes de la base SQL
  *
  * Utilisé par outils/sauvegarde.php (déploiement, CLI) et par le panneau admin
  * (api/admin-tools.php : liste, sauvegarde à la demande, téléchargement).

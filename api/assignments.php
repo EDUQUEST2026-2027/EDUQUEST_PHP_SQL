@@ -1,6 +1,6 @@
 <?php
 /**
- * API/ASSIGNMENTS.PHP — EDUQUEST v3.3.0 — Missions & Devoirs ciblés (Prof ⇄ Élève)
+ * API/ASSIGNMENTS.PHP — EDUQUEST v3.4.0 — Missions & Devoirs ciblés (Prof ⇄ Élève)
  *
  * Sécurité & Cloisonnement strict :
  *   - POST JSON + jeton CSRF obligatoire (`eq_api_init()`).

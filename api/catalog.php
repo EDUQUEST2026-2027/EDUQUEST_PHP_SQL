@@ -1,6 +1,6 @@
 <?php
 /**
- * API/CATALOG.PHP — EDUQUEST v3.3.0 — Pilotage SQL-First du catalogue & migrations push-safe
+ * API/CATALOG.PHP — EDUQUEST v3.4.0 — Pilotage SQL-First du catalogue & migrations push-safe
  *
  * Accès réservé exclusivement aux administrateurs authentifiés (session + PIN validé + CSRF).
  * Chaque modification écrit dans les tables SQL dédiées avec `modifie_par_admin = 1`

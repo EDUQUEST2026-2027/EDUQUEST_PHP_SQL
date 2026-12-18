@@ -1,6 +1,6 @@
 <?php
 /**
- * API/AUTH.PHP — EDUQUEST v3.3.0 — Authentification, profil, PIN & journalisation sécurité
+ * API/AUTH.PHP — EDUQUEST v3.4.0 — Authentification, profil, PIN & journalisation sécurité
  *
  * Requête : POST JSON + jeton CSRF (X-CSRF-Token ou champ `csrf`)
  *   { action: 'login' | 'register' | 'logout' | 'logout_everywhere' | 'export_my_data' | 'delete_my_account' | 'lock_admin' | 'unlock_admin' | 'ping_admin' | 'me' | 'profile' | 'verify_pin', … }

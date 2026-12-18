@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/CHAPTERS-RECALC.JS — EDUQUEST v3.3.0
+   JS/ADMIN/CHAPTERS-RECALC.JS — EDUQUEST v3.4.0
    Carte « Recalculer les chapitres » de l'onglet Banque SQL :
    - lit la banque `questions_bank` par lots (api/questions.php → recalc_chapters_source) ;
    - reclasse chaque question avec le moteur du jeu (`QuestionBank.classifyChapter`),

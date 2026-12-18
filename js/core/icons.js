@@ -1,5 +1,5 @@
 /* =============================================================================
-   ICONS.JS — EDUQUEST v3.3.0
+   ICONS.JS — EDUQUEST v3.4.0
    Système unifié d'icônes SVG vectorielles (Thème Astral & Or — Duotone).
 
    RÔLE ARCHITECTURAL :

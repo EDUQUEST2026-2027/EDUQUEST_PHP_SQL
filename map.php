@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   MAP.PHP — EDUQUEST v3.3.0 (PHP 8 + MySQL SQL-First / secours PWA)
+   MAP.PHP — EDUQUEST v3.4.0 (PHP 8 + MySQL SQL-First / secours PWA)
    Carte interactive d'une matière : parcours 1 → 100 niveaux, sélecteur
    d'avatar, Options sur place, expulsion hors programme et quiz adaptatif.
    eq_head_bridge(true, $eqMapSubject) charge uniquement la matière active.
@@ -43,7 +43,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  MAP.PHP — EDUQUEST v3.3.0 (PHP + MySQL)
+  MAP.PHP — EDUQUEST v3.4.0 (PHP + MySQL)
   Carte interactive : progression niveau par niveau (1 à 100), personnage, chronomètre et quiz adaptatif par filière.
 -->
 

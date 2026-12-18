@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/FILIERES-AND-IMPROVEMENTS.TEST.JS — EDUQUEST v3.3.0
+   TESTS/FILIERES-AND-IMPROVEMENTS.TEST.JS — EDUQUEST v3.4.0
    Suite exhaustive : 19 filières officielles, 47 matières (Collège, Lycée & BTS),
    anti-répétition, assets SVG / PWA, filtrage des succès et non-régressions.
 

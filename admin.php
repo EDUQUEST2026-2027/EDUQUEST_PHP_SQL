@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   ADMIN.PHP — EDUQUEST v3.3.0 (PHP 8 + MySQL prioritaire / mode secours JS)
+   ADMIN.PHP — EDUQUEST v3.4.0 (PHP 8 + MySQL prioritaire / mode secours JS)
    Console d'administration sécurisée : authentification admin + PIN optionnel +
    verrouillage d'inactivité + journaux connexions/brute-force & audit ; gestion
    des membres, 9 niveaux, 19 filières, 47 matières, banque SQL & générateur n8n,
@@ -11,7 +11,7 @@ require __DIR__ . '/includes/bootstrap.php';
 <!DOCTYPE html>
 <html lang="fr">
 <!--
-  ADMIN.PHP — EDUQUEST v3.3.0 (PHP + MySQL prioritaire)
+  ADMIN.PHP — EDUQUEST v3.4.0 (PHP + MySQL prioritaire)
   Panneau d'administration : membres, niveaux, filières, matières, banque de questions SQL & n8n, logs anti-brute-force, diagnostic SQL, boutique, succès, quêtes et crédits.
 -->
 <head>

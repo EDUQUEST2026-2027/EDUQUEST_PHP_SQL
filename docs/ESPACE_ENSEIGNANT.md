@@ -1,4 +1,4 @@
-# Espace Enseignant (`prof.php`) — EDUQUEST v3.3.0
+# Espace Enseignant (`prof.php`) — EDUQUEST v3.4.0
 
 Ce document décrit l'interface dédiée aux professeurs introduite en **v3.2.0** : ce qu'elle permet de faire, comment l'élève la voit, les routes API qu'elle appelle, les 6 tables SQL ajoutées et les règles de sécurité qui l'encadrent.
 

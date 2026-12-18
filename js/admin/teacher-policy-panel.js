@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/TEACHER-POLICY-PANEL.JS — EDUQUEST v3.3.0
+   JS/ADMIN/TEACHER-POLICY-PANEL.JS — EDUQUEST v3.4.0
    Carte « Espace Enseignant : droits & limites » de l'onglet Réglages (Admin).
    - Active / désactive chaque fonction de prof.php (classes, ajout d'élèves,
      comptes, annonces, missions, bonus, déblocages, export CSV, questions)

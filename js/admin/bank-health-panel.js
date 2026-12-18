@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/BANK-HEALTH-PANEL.JS — EDUQUEST v3.3.0
+   JS/ADMIN/BANK-HEALTH-PANEL.JS — EDUQUEST v3.4.0
    Carte « Couverture & qualité de la banque » de l'onglet Banque SQL :
    - Couverture : questions SQL actives par matière × classe, répartition par chapitre
      et par type, classes sans aucune question et chapitres trop dominants ;

@@ -1,4 +1,4 @@
-# Guide de Contribution & Maintenance — EDUQUEST v3.3.0
+# Guide de Contribution & Maintenance — EDUQUEST v3.4.0
 
 Ce guide décrit la mise en place de l'environnement de développement local, les **34 suites de tests automatisés**, les protocoles d'extension (questions, matières, API) et les standards de qualité et de documentation du projet.
 

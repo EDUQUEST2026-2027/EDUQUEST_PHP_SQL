@@ -1,6 +1,6 @@
 <?php
 /**
- * INCLUDES/ADMIN-TOOLS.PHP — EDUQUEST v3.3.0 — Outils de contrôle du panneau d'administration
+ * INCLUDES/ADMIN-TOOLS.PHP — EDUQUEST v3.4.0 — Outils de contrôle du panneau d'administration
  *
  * Fonctions serveur de l'onglet « Qualité & système » (api/admin-tools.php) :
  *   - couverture de la banque `questions_bank` (matière × classe, chapitres, types) ;

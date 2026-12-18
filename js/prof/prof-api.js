@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/PROF-API.JS — EDUQUEST v3.3.0
+   JS/PROF/PROF-API.JS — EDUQUEST v3.4.0
    Utilitaires partagés, client API CSRF, référentiels matières/niveaux/filières
    et notifications de l'Espace Enseignant (prof.php).
    ============================================================================= */

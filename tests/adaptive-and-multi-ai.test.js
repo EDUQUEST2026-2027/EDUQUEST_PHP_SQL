@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/ADAPTIVE-AND-MULTI-AI.TEST.JS — EDUQUEST v3.3.0
+   TESTS/ADAPTIVE-AND-MULTI-AI.TEST.JS — EDUQUEST v3.4.0
    Suite unitaire : curriculum strict, anti-triche étoiles, moteur adaptatif,
    pool Multi-IA et intégrité des QCM procéduraux.
 

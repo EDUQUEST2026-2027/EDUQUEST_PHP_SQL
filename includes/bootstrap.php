@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   BOOTSTRAP.PHP — EDUQUEST v3.3.0 — Point d'entrée serveur commun (pages & API)
+   BOOTSTRAP.PHP — EDUQUEST v3.4.0 — Point d'entrée serveur commun (pages & API)
    -----------------------------------------------------------------------------
    Chargé en tête de chaque page PHP et de chaque route api/*.php :
      1. Charge la couche SQL-first : db.php, security-log.php, accounts.php,
