@@ -225,9 +225,8 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
                 lycée Saint-Félix-La Salle dans le cadre de leur scolarité. Il n'a aucun but commercial.<br>
                 <b>Responsable de traitement</b> : EDUQUEST (équipe du projet pédagogique, lycée Saint-Félix-La Salle), joignable à <a href="mailto:contact@eduquest.alwaysdata.net">contact@eduquest.alwaysdata.net</a>.
                 Il décide des finalités du site et répond des données qu'il traite.<br>
-                <b>Délégué à la protection des données (DPO)</b> : si l'établissement a désigné un DPO, c'est lui qui
-                peut être contacté pour toute question sur vos données :
-                <span class="legal-todo">[À COMPLÉTER : nom et contact du DPO de l'établissement, ou « aucun DPO désigné »]</span>.<br>
+                <b>Délégué à la protection des données (DPO)</b> : aucun DPO n'a été désigné à ce jour pour ce projet.
+                Pour toute question sur vos données, contactez le responsable de traitement à l'adresse ci-dessus.<br>
                 <b>Bases légales (article 6 du RGPD)</b> :
                 <br>– le <b>consentement</b> (article 6.1.a) pour la création d'un compte et l'utilisation du jeu :
                 l'inscription est facultative et le compte peut être supprimé à tout moment depuis l'application ;
@@ -247,7 +246,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
                 <li><b>Enseignants</b> : uniquement pour les élèves de leurs propres classes, après adhésion de l'élève à la classe (code ou invitation acceptée) : pseudo, progression, statistiques et messages. Ils ne reçoivent pas l'e-mail des élèves dans les statistiques et exports.</li>
                 <li><b>Administrateurs du site</b> : gestion des comptes, modération et journaux de sécurité.</li>
                 <li><b>Hébergeur</b> (AlwaysData SAS) : hébergement de la base de données et des fichiers.</li>
-                <li><b>Services d'intelligence artificielle et n8n</b> (si l'administrateur les a activés) : pour générer et corriger des questions, le serveur transmet à un workflow n8n et/ou à un fournisseur d'IA (par exemple Google Gemini ou OpenAI, selon la configuration) le contexte pédagogique de la question (matière, niveau, chapitre, difficulté, énoncés à éviter) et, pour la correction d'une question générée, la réponse saisie. Le serveur n'y envoie ni e-mail, ni pseudo, ni identifiant de compte. Si l'administrateur a configuré un appel direct depuis le navigateur (mode de secours), l'adresse IP de l'utilisateur est visible du fournisseur. Ces envois ne contiennent aucune donnée permettant d'identifier un élève. Prestataires effectivement utilisés, pays de traitement et durée de conservation chez eux : <span class="legal-todo">[À COMPLÉTER : nom du fournisseur d'IA activé (par exemple Google Gemini), lieu d'hébergement du serveur n8n]</span>.</li>
+                <li><b>Services d'intelligence artificielle et n8n</b> (si l'administrateur les a activés) : pour générer et corriger des questions, le serveur transmet à un workflow n8n et/ou à un fournisseur d'IA (par exemple Google Gemini ou OpenAI, selon la configuration) le contexte pédagogique de la question (matière, niveau, chapitre, difficulté, énoncés à éviter) et, pour la correction d'une question générée, la réponse saisie. Le serveur n'y envoie ni e-mail, ni pseudo, ni identifiant de compte. Si l'administrateur a configuré un appel direct depuis le navigateur (mode de secours), l'adresse IP de l'utilisateur est visible du fournisseur. Ces envois ne contiennent aucune donnée permettant d'identifier un élève. Le serveur n8n est <b>auto-hébergé par l'équipe du projet</b>, sur ses propres machines : ces envois ne passent par aucun prestataire tiers. Si un fournisseur d'IA externe venait à être activé, son nom, le pays de traitement et la durée de conservation seraient indiqués ici.</li>
                 <li><b>Aucun</b> réseau publicitaire, réseau social ni outil de mesure d'audience. Les polices de caractères sont hébergées par le site lui-même : aucune requête vers Google Fonts.</li>
             </ul>
 

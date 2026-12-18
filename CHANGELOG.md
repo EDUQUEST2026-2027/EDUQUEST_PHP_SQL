@@ -13,6 +13,7 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 - **Anti-SSRF n8n** (`includes/n8n-client.php`) : refus des plages IPv6 de traduction (NAT64, 6to4, Teredo), multicast et réservées IPv4.
 - **Messagerie enseignant** : « tout marquer comme lu » en une seule requête.
 - **Consentement lors d'un déplacement d'élève** (`admin_students_apply`, `transfer_member`) : l'inscription reste consentie seulement si l'élève passe entre deux classes du même enseignant ; vers la classe d'un autre enseignant elle devient non consentie (ce dernier ne peut plus réinitialiser le mot de passe). Nouvelle fonction `eq_classes_same_teacher()`.
+- **Mentions légales** (`legal.php`) : plus aucun « À COMPLÉTER » ; aucun DPO désigné à ce jour, serveur n8n auto-hébergé par l'équipe du projet (aucun prestataire tiers).
 
 ### Tests
 - `tests/front-split-regressions.test.js`, `tests/revue-back-2026-12.test.js` et nouveaux cas d'intégration (`tests/integration/api-smoke.js`).
