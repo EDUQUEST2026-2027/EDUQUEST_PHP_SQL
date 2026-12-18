@@ -1141,16 +1141,6 @@ function eq_is_teacher(?array $user = null): bool
     return (bool)($user && eq_normalize_role($user['role'] ?? '') === 'enseignant');
 }
 
-/** Personnel pédagogique ou administrateur (admin validé ou enseignant actif). */
-function eq_is_staff(?array $user = null): bool
-{
-    $user = $user ?? eq_current_user();
-    if (!$user) {
-        return false;
-    }
-    return eq_is_admin($user) || eq_is_teacher($user);
-}
-
 /**
  * Contrôle de capacité RBAC côté serveur.
  * - `admin` : accès complet à toutes les capacités.

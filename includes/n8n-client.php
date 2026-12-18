@@ -19,19 +19,6 @@
 declare(strict_types=1);
 
 /**
- * Protection anti-SSRF stricte : n'autorise que les URL HTTPS publiques.
- * Rejette HTTP, localhost, domaines internes (.local/.internal) et IP privées/réservées
- * (y compris après résolution DNS, empêchant l'accès aux métadonnées cloud 169.254.169.254).
- *
- * @param string $url URL du webhook n8n ou endpoint IA
- * @return bool true si l'URL est sûre pour une requête serveur sortante
- */
-function eq_n8n_is_safe_url(string $url): bool
-{
-    return eq_n8n_resolve_safe_url($url) !== null;
-}
-
-/**
  * Vrai si l'IP est publique et routable (rejette privé, réservé, loopback, link-local,
  * CGNAT 100.64.0.0/10, IPv6 ULA fc00::/7, link-local fe80::/10 et IPv4 mappées).
  * Revue back 17/12/2026 : rejette aussi 192.0.0.0/24, 198.18.0.0/15 (bancs de test),

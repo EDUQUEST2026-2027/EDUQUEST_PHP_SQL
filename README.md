@@ -89,7 +89,7 @@ L'espace de travail est déjà préconfiguré dans `.vscode/` (`settings.json`, 
 
 ```text
 ├── index.php, dashboard.php, map.php, credits.php, admin.php, prof.php, legal.php, media.php, questions-data.php, robots.php, sitemap.php
-├── service-worker.js, manifest.webmanifest, robots.txt, sitemap.xml, llms.txt
+├── service-worker.js, manifest.webmanifest, robots.txt (+ robots.php, sitemap.php), llms.txt
 ├── .htaccess, .user.ini, package.json, README.md, CHANGELOG.md
 ├── .vscode/   → settings.json, tasks.json, launch.json, extensions.json
 ├── sql/       → schema.sql (32 tables, 0 vue), .htaccess

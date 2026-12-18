@@ -112,7 +112,7 @@ const SKIP_IN_SWEEP = new Set(['logout', 'logout_everywhere', 'revoke_sessions',
 
 test('Inscription élève et pages principales sans erreur serveur', { skip }, async () => {
     const c = new Client();
-    const r = await c.call('auth', { action: 'register', email: eleveEmail, username: `CiEleve${uniq}`, password: PASSWORD });
+    const r = await c.call('auth', { action: 'register', ageOk: true, email: eleveEmail, username: `CiEleve${uniq}`, password: PASSWORD });
     assert.equal(r.status, 200, r.text.slice(0, 300));
     assert.equal(r.json.ok, true);
     for (const page of ['/index.php', '/dashboard.php', '/map.php', '/legal.php', '/credits.php']) {
@@ -325,7 +325,7 @@ test('Un admin ne touche au mot de passe d\'un autre admin qu\'en reconfirmant l
     // Élève : reset temporaire et mot de passe fixé => doit_changer_mdp
     const email = `ci-adminpw-${uniq}@example.test`;
     const c = new Client();
-    const reg = await c.call('auth', { action: 'register', email, username: `CiAdminPw${uniq}`, password: PASSWORD });
+    const reg = await c.call('auth', { action: 'register', ageOk: true, email, username: `CiAdminPw${uniq}`, password: PASSWORD });
     assert.equal(reg.status, 200, reg.text);
     const tmp = await admin.call('members', { action: 'reset_temp_password', email });
     assert.equal(tmp.status, 200, tmp.text);
@@ -349,7 +349,7 @@ test('Élève ajouté par e-mail puis fiche enregistrée par l\'admin : l\'ensei
     const { client: prof } = await login('ci-prof1@example.test');
     const { client: admin } = await login('ci-admin@example.test');
     const email = `ci-emailadd-${uniq}@example.test`;
-    const reg = await new Client().call('auth', { action: 'register', email, username: `CiMail${uniq}`, password: PASSWORD });
+    const reg = await new Client().call('auth', { action: 'register', ageOk: true, email, username: `CiMail${uniq}`, password: PASSWORD });
     assert.equal(reg.status, 200, reg.text);
 
     const cls = await prof.call('classes', { action: 'create', nom: `CI email ${uniq}`, niveauDefaut: '4eme' });
@@ -668,7 +668,7 @@ function tempPasswordExpiry(mode, email) {
 async function registerStudent(label) {
     const email = `ci-${label}-${uniq}@example.test`;
     const c = new Client();
-    const r = await c.call('auth', { action: 'register', email, username: `Ci${label}${uniq}`, password: PASSWORD });
+    const r = await c.call('auth', { action: 'register', ageOk: true, email, username: `Ci${label}${uniq}`, password: PASSWORD });
     assert.equal(r.status, 200, r.text.slice(0, 300));
     return { email, client: c, id: r.json.user.id, username: r.json.user.username };
 }
@@ -1020,7 +1020,7 @@ test('Déconnecter tous mes appareils, changement de mot de passe, admin : tous 
 });
 
 test('Politique des nouveaux mots de passe : 8 caractères, mots de passe courants refusés, 72 octets max ; comptes existants inchangés (V-21)', { skip }, async () => {
-    const reg = (password, label) => new Client().call('auth', { action: 'register', email: `ci-pw${label}-${uniq}@example.test`, username: `CiPw${label}${uniq}`, password });
+    const reg = (password, label) => new Client().call('auth', { action: 'register', ageOk: true, email: `ci-pw${label}-${uniq}@example.test`, username: `CiPw${label}${uniq}`, password });
     // Inscription publique : 2 essais seulement (le quota de 10 inscriptions par IP et par heure est
     // partagé avec le reste du fichier, balayage « charge vide » compris)
     const short = await reg('Abcdef7', 'short');
@@ -1397,17 +1397,17 @@ test('Inscription : message neutre pour un e-mail déjà utilisé, quota réglab
     const existing = await adminCreated('dupreg');
     await setSiteConfig(admin, { registerMaxPerIpPerHour: 500 });
     try {
-        const dup = await new Client().call('auth', { action: 'register', email: existing.email, username: 'Doublon', password: PASSWORD });
+        const dup = await new Client().call('auth', { action: 'register', ageOk: true, email: existing.email, username: 'Doublon', password: PASSWORD });
         assert.equal(dup.status, 400, dup.text);
         assert.notEqual(dup.status, 409);
         assert.equal(dup.json.ok, false);
         assert.match(dup.json.error, /Impossible de créer ce compte avec ces informations/);
         assert.ok(!/déjà utilisé|existe/i.test(dup.json.error), 'aucun indice sur l\'existence de l\'e-mail');
         // Même casse différente : même réponse
-        const dup2 = await new Client().call('auth', { action: 'register', email: existing.email.toUpperCase(), username: 'Doublon', password: PASSWORD });
+        const dup2 = await new Client().call('auth', { action: 'register', ageOk: true, email: existing.email.toUpperCase(), username: 'Doublon', password: PASSWORD });
         assert.equal(dup2.json.error, dup.json.error);
         // Une entrée invalide garde son message précis (il ne dépend pas de l'existence de l'e-mail)
-        const bad = await new Client().call('auth', { action: 'register', email: 'pas-un-email', username: 'X', password: PASSWORD });
+        const bad = await new Client().call('auth', { action: 'register', ageOk: true, email: 'pas-un-email', username: 'X', password: PASSWORD });
         assert.equal(bad.status, 400);
         assert.match(bad.json.error, /e-mail invalide/i);
         // Le doublon n'a pas écrasé le compte existant
@@ -1418,8 +1418,8 @@ test('Inscription : message neutre pour un e-mail déjà utilisé, quota réglab
     // Le quota par IP est réglable : à 1 inscription par heure, les suivantes sont refusées (429)
     await setSiteConfig(admin, { registerMaxPerIpPerHour: 1 });
     try {
-        await new Client().call('auth', { action: 'register', email: `ci-q1-${uniq}@example.test`, username: 'Q1', password: PASSWORD });
-        const over = await new Client().call('auth', { action: 'register', email: `ci-q2-${uniq}@example.test`, username: 'Q2', password: PASSWORD });
+        await new Client().call('auth', { action: 'register', ageOk: true, email: `ci-q1-${uniq}@example.test`, username: 'Q1', password: PASSWORD });
+        const over = await new Client().call('auth', { action: 'register', ageOk: true, email: `ci-q2-${uniq}@example.test`, username: 'Q2', password: PASSWORD });
         assert.equal(over.status, 429, over.text);
     } finally {
         await setSiteConfig(admin, { registerMaxPerIpPerHour: 30 });
@@ -1754,8 +1754,8 @@ test('Admin : attribution des classes, transfert des classes d\'un enseignant, d
     const e1 = `ci-move1-${uniq}@example.test`;
     const e2 = `ci-move2-${uniq}@example.test`;
     const c1 = new Client();
-    assert.equal((await c1.call('auth', { action: 'register', email: e1, username: `CiMove1${uniq}`, password: PASSWORD })).status, 200);
-    assert.equal((await new Client().call('auth', { action: 'register', email: e2, username: `CiMove2${uniq}`, password: PASSWORD })).status, 200);
+    assert.equal((await c1.call('auth', { action: 'register', ageOk: true, email: e1, username: `CiMove1${uniq}`, password: PASSWORD })).status, 200);
+    assert.equal((await new Client().call('auth', { action: 'register', ageOk: true, email: e2, username: `CiMove2${uniq}`, password: PASSWORD })).status, 200);
     assert.equal((await c1.call('classes', { action: 'join', code: clsA.code })).status, 200);
 
     const none = await admin.call('classes', { action: 'admin_students', filter: 'none', q: `ci-move2-${uniq}` });

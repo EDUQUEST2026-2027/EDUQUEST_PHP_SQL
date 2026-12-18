@@ -30,7 +30,7 @@ require __DIR__ . '/includes/bootstrap.php';
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
-    <link rel="stylesheet" href="css/admin.css?v=<?= eq_e(EQ_VERSION) ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/admin.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
     <style>
         body {
@@ -459,11 +459,11 @@ require __DIR__ . '/includes/bootstrap.php';
     </footer>
 
     <!-- Scripts de persistance, icônes et rendu dynamique -->
-    <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/pages/credits-page.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/core/icons.js') ?>"></script>
+    <script src="<?= eq_asset('js/db.js') ?>"></script>
+    <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
+    <script src="<?= eq_asset('js/cookies.js') ?>"></script>
+    <script src="<?= eq_asset('js/pages/credits-page.js') ?>"></script>
 </body>
 
 </html>

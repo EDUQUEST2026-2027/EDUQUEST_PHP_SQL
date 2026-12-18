@@ -63,7 +63,7 @@ test('V-14 : plus aucun <script> inline exécuté dans les pages PHP (données e
     assert.match(read('includes/gate.php'), /data-csrf="<\?= \$csrfAttr \?>"/);
     assert.match(read('js/pages/gate-page.js'), /getAttribute\('data-csrf'\)/);
     for (const [page, js] of [['credits.php', 'js/pages/credits-page.js'], ['legal.php', 'js/pages/legal-page.js']]) {
-        assert.ok(read(page).includes(`<script src="${js}?v=<?= eq_e(EQ_VERSION) ?>"></script>`), page);
+        assert.ok(read(page).includes(`<script src="<?= eq_asset('${js}') ?>"></script>`), page);
     }
     const sw = read('service-worker.js');
     assert.match(sw, /const CACHE_NAME = 'eduquest-cache-v3\.3\.1';/);

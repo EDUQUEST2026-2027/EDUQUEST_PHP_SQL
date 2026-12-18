@@ -52,7 +52,7 @@ eduquest/
 ├── service-worker.js            # PWA hors-ligne sécurisé (19 URLs précachées + Cache-First runtime médias, 0 fuite privée/CSRF)
 ├── manifest.webmanifest         # Manifeste PWA (47 matières officielles, logo SVG)
 ├── robots.txt                   # Directives robots (exclut /admin.php, /api/, /includes/, /outils/, /media.php…)
-├── sitemap.xml                  # Plan du site public (5 pages indexables)
+├── sitemap.php                  # Plan du site public, servi sous /sitemap.xml (URLs absolues)
 ├── llms.txt                     # Documentation normalisée llmstxt.org
 ├── package.json                 # Scripts npm test, check, check:js, check:php et check:all
 ├── .htaccess                    # Sécurité Apache, compression Brotli/Gzip, cache statique, blocage fichiers sensibles

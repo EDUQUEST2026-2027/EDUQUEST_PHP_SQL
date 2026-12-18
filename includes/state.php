@@ -1402,7 +1402,8 @@ function eq_reset_progress(int $uid): void
     eq_query('DELETE FROM progression WHERE joueur_id = ?', [$uid]);
     eq_query('DELETE FROM quetes_journalieres WHERE joueur_id = ?', [$uid]);
     eq_query("DELETE FROM inventaire WHERE joueur_id = ? AND categorie = 'booster'", [$uid]);
-    eq_query('DELETE FROM donnees_joueur WHERE joueur_id = ?', [$uid]);
+    // La preuve de déclaration d'âge (RGPD) suit le compte, pas la progression
+    eq_query("DELETE FROM donnees_joueur WHERE joueur_id = ? AND cle <> 'rgpd_inscription'", [$uid]);
     foreach (['dash_xp' => '0', 'dash_coins' => (string)$startCoins, 'dash_badges' => '[]', 'dash_progress' => '{}', 'dash_total_score' => '0'] as $cle => $v) {
         eq_upsert('parametres', ['joueur_id' => $uid, 'cle' => $cle, 'valeur' => $v, 'type_valeur' => 'string', 'modifie_le' => eq_now()], ['joueur_id', 'cle']);
     }

@@ -311,6 +311,10 @@ switch ($action) {
             ]);
             eq_fail('Les inscriptions sont temporairement fermées par l\'administrateur.', 403);
         }
+        // RGPD art. 8 + loi Informatique et Libertés art. 45 : en dessous de 15 ans, accord parental requis
+        if (($in['ageOk'] ?? false) !== true) {
+            eq_fail('Confirme que tu as 15 ans ou plus, ou qu\'un parent est d\'accord pour créer ce compte.', 400);
+        }
         $keyReg = 'eq_reg_ip:' . eq_counter_hash(eq_client_ip_bucket());
         // Réservation atomique avant création (anti requêtes parallèles)
         $cntReg = eq_counter_hit($keyReg, EQ_REGISTER_WINDOW);
@@ -344,6 +348,17 @@ switch ($action) {
                 eq_fail('Impossible de créer ce compte avec ces informations. Si vous avez déjà un compte, connectez-vous.', 400);
             }
             eq_fail($res, 400);
+        }
+        // Preuve de la déclaration (article 7.1 du RGPD), conservée avec le compte et incluse dans l'export
+        try {
+            eq_upsert('donnees_joueur', [
+                'joueur_id'  => $res,
+                'cle'        => 'rgpd_inscription',
+                'valeur'     => json_encode(['ageOuAccordParental' => true, 'le' => gmdate('Y-m-d\TH:i:s\Z')]),
+                'modifie_le' => eq_now(),
+            ], ['joueur_id', 'cle']);
+        } catch (Throwable $e) {
+            error_log('[EDUQUEST] rgpd_inscription: ' . $e->getMessage());
         }
         // Autorise la migration initiale unique de la progression invité vers ce nouveau compte (120 s max)
         $_SESSION['eq_guest_migration_uid'] = $res;

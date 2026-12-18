@@ -749,25 +749,6 @@ if (typeof window !== 'undefined') {
 function getOption(name) { return DB.getOption(name); }
 function saveOption(name, value) { DB.saveOption(name, value); }
 
-/**
- * Bande de contenu (collège/lycée) du niveau scolaire actuellement choisi.
- * Tient compte des niveaux personnalisés ajoutés dans le panneau
- * d'administration (admin.php → AdminStore.levelBand) ; à défaut, laisse
- * QuestionBank décider à partir de l'identifiant (comportement historique).
- */
-function currentNiveauBand() {
-    const niveau = DB.getNiveau();
-    if (typeof AdminStore !== 'undefined' && AdminStore && niveau) {
-        const band = AdminStore.levelBand(niveau);
-        if (band) return band;
-    }
-    if (typeof QuestionBank !== 'undefined' && typeof QuestionBank.bandForNiveau === 'function') {
-        return QuestionBank.bandForNiveau(niveau || '6eme');
-    }
-    const clean = String(niveau || '6eme').toLowerCase().trim();
-    return ['2nde', '1ere', 'terminale', 'bts1', 'bts2'].includes(clean) ? 'lycee' : 'college';
-}
-
 function currentNiveau() {
     const saved = (typeof DB !== 'undefined' && DB.getNiveau) ? DB.getNiveau() : null;
     if (saved) return saved;
