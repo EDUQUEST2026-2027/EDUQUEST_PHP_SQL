@@ -956,7 +956,8 @@ switch ($action) {
     case 'admin_students_apply': {
         // Ajout / déplacement / retrait manuel d'élèves.
         // CONSENTEMENT : un déplacement garde l'origine de l'inscription (code d'invitation = consentie,
-        // ajout par e-mail ou par l'admin = non consentie) ; un nouvel ajout par l'admin est non consenti
+        // ajout par e-mail ou par l'admin = non consentie) seulement entre classes du MÊME enseignant ;
+        // vers la classe d'un autre enseignant il devient non consenti ; un nouvel ajout par l'admin est non consenti
         // (l'enseignant ne peut pas réinitialiser le mot de passe de cet élève, l'admin le peut).
         $staff = eq_tools_require_admin_staff();
         $op = (string)($in['op'] ?? '');
@@ -1022,6 +1023,18 @@ switch ($action) {
                     $memberships[(int)$m['joueur_id']][(int)$m['classe_id']] = (int)$m['ajoute_par_prof'];
                 }
             }
+            // Enseignant responsable de chaque classe de départ (1 requête) pour le contrôle du consentement
+            $classProf = [];
+            $toProf = $toCls ? (int)($toCls['prof_id'] ?? 0) : 0;
+            if ($op === 'move' && $memberships) {
+                $clsIds = array_values(array_unique(array_merge(...array_map('array_keys', array_values($memberships)))));
+                if ($clsIds) {
+                    $placeC = implode(',', array_fill(0, count($clsIds), '?'));
+                    foreach (eq_query("SELECT id, prof_id FROM classes_groupes WHERE id IN ({$placeC})", $clsIds)->fetchAll() as $c) {
+                        $classProf[(int)$c['id']] = (int)($c['prof_id'] ?? 0);
+                    }
+                }
+            }
             foreach ($eleveIds as $sid) {
                 $mine = $memberships[$sid] ?? [];
                 if ($op === 'add') {
@@ -1048,7 +1061,17 @@ switch ($action) {
                     continue;
                 }
                 // move : l'inscription d'arrivée n'est « consentie » que si toutes celles de départ l'étaient
+                // ET appartiennent au même enseignant que la classe d'arrivée (le consentement donné à un
+                // enseignant ne se transmet pas à un autre).
                 $consented = (bool)$sources && !in_array(1, $sources, true);
+                if ($consented) {
+                    foreach (array_keys($sources) as $srcId) {
+                        if ((int)($classProf[$srcId] ?? 0) <= 0 || (int)($classProf[$srcId] ?? 0) !== $toProf) {
+                            $consented = false;
+                            break;
+                        }
+                    }
+                }
                 if (!isset($mine[$toId])) {
                     eq_class_member_add($toId, $sid, !$consented, $now);
                 }

@@ -1423,13 +1423,33 @@ function eq_temp_password_expired(int $uid): bool
 }
 
 /**
+ * Les deux classes ont-elles le même enseignant responsable (prof_id non nul et identique) ?
+ * Sert à décider si le consentement d'une inscription peut suivre l'élève d'une classe à l'autre.
+ */
+function eq_classes_same_teacher(int $classeA, int $classeB): bool
+{
+    if ($classeA === $classeB) {
+        return true;
+    }
+    $rows = eq_query('SELECT id, prof_id FROM classes_groupes WHERE id IN (?, ?)', [$classeA, $classeB])->fetchAll();
+    if (count($rows) !== 2) {
+        return false;
+    }
+    $a = (int)($rows[0]['prof_id'] ?? 0);
+    return $a > 0 && $a === (int)($rows[1]['prof_id'] ?? 0);
+}
+
+/**
  * Copie l'inscription d'un élève d'une classe vers une autre en conservant son origine
  * (un ajout par e-mail reste un ajout par e-mail après transfert ou duplication).
  */
 function eq_class_member_copy(int $fromClasseId, int $toClasseId, int $joueurId, ?string $now = null): void
 {
-    $byStaff = false;
-    if (eq_column_exists('classes_membres', 'ajoute_par_prof')) {
+    // Le consentement (code d'invitation) a été donné à UN enseignant : il ne suit l'élève que vers
+    // une autre classe du même enseignant. Vers la classe d'un autre enseignant, l'inscription
+    // copiée devient non consentie (ce dernier ne peut pas réinitialiser le mot de passe).
+    $byStaff = !eq_classes_same_teacher($fromClasseId, $toClasseId);
+    if (!$byStaff && eq_column_exists('classes_membres', 'ajoute_par_prof')) {
         $byStaff = (int)eq_query(
             'SELECT ajoute_par_prof FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1',
             [$fromClasseId, $joueurId]
