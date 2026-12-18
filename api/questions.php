@@ -6,6 +6,7 @@
  *
  * Requêtes : POST JSON + CSRF
  *   - `{ action: 'list', filters?, limit?, offset? }`
+ *   - `{ action: 'export_csv', filters?, sample_per_subject? }` (sample_per_subject 1-20 : échantillon de relecture, admin)
  *   - `{ action: 'create', question: { ... } }`
  *   - `{ action: 'update', id, question: { ... } }`
  *   - `{ action: 'delete', id | ids[] }`
@@ -511,6 +512,24 @@ switch ($action) {
         } else {
             unset($filters['cree_par']);
         }
+        // Échantillon de relecture (admin) : N questions actives tirées au hasard par matière,
+        // avec deux colonnes vides « avis » et « commentaire » à remplir par les enseignants.
+        $sample = $isFullAdmin ? max(0, min(20, (int)($in['sample_per_subject'] ?? 0))) : 0;
+        if ($sample > 0) {
+            $sWhere = ['actif = 1'];
+            $sParams = [];
+            foreach (['matiere', 'level'] as $col) {
+                if (!empty($filters[$col]) && is_string($filters[$col])) {
+                    $sWhere[] = $col . ' = ?';
+                    $sParams[] = trim($filters[$col]);
+                }
+            }
+            $filters = ['ids' => array_map('intval', eq_query(
+                'SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY matiere ORDER BY RAND()) AS rn FROM questions_bank WHERE '
+                . implode(' AND ', $sWhere) . ') t WHERE rn <= ' . $sample,
+                $sParams
+            )->fetchAll(PDO::FETCH_COLUMN))];
+        }
         $allItems = [];
         for ($off = 0; $off < 1000; $off += 200) {
             $batch = eq_bank_list_admin($filters, 200, $off);
@@ -523,7 +542,10 @@ switch ($action) {
                 break;
             }
         }
-        $lines = ["\xEF\xBB\xBF" . 'id;matiere;level;filiere;type;enonce;options;reponse;explication;indice;chapitre;difficulte;source;actif'];
+        if ($sample > 0) {
+            usort($allItems, static fn($a, $b) => [(string)$a['matiere'], (string)$a['level'], (int)$a['id']] <=> [(string)$b['matiere'], (string)$b['level'], (int)$b['id']]);
+        }
+        $lines = ["\xEF\xBB\xBF" . 'id;matiere;level;filiere;type;enonce;options;reponse;explication;indice;chapitre;difficulte;source;actif' . ($sample > 0 ? ';avis (OK / A corriger / A supprimer);commentaire' : '')];
         foreach ($allItems as $q) {
             $lesson = is_array($q['lesson'] ?? null) ? $q['lesson'] : null;
             $qType = (string)($lesson['type'] ?? $q['type'] ?? 'qcm');
@@ -590,10 +612,10 @@ switch ($action) {
                 (int)($q['difficulte'] ?? 1),
                 eq_csv_cell((string)($q['source'] ?? 'manual')),
                 !empty($q['actif']) ? '1' : '0',
-            ]);
+            ]) . ($sample > 0 ? ';;' : '');
         }
-        eq_log_audit_event($adminEmail, 'questions_export_csv', 'Export CSV de ' . count($allItems) . ' question(s)', 'questions_bank');
-        eq_json(['ok' => true, 'filename' => 'eduquest-questions-' . date('Ymd-His') . '.csv', 'csv' => implode("\r\n", $lines), 'count' => count($allItems)]);
+        eq_log_audit_event($adminEmail, 'questions_export_csv', ($sample > 0 ? "Échantillon de relecture ({$sample}/matière) : " : 'Export CSV de ') . count($allItems) . ' question(s)', 'questions_bank');
+        eq_json(['ok' => true, 'filename' => 'eduquest-' . ($sample > 0 ? 'relecture' : 'questions') . '-' . date('Ymd-His') . '.csv', 'csv' => implode("\r\n", $lines), 'count' => count($allItems)]);
         break;
     }
 

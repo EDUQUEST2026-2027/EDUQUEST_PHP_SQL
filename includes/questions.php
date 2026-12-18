@@ -886,6 +886,13 @@ function eq_bank_list_admin(array $filters = [], int $limit = 50, int $offset = 
         $where[] = 'actif = ?';
         $params[] = (int)$filters['actif'];
     }
+    if (isset($filters['ids']) && is_array($filters['ids'])) {
+        // Liste d'identifiants fixée par le serveur (échantillon de relecture) : jamais une liste vide
+        $ids = array_values(array_unique(array_filter(array_map('intval', $filters['ids']), static fn($v) => $v > 0)));
+        $ids = $ids ?: [0];
+        $where[] = 'id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+        array_push($params, ...$ids);
+    }
     if (!empty($filters['q']) && is_string($filters['q'])) {
         $like = eq_like_pattern((string)$filters['q']);
         $where[] = '(enonce LIKE ? OR chapitre LIKE ? OR bonne_reponse LIKE ? OR explication LIKE ?)';
