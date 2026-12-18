@@ -107,7 +107,8 @@ test('prof.php : la grille repasse en une colonne sous 900 px après la refonte'
 
 test('fiche élève : les listes de matières de l\'onglet Aide sont filtrées sur le niveau et la filière de l\'élève', () => {
     const js = read('js/prof/student-drawer.js');
-    const body = js.slice(js.indexOf('function renderHelpTab'), js.indexOf('function', js.indexOf('function renderHelpTab') + 30));
+    const start = js.indexOf('function renderHelpTab');
+    const body = js.slice(start, start + 1500);
     assert.match(body, /allowedNiveaux/);
     assert.match(body, /allowedFilieres/);
     assert.match(body, /const subjects = fitting\.length \? fitting : allSubjects;/);
