@@ -27,11 +27,11 @@
     function render(m) {
         if (!m) return '';
         if (m.loading) {
-            return `<div class="adm-modal-backdrop" onclick="if(event.target===this)ADM.closeMemberGameData()">
+            return `<div class="adm-modal-backdrop" data-on-click="event.target === this && ADM.closeMemberGameData()">
                 <div class="adm-modal-card adm-mdata-modal">
                     <div class="adm-modal-header">
                         <h3 class="adm-modal-title" style="margin:0;">📊 Progression &amp; Données du compte</h3>
-                        <button type="button" class="adm-ico-btn" onclick="ADM.closeMemberGameData()">✕</button>
+                        <button type="button" class="adm-ico-btn" data-on-click="ADM.closeMemberGameData()">✕</button>
                     </div>
                     <div class="adm-note">Chargement des données de jeu et de suivi…</div>
                 </div>
@@ -75,13 +75,13 @@
                 <div class="adm-grid-2">
                     <div class="adm-field">
                         <label for="admMdNiveau">Classe scolaire</label>
-                        <select class="adm-select" id="admMdNiveau" onchange="ADM.mdSetField('niveau', this.value, true)">
+                        <select class="adm-select" id="admMdNiveau" data-on-change="ADM.mdSetField('niveau', this.value, true)">
                             ${levels.map(l => `<option value="${esc(l.id)}"${curNiv === l.id ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}
                         </select>
                     </div>
                     <div class="adm-field">
                         <label for="admMdFiliere">Filière / Voie</label>
-                        ${filApp ? `<select class="adm-select" id="admMdFiliere" onchange="ADM.mdSetField('filiere', this.value)">
+                        ${filApp ? `<select class="adm-select" id="admMdFiliere" data-on-change="ADM.mdSetField('filiere', this.value)">
                             ${availFil.map(f => `<option value="${esc(f.id)}"${curFil === f.id ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}
                         </select>` : '<div class="adm-note" style="margin:0;">Collège — tronc commun</div>'}
                     </div>
@@ -89,32 +89,32 @@
                 <div class="adm-grid-3" style="margin-top:10px;">
                     <div class="adm-field">
                         <label for="admMdXp">⚡ XP cumulés</label>
-                        <input class="adm-input" type="number" id="admMdXp" min="0" max="5000000" value="${Number(gd.xp) || 0}" oninput="ADM.mdSetField('xp', Number(this.value) || 0)">
+                        <input class="adm-input" type="number" id="admMdXp" min="0" max="5000000" value="${Number(gd.xp) || 0}" data-on-input="ADM.mdSetField('xp', Number(this.value) || 0)">
                     </div>
                     <div class="adm-field">
                         <label for="admMdCoins">🪙 Pièces d'or</label>
-                        <input class="adm-input" type="number" id="admMdCoins" min="0" max="5000000" value="${Number(gd.coins) || 0}" oninput="ADM.mdSetField('coins', Number(this.value) || 0)">
+                        <input class="adm-input" type="number" id="admMdCoins" min="0" max="5000000" value="${Number(gd.coins) || 0}" data-on-input="ADM.mdSetField('coins', Number(this.value) || 0)">
                     </div>
                     <div class="adm-field">
                         <label for="admMdScore">🏅 Score total</label>
-                        <input class="adm-input" type="number" id="admMdScore" min="0" max="99999999" value="${Number(gd.totalScore) || 0}" oninput="ADM.mdSetField('totalScore', Number(this.value) || 0)">
+                        <input class="adm-input" type="number" id="admMdScore" min="0" max="99999999" value="${Number(gd.totalScore) || 0}" data-on-input="ADM.mdSetField('totalScore', Number(this.value) || 0)">
                     </div>
                 </div>
                 <div class="adm-grid-2" style="margin-top:10px;">
                     <div class="adm-card" style="margin:0; padding:12px;">
                         <h4 style="margin:0 0 8px; color:var(--gold-soft);">🔥 Série (Streak) &amp; Combo</h4>
                         <div class="adm-grid-2">
-                            <div class="adm-field"><label>Série actuelle</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.count || 0}" oninput="ADM.mdSetStreak('count', Number(this.value) || 0)"></div>
-                            <div class="adm-field"><label>Meilleure série</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.best || 0}" oninput="ADM.mdSetStreak('best', Number(this.value) || 0)"></div>
-                            <div class="adm-field"><label>Combo actuel</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.combo || 0}" oninput="ADM.mdSetStreak('combo', Number(this.value) || 0)"></div>
-                            <div class="adm-field"><label>Combo max</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.maxCombo || 0}" oninput="ADM.mdSetStreak('maxCombo', Number(this.value) || 0)"></div>
+                            <div class="adm-field"><label>Série actuelle</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.count || 0}" data-on-input="ADM.mdSetStreak('count', Number(this.value) || 0)"></div>
+                            <div class="adm-field"><label>Meilleure série</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.best || 0}" data-on-input="ADM.mdSetStreak('best', Number(this.value) || 0)"></div>
+                            <div class="adm-field"><label>Combo actuel</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.combo || 0}" data-on-input="ADM.mdSetStreak('combo', Number(this.value) || 0)"></div>
+                            <div class="adm-field"><label>Combo max</label><input class="adm-input" type="number" min="0" max="99999" value="${sd.maxCombo || 0}" data-on-input="ADM.mdSetStreak('maxCombo', Number(this.value) || 0)"></div>
                         </div>
                     </div>
                     <div class="adm-card" style="margin:0; padding:12px;">
                         <h4 style="margin:0 0 8px; color:var(--cyan);">🏫 Classes / Groupes</h4>
                         ${allClasses.length ? `<div class="adm-mdata-check-grid" style="max-height:140px; grid-template-columns:1fr;">
                             ${allClasses.map(c => `<label class="adm-mdata-check-item">
-                                <input type="checkbox" ${classIdsSet.has(Number(c.id)) ? 'checked' : ''} onchange="ADM.mdToggleClass(${Number(c.id)}, this.checked)">
+                                <input type="checkbox" ${classIdsSet.has(Number(c.id)) ? 'checked' : ''} data-on-change="ADM.mdToggleClass(${Number(c.id)}, this.checked)">
                                 <span><b>${esc(c.nom)}</b> <small style="color:var(--muted);">(${esc(c.code_invitation)})</small></span>
                             </label>`).join('')}
                         </div>` : '<p class="adm-hint">Aucune classe active créée (onglet Classes &amp; Profs).</p>'}
@@ -123,20 +123,20 @@
                 <div class="adm-card" style="margin-top:12px; padding:12px; border-color:rgba(245,158,11,0.35);">
                     <h4 style="margin:0 0 8px; color:#fcd34d;">🧰 Actions rapides de suivi</h4>
                     <div class="adm-toolbar" style="margin:0; gap:8px;">
-                        <label class="adm-feature-toggle"><input type="checkbox" ${gd.clearAttempts ? 'checked' : ''} onchange="ADM.mdSetField('clearAttempts', this.checked)"> 🛡️ Effacer les pénalités d'échecs 3★ (${gd.attemptsCount || 0} verrou(s))</label>
-                        <label class="adm-feature-toggle"><input type="checkbox" ${gd.clearAdaptive ? 'checked' : ''} onchange="ADM.mdSetField('clearAdaptive', this.checked)"> 🧠 Réinitialiser l'historique adaptatif</label>
+                        <label class="adm-feature-toggle"><input type="checkbox" ${gd.clearAttempts ? 'checked' : ''} data-on-change="ADM.mdSetField('clearAttempts', this.checked)"> 🛡️ Effacer les pénalités d'échecs 3★ (${gd.attemptsCount || 0} verrou(s))</label>
+                        <label class="adm-feature-toggle"><input type="checkbox" ${gd.clearAdaptive ? 'checked' : ''} data-on-change="ADM.mdSetField('clearAdaptive', this.checked)"> 🧠 Réinitialiser l'historique adaptatif</label>
                     </div>
                 </div>`;
         } else if (tab === 'progress') {
             bodyHtml = `
                 <div class="adm-toolbar" style="margin-bottom:10px; gap:8px;">
                     <label style="font-size:0.85rem; color:var(--muted);">Classe inspectée :</label>
-                    <select class="adm-select" style="width:auto;" onchange="ADM.mdSwitchInspectNiveau(this.value)">
+                    <select class="adm-select" style="width:auto;" data-on-change="ADM.mdSwitchInspectNiveau(this.value)">
                         ${levels.map(l => `<option value="${esc(l.id)}"${inspectNiv === l.id ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}
                     </select>
-                    <input type="search" class="adm-input" id="admMdSubSearch" name="edu_md_sub_filter" style="max-width:220px;" value="${esc(m.subSearch || '')}" placeholder="🔍 Filtrer une matière…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.mdSearch('subSearch', this.value, 'admMdSubSearch')">
-                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdBulkProgress(0, 3)">Tout à 0</button>
-                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdBulkProgress(100, 3)">Tout à 100 (3★)</button>
+                    <input type="search" class="adm-input" id="admMdSubSearch" name="edu_md_sub_filter" style="max-width:220px;" value="${esc(m.subSearch || '')}" placeholder="🔍 Filtrer une matière…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" data-on-input="ADM.mdSearch('subSearch', this.value, 'admMdSubSearch')">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdBulkProgress(0, 3)">Tout à 0</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdBulkProgress(100, 3)">Tout à 100 (3★)</button>
                 </div>
                 <div class="adm-table-wrap" style="max-height:360px; overflow-y:auto;">
                     <table class="adm-table">
@@ -148,16 +148,16 @@
                                 const tier = (adaptiveMap[bKey] && adaptiveMap[bKey].tier) ? adaptiveMap[bKey].tier : 'standard';
                                 return `<tr>
                                     <td><b>${esc(s.name)}</b> <small style="color:var(--muted);">${esc(s.id)}</small></td>
-                                    <td><input class="adm-input" type="number" min="0" max="100" value="${Number(p.completed) || 0}" style="padding:5px 8px;" onchange="ADM.mdSetSubProgress('${esc(s.id)}', Number(this.value), null)"></td>
+                                    <td><input class="adm-input" type="number" min="0" max="100" value="${Number(p.completed) || 0}" style="padding:5px 8px;" data-on-change="ADM.mdSetSubProgress('${esc(s.id)}', Number(this.value), null)"></td>
                                     <td><div class="adm-mdata-quick-btns">
-                                        ${[0, 10, 25, 50, 100].map(v => `<button type="button" onclick="ADM.mdSetSubProgress('${esc(s.id)}', ${v}, null, true)">${v}</button>`).join('')}
+                                        ${[0, 10, 25, 50, 100].map(v => `<button type="button" data-on-click="ADM.mdSetSubProgress('${esc(s.id)}', ${v}, null, true)">${v}</button>`).join('')}
                                     </div></td>
-                                    <td><select class="adm-select" style="padding:5px 6px;" onchange="ADM.mdSetSubProgress('${esc(s.id)}', null, Number(this.value))">
+                                    <td><select class="adm-select" style="padding:5px 6px;" data-on-change="ADM.mdSetSubProgress('${esc(s.id)}', null, Number(this.value))">
                                         <option value="3"${(p.defaultStars || 3) === 3 ? ' selected' : ''}>★★★ (3★)</option>
                                         <option value="2"${p.defaultStars === 2 ? ' selected' : ''}>★★ (2★)</option>
                                         <option value="1"${p.defaultStars === 1 ? ' selected' : ''}>★ (1★)</option>
                                     </select></td>
-                                    <td><select class="adm-select" style="padding:5px 6px;" onchange="ADM.mdSetAdaptiveTier('${esc(bKey)}', this.value)">
+                                    <td><select class="adm-select" style="padding:5px 6px;" data-on-change="ADM.mdSetAdaptiveTier('${esc(bKey)}', this.value)">
                                         <option value="remediation"${tier === 'remediation' ? ' selected' : ''}>🌱 Consolidation</option>
                                         <option value="standard"${tier === 'standard' ? ' selected' : ''}>⚡ Standard</option>
                                         <option value="approfondissement"${tier === 'approfondissement' ? ' selected' : ''}>🚀 Défi +</option>
@@ -171,13 +171,13 @@
             bodyHtml = `
                 <div class="adm-toolbar" style="margin-bottom:10px;">
                     <span class="adm-badge adm-badge-ok">🏆 ${badgesSet.size} / ${allBadges.length} débloqués</span>
-                    <input type="search" class="adm-input" id="admMdBadgeSearch" name="edu_md_badge_filter" style="max-width:240px;" value="${esc(m.badgeSearch || '')}" placeholder="🔍 Chercher un succès…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.mdSearch('badgeSearch', this.value, 'admMdBadgeSearch')">
-                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllBadges(true)">Tout débloquer</button>
-                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllBadges(false)">Tout verrouiller</button>
+                    <input type="search" class="adm-input" id="admMdBadgeSearch" name="edu_md_badge_filter" style="max-width:240px;" value="${esc(m.badgeSearch || '')}" placeholder="🔍 Chercher un succès…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" data-on-input="ADM.mdSearch('badgeSearch', this.value, 'admMdBadgeSearch')">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdAllBadges(true)">Tout débloquer</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdAllBadges(false)">Tout verrouiller</button>
                 </div>
                 <div class="adm-mdata-check-grid">
                     ${filteredBadges.map(b => `<label class="adm-mdata-check-item" title="${esc(b.desc || '')}">
-                        <input type="checkbox" ${badgesSet.has(b.id) ? 'checked' : ''} onchange="ADM.mdToggleBadge('${esc(b.id)}', this.checked)">
+                        <input type="checkbox" ${badgesSet.has(b.id) ? 'checked' : ''} data-on-change="ADM.mdToggleBadge('${esc(b.id)}', this.checked)">
                         <span>${esc(b.icon || '🏆')} <b>${esc(b.name)}</b></span>
                     </label>`).join('')}
                 </div>`;
@@ -192,37 +192,37 @@
                     <div class="adm-grid-3">
                         ${BOOSTER_LIST.map(b => `<div class="adm-field">
                             <label>${b.label}</label>
-                            <input class="adm-input" type="number" min="0" max="99" value="${Number(boosters[b.id]) || 0}" oninput="ADM.mdSetBooster('${b.id}', Number(this.value) || 0)">
+                            <input class="adm-input" type="number" min="0" max="99" value="${Number(boosters[b.id]) || 0}" data-on-input="ADM.mdSetBooster('${b.id}', Number(this.value) || 0)">
                         </div>`).join('')}
                     </div>
                 </div>
                 <div class="adm-card" style="margin:0 0 12px; padding:12px;">
                     <h4 style="margin:0 0 8px; color:var(--gold-soft);">✨ Équipement actif</h4>
                     <div class="adm-grid-2">
-                        <div class="adm-field"><label>Aura équipée</label><select class="adm-select" onchange="ADM.mdSetEquipped('aura', this.value)">
+                        <div class="adm-field"><label>Aura équipée</label><select class="adm-select" data-on-change="ADM.mdSetEquipped('aura', this.value)">
                             ${auras.map(a => `<option value="${esc(a.id)}"${eq.aura === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}
                         </select></div>
-                        <div class="adm-field"><label>Avatar équipé</label><select class="adm-select" onchange="ADM.mdSetEquipped('avatar', this.value)">
+                        <div class="adm-field"><label>Avatar équipé</label><select class="adm-select" data-on-change="ADM.mdSetEquipped('avatar', this.value)">
                             ${avatars.map(a => `<option value="${esc(a.id)}"${eq.avatar === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}
                         </select></div>
-                        <div class="adm-field"><label>Titre équipé</label><select class="adm-select" onchange="ADM.mdSetEquipped('title', this.value)">
+                        <div class="adm-field"><label>Titre équipé</label><select class="adm-select" data-on-change="ADM.mdSetEquipped('title', this.value)">
                             <option value=""${!eq.title ? ' selected' : ''}>— Aucun titre —</option>
                             ${titles.map(t => `<option value="${esc(t.id)}"${eq.title === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
                         </select></div>
-                        <div class="adm-field"><label>Thème équipé</label><select class="adm-select" onchange="ADM.mdSetEquipped('theme', this.value)">
+                        <div class="adm-field"><label>Thème équipé</label><select class="adm-select" data-on-change="ADM.mdSetEquipped('theme', this.value)">
                             ${themes.map(t => `<option value="${esc(t.id)}"${eq.theme === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
                         </select></div>
                     </div>
                 </div>
                 <div class="adm-toolbar" style="margin-bottom:8px;">
                     <span class="adm-badge adm-badge-ok">🛍️ ${skinsSet.size} article(s) possédé(s)</span>
-                    <input type="search" class="adm-input" id="admMdShopSearch" name="edu_md_shop_filter" style="max-width:220px;" value="${esc(m.shopSearch || '')}" placeholder="🔍 Chercher un article…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.mdSearch('shopSearch', this.value, 'admMdShopSearch')">
-                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllSkins(true)">Tout offrir</button>
-                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdAllSkins(false)">Offerts de base seul.</button>
+                    <input type="search" class="adm-input" id="admMdShopSearch" name="edu_md_shop_filter" style="max-width:220px;" value="${esc(m.shopSearch || '')}" placeholder="🔍 Chercher un article…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" data-on-input="ADM.mdSearch('shopSearch', this.value, 'admMdShopSearch')">
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdAllSkins(true)">Tout offrir</button>
+                    <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdAllSkins(false)">Offerts de base seul.</button>
                 </div>
                 <div class="adm-mdata-check-grid" style="max-height:200px;">
                     ${shopArticles.map(item => `<label class="adm-mdata-check-item">
-                        <input type="checkbox" ${skinsSet.has(item.id) ? 'checked' : ''} onchange="ADM.mdToggleSkin('${esc(item.id)}', this.checked)">
+                        <input type="checkbox" ${skinsSet.has(item.id) ? 'checked' : ''} data-on-change="ADM.mdToggleSkin('${esc(item.id)}', this.checked)">
                         <span><b>${esc(item.name)}</b> <small style="color:var(--muted);">(${esc(item.category)})</small></span>
                     </label>`).join('')}
                 </div>`;
@@ -234,8 +234,8 @@
                     <div class="adm-toolbar" style="margin-bottom:8px;">
                         <h4 style="margin:0; color:var(--gold-soft);">📋 Quêtes du jour ${dq ? '(' + esc(dq.date) + ')' : ''}</h4>
                         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdSetQuestsAction('complete_all')">✅ Marquer toutes accomplies</button>
-                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.mdSetQuestsAction('reset_today')">🔄 Réinitialiser les quêtes</button>
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdSetQuestsAction('complete_all')">✅ Marquer toutes accomplies</button>
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.mdSetQuestsAction('reset_today')">🔄 Réinitialiser les quêtes</button>
                         </div>
                     </div>
                     ${gd.questsAction ? `<div class="adm-note" style="margin-bottom:8px;">Action en attente : <b>${gd.questsAction === 'complete_all' ? 'Compléter toutes les quêtes du jour' : 'Réinitialiser les quêtes du jour'}</b> (cliquez sur Enregistrer).</div>` : ''}
@@ -257,7 +257,7 @@
                             const b = adaptiveMap[k] || {};
                             return `<tr>
                                 <td><code>${esc(k)}</code></td>
-                                <td><select class="adm-select" style="padding:4px 6px;" onchange="ADM.mdSetAdaptiveTier('${esc(k)}', this.value)">
+                                <td><select class="adm-select" style="padding:4px 6px;" data-on-change="ADM.mdSetAdaptiveTier('${esc(k)}', this.value)">
                                     <option value="remediation"${b.tier === 'remediation' ? ' selected' : ''}>🌱 Consolidation</option>
                                     <option value="standard"${(b.tier || 'standard') === 'standard' ? ' selected' : ''}>⚡ Standard</option>
                                     <option value="approfondissement"${b.tier === 'approfondissement' ? ' selected' : ''}>🚀 Défi +</option>
@@ -270,29 +270,29 @@
                 </div>`;
         }
 
-        return `<div class="adm-modal-backdrop" onclick="if(event.target===this)ADM.closeMemberGameData()">
+        return `<div class="adm-modal-backdrop" data-on-click="event.target === this && ADM.closeMemberGameData()">
             <div class="adm-modal-card adm-mdata-modal">
                 <div class="adm-modal-header">
                     <div>
                         <h3 class="adm-modal-title" style="margin:0;">📊 Progression &amp; Données — ${esc(acc.username || m.email)}</h3>
                         <div class="adm-hint" style="margin-top:2px;">Compte #${Number(acc.id) || '?'} · Rôle : <b>${esc(acc.role || 'eleve')}</b> · Dernière connexion : ${fmtDate(acc.lastLogin)}</div>
                     </div>
-                    <button type="button" class="adm-ico-btn" onclick="ADM.closeMemberGameData()">✕</button>
+                    <button type="button" class="adm-ico-btn" data-on-click="ADM.closeMemberGameData()">✕</button>
                 </div>
                 <div class="adm-note" style="margin-bottom:8px; padding:8px 12px; font-size:0.84rem;">
                     🔒 <b>Données personnelles protégées</b> : seuls la progression, le suivi pédagogique, l'inventaire et les succès sont modifiables ici (aucun accès à l'e-mail, au pseudo ni au mot de passe).
                 </div>
                 <div class="adm-mdata-tabs" role="tablist">
-                    <button type="button" class="adm-mdata-tab${tab === 'general' ? ' active' : ''}" onclick="ADM.mdTab('general')">⚡ Général &amp; Suivi</button>
-                    <button type="button" class="adm-mdata-tab${tab === 'progress' ? ' active' : ''}" onclick="ADM.mdTab('progress')">🗺️ Progression matières</button>
-                    <button type="button" class="adm-mdata-tab${tab === 'badges' ? ' active' : ''}" onclick="ADM.mdTab('badges')">🏆 Succès (${badgesSet.size})</button>
-                    <button type="button" class="adm-mdata-tab${tab === 'inventory' ? ' active' : ''}" onclick="ADM.mdTab('inventory')">🧪 Boosters &amp; Boutique</button>
-                    <button type="button" class="adm-mdata-tab${tab === 'tracking' ? ' active' : ''}" onclick="ADM.mdTab('tracking')">📋 Quêtes &amp; Adaptatif</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'general' ? ' active' : ''}" data-on-click="ADM.mdTab('general')">⚡ Général &amp; Suivi</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'progress' ? ' active' : ''}" data-on-click="ADM.mdTab('progress')">🗺️ Progression matières</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'badges' ? ' active' : ''}" data-on-click="ADM.mdTab('badges')">🏆 Succès (${badgesSet.size})</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'inventory' ? ' active' : ''}" data-on-click="ADM.mdTab('inventory')">🧪 Boosters &amp; Boutique</button>
+                    <button type="button" class="adm-mdata-tab${tab === 'tracking' ? ' active' : ''}" data-on-click="ADM.mdTab('tracking')">📋 Quêtes &amp; Adaptatif</button>
                 </div>
                 <div class="adm-mdata-body">${bodyHtml}</div>
                 <div class="adm-mdata-footer">
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.closeMemberGameData()">Fermer</button>
-                    <button type="button" class="adm-btn adm-btn-ok" ${m.saving ? 'disabled' : ''} onclick="ADM.saveMemberGameData()">${m.saving ? 'Enregistrement…' : '💾 Enregistrer la progression & le suivi'}</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.closeMemberGameData()">Fermer</button>
+                    <button type="button" class="adm-btn adm-btn-ok" ${m.saving ? 'disabled' : ''} data-on-click="ADM.saveMemberGameData()">${m.saving ? 'Enregistrement…' : '💾 Enregistrer la progression & le suivi'}</button>
                 </div>
             </div>
         </div>`;

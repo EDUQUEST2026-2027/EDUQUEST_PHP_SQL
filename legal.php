@@ -285,7 +285,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
             Votre choix est enregistré pour 12 mois. Vous pouvez le modifier à tout moment :</p>
 
             <p style="margin-top:14px;">
-                <button type="button" class="adm-btn" onclick="manageCookies()"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 3 3 0 0 1-3-3 3 3 0 0 1-3-3 3 3 0 0 1-3-3z" fill="currentColor" fill-opacity="0.18"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor"/><circle cx="11.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15" cy="13" r="1" fill="currentColor"/></svg> Gérer mes cookies</button>
+                <button type="button" class="adm-btn" data-on-click="window._manageCookies()"><svg class="eq-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 3 3 0 0 1-3-3 3 3 0 0 1-3-3 3 3 0 0 1-3-3z" fill="currentColor" fill-opacity="0.18"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor"/><circle cx="11.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15" cy="13" r="1" fill="currentColor"/></svg> Gérer mes cookies</button>
             </p>
         </section>
 

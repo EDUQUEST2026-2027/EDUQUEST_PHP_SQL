@@ -147,37 +147,21 @@ Les garde-fous ci-dessus sont vérifiés en continu par les suites dédiées (`2
 
 **HTTPS.** `eq_enforce_https()` (bootstrap) redirige HTTP vers HTTPS pour tout hôte public (jamais localhost, IP, `.test`, serveur PHP intégré) ; derrière un proxy sans en-tête `X-Forwarded-Proto` elle ne redirige pas (pas de boucle possible) ; désactivable par `"forceHttps": false` dans la configuration locale. `.htaccess` ne redirige que si le proxy annonce explicitement `http`. Le préfixe de cookie `__Host-` n'est volontairement pas utilisé : il invaliderait toutes les sessions existantes.
 
-**Non traité.** CSP stricte sans `'unsafe-inline'` (V-14) : première étape au lot 8 (mode observation, § 10) ; le remplacement des gestionnaires `on*=` reste à découper en plusieurs PR. Le portail testeur (`api/gate.php`) garde ses seuils actuels (V-25 partiel). Aucune clé étrangère n'a été ajoutée sur `classes_groupes.prof_id` (risque de refus de migration sur des données existantes) : la routine d'effacement s'en charge.
+**Traité en v3.4.0 (PR #26).** CSP `script-src 'self'` sans `'unsafe-inline'` (V-14, § 10). **Non traité.** Le portail testeur (`api/gate.php`) garde ses seuils actuels (V-25 partiel). Aucune clé étrangère n'a été ajoutée sur `classes_groupes.prof_id` (risque de refus de migration sur des données existantes) : la routine d'effacement s'en charge.
 
 ---
 
-## 10. CSP stricte en mode observation (lot 8, audit du 17/12/2026)
+## 10. CSP stricte (lot 8 du 17/12/2026, `'unsafe-inline'` retiré en v3.4.0)
 
 La double authentification TOTP des administrateurs (V-23) est livrée par le panneau admin (PR #13, `includes/totp.php`) et n'est pas décrite ici.
 
-### V-14 — CSP stricte en mode observation (aucun changement de comportement)
+### V-14 — CSP stricte : `script-src 'self'` effectif + observation des autres directives
 
-- La CSP **effective** est inchangée (`'unsafe-inline'` conservé). Les pages HTML reçoivent **en plus** un en-tête `Content-Security-Policy-Report-Only` strict (`includes/csp.php`) : `script-src 'self'` sans `'unsafe-inline'`, `img-src 'self' data: blob:`, `connect-src 'self'` + `https://generativelanguage.googleapis.com` + les origines HTTPS des webhooks n8n / points d'accès IA configurés (seuls appels directs du navigateur, en mode secours), `report-uri …/api/csp-report.php`. Jamais sur les routes API.
+- **CSP effective (depuis la v3.4.0, PR #26)** : `script-src 'self'` **sans `'unsafe-inline'`**. Les gestionnaires d'événements inline `on*=` ont tous été convertis en attributs `data-on-*` (ex. `data-on-click="ADM.x(…)"`), lus par `js/core/safe-actions.js` : un mini-interpréteur sans `eval()`/`Function()` qui n'accepte qu'une liste blanche d'appels. `img-src https:` et `connect-src https:` restent larges dans la CSP effective. En plus, les pages HTML reçoivent un en-tête `Content-Security-Policy-Report-Only` strict (`includes/csp.php`) : `img-src 'self' data: blob:`, `connect-src 'self'` + `https://generativelanguage.googleapis.com` + les origines HTTPS des webhooks n8n / points d'accès IA configurés, `report-uri …/api/csp-report.php`. Jamais sur les routes API.
 - **Collecte** (`api/csp-report.php`) : sans session ni CSRF, corps ≤ 8 Ko, 60 rapports / min / IP et 600 / min au total (clés HMAC), agrégation dans `csp_rapports` (directive, source sans paramètres de requête, nom de page, compteur, première et dernière occurrence), 2 000 lignes distinctes au plus, purge selon `logRetentionDays`.
 - **Admin** : Logs & Sécurité → « Politique de sécurité du contenu (CSP) — mode observation » : case « Activer la CSP stricte en mode observation » (`cspReportOnly`, activée par défaut ; désactivée = ni en-tête ni enregistrement), violations par directive et 50 dernières.
 - **Scripts inline retirés** : pont d'état `window.EDUQUEST_SERVER` (toutes les pages, bloc JSON non exécuté + `js/core/server-bridge.js`, y compris le mode secours), `credits.php` → `js/pages/credits-page.js`, `legal.php` → `js/pages/legal-page.js`, portail privé `includes/gate.php` → `js/pages/gate-page.js` (jeton CSRF en attribut `data-csrf`). Plus aucun `<script>` inline exécuté dans les pages PHP.
 
-**Plan pour retirer `'unsafe-inline'` de `script-src`.** Il reste **393 gestionnaires `on*=` inline** (décompte du 17/12/2026, attributs `onclick=`, `onchange=`, `oninput=`, `onsubmit=`, `onkeydown=`, `onerror=`, `onfocus=`, `onpointerdown=`…) :
+**Règle pour tout nouveau code** : ne jamais écrire d'attribut `on*=` (ni `<script>` inline). Utiliser `data-on-<événement>="…"` avec un appel autorisé par `js/core/safe-actions.js`, ou `addEventListener`. Le test `tests/csp-safe-actions.test.js` échoue sinon.
 
-| Fichier | `on*=` |
-|---|---|
-| `js/admin.js` | 233 |
-| `js/app.js` | 53 |
-| `js/admin/member-data-modal.js` | 47 |
-| `js/prof/prof-app.js` | 18 |
-| `js/admin/logs-panel.js` | 12 |
-| `js/features/teacher-hub.js` | 11 |
-| `index.php` | 6 |
-| `js/prof/class-detail-view.js` | 3 |
-| `dashboard.php`, `map.php`, `js/admin/questions-panel.js`, `js/prof/classes-view.js` | 2 chacun |
-| `credits.php`, `legal.php` | 1 chacun |
-
-1. Observer quelques semaines les rapports (Logs & Sécurité) pour repérer toute source non prévue (extensions, hôtes IA, `eval`).
-2. Remplacer les `on*=` fichier par fichier par une délégation d'événements (`data-action` + un écouteur `addEventListener` sur le conteneur, comme `js/admin/logs-panel.js` le fait déjà pour ses boutons), en commençant par les pages publiques (`index.php`, `dashboard.php`, `map.php`, `js/app.js`), puis l'Espace Enseignant, puis le panneau admin (`js/admin.js`, le plus gros). Une PR par fichier, avec un test qui compte les `on*=` restants.
-3. Quand le décompte atteint 0 et que les rapports `script-src` / `script-src-attr` sont vides, retirer `'unsafe-inline'` de `script-src` dans la CSP effective, puis restreindre `connect-src` et `img-src` (`https:` actuellement) aux origines observées. `style-src 'unsafe-inline'` (attributs `style=`) est un chantier distinct, moins prioritaire.
-
+**Reste à faire (optionnel)** : observer les rapports (Logs & Sécurité), puis restreindre `connect-src` et `img-src` aux origines observées. `style-src 'unsafe-inline'` (attributs `style=`) est un chantier distinct, peu prioritaire.

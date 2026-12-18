@@ -50,6 +50,7 @@ const CORE_PRECACHE_URLS = [
   'css/fonts.css',
   'css/quests.css',
   'js/core/server-bridge.js',
+  'js/core/safe-actions.js',
   'js/server-sync.js',
   'js/core/icons.js',
   'js/db.js',

@@ -271,7 +271,7 @@ function eq_send_security_headers(bool $isApi = false): void
     } else {
         header(
             "Content-Security-Policy: default-src 'self'; "
-                . "script-src 'self' 'unsafe-inline'; "
+                . "script-src 'self'; "
                 . "style-src 'self' 'unsafe-inline'; "
                 . "font-src 'self' data:; "
                 . "img-src 'self' data: blob: https:; "
@@ -1765,6 +1765,7 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         // Lot 8 (V-14) : données JSON non exécutées + lecteur externe (aucun script inline)
         echo '<script type="application/json" id="eq-server-bridge">' . $fallbackJson . "</script>\n";
+        echo '    <script src="' . eq_asset('js/core/safe-actions.js') . "\"></script>\n";
         echo '    <script src="' . eq_asset('js/core/server-bridge.js') . "\"></script>\n";
         if ($withQuestions) {
             echo '    <script src="' . eq_asset('js/core/question-expander.js') . "\"></script>\n";
@@ -1800,6 +1801,7 @@ function eq_head_bridge(bool $withQuestions = false, ?string $onlySubject = null
     // Lot 8 (V-14) : l'état est un bloc JSON NON exécuté (JSON_HEX_TAG : aucun « </script> » possible),
     // lu par js/core/server-bridge.js qui définit window.EDUQUEST_SERVER (compatible CSP sans 'unsafe-inline').
     echo '<script type="application/json" id="eq-server-bridge">' . $json . "</script>\n";
+    echo '    <script src="' . eq_asset('js/core/safe-actions.js') . "\"></script>\n";
     echo '    <script src="' . eq_asset('js/core/server-bridge.js') . "\"></script>\n";
     if ($includeQuestions) {
         // Script classique (bloquant) : les questions sont en place avant app.js, comme avant

@@ -260,7 +260,7 @@
                           const isChecked = Boolean(state.selectedIds[mid]);
                           const isEleve = m.isStudent !== false;
                           return '<tr class="' + (isEleve ? 'prf-row-click' : '') + '"' + (isEleve ? (' data-cd-student="' + mid + '"') : '') + '>'
-                              + '<td onclick="event.stopPropagation();"><input type="checkbox" class="prf-stu-chk" data-chk-stu="' + mid + '"' + (isChecked ? ' checked' : '') + ' aria-label="Sélectionner ' + api.esc(m.username) + '"></td>'
+                              + '<td data-cd-no-open><input type="checkbox" class="prf-stu-chk" data-chk-stu="' + mid + '"' + (isChecked ? ' checked' : '') + ' aria-label="Sélectionner ' + api.esc(m.username) + '"></td>'
                               + '<td><b>' + api.esc(m.username) + '</b>' + (!isEleve ? ' <span class="prf-pill attention">🧪 ' + api.esc(m.role || 'staff') + '</span>' : '') + '<br><small class="prf-hint">' + api.esc(m.email) + '</small></td>'
                               + '<td>' + api.esc(api.levelLabel(m.niveau)) + (m.filiere ? '<br><small class="prf-hint">' + api.esc(api.filiereLabel(m.filiere)) + '</small>' : '') + '</td>'
                               + '<td><b>' + api.esc(m.completedLevels) + '</b> niv.<br><small class="prf-hint">' + api.esc(m.perfectLevels) + ' parfait(s) 3★</small></td>'
@@ -464,7 +464,7 @@
         }
         if (state.error) {
             return '<div class="prf-card">'
-                + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" onclick="PROF.go(\'classes\')">← Retour aux classes</button>'
+                + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-on-click="PROF.go(\'classes\')">← Retour aux classes</button>'
                 + '<div class="prf-note warn" style="margin-top:12px;">⚠️ ' + api.esc(state.error) + '</div></div>';
         }
         if (!state.data || !state.data.classe) {
@@ -484,7 +484,7 @@
 
         return '<div class="prf-card">'
             + '<div class="prf-toolbar">'
-            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" onclick="PROF.go(\'classes\')">← Mes classes</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-on-click="PROF.go(\'classes\')">← Mes classes</button>'
             + '<div><h2 style="margin:0;">🏫 ' + api.esc(cls.nom) + '</h2>'
             + '<div class="prf-hint">' + api.esc(api.levelLabel(cls.niveau_defaut))
             + (cls.filiere_defaut ? ' · ' + api.esc(api.filiereLabel(cls.filiere_defaut)) : '')
@@ -746,7 +746,9 @@
         }
 
         root.querySelectorAll('[data-cd-student]').forEach(function (row) {
-            row.addEventListener('click', function () {
+            row.addEventListener('click', function (e) {
+                // La case à cocher de sélection groupée n'ouvre pas la fiche élève
+                if (e.target && e.target.closest && e.target.closest('[data-cd-no-open]')) return;
                 window.PROF.openStudent(Number(row.getAttribute('data-cd-student')), 'progress', state.classeId);
             });
         });

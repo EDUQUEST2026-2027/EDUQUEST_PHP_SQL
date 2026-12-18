@@ -23,9 +23,9 @@ const fnBlock = (src, name) => {
 };
 
 
-test('V-14 : CSP effective inchangée, Report-Only stricte en plus (pages HTML seulement), réglage admin', () => {
+test("V-14 : CSP effective script-src 'self' (data-on-*), Report-Only stricte en plus (pages HTML seulement), réglage admin", () => {
     const boot = read('includes/bootstrap.php');
-    assert.ok(boot.includes(`. "script-src 'self' 'unsafe-inline'; "`), 'CSP effective conservée');
+    assert.ok(boot.includes(`. "script-src 'self'; "`), "CSP effective sans 'unsafe-inline' (gestionnaires data-on-*)");
     assert.match(boot, /header_remove\('Content-Security-Policy-Report-Only'\);/);
     assert.match(boot, /eq_csp_send_report_only_header\(\);/);
     const csp = read('includes/csp.php');
@@ -70,5 +70,5 @@ test('V-14 : plus aucun <script> inline exécuté dans les pages PHP (données e
     assert.match(sw, /'js\/core\/server-bridge\.js'/);
     const doc = read('docs/SECURITE.md');
     assert.match(doc, /Content-Security-Policy-Report-Only/);
-    assert.match(doc, /393 gestionnaires/);
+    assert.match(doc, /js\/core\/safe-actions\.js/);
 });

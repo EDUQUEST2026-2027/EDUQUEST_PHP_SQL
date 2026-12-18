@@ -2,8 +2,10 @@
 /* =============================================================================
    INCLUDES/CSP.PHP — EDUQUEST — CSP stricte en mode observation (lot 8, V-14)
    -----------------------------------------------------------------------------
-   Première étape SANS RISQUE vers une CSP sans 'unsafe-inline' :
-   - la CSP effective (bootstrap.php, eq_send_security_headers) est INCHANGÉE ;
+   Observation des écarts restants par rapport à une politique plus stricte :
+   - la CSP effective (bootstrap.php, eq_send_security_headers) a déjà
+     `script-src 'self'` (gestionnaires d'événements en `data-on-*`, voir
+     js/core/safe-actions.js) mais garde `img-src https:` et `connect-src https:` ;
    - en plus, les pages HTML reçoivent `Content-Security-Policy-Report-Only`
      avec une politique stricte (script-src 'self' sans 'unsafe-inline',
      connect-src limité au site et aux hôtes IA / n8n configurés,
@@ -13,7 +15,7 @@
      source et page, avec compteur), bornées en nombre de lignes et purgées
      selon la durée de conservation des journaux (logRetentionDays) ;
    - réglage admin `cspReportOnly` (Logs & Sécurité), activé par défaut.
-   Plan pour retirer 'unsafe-inline' : docs/SECURITE.md.
+   Prochaine étape : restreindre img-src / connect-src aux origines observées.
    ============================================================================= */
 
 declare(strict_types=1);

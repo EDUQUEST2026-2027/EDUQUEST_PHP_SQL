@@ -6,13 +6,14 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ## [3.4.0] — 2026-12-18
 
-Version de clôture : regroupe toutes les évolutions publiées en production depuis la v3.3.0 (PR #12 à #24).
+Version de clôture : regroupe toutes les évolutions publiées en production depuis la v3.3.0 (PR #12 à #26).
 
 ### Ajouté (18/12/2026)
 - **Inscription : case obligatoire « J'ai 15 ans ou plus, ou l'accord de mes parents »** (PR #21). Le serveur exige `ageOk` et garde la preuve dans `donnees_joueur.rgpd_inscription`.
 - **Relecture des questions par échantillon** (PR #23) : bouton « Échantillon relecture » dans la Banque SQL (15 questions par matière, export CSV avec colonnes `avis` / `commentaire`).
 - **Sauvegarde quotidienne** : `php outils/sauvegarde.php --dossier=quotidien --keep=14`, à lancer par une tâche planifiée AlwaysData (voir `docs/REPRISE_ET_DEPLOIEMENT.md`).
 - **Image de partage** (PR #22) : PNG 1200×630 et `og:image` en URL absolue (`eq_abs_url()`).
+- **CSP sans `'unsafe-inline'`** (PR #26) : `script-src 'self'` dans la CSP effective. Les 357 gestionnaires `on*=` sont convertis en attributs `data-on-*`, interprétés sans `eval` par `js/core/safe-actions.js` (liste blanche d'appels, précaché par le service worker). Nouveau test `tests/csp-safe-actions.test.js`.
 - **Espace Enseignant** (PR #24) : l'onglet Aide de la fiche élève ne propose que les matières du niveau et de la filière de l'élève.
 
 ### Modifié

@@ -280,8 +280,8 @@
                 + '<div class="thub-card-sub">Un enseignant t\'invite à rejoindre sa classe. Si tu acceptes, il pourra suivre ta progression, t\'envoyer des missions et des messages. Si tu refuses, il n\'aura accès à rien.</div>'
                 + '</div>'
                 + '<div class="thub-card-side" style="display:flex; gap:6px; flex-wrap:wrap;">'
-                + '<button type="button" class="quest-claim-btn" onclick="window.TeacherHub.acceptInvitation(' + iid + ')">✓ Accepter</button>'
-                + '<button type="button" class="thub-read-btn" onclick="window.TeacherHub.declineInvitation(' + iid + ')">✕ Refuser</button>'
+                + '<button type="button" class="quest-claim-btn" data-on-click="window.TeacherHub.acceptInvitation(' + iid + ')">✓ Accepter</button>'
+                + '<button type="button" class="thub-read-btn" data-on-click="window.TeacherHub.declineInvitation(' + iid + ')">✕ Refuser</button>'
                 + '</div>'
                 + '</article>';
         }).join('') + '</div>';
@@ -302,11 +302,11 @@
             const isDone = a.statut === 'termine';
             let actionHtml = '';
             if (a.canClaim) {
-                actionHtml = '<button type="button" class="quest-claim-btn" onclick="window.TeacherHub.claim(' + Number(a.id) + ', this)">🎁 Réclamer</button>';
+                actionHtml = '<button type="button" class="quest-claim-btn" data-on-click="window.TeacherHub.claim(' + Number(a.id) + ', this)">🎁 Réclamer</button>';
             } else if (isDone) {
                 actionHtml = '<span class="thub-done-stamp">✓ Terminé</span>';
             } else {
-                actionHtml = '<button type="button" class="thub-play-btn" data-mat="' + esc(a.matiere) + '" data-niv="' + esc(a.niveau || '') + '" onclick="window.TeacherHub.launchSubject(this.dataset.mat, this.dataset.niv)">▶ Lancer</button>';
+                actionHtml = '<button type="button" class="thub-play-btn" data-mat="' + esc(a.matiere) + '" data-niv="' + esc(a.niveau || '') + '" data-on-click="window.TeacherHub.launchSubject(this.dataset.mat, this.dataset.niv)">▶ Lancer</button>';
             }
 
             return '<article class="thub-card ' + (a.canClaim ? 'is-ready' : (isDone ? 'is-done' : (a.isLate ? 'is-late' : ''))) + '">'
@@ -346,7 +346,7 @@
         };
         return (state.unreadCount > 0
             ? '<div style="display:flex; justify-content:flex-end; margin-bottom:8px;">'
-              + '<button type="button" class="thub-read-btn" onclick="window.TeacherHub.markRead(0)">✓ Tout marquer comme lu (' + state.unreadCount + ')</button>'
+              + '<button type="button" class="thub-read-btn" data-on-click="window.TeacherHub.markRead(0)">✓ Tout marquer comme lu (' + state.unreadCount + ')</button>'
               + '</div>'
             : '')
             + '<div class="thub-list">' + state.messages.map(function (m) {
@@ -359,7 +359,7 @@
                     + (m.isIndividual ? '<span class="thub-tag is-indiv">👤 Pour toi</span>' : '')
                     + '<span class="thub-date">' + esc(fmtShortDate(m.createdAt)) + '</span>'
                     + (!m.isRead
-                        ? '<button type="button" class="thub-read-btn" style="margin-left:auto;" onclick="window.TeacherHub.markRead(' + Number(m.id) + ')">✓ Lu</button>'
+                        ? '<button type="button" class="thub-read-btn" style="margin-left:auto;" data-on-click="window.TeacherHub.markRead(' + Number(m.id) + ')">✓ Lu</button>'
                         : '')
                     + '</div>'
                     + '<h3 class="thub-card-title">' + esc(m.titre) + '</h3>'
@@ -386,7 +386,7 @@
                 + '<div class="thub-card-sub">Les missions sont optionnelles : tu restes libre de jouer à toutes les matières et tous les niveaux.</div>'
                 + '</div>'
                 + '<div class="thub-card-side">'
-                + '<button type="button" class="thub-read-btn" data-leave-cid="' + cid + '" data-leave-nom="' + esc(nom) + '" onclick="window.TeacherHub.leaveClass(this.dataset.leaveCid, this.dataset.leaveNom)">Quitter</button>'
+                + '<button type="button" class="thub-read-btn" data-leave-cid="' + cid + '" data-leave-nom="' + esc(nom) + '" data-on-click="window.TeacherHub.leaveClass(this.dataset.leaveCid, this.dataset.leaveNom)">Quitter</button>'
                 + '</div>'
                 + '</article>';
         }).join('') + '</div>';
@@ -418,15 +418,15 @@
             + '</div>'
             + '<div class="quest-board-side">'
             + (asgnCount > 0
-                ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'missions' ? 'is-active' : '') + '" onclick="window.TeacherHub.setTab(\'missions\')">🎯 Missions (' + asgnCount + ')</button>'
+                ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'missions' ? 'is-active' : '') + '" data-on-click="window.TeacherHub.setTab(\'missions\')">🎯 Missions (' + asgnCount + ')</button>'
                 : '')
             + (msgCount > 0
-                ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'messages' ? 'is-active' : '') + '" onclick="window.TeacherHub.setTab(\'messages\')">💬 Messages (' + msgCount + ')' + (unread > 0 ? ' · <b>' + unread + '</b>' : '') + '</button>'
+                ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'messages' ? 'is-active' : '') + '" data-on-click="window.TeacherHub.setTab(\'messages\')">💬 Messages (' + msgCount + ')' + (unread > 0 ? ' · <b>' + unread + '</b>' : '') + '</button>'
                 : '')
             + (clsCount > 0
-                ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'classes' ? 'is-active' : '') + '" onclick="window.TeacherHub.setTab(\'classes\')">🏫 Mes classes (' + clsCount + ')</button>'
+                ? '<button type="button" class="thub-tab-btn ' + (state.activeTab === 'classes' ? 'is-active' : '') + '" data-on-click="window.TeacherHub.setTab(\'classes\')">🏫 Mes classes (' + clsCount + ')</button>'
                 : '')
-            + '<button type="button" class="quest-toggle-btn" onclick="window.TeacherHub.toggleCollapse()" aria-expanded="' + String(!state.collapsed) + '" title="' + (state.collapsed ? 'Afficher' : 'Réduire') + '">'
+            + '<button type="button" class="quest-toggle-btn" data-on-click="window.TeacherHub.toggleCollapse()" aria-expanded="' + String(!state.collapsed) + '" title="' + (state.collapsed ? 'Afficher' : 'Réduire') + '">'
             + (state.collapsed ? '▸' : '▾')
             + '</button>'
             + '</div></div>'

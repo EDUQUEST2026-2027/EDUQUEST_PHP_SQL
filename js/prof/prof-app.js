@@ -152,10 +152,10 @@
             + '<p>Suivez l\'avancement de vos classes, repérez les élèves qui décrochent et aidez-les en un clic.</p>'
             + '</div>'
             + '<div style="display:flex; gap:8px; flex-wrap:wrap;">'
-            + '<button type="button" class="prf-btn prf-btn-cyan" onclick="PROF.go(\'classes\', { openCreate: true })">+ Nouvelle classe</button>'
-            + '<button type="button" class="prf-btn" onclick="PROF.go(\'assignments\', { openCreate: true })">🎯 + Mission</button>'
-            + '<button type="button" class="prf-btn prf-btn-ghost" onclick="PROF.go(\'messages\', { openCompose: true })">💬 + Annonce</button>'
-            + '<button type="button" class="prf-btn prf-btn-ghost" onclick="PROF.refresh()">↻ Actualiser</button>'
+            + '<button type="button" class="prf-btn prf-btn-cyan" data-on-click="PROF.go(\'classes\', { openCreate: true })">+ Nouvelle classe</button>'
+            + '<button type="button" class="prf-btn" data-on-click="PROF.go(\'assignments\', { openCreate: true })">🎯 + Mission</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost" data-on-click="PROF.go(\'messages\', { openCompose: true })">💬 + Annonce</button>'
+            + '<button type="button" class="prf-btn prf-btn-ghost" data-on-click="PROF.refresh()">↻ Actualiser</button>'
             + '</div></div>'
 
             + (state.error ? '<div class="prf-note warn">⚠️ ' + api.esc(state.error) + '</div>' : '')
@@ -173,7 +173,7 @@
             + '<div class="prf-grid-2">'
             + '<div class="prf-card">'
             + '<div class="prf-toolbar"><h3 style="margin:0;">🏫 Mes classes actives</h3>'
-            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm prf-right" onclick="PROF.go(\'classes\')">Gérer toutes →</button></div>'
+            + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm prf-right" data-on-click="PROF.go(\'classes\')">Gérer toutes →</button></div>'
             + (classes.length === 0
                 ? '<div class="prf-note">Vous n\'avez pas encore créé de classe. Cliquez sur <b>+ Nouvelle classe</b> pour générer votre premier code d\'invitation.</div>'
                 : '<div style="display:flex; flex-direction:column; gap:9px;">'
@@ -190,8 +190,8 @@
                           + '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">'
                           + '<span class="prf-hint">👥 <b>' + api.esc(c.nb_eleves || 0) + '</b> élève(s)</span>'
                           + '<div style="display:flex; gap:6px;">'
-                          + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" onclick="PROF.projectClass(' + Number(c.id) + ')">📽 Projeter</button>'
-                          + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" onclick="PROF.openClass(' + Number(c.id) + ')">Suivi classe →</button>'
+                          + '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm" data-on-click="PROF.projectClass(' + Number(c.id) + ')">📽 Projeter</button>'
+                          + '<button type="button" class="prf-btn prf-btn-cyan prf-btn-sm" data-on-click="PROF.openClass(' + Number(c.id) + ')">Suivi classe →</button>'
                           + '</div></div></div>';
                   }).join('')
                   + '</div>')
@@ -199,7 +199,7 @@
 
             + '<div class="prf-card">'
             + '<div class="prf-toolbar"><h3 style="margin:0;">⚠️ Élèves prioritaires à accompagner</h3>'
-            + (alerts.length > 6 ? '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm prf-right" onclick="PROF.go(\'alerts\')">Tout voir (' + alerts.length + ') →</button>' : '')
+            + (alerts.length > 6 ? '<button type="button" class="prf-btn prf-btn-ghost prf-btn-sm prf-right" data-on-click="PROF.go(\'alerts\')">Tout voir (' + alerts.length + ') →</button>' : '')
             + '</div>'
             + (alerts.length === 0
                 ? '<div class="prf-note ok">🎉 Aucun élève en difficulté ou inactif dans vos classes actives !</div>'
@@ -207,11 +207,11 @@
                   + '<thead><tr><th>Élève</th><th>Classe(s)</th><th>Diagnostic</th><th>Action</th></tr></thead><tbody>'
                   + alerts.slice(0, 8).map(function (a) {
                       const clsNames = (a.classes || []).map(function (c) { return c.nom; }).join(', ') || '—';
-                      return '<tr class="prf-row-click" onclick="PROF.openStudent(' + Number(a.id) + ')">'
+                      return '<tr class="prf-row-click" data-on-click="PROF.openStudent(' + Number(a.id) + ')">'
                           + '<td><b>' + api.esc(a.username) + '</b><br><small class="prf-hint">' + api.esc(api.levelLabel(a.niveau)) + '</small></td>'
                           + '<td><small>' + api.esc(clsNames) + '</small></td>'
                           + '<td>' + api.statusBadgeHtml(a.status, a.reasons) + '<br><small class="prf-hint">' + api.esc((a.reasons || []).join(' · ')) + '</small></td>'
-                          + '<td><button type="button" class="prf-btn prf-btn-sm" onclick="event.stopPropagation(); PROF.openStudent(' + Number(a.id) + ', \'help\')">🤝 Aider</button></td>'
+                          + '<td><button type="button" class="prf-btn prf-btn-sm" data-on-click="event.stopPropagation(); PROF.openStudent(' + Number(a.id) + ', \'help\')">🤝 Aider</button></td>'
                           + '</tr>';
                   }).join('')
                   + '</tbody></table></div>')
@@ -240,13 +240,13 @@
                   + '<thead><tr><th>Élève</th><th>Classe(s)</th><th>Niveaux / Moy. ★</th><th>Dernière cnx</th><th>Motif</th><th>Action</th></tr></thead><tbody>'
                   + list.map(function (a) {
                       const clsNames = (a.classes || []).map(function (c) { return c.nom; }).join(', ') || '—';
-                      return '<tr class="prf-row-click" onclick="PROF.openStudent(' + Number(a.id) + ')">'
+                      return '<tr class="prf-row-click" data-on-click="PROF.openStudent(' + Number(a.id) + ')">'
                           + '<td><b>' + api.esc(a.username) + '</b><br><small class="prf-hint">' + api.esc(a.email) + '</small></td>'
                           + '<td>' + api.esc(clsNames) + '</td>'
                           + '<td><b>' + api.esc(a.done) + '</b> niv. · ' + (a.done > 0 ? (api.esc(a.avgStars) + ' ★') : '—') + '</td>'
                           + '<td><small>' + api.esc(api.fmtDate(a.lastLogin)) + '</small></td>'
                           + '<td>' + api.statusBadgeHtml(a.status, a.reasons) + ' <small class="prf-hint">' + api.esc((a.reasons || []).join(', ')) + '</small></td>'
-                          + '<td><button type="button" class="prf-btn prf-btn-sm" onclick="event.stopPropagation(); PROF.openStudent(' + Number(a.id) + ', \'help\')">🤝 Aider</button></td>'
+                          + '<td><button type="button" class="prf-btn prf-btn-sm" data-on-click="event.stopPropagation(); PROF.openStudent(' + Number(a.id) + ', \'help\')">🤝 Aider</button></td>'
                           + '</tr>';
                   }).join('')
                   + '</tbody></table></div>')
@@ -297,13 +297,13 @@
             + '<span>' + (isAdmin ? '🛡️ Admin (Vue Prof)' : '🎓 Enseignant') + '</span>'
             + '</div>'
             + '<nav class="prf-nav" aria-label="Navigation enseignant">'
-            + '<button type="button" class="prf-nav-btn' + (state.tab === 'overview' ? ' is-active' : '') + '" onclick="PROF.go(\'overview\')"><span>🏠 Vue d\'ensemble</span></button>'
-            + '<button type="button" class="prf-nav-btn' + ((state.tab === 'classes' || state.tab === 'class_detail') ? ' is-active' : '') + '" onclick="PROF.go(\'classes\')"><span>🏫 Mes classes</span><small class="prf-hint">' + api.esc(k.activeClasses ?? 0) + '</small></button>'
-            + '<button type="button" class="prf-nav-btn' + (state.tab === 'alerts' ? ' is-active' : '') + '" onclick="PROF.go(\'alerts\')"><span>⚠️ Élèves à aider</span>' + (alertsCount > 0 ? '<span class="prf-nav-badge">' + alertsCount + '</span>' : '') + '</button>'
-            + '<button type="button" class="prf-nav-btn' + (state.tab === 'assignments' ? ' is-active' : '') + '" onclick="PROF.go(\'assignments\')"><span>🎯 Missions &amp; Devoirs</span>' + (activeAsgn > 0 ? '<small class="prf-hint">' + activeAsgn + '</small>' : '') + '</button>'
-            + '<button type="button" class="prf-nav-btn' + (state.tab === 'messages' ? ' is-active' : '') + '" onclick="PROF.go(\'messages\')"><span>💬 Annonces &amp; Messages</span>' + (sentMsgs > 0 ? '<small class="prf-hint">' + sentMsgs + '</small>' : '') + '</button>'
+            + '<button type="button" class="prf-nav-btn' + (state.tab === 'overview' ? ' is-active' : '') + '" data-on-click="PROF.go(\'overview\')"><span>🏠 Vue d\'ensemble</span></button>'
+            + '<button type="button" class="prf-nav-btn' + ((state.tab === 'classes' || state.tab === 'class_detail') ? ' is-active' : '') + '" data-on-click="PROF.go(\'classes\')"><span>🏫 Mes classes</span><small class="prf-hint">' + api.esc(k.activeClasses ?? 0) + '</small></button>'
+            + '<button type="button" class="prf-nav-btn' + (state.tab === 'alerts' ? ' is-active' : '') + '" data-on-click="PROF.go(\'alerts\')"><span>⚠️ Élèves à aider</span>' + (alertsCount > 0 ? '<span class="prf-nav-badge">' + alertsCount + '</span>' : '') + '</button>'
+            + '<button type="button" class="prf-nav-btn' + (state.tab === 'assignments' ? ' is-active' : '') + '" data-on-click="PROF.go(\'assignments\')"><span>🎯 Missions &amp; Devoirs</span>' + (activeAsgn > 0 ? '<small class="prf-hint">' + activeAsgn + '</small>' : '') + '</button>'
+            + '<button type="button" class="prf-nav-btn' + (state.tab === 'messages' ? ' is-active' : '') + '" data-on-click="PROF.go(\'messages\')"><span>💬 Annonces &amp; Messages</span>' + (sentMsgs > 0 ? '<small class="prf-hint">' + sentMsgs + '</small>' : '') + '</button>'
             + '<div class="prf-nav-sep"></div>'
-            + '<button type="button" class="prf-nav-btn' + (state.tab === 'questions' ? ' is-active' : '') + '" onclick="PROF.go(\'questions\')"><span>📝 Questions &amp; Cours</span>' + (openReports > 0 ? '<span class="prf-nav-badge" title="Signalements ouverts">' + openReports + '</span>' : '') + '</button>'
+            + '<button type="button" class="prf-nav-btn' + (state.tab === 'questions' ? ' is-active' : '') + '" data-on-click="PROF.go(\'questions\')"><span>📝 Questions &amp; Cours</span>' + (openReports > 0 ? '<span class="prf-nav-badge" title="Signalements ouverts">' + openReports + '</span>' : '') + '</button>'
             + (isAdmin ? '<a class="prf-nav-btn" href="admin.php" title="Console d\'administration complète"><span>🛡️ Console Admin</span><span>↗</span></a>' : '')
             + '<button type="button" class="prf-nav-btn" id="prfLogoutBtn"><span>🚪 Déconnexion</span></button>'
             + '</nav></aside>'
