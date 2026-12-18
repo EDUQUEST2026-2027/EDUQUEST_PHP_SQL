@@ -203,10 +203,10 @@ test('V-10/V-11 : politique de confidentialité corrigée et complétée, inform
     for (const frag of ['Journaux de sécurité', 'logs_connexion', 'Services d\'intelligence artificielle et n8n', 'Exporter mes données', 'Supprimer mon compte', 'eq_log_retention_days()', 'Destinataires et sous-traitants']) {
         assert.ok(legal.includes(frag), `legal.php : ${frag}`);
     }
-    // Aucune information juridique inventée : seules les informations inconnues restent marquées « à compléter »
-    assert.ok((legal.match(/class="legal-todo"/g) || []).length >= 2);
-    assert.match(legal, /\[À COMPLÉTER : nom et contact du DPO/);
-    assert.match(legal, /\[À COMPLÉTER : nom du fournisseur d'IA activé/);
+    // Informations fournies par le propriétaire (18/12/2026) : pas de DPO désigné, n8n auto-hébergé par l'équipe
+    assert.ok(!legal.includes('[À COMPLÉTER'), 'plus aucun marqueur « à compléter »');
+    assert.match(legal, /aucun DPO n'a été désigné à ce jour/);
+    assert.match(legal, /auto-hébergé par l'équipe du projet/);
     // Responsable et contact fournis par le propriétaire (17/12/2026)
     assert.match(legal, /<b>Responsable de traitement<\/b> : EDUQUEST \(/);
     assert.match(legal, /mailto:contact@eduquest\.alwaysdata\.net/);
