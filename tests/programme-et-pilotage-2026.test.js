@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/PROGRAMME-ET-PILOTAGE-2026.TEST.JS — EDUQUEST v3.3.0
+   TESTS/PROGRAMME-ET-PILOTAGE-2026.TEST.JS — EDUQUEST v3.4.0
    1. Matières alignées sur les programmes officiels (rentrée 2026) :
       Technologie retirée de la 6e, SNT, Enseignement scientifique, EPS, LCA.
    2. Migration de données unique, sauvegardée et non destructive.

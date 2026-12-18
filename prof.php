@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   PROF.PHP — EDUQUEST v3.3.0 — Espace Enseignant dédié (PHP 8 + MySQL prioritaire)
+   PROF.PHP — EDUQUEST v3.4.0 — Espace Enseignant dédié (PHP 8 + MySQL prioritaire)
    -----------------------------------------------------------------------------
    Interface 100 % métier dédiée aux professeurs (et accessible aux admins) :
      - Gestion complète de ses classes (création, édition, archivage, code,

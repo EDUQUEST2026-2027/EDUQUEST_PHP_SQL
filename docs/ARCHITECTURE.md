@@ -1,4 +1,4 @@
-# Architecture Technique — EDUQUEST v3.3.0
+# Architecture Technique — EDUQUEST v3.4.0
 
 ## 1. Vue d'ensemble
 

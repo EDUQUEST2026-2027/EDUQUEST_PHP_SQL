@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* =============================================================================
-   OUTILS/AUDIT-CURRICULUM-AND-BANK.JS — EDUQUEST v3.3.0
+   OUTILS/AUDIT-CURRICULUM-AND-BANK.JS — EDUQUEST v3.4.0
    Script CLI d'audit qualité automatisé (Priorité 1 & Priorité 2) :
    1. Intégrité du référentiel pédagogique (`Curriculum.validateCurriculum()`).
    2. Parité stricte entre `js/core/curriculum.js`, `js/admin-store.js` et
@@ -41,7 +41,7 @@ const QuestionBank = require(path.join(ROOT, 'js', 'question-bank.js'));
 const errors = [];
 const warnings = [];
 
-console.log('=== AUDIT EDUQUEST v3.3.0 — RÉFÉRENTIEL & BANQUE DE QUESTIONS ===\n');
+console.log('=== AUDIT EDUQUEST v3.4.0 — RÉFÉRENTIEL & BANQUE DE QUESTIONS ===\n');
 
 // 1. Validation du référentiel pédagogique
 const curRes = Curriculum.validateCurriculum();

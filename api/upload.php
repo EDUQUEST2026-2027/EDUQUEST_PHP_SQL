@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   API/UPLOAD.PHP — EDUQUEST v3.3.0 — Téléversement sécurisé d'images (admin)
+   API/UPLOAD.PHP — EDUQUEST v3.4.0 — Téléversement sécurisé d'images (admin)
    -----------------------------------------------------------------------------
    Requête :
      - POST multipart/form-data : champ « image » (+ X-CSRF-Token ou champ `csrf`)

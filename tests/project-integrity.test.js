@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/PROJECT-INTEGRITY.TEST.JS — EDUQUEST v3.3.0
+   TESTS/PROJECT-INTEGRITY.TEST.JS — EDUQUEST v3.4.0
    Suite maîtresse d'intégrité globale : source de vérité fiable sur l'état
    réel du projet (SQL, PHP, JS, panneau admin, sécurité, PWA et assets).
 

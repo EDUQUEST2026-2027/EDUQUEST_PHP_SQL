@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/SYSTEM-TOOLS-PANEL.JS — EDUQUEST v3.3.0
+   JS/ADMIN/SYSTEM-TOOLS-PANEL.JS — EDUQUEST v3.4.0
    Cartes ajoutées à l'onglet « Système & SQL » :
    - Format des tables : tables présentes en base mais absentes de sql/schema.sql
      (anciennes tables n8n, essais…), tables manquantes, colonnes manquantes ou en trop ;

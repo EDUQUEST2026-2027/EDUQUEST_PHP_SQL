@@ -1,6 +1,6 @@
 <?php
 /**
- * INCLUDES/TOTP.PHP — EDUQUEST v3.3.0 — Double authentification des administrateurs (TOTP, RFC 6238)
+ * INCLUDES/TOTP.PHP — EDUQUEST v3.4.0 — Double authentification des administrateurs (TOTP, RFC 6238)
  *
  * Option par administrateur, en plus du mot de passe et du PIN : code à 6 chiffres renouvelé
  * toutes les 30 s par une application d'authentification (Google Authenticator, Aegis, FreeOTP…).

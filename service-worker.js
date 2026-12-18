@@ -1,5 +1,5 @@
 /* =============================================================================
-   SERVICE-WORKER.JS — EDUQUEST v3.3.0
+   SERVICE-WORKER.JS — EDUQUEST v3.4.0
    Service Worker PWA sécurisé et allégé (cache hors-ligne sans fuite privée).
 
    RÔLE ARCHITECTURAL :
@@ -26,7 +26,7 @@
 
 /* ================= 1. MANIFESTE DE PRÉCACHAGE MINIMAL ================= */
 
-const CACHE_NAME = 'eduquest-cache-v3.3.3';
+const CACHE_NAME = 'eduquest-cache-v3.4.0';
 const MEDIA_CACHE_NAME = 'eduquest-media-v3.0.2';
 const PRECACHE_CONCURRENCY = 6;
 

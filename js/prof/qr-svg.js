@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/QR-SVG.JS — EDUQUEST v3.3.0
+   JS/PROF/QR-SVG.JS — EDUQUEST v3.4.0
    Générateur local autonome de QR Code vectoriel SVG (ISO/IEC 18004, Mode Octet,
    Niveau ECC L, Versions 1 à 6 — jusqu'à 134 octets UTF-8).
    Zéro dépendance externe, zéro appel réseau (100 % conforme CSP 'self' & RGPD).

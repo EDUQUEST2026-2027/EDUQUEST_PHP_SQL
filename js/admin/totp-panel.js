@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/TOTP-PANEL.JS — EDUQUEST v3.3.0
+   JS/ADMIN/TOTP-PANEL.JS — EDUQUEST v3.4.0
    Carte « Double authentification (TOTP) » de l'onglet Système & SQL :
    - activer la double authentification de SON compte : QR code (js/prof/qr-svg.js,
      100 % local) ou clé à saisir dans l'application, puis confirmation par un premier code ;

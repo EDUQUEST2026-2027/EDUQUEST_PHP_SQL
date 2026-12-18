@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/ANALYTICS-PANEL.JS — EDUQUEST v3.3.0
+   JS/ADMIN/ANALYTICS-PANEL.JS — EDUQUEST v3.4.0
    Onglet « Suivi pédagogique & Statistiques » (Admin & Enseignants) :
    - Exploite les vues & agrégats SQL (progression, classement, questions_historique)
    - Filtrable par classe réelle, niveau scolaire, filière et fenêtre d'activité

@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/CHAPITRES-COHERENCE.TEST.JS — EDUQUEST v3.3.0
+   TESTS/CHAPITRES-COHERENCE.TEST.JS — EDUQUEST v3.4.0
    Suite unitaire : cohérence du chapitre attribué aux questions générées.
 
    MODULE TESTÉ :

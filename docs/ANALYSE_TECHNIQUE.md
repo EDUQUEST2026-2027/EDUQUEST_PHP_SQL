@@ -1,4 +1,4 @@
-# Analyse Technique Complète du Dépôt — EDUQUEST v3.3.0
+# Analyse Technique Complète du Dépôt — EDUQUEST v3.4.0
 
 Ce rapport synthétise l'analyse structurelle, algorithmique, sécuritaire et ergonomique de l'ensemble du dépôt EDUQUEST après durcissement de sécurité, passage SQL-First et audit PHP/SQL complet.
 
@@ -87,4 +87,4 @@ Tous les moteurs métier (`icons.js`, `game-rules.js`, `quiz-session.js`, `quiz-
 1. **Découpage modulaire de `js/app.js` et `js/admin.js` :** extraire des sous-modules dédiés (`js/views/*.js`) tout en conservant le chargement sans bundler.
 2. **Migrations SQL versionnées :** ajouter une table `schema_migrations` si de futures évolutions nécessitent des `ALTER TABLE` incrémentaux au-delà de `outils/migrate.php`.
 3. **Tests E2E navigateur automatisés (Playwright / Chrome DevTools) :** compléter les 28 suites Node.js et les contrôles PHP CLI par une matrice de captures visuelles automatisées sur `360px`, `768px` et `1440px`.
-4. **Suppression des scripts inline (`'unsafe-inline'`) dans la CSP :** déplacer les handlers inline résiduels vers des `addEventListener` pour passer à une CSP `script-src 'self'` stricte sans `'unsafe-inline'`.
+4. **Suppression des scripts inline (`'unsafe-inline'`) dans la CSP :** ✅ fait en v3.4.0 (PR #26, `js/core/safe-actions.js`).

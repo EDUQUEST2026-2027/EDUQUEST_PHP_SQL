@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   OUTILS/SAUVEGARDE.PHP — EDUQUEST v3.3.0 — Sauvegarde complète de la base SQL
+   OUTILS/SAUVEGARDE.PHP — EDUQUEST v3.4.0 — Sauvegarde complète de la base SQL
    -----------------------------------------------------------------------------
    Exécutable uniquement en CLI :
        php outils/sauvegarde.php            (garde les 10 dernières sauvegardes)

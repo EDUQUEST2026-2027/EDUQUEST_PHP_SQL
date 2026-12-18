@@ -1,6 +1,6 @@
 <?php
 /**
- * API/CLASSES.PHP — EDUQUEST v3.3.0 — Gestion des classes / groupes réels & codes d'invitation
+ * API/CLASSES.PHP — EDUQUEST v3.4.0 — Gestion des classes / groupes réels & codes d'invitation
  *
  * Requêtes : POST JSON + CSRF
  *   - Élève connecté :

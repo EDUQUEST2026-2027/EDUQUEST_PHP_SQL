@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/ADMIN/STUDENTS-CLASSES-PANEL.JS — EDUQUEST v3.3.0
+   JS/ADMIN/STUDENTS-CLASSES-PANEL.JS — EDUQUEST v3.4.0
    Sous-onglet « 👥 Élèves & classes » du cockpit Classes (administrateur uniquement) :
    - recherche d'élèves (nom, e-mail, niveau), filtre « sans classe » ou « dans la classe X » ;
    - sélection multiple puis ajout / déplacement / retrait manuel (`api/classes.php`,

@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   OUTILS/DEV-ROUTER.PHP — EDUQUEST v3.3.0 — Routeur pour `php -S` (dev local)
+   OUTILS/DEV-ROUTER.PHP — EDUQUEST v3.4.0 — Routeur pour `php -S` (dev local)
    -----------------------------------------------------------------------------
    Reproduit en développement local les règles de sécurité et de redirection
    du fichier `.htaccess` (qui n'est pas interprété par `php -S`) :

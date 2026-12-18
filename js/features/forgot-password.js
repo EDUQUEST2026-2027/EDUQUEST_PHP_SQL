@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/FEATURES/FORGOT-PASSWORD.JS — EDUQUEST v3.3.0
+   JS/FEATURES/FORGOT-PASSWORD.JS — EDUQUEST v3.4.0
    Bouton « Mot de passe oublié » de la fenêtre de connexion (index.php).
    Envoie l'e-mail saisi à api/auth.php (`forgot_password`) : la demande apparaît
    dans le panneau admin (Système & SQL → Demandes de mot de passe oublié), où un

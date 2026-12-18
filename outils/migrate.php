@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   OUTILS/MIGRATE.PHP — EDUQUEST v3.3.0 — Migrations SQL additives & push-safe
+   OUTILS/MIGRATE.PHP — EDUQUEST v3.4.0 — Migrations SQL additives & push-safe
    -----------------------------------------------------------------------------
    Exécutable en CLI (`php outils/migrate.php`, appelé automatiquement par
    `.github/workflows/deploy.yml` sur AlwaysData) OU inclus par l'API admin
@@ -233,7 +233,7 @@ function eq_migrate_git_commit(): ?string
 }
 
 /**
- * Exécute les migrations SQL additives et idempotentes vers EDUQUEST v3.3.0.
+ * Exécute les migrations SQL additives et idempotentes vers EDUQUEST v3.4.0.
  *
  * @param PDO|null $pdo     Connexion PDO existante (ou null pour ouvrir via eq_pdo())
  * @param bool     $verbose Affiche le détail étape par étape sur stdout (CLI)
@@ -858,7 +858,7 @@ if (
     && isset($_SERVER['argv'][0])
     && realpath((string)$_SERVER['argv'][0]) === realpath(__FILE__)
 ) {
-    echo "\n=== EDUQUEST v3.3.0 — Migration SQL additive (push-safe) ===\n\n";
+    echo "\n=== EDUQUEST v3.4.0 — Migration SQL additive (push-safe) ===\n\n";
     $res = eq_run_safe_migrations(null, true);
     foreach ($res['errors'] as $err) {
         echo "  [ERR]  $err\n";

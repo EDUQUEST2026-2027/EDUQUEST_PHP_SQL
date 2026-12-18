@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/TEACHER-PANEL.TEST.JS — EDUQUEST v3.3.0
+   TESTS/TEACHER-PANEL.TEST.JS — EDUQUEST v3.4.0
    Tests automatisés Phase 1 (V1) du Panel Enseignant dédié (prof.php) :
    1. Schéma SQL & migrations additives (questions_historique, notes_enseignant,
       colonnes enrichies de classes_groupes).

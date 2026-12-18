@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/TOTP.TEST.JS — EDUQUEST v3.3.0
+   TESTS/TOTP.TEST.JS — EDUQUEST v3.4.0
    Suite unitaire : double authentification admin (includes/totp.php).
 
    CAS COUVERTS :

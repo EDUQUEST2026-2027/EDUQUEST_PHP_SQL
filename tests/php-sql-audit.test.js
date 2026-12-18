@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/PHP-SQL-AUDIT.TEST.JS — EDUQUEST v3.3.0
+   TESTS/PHP-SQL-AUDIT.TEST.JS — EDUQUEST v3.4.0
    Audit automatisé PHP 8.2+, SQL strict MariaDB 10.4.32, sécurité API & contrats JS-PHP :
    1. Contrôle syntaxique `php -l` sur tous les fichiers PHP + parité statique SQL <-> PHP.
    2. Tests unitaires PHP CLI déterministes (sans BDD, error_reporting(E_ALL) strict).

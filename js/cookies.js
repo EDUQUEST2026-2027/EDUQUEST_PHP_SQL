@@ -1,5 +1,5 @@
 /* =============================================================================
-   COOKIES.JS — EDUQUEST v3.3.0
+   COOKIES.JS — EDUQUEST v3.4.0
    Bandeau de consentement aux cookies (RGPD / CNIL) & mémorisation du choix.
 
    RÔLE ARCHITECTURAL :

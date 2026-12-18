@@ -1,5 +1,5 @@
 /* ==========================================================================
-   APP.JS — EDUQUEST v3.3.0
+   APP.JS — EDUQUEST v3.4.0
    Contrôleur principal de l'application (front-end multi-vues).
 
    RÔLE ARCHITECTURAL :

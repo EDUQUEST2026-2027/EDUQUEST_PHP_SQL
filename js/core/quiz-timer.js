@@ -1,5 +1,5 @@
 /* =============================================================================
-   QUIZ-TIMER.JS — EDUQUEST v3.3.0
+   QUIZ-TIMER.JS — EDUQUEST v3.4.0
    Gestionnaire unifié et fiable du chronomètre des exercices.
 
    RÔLE ARCHITECTURAL :

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   JS/CORE/SAFE-ACTIONS.JS — EDUQUEST
+   JS/CORE/SAFE-ACTIONS.JS — EDUQUEST v3.4.0
    Gestionnaires d'événements déclaratifs compatibles CSP sans 'unsafe-inline'.
 
    Les attributs inline `onclick="…"` sont bloqués par une CSP `script-src 'self'`.

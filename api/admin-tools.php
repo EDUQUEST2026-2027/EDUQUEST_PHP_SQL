@@ -1,6 +1,6 @@
 <?php
 /**
- * API/ADMIN-TOOLS.PHP — EDUQUEST v3.3.0 — Contrôles « Qualité & système » du panneau admin
+ * API/ADMIN-TOOLS.PHP — EDUQUEST v3.4.0 — Contrôles « Qualité & système » du panneau admin
  *
  * Accès réservé aux administrateurs authentifiés (session + panneau déverrouillé + CSRF).
  *

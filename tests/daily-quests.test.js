@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/DAILY-QUESTS.TEST.JS — EDUQUEST v3.3.0
+   TESTS/DAILY-QUESTS.TEST.JS — EDUQUEST v3.4.0
    Suite unitaire : tirage déterministe, progression, réclamation, coffre bonus,
    renouvellement à minuit et pilotage des récompenses par AdminStore.
 

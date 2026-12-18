@@ -1,5 +1,5 @@
 /* =============================================================================
-   FORCE-PASSWORD.JS — EDUQUEST v3.3.0
+   FORCE-PASSWORD.JS — EDUQUEST v3.4.0
    Fenêtre bloquante « Choisis ton nouveau mot de passe ».
 
    RÔLE :

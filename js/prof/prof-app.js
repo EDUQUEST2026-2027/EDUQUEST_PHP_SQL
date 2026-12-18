@@ -1,5 +1,5 @@
 /* =============================================================================
-   JS/PROF/PROF-APP.JS — EDUQUEST v3.3.0
+   JS/PROF/PROF-APP.JS — EDUQUEST v3.4.0
    Coquille principale de l'Espace Enseignant (prof.php) :
    - Authentification dédiée enseignant / déverrouillage superviseur admin
    - Navigation latérale : Vue d'ensemble, Mes classes, Élèves à aider,

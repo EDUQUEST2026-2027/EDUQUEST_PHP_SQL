@@ -1,5 +1,5 @@
 /* =============================================================================
-   QUIZ-ENGINE.JS — EDUQUEST v3.3.0
+   QUIZ-ENGINE.JS — EDUQUEST v3.4.0
    Moteur polymorphe de rendu, liaison d'événements et correction des questions.
 
    RÔLE ARCHITECTURAL :

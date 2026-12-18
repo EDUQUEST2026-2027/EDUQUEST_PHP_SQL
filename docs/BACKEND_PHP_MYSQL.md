@@ -1,4 +1,4 @@
-# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.3.0
+# Backend PHP ≥ 8.1 & MySQL — EDUQUEST v3.4.0
 
 Ce document décrit en détail l'architecture serveur **SQL-First** d'EDUQUEST : schéma MySQL/MariaDB canonique (`sql/schema.sql` — **32 tables, 0 vue**, incluant `succes_config`, `regles_jeu_config`, `signalements_questions`, `classes_groupes`, `classes_membres`, `classes_invitations`, `sessions_appareils`, `csp_rapports`, `evenements_config` et les 6 tables de l'Espace Enseignant), migrations push-safe (`outils/migrate.php`), **18 routes d'API** JSON/multipart (`admin-tools.php`, `ai.php`, `analytics.php`, `assignments.php`, `auth.php`, `catalog.php`, `classes.php`, `csp-report.php`, `gate.php`, `logs.php`, `members.php`, `questions.php`, `quiz.php`, `session.php`, `sync.php`, `teacher.php`, `teacher-messages.php`, `upload.php`), RBAC `eleve`/`enseignant`/`admin`, sessions persistantes révocables (`EDUQUESTSID` + `sessions_appareils` / cookie `EDUQUEST_REM`) avec verrouillage isolé du panneau admin et 2FA TOTP optionnelle, édition groupée de progression (`members.php` `get_game_data`/`save_game_data`), intégration **100 % n8n**, journaux anti-brute-force (`logs_connexion` / `logs_audit`), environnement local VS Code + XAMPP et déploiement continu AlwaysData.
 
@@ -69,7 +69,7 @@ Le moteur de jeu front-end (`js/app.js`, `js/db.js`, `js/core/*`) lit et écrit 
 ├── includes/                               # 18 bibliothèques serveur + config.local.example.php (bloqué par includes/.htaccess)
 │   ├── config.php                          # Résolution de configuration (défauts → env → .json → .php)
 │   ├── config.local.example.php            # Modèle de configuration locale
-│   ├── version.php                         # Version unifiée EQ_VERSION ('3.3.0') & helper eq_asset()
+│   ├── version.php                         # Version unifiée EQ_VERSION ('3.4.0') & helper eq_asset()
 │   ├── db.php                              # Singleton PDO, eq_query(), eq_db_health(), eq_upsert(), kv_counters
 │   ├── accounts.php                        # Création de compte, bcrypt, anti-énumération, mots de passe courants
 │   ├── common-passwords.php                # Liste de mots de passe triviaux refusés

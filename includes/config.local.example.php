@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   CONFIG.LOCAL.EXAMPLE.PHP — EDUQUEST v3.3.0
+   CONFIG.LOCAL.EXAMPLE.PHP — EDUQUEST v3.4.0
    Modèle de configuration MySQL locale (fichier exemple versionné).
    -----------------------------------------------------------------------------
    Copiez ce fichier en « config.local.php » dans le même dossier puis adaptez

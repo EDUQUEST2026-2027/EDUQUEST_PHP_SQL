@@ -1,5 +1,5 @@
 /* =============================================================================
-   ADMIN-STORE.JS — EDUQUEST v3.3.0
+   ADMIN-STORE.JS — EDUQUEST v3.4.0
    Couche de configuration centrale et référentiels officiels (admin.php / app.js).
 
    RÔLE ARCHITECTURAL :

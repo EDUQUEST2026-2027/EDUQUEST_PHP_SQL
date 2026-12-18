@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DB.JS — EDUQUEST v3.3.0
+   DB.JS — EDUQUEST v3.4.0
    Couche d'abstraction Persistance & Sécurité (LocalStorage / PHP-MySQL / API REST).
 
    RÔLE ARCHITECTURAL :

@@ -1,6 +1,6 @@
 <?php
 /* =============================================================================
-   API/MEMBERS.PHP — EDUQUEST v3.3.0 — Gestion administrateur des comptes
+   API/MEMBERS.PHP — EDUQUEST v3.4.0 — Gestion administrateur des comptes
    -----------------------------------------------------------------------------
    Requête : POST JSON + jeton CSRF
      { action: 'list' | 'create' | 'update' | 'update_data' | 'get_game_data' | 'save_game_data' | 'delete' | 'suspend' | 'reset_temp_password' | 'revoke_sessions' | 'promote_batch', … }

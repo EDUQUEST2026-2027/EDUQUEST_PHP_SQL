@@ -1,5 +1,5 @@
 /* =============================================================================
-   TESTS/SVG-AND-AUDIT.TEST.JS — EDUQUEST v3.3.0
+   TESTS/SVG-AND-AUDIT.TEST.JS — EDUQUEST v3.4.0
    Suite de non-régression : bibliothèque d'icônes SVG Astral & Or, générateurs
    procéduraux, normalisation DB / purge RGPD, atomicité AdminStore et garde LLM.
 

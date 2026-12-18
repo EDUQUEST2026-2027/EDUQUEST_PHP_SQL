@@ -1,5 +1,5 @@
 /* =============================================================================
-   ADMIN.JS — EDUQUEST v3.3.0
+   ADMIN.JS — EDUQUEST v3.4.0
    Interface du panneau d'administration (admin.php).
 
    PRINCIPE :

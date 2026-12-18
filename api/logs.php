@@ -1,6 +1,6 @@
 <?php
 /**
- * API/LOGS.PHP — EDUQUEST v3.3.0 — Journaux de connexion, détection brute-force & audit admin
+ * API/LOGS.PHP — EDUQUEST v3.4.0 — Journaux de connexion, détection brute-force & audit admin
  *
  * Accès réservé exclusivement aux administrateurs authentifiés (session + PIN validé + CSRF).
  *
