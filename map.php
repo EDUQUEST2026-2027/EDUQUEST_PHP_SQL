@@ -61,7 +61,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
     <meta property="og:title" content="Explore les îles du savoir — EDUQUEST">
     <meta property="og:description"
         content="100 niveaux par matière sur une carte d'aventure. Apprends en progressant !">
-    <meta property="og:image" content="Image/logo.svg">
+    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>

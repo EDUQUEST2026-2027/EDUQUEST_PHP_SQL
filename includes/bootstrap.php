@@ -323,6 +323,20 @@ function eq_e(mixed $value): string
     return htmlspecialchars($str, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/**
+ * URL absolue (échappée HTML) d'un fichier du site, exigée par les balises de partage (og:image).
+ * Repli sur le chemin relatif si l'en-tête Host est absent ou suspect.
+ */
+function eq_abs_url(string $path): string
+{
+    $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+    if (!preg_match('/^[A-Za-z0-9.\-]+(:\d{1,5})?$/', $host)) {
+        return eq_e($path);
+    }
+    $dir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/.');
+    return eq_e((eq_is_https() ? 'https://' : 'http://') . $host . $dir . '/' . ltrim($path, '/'));
+}
+
 /** Retourne l'URL d'un asset statique local suffixée par `?v=EQ_VERSION-<mtime>` (invalidation instantanée du cache). */
 function eq_asset(string $path): string
 {

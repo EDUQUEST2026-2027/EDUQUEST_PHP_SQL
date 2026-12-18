@@ -30,7 +30,7 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
     <meta property="og:site_name" content="EDUQUEST">
     <meta property="og:title" content="Mon tableau de bord — EDUQUEST">
     <meta property="og:description" content="Progression, badges et avatars : tout ton avancement EDUQUEST au même endroit.">
-    <meta property="og:image" content="Image/logo.svg">
+    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
