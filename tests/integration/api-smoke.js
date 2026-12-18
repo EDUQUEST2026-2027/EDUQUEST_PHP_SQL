@@ -1767,14 +1767,22 @@ test('Admin : attribution des classes, transfert des classes d\'un enseignant, d
     assert.ok(s1 && s1.classes.some(c => c.id === clsA.id && c.parProf === false), 'inscription par code = consentie');
     const id1 = Number(s1.id);
 
-    // Déplacement A -> B avec alignement du niveau : le consentement suit l'élève
+    // Déplacement A -> A2 (même enseignant) : le consentement suit l'élève
+    const clsA2 = (await prof1.call('classes', { action: 'create', nom: `CI attrib A2 ${uniq}`, niveauDefaut: '5eme' })).json;
+    const same = await admin.call('classes', { action: 'admin_students_apply', op: 'move', joueurIds: [id1], toClasseId: clsA2.id, fromClasseId: clsA.id });
+    assert.equal(same.status, 200, same.text);
+    const afterSame = (await admin.call('classes', { action: 'admin_students', q: e1 })).json.items[0];
+    assert.deepEqual(afterSame.classes.map(c => [c.id, c.parProf]), [[clsA2.id, false]], 'consentement conservé chez le même enseignant');
+    assert.equal((await prof1.call('teacher', { action: 'student_reset_temp_password', joueurId: id1 })).status, 200);
+
+    // Déplacement vers B (autre enseignant) avec alignement du niveau : le consentement ne se transmet pas
     const mv = await admin.call('classes', { action: 'admin_students_apply', op: 'move', joueurIds: [id1], toClasseId: clsB.id, fromClasseId: 0, alignLevel: true });
     assert.equal(mv.status, 200, mv.text);
     assert.equal(mv.json.processed, 1);
     const after1 = (await admin.call('classes', { action: 'admin_students', q: e1 })).json.items[0];
-    assert.deepEqual(after1.classes.map(c => [c.id, c.parProf]), [[clsB.id, false]]);
+    assert.deepEqual(after1.classes.map(c => [c.id, c.parProf]), [[clsB.id, true]]);
     assert.equal(after1.niveau, '4eme', 'niveau aligné sur la classe d\'arrivée');
-    assert.equal((await prof2.call('teacher', { action: 'student_reset_temp_password', joueurId: id1 })).status, 200, 'consentement conservé');
+    assert.equal((await prof2.call('teacher', { action: 'student_reset_temp_password', joueurId: id1 })).status, 403, 'consentement non transmis à un autre enseignant');
 
     // Ajout manuel par l'admin : inscription non consentie, l'enseignant ne peut pas réinitialiser
     const add = await admin.call('classes', { action: 'admin_students_apply', op: 'add', joueurIds: [id2], toClasseId: clsB.id });
