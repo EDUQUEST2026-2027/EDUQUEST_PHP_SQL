@@ -37,7 +37,7 @@ function eq_n8n_is_safe_url(string $url): bool
  * Revue back 17/12/2026 : rejette aussi 192.0.0.0/24, 198.18.0.0/15 (bancs de test),
  * la multidiffusion (224.0.0.0/4, ff00::/8), fec0::/10 (site-local), 100::/64 (discard),
  * Teredo 2001::/32, et contrôle l'IPv4 embarquée des préfixes de traduction
- * (::a.b.c.d compatible, NAT64 64:ff9b::/96, 6to4 2002::/16) ; NAT64 local 64:ff9b:1::/48 refusé.
+ * (::a.b.c.d compatible, NAT64 64:ff9b::/96) ; NAT64 local 64:ff9b:1::/48 et 6to4 2002::/16 toujours refusés.
  * Sous PHP 8.2+, FILTER_FLAG_GLOBAL_RANGE s'ajoute à ces contrôles.
  */
 function eq_n8n_is_public_ip(string $ip): bool
@@ -92,8 +92,8 @@ function eq_n8n_is_public_ip(string $ip): bool
     if (substr($bin, 0, 6) === "\x00\x64\xff\x9b\x00\x01") {  // NAT64 local 64:ff9b:1::/48
         return false;
     }
-    if (substr($bin, 0, 2) === "\x20\x02") {                       // 6to4 2002:a.b.c.d::/48
-        return eq_n8n_is_public_ip($v4At(2));
+    if (substr($bin, 0, 2) === "\x20\x02") {                       // 6to4 2002::/16 (obsolète, RFC 7526) : toujours refusé,
+        return false;                                              // comme FILTER_FLAG_GLOBAL_RANGE sous PHP 8.4
     }
     if (substr($bin, 0, 4) === "\x20\x01\x00\x00") {             // Teredo 2001::/32
         return false;
