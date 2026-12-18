@@ -10,6 +10,10 @@
     "check": "node tests/check-project.js",
     "check:js": "node tests/check-project.js --js-only",
     "check:php": "node tests/check-project.js --php-only",
-    "check:all": "npm run check && npm test"
+    "check:all": "npm run check && npm test",
+    "test:e2e": "playwright test -c tests/e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }

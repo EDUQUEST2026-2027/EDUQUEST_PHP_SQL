@@ -314,7 +314,8 @@ test('V-34, V-35, V-47, V-48 : durcissements informationnels', () => {
 test('Aucune dépendance ajoutée ; tests d\'intégration du lot présents', () => {
     const pkg = JSON.parse(read('package.json'));
     assert.deepEqual(Object.keys(pkg.dependencies || {}), []);
-    assert.deepEqual(Object.keys(pkg.devDependencies || {}), []);
+    // Seule dépendance de développement admise : Playwright pour les tests navigateur (CI, jamais en production)
+    assert.deepEqual(Object.keys(pkg.devDependencies || {}), ['@playwright/test']);
     const smoke = read('tests/integration/api-smoke.js');
     for (const title of ['Exporter mes données', 'Supprimer mon compte', 'Statistiques et exports enseignant', 'Quiz : le corrigé', 'Export des questions', 'Plafond journalier', 'message neutre', 'Conservation']) {
         assert.ok(smoke.includes(title), `scénario d'intégration : ${title}`);

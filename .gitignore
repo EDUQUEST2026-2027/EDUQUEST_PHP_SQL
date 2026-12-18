@@ -21,3 +21,5 @@ includes/config.local.json.tmp
 
 # Sauvegardes SQL produites sur le serveur (données personnelles, jamais versionnées)
 storage/backups/
+test-results/
+playwright-report/
