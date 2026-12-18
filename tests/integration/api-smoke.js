@@ -1338,6 +1338,16 @@ test('Export des questions : un enseignant n\'exporte que les siennes, l\'admin 
         const all = pick(await admin.call('questions', { action }));
         assert.ok([qProf, qProf2, qAdmin].every(id => all.includes(id)), `${action} : l'admin exporte tout`);
     }
+
+    // Échantillon de relecture : au plus N questions par matière, colonnes avis/commentaire, réservé à l'admin
+    const sample = await admin.call('questions', { action: 'export_csv', filters: { matiere: 'maths' }, sample_per_subject: 2 });
+    assert.equal(sample.status, 200, sample.text.slice(0, 200));
+    const sLines = sample.json.csv.split('\r\n');
+    assert.ok(sLines[0].includes('commentaire'), 'colonnes de relecture');
+    assert.ok(sLines.length - 1 >= 1 && sLines.length - 1 <= 2, `2 questions maths au plus (${sLines.length - 1})`);
+    assert.ok(sLines.slice(1).every(l => l.split(';')[1] === '"maths"'), 'que des questions de maths');
+    const profSample = await prof.call('questions', { action: 'export_csv', sample_per_subject: 2 });
+    assert.ok(!profSample.json.csv.split('\r\n')[0].includes('commentaire'), 'pas d\'échantillon pour un enseignant');
 });
 
 test('Plafond journalier d\'XP et de pièces, réglable en admin ; matière ou classe inconnue rejetée (V-17)', { skip }, async () => {

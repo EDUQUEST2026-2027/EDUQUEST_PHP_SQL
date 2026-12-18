@@ -5,6 +5,16 @@
    Exécutable uniquement en CLI :
        php outils/sauvegarde.php            (garde les 10 dernières sauvegardes)
        php outils/sauvegarde.php --keep=20  (garde les 20 dernières)
+       php outils/sauvegarde.php --dossier=quotidien --keep=14
+            (sauvegarde planifiée, indépendante du déploiement : écrite dans
+             storage/backups/quotidien/, avec sa propre rotation, pour ne pas
+             faire disparaître les sauvegardes d'avant migration)
+
+   SAUVEGARDE AUTOMATIQUE QUOTIDIENNE (AlwaysData, sans dépendance) :
+       Administration AlwaysData > Avancé > Tâches planifiées > Ajouter
+       Type « Exécuter la commande », fréquence quotidienne (ex. 03:30),
+       commande : php DOSSIER_DU_SITE/outils/sauvegarde.php --dossier=quotidien --keep=14
+       (DOSSIER_DU_SITE = valeur du secret GitHub DEPLOY_PATH).
 
    Appelé automatiquement par .github/workflows/deploy.yml AVANT chaque
    migration : si la sauvegarde échoue, la migration n'est pas lancée.
@@ -33,17 +43,24 @@ require_once dirname(__DIR__) . '/includes/backup.php';
 
 if (isset($_SERVER['argv'][0]) && realpath((string)$_SERVER['argv'][0]) === realpath(__FILE__)) {
     $keep = 10;
+    $sub = '';
     foreach (array_slice($_SERVER['argv'], 1) as $arg) {
         if (preg_match('/^--keep=(\d+)$/', (string)$arg, $m)) {
             $keep = max(1, min(100, (int)$m[1]));
+        } elseif (preg_match('/^--dossier=([a-z0-9_-]{1,32})$/', (string)$arg, $m)) {
+            $sub = $m[1];
+        } else {
+            echo "  [ERR]  Option inconnue : {$arg}\n";
+            exit(2);
         }
     }
-    echo "\n=== EDUQUEST " . EQ_VERSION . " — Sauvegarde de la base avant migration ===\n\n";
+    $rel = 'storage/backups' . ($sub !== '' ? '/' . $sub : '');
+    echo "\n=== EDUQUEST " . EQ_VERSION . ' — Sauvegarde de la base ' . ($sub !== '' ? "({$sub})" : 'avant migration') . " ===\n\n";
     try {
-        $res = eq_backup_database(eq_pdo(true), dirname(__DIR__) . '/storage/backups', $keep);
+        $res = eq_backup_database(eq_pdo(true), dirname(__DIR__) . '/' . $rel, $keep);
         printf(
             "  [OK]   %s (%d tables, %d lignes, %.1f Ko)\n\n",
-            'storage/backups/' . basename($res['file']),
+            $rel . '/' . basename($res['file']),
             $res['tables'],
             $res['rows'],
             $res['bytes'] / 1024

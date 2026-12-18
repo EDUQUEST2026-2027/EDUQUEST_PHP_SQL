@@ -119,10 +119,17 @@ ou décompresser le fichier puis l'importer dans phpMyAdmin (onglet Importer).
 
 Les migrations de données ponctuelles gardent en plus leur propre copie dans `configuration_globale` (ex. `sauvegarde_matieres_20261217` : la table `matieres_config` telle qu'elle était avant l'alignement sur les programmes officiels).
 
-### Sauvegarde supplémentaire (cron serveur, optionnel)
-```bash
-mysqldump -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" --single-transaction --routines "$DB_NAME" | gzip > "backup_eduquest_$(date +%F).sql.gz"
-```
+### Sauvegarde quotidienne indépendante du déploiement (tâche planifiée AlwaysData)
+Les sauvegardes d'avant migration ne tournent qu'au déploiement (10 gardées). Pour avoir aussi une copie chaque jour, même sans déploiement :
+
+1. Administration AlwaysData > **Avancé > Tâches planifiées** > **Ajouter une tâche planifiée**.
+2. Type **Exécuter la commande**, fréquence **quotidienne** (ex. 03:30).
+3. Commande (remplacer `DOSSIER_DU_SITE` par la valeur du secret GitHub `DEPLOY_PATH`) :
+   ```bash
+   php DOSSIER_DU_SITE/outils/sauvegarde.php --dossier=quotidien --keep=14
+   ```
+
+Les fichiers vont dans `storage/backups/quotidien/` (14 derniers jours gardés, rotation séparée : ils n'effacent pas les sauvegardes d'avant migration). Restauration identique (`gunzip -c … | mysql …`). Les sauvegardes propres à AlwaysData (menu **Sauvegardes** de l'administration) restent une deuxième ligne de défense, hors du dossier du site.
 
 ### Commandes de contrôle avant chaque mise à jour
 ```bash

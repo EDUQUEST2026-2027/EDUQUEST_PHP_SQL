@@ -710,6 +710,7 @@
                     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-left:auto;">
                         <button type="button" class="adm-btn adm-btn-ghost" data-q-act="export_csv" ${state.busy ? 'disabled' : ''}>⬇ Exporter CSV</button>
                         <button type="button" class="adm-btn adm-btn-ghost" data-q-act="export_json" ${state.busy ? 'disabled' : ''}>⬇ Exporter JSON</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-q-act="export_sample" title="15 questions actives tirées au hasard par matière (filtres matière / niveau respectés), avec colonnes avis et commentaire pour les profs" ${state.busy ? 'disabled' : ''}>🎲 Échantillon relecture</button>
                         <label class="adm-btn adm-btn-ok" style="cursor:pointer;">
                             ⬆ Importer CSV / JSON
                             <input type="file" id="admQImportFile" accept=".csv,.json,text/csv,application/json" style="display:none;">
@@ -1207,12 +1208,14 @@
             }
             return;
         }
-        if (act === 'export_csv' || act === 'export_json') {
+        if (act === 'export_csv' || act === 'export_json' || act === 'export_sample') {
             state.busy = act;
             render();
             try {
-                const res = await api.post('questions.php', { action: act, filters: state.filters });
-                if (act === 'export_csv') {
+                const res = await api.post('questions.php', act === 'export_sample'
+                    ? { action: 'export_csv', filters: state.filters, sample_per_subject: 15 }
+                    : { action: act, filters: state.filters });
+                if (act !== 'export_json') {
                     api.downloadText(res.filename || 'eduquest-questions.csv', res.csv || '', 'text/csv;charset=utf-8');
                 } else {
                     api.downloadText(res.filename || 'eduquest-questions.json', JSON.stringify(res.items || [], null, 2), 'application/json;charset=utf-8');
