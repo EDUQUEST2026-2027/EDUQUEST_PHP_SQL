@@ -28,7 +28,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="EDUQUEST">
     <meta property="og:title" content="Mentions légales & confidentialité — EDUQUEST">
-    <meta property="og:image" content="Image/logo.svg">
+    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">

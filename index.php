@@ -34,7 +34,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <meta property="og:title" content="EDUQUEST — Le jeu de révision Collège, Lycée & BTS">
     <meta property="og:description"
         content="Gravis les 47 îles du savoir (19 filières) : 100 niveaux par matière, XP, 79 succès et boutique de 98 articles. Gratuit et sans publicité.">
-    <meta property="og:image" content="Image/logo.svg">
+    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
