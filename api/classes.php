@@ -976,72 +976,98 @@ switch ($action) {
         }
         $toId = (int)($in['toClasseId'] ?? 0);
         $fromId = (int)($in['fromClasseId'] ?? 0); // 0 = toutes ses classes (déplacer / retirer)
+        if ($op === 'remove') {
+            $toId = 0; // ignoré : un retrait n'a pas de classe d'arrivée (journal d'audit cohérent)
+        }
+        if ($op === 'add') {
+            $fromId = 0;
+        }
         $toCls = null;
         if ($op !== 'remove') {
             $toCls = eq_assert_class_access($staff, $toId);
+            // Comme `join` : pas de nouvelle inscription dans une classe archivée
+            if (!empty($toCls['archivee'])) {
+                eq_fail('La classe d\'arrivée est archivée : réactivez-la d\'abord.', 400);
+            }
         }
+        $fromCls = null;
         if ($fromId > 0) {
-            eq_assert_class_access($staff, $fromId);
+            $fromCls = eq_assert_class_access($staff, $fromId);
+            if ($op === 'move' && $fromId === $toId) {
+                eq_fail('Choisissez une classe d\'arrivée différente de la classe de départ.', 400);
+            }
         }
         $hasFlag = eq_column_exists('classes_membres', 'ajoute_par_prof');
         $now = eq_now();
         $done = 0;
+        $doneIds = [];
+        // Requêtes groupées (au plus 300 élèves) plutôt qu'une série de requêtes par élève
+        $place = implode(',', array_fill(0, count($ids), '?'));
+        $eleveIds = array_map('intval', eq_query(
+            "SELECT id FROM joueurs WHERE id IN ({$place}) AND role = 'eleve'",
+            $ids
+        )->fetchAll(PDO::FETCH_COLUMN));
         $pdo = eq_pdo();
         $pdo->beginTransaction();
         try {
-            foreach ($ids as $sid) {
-                $isEleve = eq_query("SELECT 1 FROM joueurs WHERE id = ? AND role = 'eleve' LIMIT 1", [$sid])->fetchColumn();
-                if ($isEleve === false) {
-                    continue;
+            $memberships = []; // joueur_id => [classe_id => ajoute_par_prof]
+            if ($eleveIds) {
+                $placeE = implode(',', array_fill(0, count($eleveIds), '?'));
+                $rows = eq_query(
+                    'SELECT joueur_id, classe_id' . ($hasFlag ? ', ajoute_par_prof' : ', 0 AS ajoute_par_prof')
+                    . " FROM classes_membres WHERE joueur_id IN ({$placeE})",
+                    $eleveIds
+                )->fetchAll();
+                foreach ($rows as $m) {
+                    $memberships[(int)$m['joueur_id']][(int)$m['classe_id']] = (int)$m['ajoute_par_prof'];
                 }
+            }
+            foreach ($eleveIds as $sid) {
+                $mine = $memberships[$sid] ?? [];
                 if ($op === 'add') {
-                    $already = eq_query('SELECT 1 FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1', [$toId, $sid])->fetchColumn();
-                    if ($already === false) {
+                    if (!isset($mine[$toId])) {
                         eq_class_member_add($toId, $sid, true, $now);
                         $done++;
+                        $doneIds[] = $sid;
                     }
                     continue;
                 }
-                $srcSql = 'SELECT classe_id' . ($hasFlag ? ', ajoute_par_prof' : ', 0 AS ajoute_par_prof') . ' FROM classes_membres WHERE joueur_id = ?';
-                $srcParams = [$sid];
-                if ($fromId > 0) {
-                    $srcSql .= ' AND classe_id = ?';
-                    $srcParams[] = $fromId;
-                }
-                $sources = eq_query($srcSql, $srcParams)->fetchAll();
+                $sources = $fromId > 0
+                    ? (isset($mine[$fromId]) ? [$fromId => $mine[$fromId]] : [])
+                    : $mine;
                 if ($op === 'remove') {
-                    foreach ($sources as $src) {
-                        eq_query('DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?', [(int)$src['classe_id'], $sid]);
+                    if ($sources) {
+                        $ph = implode(',', array_fill(0, count($sources), '?'));
+                        eq_query(
+                            "DELETE FROM classes_membres WHERE joueur_id = ? AND classe_id IN ({$ph})",
+                            array_merge([$sid], array_keys($sources))
+                        );
+                        $done++;
+                        $doneIds[] = $sid;
                     }
-                    $done += $sources ? 1 : 0;
                     continue;
                 }
                 // move : l'inscription d'arrivée n'est « consentie » que si toutes celles de départ l'étaient
-                $consented = (bool)$sources;
-                foreach ($sources as $src) {
-                    if ((int)$src['ajoute_par_prof'] === 1) {
-                        $consented = false;
-                    }
-                }
-                $already = eq_query('SELECT 1 FROM classes_membres WHERE classe_id = ? AND joueur_id = ? LIMIT 1', [$toId, $sid])->fetchColumn();
-                if ($already === false) {
+                $consented = (bool)$sources && !in_array(1, $sources, true);
+                if (!isset($mine[$toId])) {
                     eq_class_member_add($toId, $sid, !$consented, $now);
                 }
-                foreach ($sources as $src) {
-                    if ((int)$src['classe_id'] !== $toId) {
-                        eq_query('DELETE FROM classes_membres WHERE classe_id = ? AND joueur_id = ?', [(int)$src['classe_id'], $sid]);
-                    }
+                unset($sources[$toId]);
+                if ($sources) {
+                    $ph = implode(',', array_fill(0, count($sources), '?'));
+                    eq_query(
+                        "DELETE FROM classes_membres WHERE joueur_id = ? AND classe_id IN ({$ph})",
+                        array_merge([$sid], array_keys($sources))
+                    );
                 }
                 $done++;
+                $doneIds[] = $sid;
             }
-            if ($op !== 'remove' && !empty($in['alignLevel']) && $toCls && !empty($toCls['niveau_defaut'])) {
-                foreach ($ids as $sid) {
-                    eq_query("UPDATE joueurs SET niveau = ? WHERE id = ? AND role = 'eleve'", [(string)$toCls['niveau_defaut'], $sid]);
-                    eq_upsert('parametres', ['joueur_id' => $sid, 'cle' => 'niveau_actuel', 'valeur' => (string)$toCls['niveau_defaut'], 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
-                    if (!empty($toCls['filiere_defaut'])) {
-                        eq_query("UPDATE joueurs SET filiere = ? WHERE id = ? AND role = 'eleve'", [(string)$toCls['filiere_defaut'], $sid]);
-                        eq_upsert('parametres', ['joueur_id' => $sid, 'cle' => 'filiere_actuelle', 'valeur' => (string)$toCls['filiere_defaut'], 'type_valeur' => 'string', 'modifie_le' => $now], ['joueur_id', 'cle']);
-                    }
+            // Alignement niveau / filière : uniquement les comptes ÉLÈVES sélectionnés (jamais un enseignant
+            // ou un admin glissé dans la liste), niveau et filière indépendamment, comme les autres actions.
+            if ($op !== 'remove' && !empty($in['alignLevel']) && $toCls) {
+                foreach ($eleveIds as $sid) {
+                    eq_class_align_student($toCls, $sid, $now);
                 }
             }
             $pdo->commit();
@@ -1050,11 +1076,15 @@ switch ($action) {
             throw $e;
         }
         $label = ['add' => 'Ajout', 'move' => 'Déplacement', 'remove' => 'Retrait'][$op];
+        $idsTxt = $doneIds ? ' — ids : ' . implode(', ', array_slice($doneIds, 0, 40)) . (count($doneIds) > 40 ? '…' : '') : '';
         eq_log_audit_event(
             (string)$staff['email'],
             'class_students_' . $op,
-            "{$label} de {$done} élève(s)" . ($toCls ? ' vers « ' . $toCls['nom'] . ' »' : '') . ($fromId > 0 ? " (depuis la classe #{$fromId})" : ''),
-            'classes_groupes:' . ($toId ?: $fromId)
+            "{$label} de {$done} élève(s)"
+                . ($toCls ? ' vers « ' . $toCls['nom'] . ' »' : '')
+                . ($fromCls ? ' depuis « ' . $fromCls['nom'] . ' »' : ($op === 'add' ? '' : ' depuis toutes leurs classes'))
+                . $idsTxt,
+            ($toId ?: $fromId) > 0 ? 'classes_groupes:' . ($toId ?: $fromId) : 'classes_membres'
         );
         eq_json(['ok' => true, 'processed' => $done]);
         break;

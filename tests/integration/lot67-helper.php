@@ -15,6 +15,7 @@
            php tests/integration/lot67-helper.php counterkeys
            php tests/integration/lot67-helper.php tokenage  <email@example.test> <jours>
            php tests/integration/lot67-helper.php tokeninfo <email@example.test>
+           php tests/integration/lot67-helper.php param     <email@example.test> <clé>
    Ne jamais lancer sur la base de production.
    ============================================================================= */
 
@@ -100,6 +101,13 @@ switch ($mode) {
             [$a]
         )->fetch();
         echo json_encode(['creeLe' => $row ? strtotime((string)$row['cree_le']) : null, 'expireLe' => $row ? strtotime((string)$row['expire_le']) : null, 'now' => time()]);
+        break;
+    }
+    case 'param': {
+        // Valeur d'un paramètre de jeu (`parametres`) d'un compte de test, null si absent
+        $testMail($a);
+        $v = eq_query('SELECT p.valeur FROM parametres p JOIN joueurs j ON j.id = p.joueur_id WHERE j.email = ? AND p.cle = ? LIMIT 1', [$a, (string)($argv[3] ?? '')])->fetchColumn();
+        echo json_encode(['value' => $v === false ? null : (string)$v]);
         break;
     }
     default:

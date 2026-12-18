@@ -36,7 +36,11 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
+    <?php /* Les 5 feuilles de css/pages/ restent TOUTES chargées, dans l'ordre de css/style.css :
+             des règles partagées (.modal-overlay dans map.css, .dash-option-btn dans dashboard.css…)
+             servent aux modales de connexion/options et aux quiz de toutes les pages de jeu. */ ?>
     <link rel="stylesheet" href="<?= eq_asset('css/pages/home-modals.css') ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/pages/map.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/pages/dashboard.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/pages/game-components.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/pages/responsive-skills.css') ?>">

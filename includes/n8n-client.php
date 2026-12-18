@@ -34,6 +34,11 @@ function eq_n8n_is_safe_url(string $url): bool
 /**
  * Vrai si l'IP est publique et routable (rejette privé, réservé, loopback, link-local,
  * CGNAT 100.64.0.0/10, IPv6 ULA fc00::/7, link-local fe80::/10 et IPv4 mappées).
+ * Revue back 17/12/2026 : rejette aussi 192.0.0.0/24, 198.18.0.0/15 (bancs de test),
+ * la multidiffusion (224.0.0.0/4, ff00::/8), fec0::/10 (site-local), 100::/64 (discard),
+ * Teredo 2001::/32, et contrôle l'IPv4 embarquée des préfixes de traduction
+ * (::a.b.c.d compatible, NAT64 64:ff9b::/96) ; NAT64 local 64:ff9b:1::/48 et 6to4 2002::/16 toujours refusés.
+ * Sous PHP 8.2+, FILTER_FLAG_GLOBAL_RANGE s'ajoute à ces contrôles.
  */
 function eq_n8n_is_public_ip(string $ip): bool
 {
@@ -42,9 +47,18 @@ function eq_n8n_is_public_ip(string $ip): bool
     }
     if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
         $long = ip2long($ip);
-        // 100.64.0.0/10 (CGNAT, ex. métadonnées cloud 100.100.100.200)
-        if ($long !== false && ($long & 0xFFC00000) === (ip2long('100.64.0.0') & 0xFFC00000)) {
+        if ($long === false) {
             return false;
+        }
+        // 100.64.0.0/10 (CGNAT, ex. métadonnées cloud 100.100.100.200)
+        if (($long & 0xFFC00000) === (ip2long('100.64.0.0') & 0xFFC00000)) {
+            return false;
+        }
+        // [réseau, masque] : 192.0.0.0/24 (IETF), 198.18.0.0/15 (bancs de test), 224.0.0.0/4 (multidiffusion)
+        foreach ([['192.0.0.0', 0xFFFFFF00], ['198.18.0.0', 0xFFFE0000], ['224.0.0.0', 0xF0000000]] as [$net, $mask]) {
+            if (($long & $mask) === (ip2long($net) & $mask)) {
+                return false;
+            }
         }
         return true;
     }
@@ -52,15 +66,40 @@ function eq_n8n_is_public_ip(string $ip): bool
     if ($bin === false || strlen($bin) !== 16) {
         return false;
     }
+    if (defined('FILTER_FLAG_GLOBAL_RANGE') && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false) {
+        return false;
+    }
     $first = ord($bin[0]);
     if (($first & 0xFE) === 0xFC) {           // fc00::/7 (ULA)
         return false;
     }
-    if ($first === 0xFE && (ord($bin[1]) & 0xC0) === 0x80) { // fe80::/10
+    if ($first === 0xFF) {                    // ff00::/8 (multidiffusion)
         return false;
     }
+    if ($first === 0xFE && (ord($bin[1]) & 0x80) === 0x80) { // fe80::/10 (link-local) et fec0::/10 (site-local)
+        return false;
+    }
+    $v4At = static fn(int $offset): string => (string)inet_ntop(substr($bin, $offset, 4));
     if (substr($bin, 0, 12) === str_repeat("\0", 10) . "\xFF\xFF") { // ::ffff:a.b.c.d
-        return eq_n8n_is_public_ip((string)inet_ntop(substr($bin, 12)));
+        return eq_n8n_is_public_ip($v4At(12));
+    }
+    if (substr($bin, 0, 12) === str_repeat("\0", 12)) {               // ::a.b.c.d (IPv4 compatible, obsolète)
+        return false;
+    }
+    if (substr($bin, 0, 12) === "\x00\x64\xff\x9b" . str_repeat("\0", 8)) { // NAT64 64:ff9b::/96
+        return eq_n8n_is_public_ip($v4At(12));
+    }
+    if (substr($bin, 0, 6) === "\x00\x64\xff\x9b\x00\x01") {  // NAT64 local 64:ff9b:1::/48
+        return false;
+    }
+    if (substr($bin, 0, 2) === "\x20\x02") {                       // 6to4 2002::/16 (obsolète, RFC 7526) : toujours refusé,
+        return false;                                              // comme FILTER_FLAG_GLOBAL_RANGE sous PHP 8.4
+    }
+    if (substr($bin, 0, 4) === "\x20\x01\x00\x00") {             // Teredo 2001::/32
+        return false;
+    }
+    if (substr($bin, 0, 8) === "\x01\x00" . str_repeat("\0", 6)) { // 100::/64 (discard)
+        return false;
     }
     return true;
 }

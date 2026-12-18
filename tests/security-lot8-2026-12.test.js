@@ -66,7 +66,7 @@ test('V-14 : plus aucun <script> inline exécuté dans les pages PHP (données e
         assert.ok(read(page).includes(`<script src="${js}?v=<?= eq_e(EQ_VERSION) ?>"></script>`), page);
     }
     const sw = read('service-worker.js');
-    assert.match(sw, /const CACHE_NAME = 'eduquest-cache-v3\.3\.0-lot8';/);
+    assert.match(sw, /const CACHE_NAME = 'eduquest-cache-v3\.3\.1';/);
     assert.match(sw, /'js\/core\/server-bridge\.js'/);
     const doc = read('docs/SECURITE.md');
     assert.match(doc, /Content-Security-Policy-Report-Only/);
