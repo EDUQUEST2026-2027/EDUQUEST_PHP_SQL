@@ -104,3 +104,12 @@ test('prof.php : la grille repasse en une colonne sous 900 px après la refonte'
     const block = css.slice(lastMobile);
     assert.match(block, /\.prf-layout\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*\}/);
 });
+
+test('fiche élève : les listes de matières de l\'onglet Aide sont filtrées sur le niveau et la filière de l\'élève', () => {
+    const js = read('js/prof/student-drawer.js');
+    const start = js.indexOf('function renderHelpTab');
+    const body = js.slice(start, start + 1500);
+    assert.match(body, /allowedNiveaux/);
+    assert.match(body, /allowedFilieres/);
+    assert.match(body, /const subjects = fitting\.length \? fitting : allSubjects;/);
+});

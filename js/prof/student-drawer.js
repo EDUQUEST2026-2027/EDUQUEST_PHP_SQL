@@ -142,8 +142,19 @@
 
     function renderHelpTab(d) {
         const s = d.student || {};
-        const subjects = api.getSubjects();
         const niv = d.inspectNiveau || s.niveau || '6eme';
+        // Ne propose que les matières enseignées au niveau (et dans la filière) de l'élève ;
+        // liste complète en secours si le filtre ne laisse rien.
+        const fil = String(s.filiere || '');
+        const allSubjects = api.getSubjects();
+        const fitting = allSubjects.filter(function (sub) {
+            if (sub.enabled === false) return false;
+            const nivs = Array.isArray(sub.allowedNiveaux) ? sub.allowedNiveaux : [];
+            if (nivs.length && nivs.indexOf(niv) === -1) return false;
+            const fils = Array.isArray(sub.allowedFilieres) ? sub.allowedFilieres : ['all'];
+            return !fil || fils.indexOf('all') !== -1 || fils.indexOf(fil) !== -1;
+        });
+        const subjects = fitting.length ? fitting : allSubjects;
 
         return '<div style="display:flex; flex-direction:column; gap:12px;">'
             + '<div class="prf-card" style="padding:14px;">'
