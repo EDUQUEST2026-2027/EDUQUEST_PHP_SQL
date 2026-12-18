@@ -127,7 +127,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
                         <path d="M5 20a7 7 0 0 1 14 0" fill="currentColor" fill-opacity="0.12" />
                     </svg></button>
                 <button type="button" class="options-wheel" id="openOptionsBtn"
-                    onclick="window._openOptionsModal && window._openOptionsModal()"
+                    data-on-click="window._openOptionsModal && window._openOptionsModal()"
                     title="Options" aria-label="Options"><svg class="eq-icon eq-icon--gold" width="20" height="20"
                         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
                         stroke-linejoin="round" aria-hidden="true">
@@ -316,7 +316,7 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
     <footer>
         <div class="footer">Version <?= eq_e(EQ_VERSION) ?></div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
-                onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a>
+                data-on-click="EQ.cookieReopen(event)">Cookies</a>
         </div>
     </footer>
 

@@ -117,7 +117,7 @@
             if (!src.startsWith('http://') && !src.startsWith('https://') && !src.startsWith('data:') && !src.startsWith('/') && !src.startsWith('Image/') && !/^media\.php\?/i.test(src)) {
                 src = 'Image/ile/' + src;
             }
-            return `<img src="${esc(src)}" alt="${esc(altText)}" class="adm-subj-img ${esc(extraClass)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.display='none';">`;
+            return `<img src="${esc(src)}" alt="${esc(altText)}" class="adm-subj-img ${esc(extraClass)}" loading="lazy" decoding="async" data-on-error="EQ.imgFallback(this)">`;
         }
         return `<span class="adm-subj-emoji ${esc(extraClass)}">${emoIco(raw || 'book', 22, 'gold')}</span>`;
     }
@@ -228,7 +228,7 @@
                 <h2>Erreur d'affichage</h2>
                 <p class="adm-error">${esc(err && err.message ? err.message : String(err))}</p>
                 <p class="adm-hint">Ouvrez la console (F12) pour plus de détails, puis rechargez la page.</p>
-                <div style="text-align:center; margin-top:14px;"><button type="button" class="adm-btn" onclick="location.reload()">Recharger</button></div>
+                <div style="text-align:center; margin-top:14px;"><button type="button" class="adm-btn" data-on-click="EQ.reload()">Recharger</button></div>
             </div></div>`;
         }
     }
@@ -317,7 +317,7 @@
                     ${lockout.locked ? `<div class="adm-note warn" id="admLockoutBanner" style="margin-bottom:12px; border-color:rgba(248,113,113,0.5);">🔒 Trop de tentatives échouées. Accès temporairement bloqué (<b id="admLockoutSec">${remSec}s</b>).</div>` : ''}
 
                     ${isSetup ? `
-                        <form class="adm-form" method="post" action="admin.php" autocomplete="on" onsubmit="event.preventDefault(); ADM.setupFirst();">
+                        <form class="adm-form" method="post" action="admin.php" autocomplete="on" data-on-submit="event.preventDefault(); ADM.setupFirst();">
                             <div class="adm-field"><label for="admSetEmail">Adresse e-mail administrateur</label>
                                 <input class="adm-input" id="admSetEmail" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="admin@ecole.fr" required></div>
                             <div class="adm-field"><label for="admSetPseudo">Pseudo</label>
@@ -334,7 +334,7 @@
                             <button type="submit" class="adm-btn">Créer et déverrouiller le panneau</button>
                         </form>
                     ` : `
-                        <form class="adm-form" method="post" action="admin.php" autocomplete="on" onsubmit="event.preventDefault(); ADM.login();">
+                        <form class="adm-form" method="post" action="admin.php" autocomplete="on" data-on-submit="event.preventDefault(); ADM.login();">
                             <div class="adm-field"><label for="admLoginEmail">Adresse e-mail</label>
                                 <input class="adm-input" id="admLoginEmail" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" value="${esc(prefillAdminEmail)}" placeholder="admin@ecole.fr" ${lockout.locked ? 'disabled' : ''} required></div>
                             <div class="adm-field"><label for="admLoginPass">Mot de passe</label>
@@ -350,8 +350,8 @@
                     `}
                     ${(showSetupLink || showLoginLink) ? `
                     <div class="adm-gate-switch">
-                        ${showSetupLink ? 'Aucun administrateur ? <a href="#" onclick="event.preventDefault(); ADM.switchGate();">Créer le premier compte admin</a>' : ''}
-                        ${showLoginLink ? 'Un compte admin existe déjà ? <a href="#" onclick="event.preventDefault(); ADM.switchGate();">Se connecter</a>' : ''}
+                        ${showSetupLink ? 'Aucun administrateur ? <a href="#" data-on-click="event.preventDefault(); ADM.switchGate();">Créer le premier compte admin</a>' : ''}
+                        ${showLoginLink ? 'Un compte admin existe déjà ? <a href="#" data-on-click="event.preventDefault(); ADM.switchGate();">Se connecter</a>' : ''}
                     </div>` : ''}
                 </div>
             </div>`;
@@ -516,8 +516,8 @@
                         <span><b>Site bloqué aux personnes externes</b> · Accès : ${esc(modeDesc)}</span>
                     </div>
                     <div class="adm-gate-bar-actions">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.toggleSiteGate(false)"${busyAttr}>🔓 Désactiver le portail</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSiteGateSettings()">⚙️ Configurer</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.toggleSiteGate(false)"${busyAttr}>🔓 Désactiver le portail</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.openSiteGateSettings()">⚙️ Configurer</button>
                     </div>
                 </div>`;
         }
@@ -528,8 +528,8 @@
                     <span>Le site est actuellement accessible à tous les visiteurs.</span>
                 </div>
                 <div class="adm-gate-bar-actions">
-                    <button type="button" class="adm-btn" onclick="ADM.toggleSiteGate(true)"${busyAttr}>🔒 Activer le portail (Mode tests)</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSiteGateSettings()">⚙️ Configurer</button>
+                    <button type="button" class="adm-btn" data-on-click="ADM.toggleSiteGate(true)"${busyAttr}>🔒 Activer le portail (Mode tests)</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.openSiteGateSettings()">⚙️ Configurer</button>
                 </div>
             </div>`;
     }
@@ -568,7 +568,7 @@
                         <b>${g.enabled ? '🔒 Le portail bloque actuellement les visiteurs externes.' : '🌐 Le site est actuellement ouvert au public.'}</b>
                         <div class="adm-hint" style="margin-top:2px;">${updatedInfo}</div>
                     </div>
-                    <button type="button" class="adm-btn ${g.enabled ? 'adm-btn-ok' : 'adm-btn-danger'}" onclick="ADM.toggleSiteGate(${g.enabled ? 'false' : 'true'})"${busyAttr}>
+                    <button type="button" class="adm-btn ${g.enabled ? 'adm-btn-ok' : 'adm-btn-danger'}" data-on-click="ADM.toggleSiteGate(${g.enabled ? 'false' : 'true'})"${busyAttr}>
                         ${g.enabled ? '🔓 Désactiver le portail (ouvrir le site)' : '🔒 Activer le portail maintenant'}
                     </button>
                 </div>
@@ -577,7 +577,7 @@
                     <div class="adm-grid-2">
                         <div class="adm-field">
                             <label for="admGateMode">Qui peut accéder au site quand le portail est actif ?</label>
-                            <select class="adm-select" id="admGateMode" onchange="ADM.onGateModeChange(this.value)">
+                            <select class="adm-select" id="admGateMode" data-on-change="ADM.onGateModeChange(this.value)">
                                 <option value="code_or_admin"${isCodeMode ? ' selected' : ''}>🔑 Code d'accès testeur + Administrateurs</option>
                                 <option value="admin_only"${!isCodeMode ? ' selected' : ''}>🛡️ Administrateurs uniquement (verrou strict)</option>
                             </select>
@@ -588,8 +588,8 @@
                             </label>
                             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                                 <input class="adm-input" type="password" id="admGateCode" name="edu_gate_code" placeholder="${g.hasCode ? 'Nouveau code (laisser vide pour conserver)' : 'Définir un code testeur (8+ car.)'}" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" style="flex:1; min-width:160px;">
-                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.toggleSiteGateCodeVis()" title="Afficher ou masquer le code">👁️</button>
-                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" onclick="ADM.generateSiteGateCode()" title="Générer un code aléatoire facile à partager">🎲 Générer</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" data-on-click="ADM.toggleSiteGateCodeVis()" title="Afficher ou masquer le code">👁️</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" style="padding:8px 10px;" data-on-click="ADM.generateSiteGateCode()" title="Générer un code aléatoire facile à partager">🎲 Générer</button>
                             </div>
                             <span class="adm-hint">Stocké haché (bcrypt) côté serveur. Permet aux testeurs d'essayer le site même en mode élève ou invité.</span>
                         </div>
@@ -607,9 +607,9 @@
                     </div>
 
                     <div class="adm-toolbar" style="margin-top:8px;">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveSiteGate()"${busyAttr}>💾 Enregistrer la configuration du portail</button>
-                        ${g.hasCode ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.revokeSiteGate()"${busyAttr} title="Force tous les testeurs à ressaisir le code">🔄 Révoquer les sessions testeurs</button>` : ''}
-                        ${g.hasCode ? `<button type="button" class="adm-btn adm-btn-ghost adm-right" onclick="ADM.clearSiteGateCode()"${busyAttr}>🗑️ Supprimer le code</button>` : ''}
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.saveSiteGate()"${busyAttr}>💾 Enregistrer la configuration du portail</button>
+                        ${g.hasCode ? `<button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.revokeSiteGate()"${busyAttr} title="Force tous les testeurs à ressaisir le code">🔄 Révoquer les sessions testeurs</button>` : ''}
+                        ${g.hasCode ? `<button type="button" class="adm-btn adm-btn-ghost adm-right" data-on-click="ADM.clearSiteGateCode()"${busyAttr}>🗑️ Supprimer le code</button>` : ''}
                     </div>
                 </div>
             </div>`;
@@ -633,10 +633,10 @@
                 </div>
                 <div class="adm-welcome-actions">
                     <a class="adm-btn" href="prof.php">🎓 Panel Enseignant</a>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('questions_sql')">📝 Banque SQL &amp; n8n</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('analytics')">📊 Suivi &amp; Stats</button>
-                    ${!teacherMode ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('system_sql')">🗑️ Corbeille &amp; SQL</button>` : ''}
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.tab('questions_sql')">📝 Banque SQL &amp; n8n</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.tab('analytics')">📊 Suivi &amp; Stats</button>
+                    ${!teacherMode ? `<button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.tab('system_sql')">🗑️ Corbeille &amp; SQL</button>` : ''}
                 </div>
             </div>
 
@@ -659,7 +659,7 @@
                             </div>
                             <div class="adm-home-links">
                                 ${gTabs.map(t => `
-                                    <button type="button" class="adm-home-link" onclick="ADM.tab('${t.id}')">
+                                    <button type="button" class="adm-home-link" data-on-click="ADM.tab('${t.id}')">
                                         <span class="adm-home-link-left">${ico(t.icon, 16, 'gold')} <span>${esc(t.label)}</span></span>
                                         <span class="adm-home-arrow">→</span>
                                     </button>
@@ -684,7 +684,7 @@
                     ${items.map(t => `
                         <button type="button" role="tab" aria-selected="${S.tab === t.id ? 'true' : 'false'}"
                             class="adm-nav-item adm-tab${S.tab === t.id ? ' active' : ''}"
-                            onclick="ADM.tab('${t.id}')">
+                            data-on-click="ADM.tab('${t.id}')">
                             <span class="adm-nav-ico">${ico(t.icon, 16)}</span>
                             <span class="adm-nav-txt">${esc(t.label)}</span>
                         </button>`).join('')}
@@ -718,7 +718,7 @@
 
         app.innerHTML = `
             <div class="adm-shell${S.navOpen ? ' is-nav-open' : ''}">
-                <div class="adm-nav-backdrop" onclick="ADM.toggleNav(false)"></div>
+                <div class="adm-nav-backdrop" data-on-click="ADM.toggleNav(false)"></div>
                 <aside class="adm-sidebar" aria-label="Navigation administration">
                     <div class="adm-sidebar-user">
                         <div class="adm-sidebar-avatar">${esc(userName.slice(0, 2).toUpperCase())}</div>
@@ -726,7 +726,7 @@
                             <b>${esc(userName)}</b>
                             <span>${teacherMode ? 'Enseignant' : 'Administrateur'}</span>
                         </div>
-                        <button type="button" class="adm-ico-btn adm-sidebar-close" onclick="ADM.toggleNav(false)" aria-label="Fermer le menu">✕</button>
+                        <button type="button" class="adm-ico-btn adm-sidebar-close" data-on-click="ADM.toggleNav(false)" aria-label="Fermer le menu">✕</button>
                     </div>
 
                     <div class="adm-sidebar-search" role="search">
@@ -736,8 +736,8 @@
                             autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                             inputmode="search" enterkeyhint="search"
                             data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other"
-                            readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')"
-                            oninput="ADM.setNavSearch(this.value)" aria-label="Filtrer les rubriques">
+                            readonly data-on-focus="EQ.unlockReadonly(this)" data-on-pointerdown="EQ.unlockReadonly(this)"
+                            data-on-input="ADM.setNavSearch(this.value)" aria-label="Filtrer les rubriques">
                     </div>
 
                     <nav class="adm-sidebar-nav adm-tabs" role="tablist" id="admSidebarNav">
@@ -746,27 +746,27 @@
 
                     <div class="adm-sidebar-footer">
                         <a class="adm-nav-action" href="prof.php" title="Ouvrir l'interface Enseignant en mode superviseur">🎓 Interface Prof</a>
-                        <button type="button" class="adm-nav-action" onclick="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
-                        <button type="button" class="adm-nav-action" onclick="ADM.lockPanel()" title="Verrouiller l'accès sans déconnecter le jeu">🔒 Verrouiller</button>
-                        <button type="button" class="adm-nav-action is-danger" onclick="ADM.logout()" title="Déconnecter ${esc(userName)}">${ico('exit', 15)} Déconnexion</button>
+                        <button type="button" class="adm-nav-action" data-on-click="ADM.openStudentPreview()">👁️ Aperçu Vue élève</button>
+                        <button type="button" class="adm-nav-action" data-on-click="ADM.lockPanel()" title="Verrouiller l'accès sans déconnecter le jeu">🔒 Verrouiller</button>
+                        <button type="button" class="adm-nav-action is-danger" data-on-click="ADM.logout()" title="Déconnecter ${esc(userName)}">${ico('exit', 15)} Déconnexion</button>
                     </div>
                 </aside>
 
                 <div class="adm-workspace">
                     <div class="adm-mobile-bar">
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.toggleNav(true)">☰ Menu</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.toggleNav(true)">☰ Menu</button>
                         <span class="adm-mobile-current">${activeTabObj ? esc(activeTabObj.label) : 'Accueil'}</span>
                         <a class="adm-ico-btn" href="prof.php" title="Interface Prof">🎓</a>
-                        <button type="button" class="adm-ico-btn" onclick="ADM.openStudentPreview()" title="Aperçu Vue élève">👁️</button>
+                        <button type="button" class="adm-ico-btn" data-on-click="ADM.openStudentPreview()" title="Aperçu Vue élève">👁️</button>
                     </div>
 
                     <div class="adm-stats" id="admStats">
-                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'analytics' : 'members'}')" title="Voir les comptes & élèves"><b>…</b><span>Comptes</span></button>
-                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'classes' : 'members'}')" title="Voir les administrateurs"><b>…</b><span>Admins</span></button>
-                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'subjects' : 'filieres'}')" title="Gérer les filières"><b>…</b><span>Filières</span></button>
-                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('subjects')" title="Gérer les matières"><b>…</b><span>Matières</span></button>
-                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'questions_sql' : 'shop'}')" title="Gérer la boutique"><b>…</b><span>Boutique</span></button>
-                        <button type="button" class="adm-stat is-clickable" onclick="ADM.tab('${teacherMode ? 'analytics' : 'badges'}')" title="Gérer les succès"><b>…</b><span>Succès</span></button>
+                        <button type="button" class="adm-stat is-clickable" data-on-click="ADM.tab('${teacherMode ? 'analytics' : 'members'}')" title="Voir les comptes & élèves"><b>…</b><span>Comptes</span></button>
+                        <button type="button" class="adm-stat is-clickable" data-on-click="ADM.tab('${teacherMode ? 'classes' : 'members'}')" title="Voir les administrateurs"><b>…</b><span>Admins</span></button>
+                        <button type="button" class="adm-stat is-clickable" data-on-click="ADM.tab('${teacherMode ? 'subjects' : 'filieres'}')" title="Gérer les filières"><b>…</b><span>Filières</span></button>
+                        <button type="button" class="adm-stat is-clickable" data-on-click="ADM.tab('subjects')" title="Gérer les matières"><b>…</b><span>Matières</span></button>
+                        <button type="button" class="adm-stat is-clickable" data-on-click="ADM.tab('${teacherMode ? 'questions_sql' : 'shop'}')" title="Gérer la boutique"><b>…</b><span>Boutique</span></button>
+                        <button type="button" class="adm-stat is-clickable" data-on-click="ADM.tab('${teacherMode ? 'analytics' : 'badges'}')" title="Gérer les succès"><b>…</b><span>Succès</span></button>
                     </div>
 
                     ${!teacherMode ? `<div id="admGateBarWrap">${renderSiteGateBar()}</div>` : ''}
@@ -775,14 +775,14 @@
                         <div class="adm-page-head">
                             <div>
                                 <div class="adm-breadcrumb">
-                                    <button type="button" class="adm-crumb-link" onclick="ADM.tab('home')">Accueil</button>
+                                    <button type="button" class="adm-crumb-link" data-on-click="ADM.tab('home')">Accueil</button>
                                     <span>›</span>
                                     ${activeGroupObj ? `<span>${esc(activeGroupObj.label)}</span><span>›</span>` : ''}
                                     <b>${esc(activeTabObj.label)}</b>
                                 </div>
                                 <p class="adm-page-desc">${esc(activeTabObj.desc || '')}</p>
                             </div>
-                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ADM.tab('home')">← Accueil</button>
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-on-click="ADM.tab('home')">← Accueil</button>
                         </div>
                     ` : ''}
 
@@ -823,20 +823,20 @@
             ? AdminStore.isBadgeRelevantFor(b, niv, fil)
             : true);
 
-        return `<div class="adm-modal-backdrop" onclick="if(event.target===this)ADM.closeStudentPreview()">
+        return `<div class="adm-modal-backdrop" data-on-click="event.target === this && ADM.closeStudentPreview()">
             <div class="adm-modal-card" style="width:min(760px,100%);">
                 <div class="adm-modal-header">
                     <h3 class="adm-modal-title" style="margin:0;">👁️ Prévisualisation « Vue Élève »</h3>
-                    <button type="button" class="adm-ico-btn" onclick="ADM.closeStudentPreview()">✕</button>
+                    <button type="button" class="adm-ico-btn" data-on-click="ADM.closeStudentPreview()">✕</button>
                 </div>
                 <div class="adm-grid-2" style="margin-bottom:14px;">
                     <div class="adm-field"><label>Classe simulée</label>
-                        <select class="adm-select" onchange="ADM.updateStudentPreview(this.value, null)">
+                        <select class="adm-select" data-on-change="ADM.updateStudentPreview(this.value, null)">
                             ${levels.map(l => `<option value="${esc(l.id)}"${l.id === niv ? ' selected' : ''}>${esc(l.label || l.id)}</option>`).join('')}
                         </select>
                     </div>
                     <div class="adm-field"><label>Filière simulée</label>
-                        ${isFilUsed ? `<select class="adm-select" onchange="ADM.updateStudentPreview(null, this.value)">
+                        ${isFilUsed ? `<select class="adm-select" data-on-change="ADM.updateStudentPreview(null, this.value)">
                             ${filieres.map(f => `<option value="${esc(f.id)}"${f.id === fil ? ' selected' : ''}>${esc(f.shortLabel || f.label || f.id)}</option>`).join('')}
                         </select>` : '<div class="adm-note" style="margin:0;">Collège — tronc commun sans filière</div>'}
                     </div>
@@ -853,7 +853,7 @@
         }).join('') || '<span class="adm-hint">Aucune matière active pour ce parcours.</span>'}
                 </div>
                 <div style="text-align:right;">
-                    <button type="button" class="adm-btn" onclick="ADM.closeStudentPreview()">Fermer l'aperçu</button>
+                    <button type="button" class="adm-btn" data-on-click="ADM.closeStudentPreview()">Fermer l'aperçu</button>
                 </div>
             </div>
         </div>`;
@@ -940,20 +940,20 @@
             <tr>
                 <td class="num">${i + 1}</td>
                 <td><input class="adm-input" value="${esc(l.id)}" placeholder="identifiant (ex: ce2)"
-                        oninput="ADM.lvl(${i},'id',this.value)"></td>
+                        data-on-input="ADM.lvl(${i},'id',this.value)"></td>
                 <td><input class="adm-input" value="${esc(l.label)}" placeholder="Libellé (ex: CE2)"
-                        oninput="ADM.lvl(${i},'label',this.value)"></td>
+                        data-on-input="ADM.lvl(${i},'label',this.value)"></td>
                 <td>
-                    <select class="adm-select" onchange="ADM.lvl(${i},'band',this.value)">
+                    <select class="adm-select" data-on-change="ADM.lvl(${i},'band',this.value)">
                         <option value="college"${l.band === 'college' ? ' selected' : ''}>Collège</option>
                         <option value="lycee"${l.band === 'lycee' ? ' selected' : ''}>Lycée</option>
                     </select>
                 </td>
                 <td>
                     <div class="adm-row-actions">
-                        <button type="button" class="adm-ico-btn" title="Monter" ${i === 0 ? 'disabled' : ''} onclick="ADM.lvlMove(${i},-1)">↑</button>
-                        <button type="button" class="adm-ico-btn" title="Descendre" ${i === count - 1 ? 'disabled' : ''} onclick="ADM.lvlMove(${i},1)">↓</button>
-                        <button type="button" class="adm-ico-btn danger" title="Supprimer" ${count <= 1 ? 'disabled' : ''} onclick="ADM.lvlDelete(${i})">🗑</button>
+                        <button type="button" class="adm-ico-btn" title="Monter" ${i === 0 ? 'disabled' : ''} data-on-click="ADM.lvlMove(${i},-1)">↑</button>
+                        <button type="button" class="adm-ico-btn" title="Descendre" ${i === count - 1 ? 'disabled' : ''} data-on-click="ADM.lvlMove(${i},1)">↓</button>
+                        <button type="button" class="adm-ico-btn danger" title="Supprimer" ${count <= 1 ? 'disabled' : ''} data-on-click="ADM.lvlDelete(${i})">🗑</button>
                     </div>
                 </td>
             </tr>`).join('');
@@ -973,10 +973,10 @@
                     </table>
                 </div>
                 <div class="adm-toolbar" style="margin-top:16px;">
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.lvlAdd()">+ Ajouter un niveau</button>
-                    <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.levelsSave()">💾 Enregistrer</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.levelsCancel()">Annuler</button>
-                    <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.levelsReset()">Rétablir les niveaux par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.lvlAdd()">+ Ajouter un niveau</button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.levelsSave()">💾 Enregistrer</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.levelsCancel()">Annuler</button>
+                    <button type="button" class="adm-btn adm-btn-danger adm-right" data-on-click="ADM.levelsReset()">Rétablir les niveaux par défaut</button>
                 </div>
                 <p class="adm-hint">La « bande de contenu » choisit la difficulté des questions générées (collège ou lycée / BTS).
                 Les niveaux par défaut sont : 6ème → Terminale, BTS 1ère année et BTS 2ème année.</p>
@@ -1017,29 +1017,29 @@
                 const checked = allowedNivs.includes(l.id);
                 const shortMap = { '6eme': '6e', '5eme': '5e', '4eme': '4e', '3eme': '3e', '2nde': '2nde', '1ere': '1ère', terminale: 'Tle', bts1: 'BTS 1', bts2: 'BTS 2' };
                 const shortLbl = shortMap[l.id] || l.label || l.id;
-                return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" style="padding:2px 7px; font-size:0.74rem;" data-idx="${i}" data-niv="${esc(l.id)}" onclick="ADM.filToggleNiveau(Number(this.dataset.idx), this.dataset.niv)" title="${esc(l.label || l.id)}">${checked ? '✓' : '○'} ${esc(shortLbl)}</button>`;
+                return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" style="padding:2px 7px; font-size:0.74rem;" data-idx="${i}" data-niv="${esc(l.id)}" data-on-click="ADM.filToggleNiveau(Number(this.dataset.idx), this.dataset.niv)" title="${esc(l.label || l.id)}">${checked ? '✓' : '○'} ${esc(shortLbl)}</button>`;
             }).join('');
             return `
                 <tr style="${f.enabled === false ? 'opacity:0.55;' : ''}">
                     <td class="num">${i + 1}</td>
-                    <td style="width:62px;"><input class="adm-input" value="${esc(f.icon || '🧭')}" oninput="ADM.fil(${i},'icon',this.value)" style="text-align:center;"></td>
-                    <td><input class="adm-input" value="${esc(f.id)}" placeholder="ex: ciel, sio" oninput="ADM.fil(${i},'id',this.value)"></td>
-                    <td><input class="adm-input" value="${esc(f.label)}" placeholder="Nom complet" oninput="ADM.fil(${i},'label',this.value)"></td>
-                    <td><input class="adm-input" value="${esc(f.shortLabel || '')}" placeholder="Badge court" oninput="ADM.fil(${i},'shortLabel',this.value)"></td>
+                    <td style="width:62px;"><input class="adm-input" value="${esc(f.icon || '🧭')}" data-on-input="ADM.fil(${i},'icon',this.value)" style="text-align:center;"></td>
+                    <td><input class="adm-input" value="${esc(f.id)}" placeholder="ex: ciel, sio" data-on-input="ADM.fil(${i},'id',this.value)"></td>
+                    <td><input class="adm-input" value="${esc(f.label)}" placeholder="Nom complet" data-on-input="ADM.fil(${i},'label',this.value)"></td>
+                    <td><input class="adm-input" value="${esc(f.shortLabel || '')}" placeholder="Badge court" data-on-input="ADM.fil(${i},'shortLabel',this.value)"></td>
                     <td><div class="adm-grade-pills" style="gap:4px;">${nivPills}</div></td>
-                    <td><input class="adm-input" value="${esc(f.desc || '')}" placeholder="Description" oninput="ADM.fil(${i},'desc',this.value)"></td>
+                    <td><input class="adm-input" value="${esc(f.desc || '')}" placeholder="Description" data-on-input="ADM.fil(${i},'desc',this.value)"></td>
                     <td style="text-align:center; white-space:nowrap;">
                         <span class="adm-badge adm-badge-type" title="Matières accessibles">${subCount} mat.</span>
                         <span class="adm-badge adm-badge-system" title="Succès visibles dans cette filière">${badgeCount} 🏆</span>
                     </td>
                     <td style="text-align:center;">
-                        <input type="checkbox" ${f.enabled !== false ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer;" title="Activer/désactiver cette filière" onchange="ADM.fil(${i},'enabled',this.checked)">
+                        <input type="checkbox" ${f.enabled !== false ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer;" title="Activer/désactiver cette filière" data-on-change="ADM.fil(${i},'enabled',this.checked)">
                     </td>
                     <td>
                         <div class="adm-row-actions">
-                            <button type="button" class="adm-ico-btn" title="Monter" ${i === 0 ? 'disabled' : ''} onclick="ADM.filMove(${i},-1)">↑</button>
-                            <button type="button" class="adm-ico-btn" title="Descendre" ${i === count - 1 ? 'disabled' : ''} onclick="ADM.filMove(${i},1)">↓</button>
-                            <button type="button" class="adm-ico-btn danger" title="Supprimer" ${count <= 1 ? 'disabled' : ''} onclick="ADM.filDelete(${i})">🗑</button>
+                            <button type="button" class="adm-ico-btn" title="Monter" ${i === 0 ? 'disabled' : ''} data-on-click="ADM.filMove(${i},-1)">↑</button>
+                            <button type="button" class="adm-ico-btn" title="Descendre" ${i === count - 1 ? 'disabled' : ''} data-on-click="ADM.filMove(${i},1)">↓</button>
+                            <button type="button" class="adm-ico-btn danger" title="Supprimer" ${count <= 1 ? 'disabled' : ''} data-on-click="ADM.filDelete(${i})">🗑</button>
                         </div>
                     </td>
                 </tr>`;
@@ -1072,10 +1072,10 @@
                     </table>
                 </div>
                 <div class="adm-toolbar" style="margin-top:16px;">
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.filAdd()">+ Ajouter une filière</button>
-                    <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.filieresSave()">💾 Enregistrer les filières</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.filieresCancel()">Annuler</button>
-                    <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.filieresReset()">Rétablir les filières officielles</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.filAdd()">+ Ajouter une filière</button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.filieresSave()">💾 Enregistrer les filières</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.filieresCancel()">Annuler</button>
+                    <button type="button" class="adm-btn adm-btn-danger adm-right" data-on-click="ADM.filieresReset()">Rétablir les filières officielles</button>
                 </div>
             </div>`;
     }
@@ -1123,22 +1123,22 @@
                     <div class="adm-card">
                         <div class="adm-toolbar">
                             <h2 style="margin:0;">Matières <small>${list.length}</small></h2>
-                            <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.importBuiltInToSql('subjects')">🚀 Importer matières JS → SQL</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.importBuiltInToSql('subjects')">🚀 Importer matières JS → SQL</button>
                         </div>
                         <div class="adm-form-row" style="gap:10px; flex-wrap:wrap; align-items:flex-end;">
                             <div class="adm-field" style="flex:2; min-width:240px;">
                                 <label for="admSubjectSelect">Choisir une matière à modifier</label>
-                                <select class="adm-select" id="admSubjectSelect" onchange="ADM.openSubject(this.value)">
+                                <select class="adm-select" id="admSubjectSelect" data-on-change="ADM.openSubject(this.value)">
                                     <option value="">— Sélectionner une matière (${filteredList.length}) —</option>
                                     ${subjectOptions}
                                 </select>
                             </div>
                             <div class="adm-field" style="flex:1; min-width:180px;">
                                 <label for="admSubjectSearch">Filtrer la liste</label>
-                                <input type="search" class="adm-input" id="admSubjectSearch" name="edu_subject_filter" value="${esc(S.subjectSearch || '')}" placeholder="🔍 ex: CIEL, maths, cyber…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="search" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" oninput="ADM.setSubjectSearch(this.value)">
+                                <input type="search" class="adm-input" id="admSubjectSearch" name="edu_subject_filter" value="${esc(S.subjectSearch || '')}" placeholder="🔍 ex: CIEL, maths, cyber…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="search" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-form-type="other" data-on-input="ADM.setSubjectSearch(this.value)">
                             </div>
                         </div>
-                        <details class="adm-collapsible"${S.newSubjectOpen ? ' open' : ''} ontoggle="ADM.toggleNewSubject(this.open)">
+                        <details class="adm-collapsible"${S.newSubjectOpen ? ' open' : ''} data-on-toggle="ADM.toggleNewSubject(this.open)">
                             <summary>➕ Créer une nouvelle matière</summary>
                         <div style="margin-top:14px; border-top:1px dashed rgba(154,167,216,.2); padding-top:12px;">
                             <div class="adm-form" style="display:flex; flex-direction:column; gap:8px;">
@@ -1163,7 +1163,7 @@
                                 </div>
                                 <div class="adm-field">
                                     <label>Illustration / Île officielle</label>
-                                    <select class="adm-select" id="admNewIslandSelect" onchange="ADM.onSubjectIslandSelect(this.value, 'admNewIcon', 'admNewPreview')">
+                                    <select class="adm-select" id="admNewIslandSelect" data-on-change="ADM.onSubjectIslandSelect(this.value, 'admNewIcon', 'admNewPreview')">
                                         <option value="">— Emoji ou URL personnalisée —</option>
                                         ${OFFICIAL_ISLANDS.map(isl => `<option value="${isl.value}">${isl.label}</option>`).join('')}
                                     </select>
@@ -1171,16 +1171,16 @@
                                 <div class="adm-field">
                                     <label>Icône (URL, fichier ou emoji)</label>
                                     <div style="display:flex; gap:6px; align-items:center;">
-                                        <input class="adm-input" id="admNewIcon" placeholder="ex: 🎵 ou Image/ile/..." oninput="ADM.updateSubjectIconPreview('admNewIcon', 'admNewPreview')">
+                                        <input class="adm-input" id="admNewIcon" placeholder="ex: 🎵 ou Image/ile/..." data-on-input="ADM.updateSubjectIconPreview('admNewIcon', 'admNewPreview')">
                                         <label class="adm-ico-btn" style="cursor:pointer; display:flex; align-items:center; padding:6px 9px;" title="Charger une image depuis votre PC">
-                                            📁<input type="file" accept="image/*" style="display:none;" onchange="ADM.handleSubjectImageUpload(this, 'admNewIcon', 'admNewPreview')">
+                                            📁<input type="file" accept="image/*" style="display:none;" data-on-change="ADM.handleSubjectImageUpload(this, 'admNewIcon', 'admNewPreview')">
                                         </label>
                                         <div id="admNewPreview" class="adm-subj-preview" style="width:36px; height:36px; min-width:36px;">
                                             <span>📘</span>
                                         </div>
                                     </div>
                                 </div>
-                                <button type="button" class="adm-btn adm-btn-ok" style="margin-top:4px;" onclick="ADM.createSubject()">+ Créer la matière</button>
+                                <button type="button" class="adm-btn adm-btn-ok" style="margin-top:4px;" data-on-click="ADM.createSubject()">+ Créer la matière</button>
                             </div>
                             <p class="adm-hint" style="margin-top:8px;">Les matières personnalisées créées apparaissent immédiatement dans le jeu selon leur cycle et leurs classes autorisées.</p>
                         </div>
@@ -1242,11 +1242,11 @@
                     <span class="q">${esc(clip(l.q || l.textWithBlanks || '', 65))}</span>
                     <span class="adm-hint" style="font-size:0.75rem; white-space:nowrap;">${nextLink}</span>
                     <div class="adm-row-actions">
-                        <button type="button" class="adm-ico-btn" title="Monter" ${i === 0 ? 'disabled' : ''} onclick="ADM.lessonMove(${i},-1)">↑</button>
-                        <button type="button" class="adm-ico-btn" title="Descendre" ${i === lessons.length - 1 ? 'disabled' : ''} onclick="ADM.lessonMove(${i},1)">↓</button>
-                        <button type="button" class="adm-ico-btn" title="Tester cette leçon" onclick="ADM.testLesson(${i})">${ico('potion', 15, 'cyan')}</button>
-                        <button type="button" class="adm-ico-btn" title="Modifier" onclick="ADM.editLesson(${i})">${ico('edit', 15)}</button>
-                        <button type="button" class="adm-ico-btn danger" title="Supprimer" onclick="ADM.deleteLesson(${i})">${ico('close', 15, 'danger')}</button>
+                        <button type="button" class="adm-ico-btn" title="Monter" ${i === 0 ? 'disabled' : ''} data-on-click="ADM.lessonMove(${i},-1)">↑</button>
+                        <button type="button" class="adm-ico-btn" title="Descendre" ${i === lessons.length - 1 ? 'disabled' : ''} data-on-click="ADM.lessonMove(${i},1)">↓</button>
+                        <button type="button" class="adm-ico-btn" title="Tester cette leçon" data-on-click="ADM.testLesson(${i})">${ico('potion', 15, 'cyan')}</button>
+                        <button type="button" class="adm-ico-btn" title="Modifier" data-on-click="ADM.editLesson(${i})">${ico('edit', 15)}</button>
+                        <button type="button" class="adm-ico-btn danger" title="Supprimer" data-on-click="ADM.deleteLesson(${i})">${ico('close', 15, 'danger')}</button>
                     </div>
                 </div>
             </div>`;
@@ -1256,7 +1256,7 @@
         const lessonPicker = lessons.length ? `
             <div class="adm-field" style="margin-top:10px;">
                 <label for="admLessonSelect">Choisir une leçon (triée en séquence)</label>
-                <select class="adm-select" id="admLessonSelect" onchange="ADM.pickLesson(this.value)">
+                <select class="adm-select" id="admLessonSelect" data-on-change="ADM.pickLesson(this.value)">
                     ${lessons.map((l, i) => {
             const seqTag = seqLabelFor(l, i);
             return `<option value="${i}"${i === lessonPick ? ' selected' : ''}>${i + 1}. ${seqTag ? '[' + esc(seqTag) + '] ' : ''}${esc(l.title || ('Niveau ' + (i + 1)))} — ${esc(typeLabel(l.type))}</option>`;
@@ -1331,8 +1331,8 @@
                             <span class="adm-hint" style="font-size:0.75rem;">${nextTxt}</span>
                         </div>
                         <div class="adm-row-actions">
-                            <button type="button" class="adm-btn adm-btn-ok" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.importProceduralQuestion(${idx})">📋 Importer</button>
-                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.testProceduralQuestion(${idx})">🧪 Tester</button>
+                            <button type="button" class="adm-btn adm-btn-ok" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.importProceduralQuestion(${idx})">📋 Importer</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.testProceduralQuestion(${idx})">🧪 Tester</button>
                         </div>
                     </div>
                     <div class="adm-q-text">${esc(q.q || q.title || 'Question')}</div>
@@ -1387,7 +1387,7 @@
                         </div>
                         <div class="adm-field">
                             <label>Cycle d'enseignement rattaché</label>
-                            <select class="adm-select" id="admMetaBand" onchange="ADM.onBandChange(this.value)">
+                            <select class="adm-select" id="admMetaBand" data-on-change="ADM.onBandChange(this.value)">
                                 <option value="all"${(fresh.band || 'all') === 'all' ? ' selected' : ''}>🌐 Tous niveaux (Collège, Lycée &amp; BTS)</option>
                                 <option value="college"${fresh.band === 'college' ? ' selected' : ''}>🏫 Collège uniquement (6e → 3e)</option>
                                 <option value="lycee"${fresh.band === 'lycee' ? ' selected' : ''}>🏛️ Lycée &amp; BTS uniquement (2de → Tle / BTS)</option>
@@ -1406,12 +1406,12 @@
                         <div class="adm-grade-pills">
                             ${levels.map(l => {
                     const isChecked = effectiveAllowed.includes(l.id);
-                    return `<button type="button" class="adm-grade-pill ${isChecked ? 'checked' : ''}" data-id="${esc(l.id)}" onclick="ADM.toggleSubjectGrade(this.dataset.id)">
+                    return `<button type="button" class="adm-grade-pill ${isChecked ? 'checked' : ''}" data-id="${esc(l.id)}" data-on-click="ADM.toggleSubjectGrade(this.dataset.id)">
                                     ${isChecked ? '✓' : '○'} ${esc(l.label || l.id)}
                                 </button>`;
                 }).join('')}
-                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.75rem;" onclick="ADM.setAllSubjectGrades(true)">Tout cocher</button>
-                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.75rem;" onclick="ADM.setAllSubjectGrades(false)">Tout décocher</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.75rem;" data-on-click="ADM.setAllSubjectGrades(true)">Tout cocher</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.75rem;" data-on-click="ADM.setAllSubjectGrades(false)">Tout décocher</button>
                         </div>
                         <p class="adm-hint" style="margin-top:4px;">Seuls les élèves connectés dans les classes cochées auront accès à cette matière.</p>
                     </div>
@@ -1432,10 +1432,10 @@
                 const allFil = AdminStore.getFilieres();
                 const af = AdminStore.defaultAllowedFilieresForSubject(fresh);
                 const isAll = af.includes('all');
-                const allBtn = `<button type="button" class="adm-grade-pill ${isAll ? 'checked' : ''}" onclick="ADM.toggleSubjectFiliere('all')">${isAll ? '✓' : '○'} Toutes les filières</button>`;
+                const allBtn = `<button type="button" class="adm-grade-pill ${isAll ? 'checked' : ''}" data-on-click="ADM.toggleSubjectFiliere('all')">${isAll ? '✓' : '○'} Toutes les filières</button>`;
                 const filBtns = allFil.map(f => {
                     const checked = !isAll && af.includes(f.id);
-                    return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleSubjectFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
+                    return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" data-on-click="ADM.toggleSubjectFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
                 }).join('');
                 return allBtn + filBtns;
             })()}
@@ -1447,7 +1447,7 @@
                 const specs = Array.isArray(fresh.specialtyFilieres) ? fresh.specialtyFilieres : [];
                 return allFil.map(f => {
                     const isSpec = specs.includes(f.id);
-                    return `<button type="button" class="adm-grade-pill adm-filiere-pill ${isSpec ? 'checked is-specialty' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleSubjectSpecialty(this.dataset.id)">${isSpec ? ico('starFilled', 13, 'gold') : ico('starEmpty', 13, 'muted')} ${esc(f.shortLabel || f.label)}</button>`;
+                    return `<button type="button" class="adm-grade-pill adm-filiere-pill ${isSpec ? 'checked is-specialty' : ''}" data-id="${esc(f.id)}" data-on-click="ADM.toggleSubjectSpecialty(this.dataset.id)">${isSpec ? ico('starFilled', 13, 'gold') : ico('starEmpty', 13, 'muted')} ${esc(f.shortLabel || f.label)}</button>`;
                 }).join('');
             })()}
                         </div>
@@ -1457,7 +1457,7 @@
                     <div class="adm-form-row" style="align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
                         <div class="adm-field" style="flex:1; min-width:200px;">
                             <label>Illustration / Île officielle</label>
-                            <select class="adm-select" id="admMetaIslandSelect" onchange="ADM.onSubjectIslandSelect(this.value, 'admMetaIcon', 'admMetaPreview')">
+                            <select class="adm-select" id="admMetaIslandSelect" data-on-change="ADM.onSubjectIslandSelect(this.value, 'admMetaIcon', 'admMetaPreview')">
                                 <option value="">— Emoji ou URL personnalisée —</option>
                                 ${OFFICIAL_ISLANDS.map(isl => `<option value="${esc(isl.value)}"${matchingIsland && matchingIsland.value === isl.value ? ' selected' : ''}>${esc(isl.label)}</option>`).join('')}
                             </select>
@@ -1465,9 +1465,9 @@
                         <div class="adm-field" style="flex:1; min-width:180px;">
                             <label>Icône (URL, fichier ou emoji)</label>
                             <div style="display:flex; gap:6px; align-items:center;">
-                                <input class="adm-input" id="admMetaIcon" value="${esc(fresh.island || fresh.icon)}" placeholder="Ex: Image/ile/maths.svg" oninput="ADM.updateSubjectIconPreview('admMetaIcon', 'admMetaPreview')">
+                                <input class="adm-input" id="admMetaIcon" value="${esc(fresh.island || fresh.icon)}" placeholder="Ex: Image/ile/maths.svg" data-on-input="ADM.updateSubjectIconPreview('admMetaIcon', 'admMetaPreview')">
                                 <label class="adm-ico-btn" style="cursor:pointer; display:flex; align-items:center; padding:6px 9px;" title="Charger une image locale (PNG, SVG, WebP, JPG)">
-                                    📁<input type="file" accept="image/*" style="display:none;" onchange="ADM.handleSubjectImageUpload(this, 'admMetaIcon', 'admMetaPreview')">
+                                    📁<input type="file" accept="image/*" style="display:none;" data-on-change="ADM.handleSubjectImageUpload(this, 'admMetaIcon', 'admMetaPreview')">
                                 </label>
                             </div>
                         </div>
@@ -1491,19 +1491,19 @@
                     </div>
 
                     <div class="adm-toolbar">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveMeta()">💾 Enregistrer les réglages de la matière</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.saveMeta()">💾 Enregistrer les réglages de la matière</button>
                         ${isCustom
-                ? `<button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.deleteSubject()">Supprimer la matière</button>`
-                : `<button type="button" class="adm-btn adm-btn-ghost adm-right" onclick="ADM.resetSubject()" title="Retirer toutes les modifications de cette matière">Rétablir l'original</button>`}
+                ? `<button type="button" class="adm-btn adm-btn-danger adm-right" data-on-click="ADM.deleteSubject()">Supprimer la matière</button>`
+                : `<button type="button" class="adm-btn adm-btn-ghost adm-right" data-on-click="ADM.resetSubject()" title="Retirer toutes les modifications de cette matière">Rétablir l'original</button>`}
                     </div>
                 </div>
 
                 <!-- SOUS-ONGLETS DE CONTENU : LEÇONS MANUELLES vs SÉQUENCES & QUESTIONS PAR NIVEAU -->
                 <div class="adm-subtabs">
-                    <button type="button" class="adm-subtab ${subTab !== 'procedural' ? 'active' : ''}" onclick="ADM.setSubjectSubTab('manual')">
+                    <button type="button" class="adm-subtab ${subTab !== 'procedural' ? 'active' : ''}" data-on-click="ADM.setSubjectSubTab('manual')">
                         📝 Leçons manuelles (${lessons.length})
                     </button>
-                    <button type="button" class="adm-subtab ${subTab === 'procedural' ? 'active' : ''}" onclick="ADM.setSubjectSubTab('procedural')">
+                    <button type="button" class="adm-subtab ${subTab === 'procedural' ? 'active' : ''}" data-on-click="ADM.setSubjectSubTab('procedural')">
                         📚 Séquences &amp; Questions (${seqChapters.length || 1} séq.)
                     </button>
                 </div>
@@ -1512,9 +1512,9 @@
                     <!-- VUE 1 : LEÇONS MANUELLES -->
                     ${editor}
                     <div class="adm-toolbar" style="margin-top:10px; flex-wrap:wrap; gap:8px;">
-                        <button type="button" class="adm-btn" onclick="ADM.newLesson()">+ Ajouter une leçon (niveau ${lessons.length + 1})</button>
-                        ${lessons.length > 1 ? `<button type="button" class="adm-btn adm-btn-ok" onclick="ADM.sortManualLessons()">🔀 Trier &amp; lier en séquences</button>` : ''}
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openSubject('')">✕ Fermer la matière</button>
+                        <button type="button" class="adm-btn" data-on-click="ADM.newLesson()">+ Ajouter une leçon (niveau ${lessons.length + 1})</button>
+                        ${lessons.length > 1 ? `<button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.sortManualLessons()">🔀 Trier &amp; lier en séquences</button>` : ''}
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.openSubject('')">✕ Fermer la matière</button>
                     </div>
                     ${lessons.length ? `<div class="adm-lesson-preview">${lessons.length} leçon(s) manuelle(s) reliées en séquence — choisissez-en une ou cliquez sur « Trier &amp; lier en séquences ».</div>` : '<div class="adm-empty">Aucune leçon manuelle écrite pour l\'instant.</div>'}
                     ${lessonPicker}
@@ -1524,13 +1524,13 @@
                         <div class="adm-grid-2" style="align-items:center; gap:10px;">
                             <div class="adm-field">
                                 <label>Niveau d'étude à prévisualiser :</label>
-                                <select class="adm-select" id="admStudyGradeSelect" onchange="ADM.changeStudyGrade(this.value)">
+                                <select class="adm-select" id="admStudyGradeSelect" data-on-change="ADM.changeStudyGrade(this.value)">
                                     ${levels.map(l => `<option value="${esc(l.id)}"${S.studyGrade === l.id ? ' selected' : ''}>${esc(l.label || l.id)} (${l.band === 'lycee' ? 'Lycée / BTS' : 'Collège'})</option>`).join('')}
                                 </select>
                             </div>
                             <div class="adm-field">
                                 <label>Filtrer par séquence (${seqList.length} séquences liées) :</label>
-                                <select class="adm-select" id="admSequenceFilterSelect" onchange="ADM.setSequenceFilter(this.value)">
+                                <select class="adm-select" id="admSequenceFilterSelect" data-on-change="ADM.setSequenceFilter(this.value)">
                                     <option value="all"${activeSeqFilter === 'all' ? ' selected' : ''}>📚 Toutes les séquences (${(gradeQuestions.generated || []).length} niveaux)</option>
                                     ${seqList.map(seq => `<option value="${esc(seq.id)}"${activeSeqFilter === seq.id ? ' selected' : ''}>Séquence ${seq.index} — ${esc(seq.title)} (Niv. ${seq.startLevel} → ${seq.endLevel})</option>`).join('')}
                                 </select>
@@ -1538,15 +1538,15 @@
                         </div>
                         <div class="adm-toolbar" style="margin-top:10px; flex-wrap:wrap; gap:8px;">
                             <div class="adm-field" style="flex:0 0 auto; min-width:155px; margin:0;">
-                                <select class="adm-select" onchange="ADM.setProceduralCount(this.value)" title="Nombre de niveaux séquencés">
+                                <select class="adm-select" data-on-change="ADM.setProceduralCount(this.value)" title="Nombre de niveaux séquencés">
                                     <option value="30"${procCount === 30 ? ' selected' : ''}>30 niveaux séquencés</option>
                                     <option value="50"${procCount === 50 ? ' selected' : ''}>50 niveaux séquencés</option>
                                     <option value="100"${procCount === 100 ? ' selected' : ''}>100 niveaux complets</option>
                                 </select>
                             </div>
                             <span style="font-size:0.88rem; font-weight:700; color:var(--gold-soft);">🎲 Variante n° ${S.questionVariant}</span>
-                            <button type="button" class="adm-btn adm-btn-ok" style="white-space:nowrap;" onclick="ADM.nextQuestionVariant()">🎲 Autre variante</button>
-                            <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetQuestionVariant()">🔄 Réinitialiser</button>
+                            <button type="button" class="adm-btn adm-btn-ok" style="white-space:nowrap;" data-on-click="ADM.nextQuestionVariant()">🎲 Autre variante</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.resetQuestionVariant()">🔄 Réinitialiser</button>
                         </div>
                         <p class="adm-hint" style="margin-top:8px;">
                             Les leçons et questions de <b>${esc(fresh.name)}</b> (<b>${esc(S.studyGrade.toUpperCase())}</b>) sont automatiquement <b>triées par séquence officielle</b> et par <b>difficulté croissante (★ → ★★ → ★★★)</b>, reliées du niveau 1 jusqu'au niveau ${procCount}.
@@ -1557,7 +1557,7 @@
                         ${isCustom ? `
                             <div class="adm-empty">
                                 Les matières personnalisées créées par l'enseignant utilisent uniquement vos leçons manuelles.<br>
-                                <button type="button" class="adm-btn adm-btn-ok" style="margin-top:10px;" onclick="ADM.setSubjectSubTab('manual')">Ajouter une leçon manuelle</button>
+                                <button type="button" class="adm-btn adm-btn-ok" style="margin-top:10px;" data-on-click="ADM.setSubjectSubTab('manual')">Ajouter une leçon manuelle</button>
                             </div>
                         ` : (needBankLoad
                 ? '<div class="adm-note">⏳ Chargement de la banque de questions et des séquences…</div>'
@@ -1580,7 +1580,7 @@
                 <div class="adm-test-options" style="display:flex; flex-direction:column; gap:8px; margin:16px 0;">
                     ${opts.map((opt, i) => {
                 const sel = S.testModalAnswer === i;
-                return `<button type="button" class="adm-btn ${sel ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="text-align:left; justify-content:flex-start;" onclick="ADM.selectTestAnswer(${i})">
+                return `<button type="button" class="adm-btn ${sel ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="text-align:left; justify-content:flex-start;" data-on-click="ADM.selectTestAnswer(${i})">
                             <b style="min-width:24px;">${String.fromCharCode(65 + i)}.</b> ${esc(opt)}
                         </button>`;
             }).join('')}
@@ -1588,10 +1588,10 @@
         } else if (type === 'vrai_faux') {
             interactiveHtml = `
                 <div style="display:flex; gap:12px; margin:16px 0;">
-                    <button type="button" class="adm-btn ${S.testModalAnswer === true ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="flex:1;" onclick="ADM.selectTestAnswer(true)">
+                    <button type="button" class="adm-btn ${S.testModalAnswer === true ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="flex:1;" data-on-click="ADM.selectTestAnswer(true)">
                         ✓ Vrai
                     </button>
-                    <button type="button" class="adm-btn ${S.testModalAnswer === false ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="flex:1;" onclick="ADM.selectTestAnswer(false)">
+                    <button type="button" class="adm-btn ${S.testModalAnswer === false ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="flex:1;" data-on-click="ADM.selectTestAnswer(false)">
                         ✗ Faux
                     </button>
                 </div>`;
@@ -1599,7 +1599,7 @@
             interactiveHtml = `
                 <div style="margin:16px 0;">
                     <label class="adm-hint" style="display:block; margin-bottom:6px;">Saisissez votre réponse :</label>
-                    <input class="adm-input" id="admTestShortInput" value="${esc(S.testModalAnswer || '')}" placeholder="Tapez votre réponse ici..." oninput="ADM.setTestTextAnswer(this.value)" style="font-size:1.05rem; padding:10px 14px;">
+                    <input class="adm-input" id="admTestShortInput" value="${esc(S.testModalAnswer || '')}" placeholder="Tapez votre réponse ici..." data-on-input="ADM.setTestTextAnswer(this.value)" style="font-size:1.05rem; padding:10px 14px;">
                 </div>`;
         } else if (type === 'texte_a_choix' && Array.isArray(q.choices) && q.choices.length > 0) {
             const text = q.textWithBlanks || q.q || '';
@@ -1611,7 +1611,7 @@
                         ${q.choices.map((opts, idx) => `
                             <div style="display:flex; align-items:center; gap:10px;">
                                 <label class="adm-hint" style="min-width:70px;">Trou #${idx + 1} :</label>
-                                <select class="adm-select" onchange="ADM.setTestBlankChoice(${idx}, this.value)">
+                                <select class="adm-select" data-on-change="ADM.setTestBlankChoice(${idx}, this.value)">
                                     <option value="">— Choisir —</option>
                                     ${(Array.isArray(opts) ? opts : [opts]).map(opt => `<option value="${esc(opt)}"${curAns[idx] === opt ? ' selected' : ''}>${esc(opt)}</option>`).join('')}
                                 </select>
@@ -1625,7 +1625,7 @@
                 <div style="margin:16px 0; font-size:1.05rem; line-height:1.6;">
                     <p style="background:rgba(255,255,255,0.03); padding:10px; border-radius:8px;">${esc(text)}</p>
                     <label class="adm-hint" style="display:block; margin:8px 0 4px;">Saisissez les mots choisis (séparés par une virgule) :</label>
-                    <input class="adm-input" id="admTestBlanksInput" value="${esc(Array.isArray(S.testModalAnswer) ? S.testModalAnswer.join(', ') : (S.testModalAnswer || ''))}" placeholder="ex: mot1, mot2..." oninput="ADM.setTestTextAnswer(this.value.split(',').map(s=>s.trim()))">
+                    <input class="adm-input" id="admTestBlanksInput" value="${esc(Array.isArray(S.testModalAnswer) ? S.testModalAnswer.join(', ') : (S.testModalAnswer || ''))}" placeholder="ex: mot1, mot2..." data-on-input="ADM.setTestTextList(this.value)">
                 </div>`;
         } else { // drag_and_drop interactif
             const items = Array.isArray(q.items) ? q.items : [];
@@ -1639,7 +1639,7 @@
                         ${items.map((it, idx) => `
                             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:center;">
                                 <div style="padding:8px; background:rgba(255,255,255,0.05); border-radius:6px;"><b>${idx + 1}.</b> ${esc(it)}</div>
-                                <select class="adm-select" data-item="${esc(it)}" onchange="ADM.setTestDragAnswer(this.dataset.item, this.value)">
+                                <select class="adm-select" data-item="${esc(it)}" data-on-change="ADM.setTestDragAnswer(this.dataset.item, this.value)">
                                     <option value="">— Sélectionner une cible —</option>
                                     ${targets.map(tg => `<option value="${esc(tg)}"${curMap[it] === tg ? ' selected' : ''}>${esc(tg)}</option>`).join('')}
                                 </select>
@@ -1668,14 +1668,14 @@
         }
 
         return `
-            <div class="adm-modal-backdrop" onclick="if(event.target===this)ADM.closeTestModal()">
+            <div class="adm-modal-backdrop" data-on-click="event.target === this && ADM.closeTestModal()">
                 <div class="adm-modal-card">
                     <div class="adm-modal-header">
                         <h3 style="margin:0; display:flex; align-items:center; gap:8px;">
                             🧪 Test interactif de la question
                             <span class="adm-badge adm-badge-type">${esc(typeLabel(type))}</span>
                         </h3>
-                        <button type="button" class="adm-ico-btn" onclick="ADM.closeTestModal()" title="Fermer">✕</button>
+                        <button type="button" class="adm-ico-btn" data-on-click="ADM.closeTestModal()" title="Fermer">✕</button>
                     </div>
                     <div style="margin-top:14px;">
                         <p style="font-size:1.15rem; font-weight:600; color:#fff; margin-bottom:12px; line-height:1.4;">
@@ -1684,8 +1684,8 @@
                         ${interactiveHtml}
                         ${resultBanner}
                         <div class="adm-toolbar" style="margin-top:16px; border-top:1px dashed rgba(154,167,216,0.2); padding-top:12px;">
-                            <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.submitTestAnswer()">Valider la réponse</button>
-                            <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.closeTestModal()">Fermer</button>
+                            <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.submitTestAnswer()">Valider la réponse</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.closeTestModal()">Fermer</button>
                         </div>
                     </div>
                 </div>
@@ -1707,7 +1707,7 @@
             <div class="adm-form-row" style="gap:10px; flex-wrap:wrap;">
                 <div class="adm-field" style="flex:1; min-width:180px;">
                     <label>Type de question</label>
-                    <select class="adm-select" id="admF_type" onchange="ADM.lessonType(this.value)">
+                    <select class="adm-select" id="admF_type" data-on-change="ADM.lessonType(this.value)">
                         ${LESSON_ORDER.map(t => `<option value="${t}"${t === type ? ' selected' : ''}>${typeLabel(t)}</option>`).join('')}
                     </select>
                 </div>
@@ -1744,8 +1744,8 @@
                     ${commonFields}
                     <div class="adm-error" id="admLessonErr"></div>
                     <div class="adm-toolbar">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.lessonSave()">💾 Enregistrer la leçon</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.cancelLesson()">Annuler</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.lessonSave()">💾 Enregistrer la leçon</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.cancelLesson()">Annuler</button>
                     </div>
                 </div>
             </div>`;
@@ -1763,7 +1763,7 @@
                 <div class="adm-field"><label>Réponses proposées (cochez la bonne)</label>
                     ${opts.map((o, i) => `
                         <div class="adm-opt-row" style="margin-bottom:6px;">
-                            <input type="radio" name="admF_correct" value="${i}" id="admC${i}" ${i === correct ? 'checked' : ''} title="Bonne réponse" onchange="ADM.updateQcmCorrectTag(${i})">
+                            <input type="radio" name="admF_correct" value="${i}" id="admC${i}" ${i === correct ? 'checked' : ''} title="Bonne réponse" data-on-change="ADM.updateQcmCorrectTag(${i})">
                             <input class="adm-input" id="admF_opt${i}" data-qcm-opt="1" value="${esc(o)}" placeholder="Réponse ${String.fromCharCode(65 + i)}">
                             <span class="adm-correct-tag" id="admCTag${i}" style="${i === correct ? '' : 'display:none;'}">✔ bonne réponse</span>
                         </div>`).join('')}
@@ -1941,12 +1941,12 @@
                     </div>
                     <p class="adm-shop-desc">${esc(b.desc || 'Aucune description')}</p>
                     <div class="adm-shop-actions">
-                        <button type="button" class="adm-btn ${isUnlocked ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="padding:4px 10px; font-size:0.85rem;" data-id="${esc(b.id)}" onclick="ADM.toggleBadgeUnlock(this.dataset.id)">
+                        <button type="button" class="adm-btn ${isUnlocked ? 'adm-btn-ok' : 'adm-btn-ghost'}" style="padding:4px 10px; font-size:0.85rem;" data-id="${esc(b.id)}" data-on-click="ADM.toggleBadgeUnlock(this.dataset.id)">
                             ${isUnlocked ? ico('check', 14, 'emerald') + ' Débloqué (Test)' : ico('lock', 14, 'muted') + ' Verrouillé'}
                         </button>
                         <div class="adm-row-actions">
-                            <button type="button" class="adm-ico-btn" title="Modifier" data-id="${esc(b.id)}" onclick="ADM.editBadge(this.dataset.id)">${ico('edit', 14)} Modifier</button>
-                            <button type="button" class="adm-ico-btn danger" title="Supprimer" data-id="${esc(b.id)}" onclick="ADM.deleteBadge(this.dataset.id)">${ico('close', 14, 'danger')}</button>
+                            <button type="button" class="adm-ico-btn" title="Modifier" data-id="${esc(b.id)}" data-on-click="ADM.editBadge(this.dataset.id)">${ico('edit', 14)} Modifier</button>
+                            <button type="button" class="adm-ico-btn danger" title="Supprimer" data-id="${esc(b.id)}" data-on-click="ADM.deleteBadge(this.dataset.id)">${ico('close', 14, 'danger')}</button>
                         </div>
                     </div>
                 </div>`;
@@ -1957,27 +1957,27 @@
                 <div class="adm-toolbar">
                     <h2 style="margin:0;">🏆 Gestion des Succès &amp; Badges <small>${filtered.length}/${allBadges.length} affiché(s)</small></h2>
                     <div class="adm-right" style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.importBuiltInToSql('badges')">🚀 Importer succès JS → SQL</button>
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.newBadge()">+ Ajouter un succès</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.importBuiltInToSql('badges')">🚀 Importer succès JS → SQL</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.newBadge()">+ Ajouter un succès</button>
                     </div>
                 </div>
                 <p class="adm-hint">Pilotez chaque succès et sa <b>filière cible</b> (CIEL, STMG, STI2D, NSI, ST2S, Générale, Collège ou Universel). Les élèves ne voient par défaut que les succès de leur filière, avec un bouton « Tout voir » sur leur tableau de bord.</p>
 
                 <!-- Filtres par Filière -->
                 <div class="adm-shop-filter-tabs" style="margin-bottom:8px;">
-                    <button type="button" class="adm-shop-filter-btn ${filFilter === 'all' ? 'active' : ''}" onclick="ADM.setBadgeFiliereFilter('all')">👁️ Toutes filières (${allBadges.length})</button>
-                    <button type="button" class="adm-shop-filter-btn ${filFilter === 'universal' ? 'active' : ''}" onclick="ADM.setBadgeFiliereFilter('universal')">🌐 Universels</button>
-                    <button type="button" class="adm-shop-filter-btn ${filFilter === 'college' ? 'active' : ''}" onclick="ADM.setBadgeFiliereFilter('college')">🏫 Collège</button>
+                    <button type="button" class="adm-shop-filter-btn ${filFilter === 'all' ? 'active' : ''}" data-on-click="ADM.setBadgeFiliereFilter('all')">👁️ Toutes filières (${allBadges.length})</button>
+                    <button type="button" class="adm-shop-filter-btn ${filFilter === 'universal' ? 'active' : ''}" data-on-click="ADM.setBadgeFiliereFilter('universal')">🌐 Universels</button>
+                    <button type="button" class="adm-shop-filter-btn ${filFilter === 'college' ? 'active' : ''}" data-on-click="ADM.setBadgeFiliereFilter('college')">🏫 Collège</button>
                     ${allFilieres.map(f => {
             const cnt = allBadges.filter(b => b.band !== 'college' && Array.isArray(b.allowedFilieres) && b.allowedFilieres.includes(f.id) && !b.allowedFilieres.includes('all')).length;
-            return `<button type="button" class="adm-shop-filter-btn ${filFilter === f.id ? 'active' : ''}" data-id="${esc(f.id)}" onclick="ADM.setBadgeFiliereFilter(this.dataset.id)">${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)} (${cnt})</button>`;
+            return `<button type="button" class="adm-shop-filter-btn ${filFilter === f.id ? 'active' : ''}" data-id="${esc(f.id)}" data-on-click="ADM.setBadgeFiliereFilter(this.dataset.id)">${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)} (${cnt})</button>`;
         }).join('')}
                 </div>
 
                 <!-- Filtres par Catégorie -->
                 <div class="adm-shop-filter-tabs">
                     ${Object.keys(BADGE_CATEGORY_LABELS).map(k => `
-                        <button type="button" class="adm-shop-filter-btn ${cat === k ? 'active' : ''}" onclick="ADM.setBadgeCategory('${k}')">
+                        <button type="button" class="adm-shop-filter-btn ${cat === k ? 'active' : ''}" data-on-click="ADM.setBadgeCategory('${k}')">
                             ${BADGE_CATEGORY_LABELS[k]} (${k === 'all' ? allBadges.filter(matchesFiliere).length : allBadges.filter(i => (i.category || 'progression') === k && matchesFiliere(i)).length})
                         </button>
                     `).join('')}
@@ -1990,9 +1990,9 @@
                 </div>
 
                 <div class="adm-toolbar" style="margin-top:20px; border-top: 1px dashed rgba(154,167,216,0.2); padding-top: 14px; display:flex; gap:10px; flex-wrap:wrap;">
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.unlockAllBadges()">✨ Tout débloquer (test compte)</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetUserBadges()">🔒 Réinitialiser mes succès</button>
-                    <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.resetBadgesCatalog()">🔄 Rétablir le catalogue de succès par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.unlockAllBadges()">✨ Tout débloquer (test compte)</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.resetUserBadges()">🔒 Réinitialiser mes succès</button>
+                    <button type="button" class="adm-btn adm-btn-danger adm-right" data-on-click="ADM.resetBadgesCatalog()">🔄 Rétablir le catalogue de succès par défaut</button>
                 </div>
             </div>`;
     }
@@ -2045,10 +2045,10 @@
                     <div class="adm-field">
                         <label>Filières visibles (Lycée &amp; BTS)</label>
                         <div class="adm-grade-pills" id="admBadgeFilieresWrap">
-                            <button type="button" class="adm-grade-pill ${isAllFil ? 'checked' : ''}" onclick="ADM.toggleEditBadgeFiliere('all')">${isAllFil ? '✓' : '○'} 🌐 Toutes les filières</button>
+                            <button type="button" class="adm-grade-pill ${isAllFil ? 'checked' : ''}" data-on-click="ADM.toggleEditBadgeFiliere('all')">${isAllFil ? '✓' : '○'} 🌐 Toutes les filières</button>
                             ${allFilieres.map(f => {
             const checked = !isAllFil && curFil.includes(f.id);
-            return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" onclick="ADM.toggleEditBadgeFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
+            return `<button type="button" class="adm-grade-pill ${checked ? 'checked' : ''}" data-id="${esc(f.id)}" data-on-click="ADM.toggleEditBadgeFiliere(this.dataset.id)">${checked ? '✓' : '○'} ${emoIco(f.icon || 'compass', 14)} ${esc(f.shortLabel || f.label)}</button>`;
         }).join('')}
                         </div>
                         <span class="adm-hint">Ex : cochez uniquement « CIEL » pour que les élèves STSS ou STMG ne voient pas ce succès par défaut.</span>
@@ -2066,8 +2066,8 @@
                     </div>
 
                     <div class="adm-form-actions" style="margin-top:14px; display:flex; gap:10px;">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveBadge()">💾 Enregistrer le succès</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.cancelBadgeEdit()">Annuler</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.saveBadge()">💾 Enregistrer le succès</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.cancelBadgeEdit()">Annuler</button>
                     </div>
                 </div>
             </div>`;
@@ -2118,8 +2118,8 @@
                     <div class="adm-shop-actions">
                         <span class="adm-badge ${item.disabled ? 'adm-badge-admin' : 'adm-badge-eleve'}">${item.disabled ? 'Désactivé' : 'Actif'}</span>
                         <div class="adm-row-actions">
-                            <button type="button" class="adm-ico-btn" title="Modifier" data-id="${esc(item.id)}" onclick="ADM.editShopItem(this.dataset.id)">${ico('edit', 14)} Modifier</button>
-                            <button type="button" class="adm-ico-btn danger" title="Supprimer" data-id="${esc(item.id)}" onclick="ADM.deleteShopItem(this.dataset.id)">${ico('close', 14, 'danger')}</button>
+                            <button type="button" class="adm-ico-btn" title="Modifier" data-id="${esc(item.id)}" data-on-click="ADM.editShopItem(this.dataset.id)">${ico('edit', 14)} Modifier</button>
+                            <button type="button" class="adm-ico-btn danger" title="Supprimer" data-id="${esc(item.id)}" data-on-click="ADM.deleteShopItem(this.dataset.id)">${ico('close', 14, 'danger')}</button>
                         </div>
                     </div>
                 </div>`;
@@ -2129,14 +2129,14 @@
             <div class="adm-card">
                 <div class="adm-toolbar">
                     <h2 style="margin:0;">🛍️ Gestion de la Boutique <small>${allItems.length} article(s)</small></h2>
-                    <button type="button" class="adm-btn adm-btn-ok adm-right" onclick="ADM.newShopItem()">+ Ajouter un article</button>
+                    <button type="button" class="adm-btn adm-btn-ok adm-right" data-on-click="ADM.newShopItem()">+ Ajouter un article</button>
                 </div>
                 <p class="adm-hint">Personnalisez les prix, l'apparence et ajoutez de nouveaux articles (Halos, Avatars, Titres, Thèmes, Boosters) pour motiver les élèves.</p>
 
                 <!-- Filtres de catégories -->
                 <div class="adm-shop-filter-tabs">
                     ${Object.keys(SHOP_CATEGORY_LABELS).map(k => `
-                        <button type="button" class="adm-shop-filter-btn ${cat === k ? 'active' : ''}" onclick="ADM.setShopCategory('${k}')">
+                        <button type="button" class="adm-shop-filter-btn ${cat === k ? 'active' : ''}" data-on-click="ADM.setShopCategory('${k}')">
                             ${SHOP_CATEGORY_LABELS[k]} (${catCounts[k] || 0})
                         </button>
                     `).join('')}
@@ -2149,7 +2149,7 @@
                 </div>
 
                 <div class="adm-toolbar" style="margin-top:20px; border-top: 1px dashed rgba(154,167,216,0.2); padding-top: 14px;">
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetShopItems()">🔄 Rétablir la boutique par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.resetShopItems()">🔄 Rétablir la boutique par défaut</button>
                 </div>
             </div>`;
     }
@@ -2199,14 +2199,14 @@
                         </div>
                         <div class="adm-field">
                             <label>Nom affiché</label>
-                            <input class="adm-input" id="admShopName" value="${esc(item.name || '')}" placeholder="ex: Dragon Flamboyant" oninput="ADM.updateShopPreview()">
+                            <input class="adm-input" id="admShopName" value="${esc(item.name || '')}" placeholder="ex: Dragon Flamboyant" data-on-input="ADM.updateShopPreview()">
                         </div>
                     </div>
 
                     <div class="adm-grid-2">
                         <div class="adm-field">
                             <label>Catégorie</label>
-                            <select class="adm-select" id="admShopCategory" onchange="ADM.updateShopPreview()">
+                            <select class="adm-select" id="admShopCategory" data-on-change="ADM.updateShopPreview()">
                                 <option value="aura" ${item.category === 'aura' ? 'selected' : ''}>🔮 Aura / Halo</option>
                                 <option value="avatar" ${item.category === 'avatar' ? 'selected' : ''}>👤 Personnage / Avatar</option>
                                 <option value="title" ${item.category === 'title' ? 'selected' : ''}>📜 Titre honorifique</option>
@@ -2216,7 +2216,7 @@
                         </div>
                         <div class="adm-field">
                             <label>Prix (en pièces d'or)</label>
-                            <input class="adm-input" type="number" id="admShopCost" min="0" value="${Number(item.cost ?? 50) || 0}" placeholder="0 = Offert" oninput="ADM.updateShopPreview()">
+                            <input class="adm-input" type="number" id="admShopCost" min="0" value="${Number(item.cost ?? 50) || 0}" placeholder="0 = Offert" data-on-input="ADM.updateShopPreview()">
                         </div>
                     </div>
 
@@ -2224,13 +2224,13 @@
                         <div class="adm-field">
                             <label id="admShopColorLabel">${esc(shopColorLabel(item.category))}</label>
                             <div style="display:flex; gap:8px;">
-                                <input class="adm-input" type="color" id="admShopColorPicker" value="${safeHex(item.color, '#c8a84b')}" style="width:50px; padding:2px; height:38px; cursor:pointer;" onchange="document.getElementById('admShopColor').value = this.value; ADM.updateShopPreview();">
-                                <input class="adm-input" id="admShopColor" value="${esc(safeHex(item.color, '#c8a84b'))}" placeholder="#4fd8c4" oninput="if(/^#[0-9a-f]{6}$/i.test(this.value.trim()))document.getElementById('admShopColorPicker').value = this.value.trim(); ADM.updateShopPreview();">
+                                <input class="adm-input" type="color" id="admShopColorPicker" value="${safeHex(item.color, '#c8a84b')}" style="width:50px; padding:2px; height:38px; cursor:pointer;" data-on-change="ADM.syncShopColor(this.value, false)">
+                                <input class="adm-input" id="admShopColor" value="${esc(safeHex(item.color, '#c8a84b'))}" placeholder="#4fd8c4" data-on-input="ADM.syncShopColor(this.value, true)">
                             </div>
                         </div>
                         <div class="adm-field">
                             <label>Chemin de l'image (pour avatar, optionnel)</label>
-                            <input class="adm-input" id="admShopImg" value="${esc(item.img || '')}" placeholder="ex: Image/personnages/lovelace.svg" oninput="ADM.updateShopPreview()">
+                            <input class="adm-input" id="admShopImg" value="${esc(item.img || '')}" placeholder="ex: Image/personnages/lovelace.svg" data-on-input="ADM.updateShopPreview()">
                         </div>
                     </div>
 
@@ -2260,8 +2260,8 @@
 
                     <div class="adm-error" id="admShopErr"></div>
                     <div class="adm-toolbar">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveShopItem()">💾 Enregistrer l'article</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.cancelShopItem()">Annuler</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.saveShopItem()">💾 Enregistrer l'article</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.cancelShopItem()">Annuler</button>
                     </div>
                 </div>
             </div>`;
@@ -2277,8 +2277,8 @@
                 <div class="adm-toolbar">
                     <h2 style="margin:0;">🎁 Gestion des Récompenses & de l'Économie</h2>
                     <div class="adm-right" style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.importBuiltInToSql('rules')">🚀 Importer règles JS → SQL</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.tab('system_sql')">🧩 Convertisseur JS → SQL</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.importBuiltInToSql('rules')">🚀 Importer règles JS → SQL</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.tab('system_sql')">🧩 Convertisseur JS → SQL</button>
                     </div>
                 </div>
                 <p class="adm-hint">Réglez la générosité des gains en XP, en pièces et les bonus accordés aux élèves pour chaque action de jeu.</p>
@@ -2373,15 +2373,15 @@
                 </div>
 
                 <div class="adm-toolbar" style="margin-top:16px;">
-                    <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.rewardsSave()">💾 Enregistrer les récompenses</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.rewardsReset()">Rétablir les valeurs par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.rewardsSave()">💾 Enregistrer les récompenses</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.rewardsReset()">Rétablir les valeurs par défaut</button>
                 </div>
 
                 <!-- Éditeur complet du Pool de Quêtes Quotidiennes -->
                 <div class="adm-card" style="border-color: rgba(95,212,230,0.35); margin-top: 16px;">
                     <div class="adm-toolbar">
                         <h3 style="font-family:'Cinzel',serif; font-size:15px; color:var(--cyan); margin:0;">📋 Pool des Quêtes Quotidiennes (${(S.questsDraft || AdminStore.getQuestPool()).length})</h3>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.refreshTodayQuests()">🔄 Régénérer les quêtes du jour</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.refreshTodayQuests()">🔄 Régénérer les quêtes du jour</button>
                     </div>
                     <p class="adm-hint" style="margin:6px 0 10px;">Personnalisez les missions tirées chaque matin à minuit (3 types distincts tirés + la quête de connexion).</p>
                     ${(() => {
@@ -2405,30 +2405,30 @@
                                 <tbody>
                                     ${qList.map((q, qi) => `
                                         <tr style="${q.enabled === false ? 'opacity:0.55;' : ''}">
-                                            <td style="width:62px;"><input class="adm-input" value="${esc(q.icon || '🎯')}" style="text-align:center;" oninput="ADM.qField(${qi},'icon',this.value)"></td>
-                                            <td><input class="adm-input" value="${esc(q.title)}" oninput="ADM.qField(${qi},'title',this.value)"></td>
+                                            <td style="width:62px;"><input class="adm-input" value="${esc(q.icon || '🎯')}" style="text-align:center;" data-on-input="ADM.qField(${qi},'icon',this.value)"></td>
+                                            <td><input class="adm-input" value="${esc(q.title)}" data-on-input="ADM.qField(${qi},'title',this.value)"></td>
                                             <td>
-                                                <select class="adm-select" onchange="ADM.qField(${qi},'type',this.value)">
+                                                <select class="adm-select" data-on-change="ADM.qField(${qi},'type',this.value)">
                                                     <option value="xp"${q.type === 'xp' ? ' selected' : ''}>⚡ XP gagnée</option>
                                                     <option value="levels"${q.type === 'levels' ? ' selected' : ''}>🏝️ Niveaux réussis</option>
                                                     <option value="perfect"${q.type === 'perfect' ? ' selected' : ''}>⭐ Score 3 étoiles</option>
                                                     <option value="firstTry"${q.type === 'firstTry' ? ' selected' : ''}>🎯 1er coup juste</option>
                                                 </select>
                                             </td>
-                                            <td style="width:82px;"><input class="adm-input" type="number" min="1" max="500" value="${q.target}" oninput="ADM.qField(${qi},'target',this.value)"></td>
-                                            <td style="width:76px;"><input class="adm-input" type="number" min="0" max="500" value="${q.xp}" oninput="ADM.qField(${qi},'xp',this.value)"></td>
-                                            <td style="width:76px;"><input class="adm-input" type="number" min="0" max="500" value="${q.coins}" oninput="ADM.qField(${qi},'coins',this.value)"></td>
-                                            <td style="text-align:center;"><input type="checkbox" ${q.enabled !== false ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer;" onchange="ADM.qField(${qi},'enabled',this.checked)"></td>
-                                            <td><button type="button" class="adm-ico-btn danger" ${qList.length <= 1 ? 'disabled' : ''} onclick="ADM.qDelete(${qi})" title="Supprimer">🗑</button></td>
+                                            <td style="width:82px;"><input class="adm-input" type="number" min="1" max="500" value="${q.target}" data-on-input="ADM.qField(${qi},'target',this.value)"></td>
+                                            <td style="width:76px;"><input class="adm-input" type="number" min="0" max="500" value="${q.xp}" data-on-input="ADM.qField(${qi},'xp',this.value)"></td>
+                                            <td style="width:76px;"><input class="adm-input" type="number" min="0" max="500" value="${q.coins}" data-on-input="ADM.qField(${qi},'coins',this.value)"></td>
+                                            <td style="text-align:center;"><input type="checkbox" ${q.enabled !== false ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer;" data-on-change="ADM.qField(${qi},'enabled',this.checked)"></td>
+                                            <td><button type="button" class="adm-ico-btn danger" ${qList.length <= 1 ? 'disabled' : ''} data-on-click="ADM.qDelete(${qi})" title="Supprimer">🗑</button></td>
                                         </tr>
                                     `).join('')}
                                 </tbody>
                             </table>
                         </div>
                         <div class="adm-toolbar" style="margin-top:12px;">
-                            <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.qAdd()">+ Ajouter une quête</button>
-                            <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.questsSave()">💾 Enregistrer le pool de quêtes</button>
-                            <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.questsReset()">Rétablir les quêtes par défaut</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.qAdd()">+ Ajouter une quête</button>
+                            <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.questsSave()">💾 Enregistrer le pool de quêtes</button>
+                            <button type="button" class="adm-btn adm-btn-danger adm-right" data-on-click="ADM.questsReset()">Rétablir les quêtes par défaut</button>
                         </div>`;
             })()}
                 </div>
@@ -2438,10 +2438,10 @@
                     <h3 style="font-family:'Cinzel',serif; font-size:15px; color:var(--green); margin-bottom:8px;">💰 Outil de test de l'Économie (Portefeuille Local)</h3>
                     <p class="adm-hint" style="margin-bottom:12px;">Ajoutez des pièces ou de l'XP sur cet appareil pour tester immédiatement les achats en boutique.</p>
                     <div class="adm-toolbar">
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.grantPlayerReward(0, 100)">+100 Pièces 🪙</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.grantPlayerReward(0, 500)">+500 Pièces 🪙</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.grantPlayerReward(100, 0)">+100 XP ⚡</button>
-                        <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.grantPlayerReward(0, 0, true)">Réinitialiser à 30 pièces & 0 XP</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.grantPlayerReward(0, 100)">+100 Pièces 🪙</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.grantPlayerReward(0, 500)">+500 Pièces 🪙</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.grantPlayerReward(100, 0)">+100 XP ⚡</button>
+                        <button type="button" class="adm-btn adm-btn-danger adm-right" data-on-click="ADM.grantPlayerReward(0, 0, true)">Réinitialiser à 30 pièces & 0 XP</button>
                     </div>
                 </div>
 
@@ -2492,13 +2492,13 @@
                         <div style="font-size:0.78rem; color:var(--muted);">${esc(m.email)}</div>
                     </td>
                     <td>
-                        <select class="adm-select adm-member-inline-select" data-email="${esc(m.email)}" onchange="ADM.setMemberGrade(this.dataset.email, this.value)" title="Classe de cet élève">
+                        <select class="adm-select adm-member-inline-select" data-email="${esc(m.email)}" data-on-change="ADM.setMemberGrade(this.dataset.email, this.value)" title="Classe de cet élève">
                             ${levels.map(l => `<option value="${esc(l.id)}"${curNiv === l.id ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}
                         </select>
                     </td>
                     <td>
                         ${filApplicable ? `
-                        <select class="adm-select adm-member-inline-select" data-email="${esc(m.email)}" onchange="ADM.setMemberFiliere(this.dataset.email, this.value)" title="Filière de cet élève (filtrée selon sa classe)">
+                        <select class="adm-select adm-member-inline-select" data-email="${esc(m.email)}" data-on-change="ADM.setMemberFiliere(this.dataset.email, this.value)" title="Filière de cet élève (filtrée selon sa classe)">
                             ${memberFilieres.map(f => `<option value="${esc(f.id)}"${curFil === f.id ? ' selected' : ''}>${esc(f.shortLabel || f.label)}</option>`).join('')}
                         </select>` : '<span class="adm-hint">Collège</span>'}
                     </td>
@@ -2508,7 +2508,7 @@
                     </td>
                     <td>
                         <select class="adm-select adm-member-inline-select" ${isMe ? 'disabled title="Vous ne pouvez pas changer votre propre rôle"' : ''}
-                            data-email="${esc(m.email)}" onchange="ADM.setRole(this.dataset.email, this.value)">
+                            data-email="${esc(m.email)}" data-on-change="ADM.setRole(this.dataset.email, this.value)">
                             <option value="eleve"${m.role === 'eleve' || !m.role ? ' selected' : ''}>Élève</option>
                             <option value="enseignant"${m.role === 'enseignant' ? ' selected' : ''}>Enseignant</option>
                             <option value="admin"${m.role === 'admin' ? ' selected' : ''}>Administrateur</option>
@@ -2516,15 +2516,15 @@
                     </td>
                     <td>
                         <div class="adm-row-actions">
-                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" style="padding:4px 9px; font-size:0.78rem;" title="Modifier progression, suivi, succès, boosters et inventaire (hors données personnelles)" data-email="${esc(m.email)}" onclick="ADM.openMemberGameData(this.dataset.email)">📊 Progression</button>
-                            <button type="button" class="adm-ico-btn" title="Offrir +100 pièces & +50 XP" data-email="${esc(m.email)}" onclick="ADM.bonusMember(this.dataset.email)">${ico('gift', 14, 'gold')}</button>
-                            <button type="button" class="adm-ico-btn" title="Changer le pseudo" data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.renameMember(this.dataset.email, this.dataset.name)">${ico('edit', 14)}</button>
-                            <button type="button" class="adm-ico-btn" title="Réinitialiser le mot de passe" data-email="${esc(m.email)}" onclick="ADM.resetPass(this.dataset.email)">${ico('key', 14, 'cyan')}</button>
-                            <button type="button" class="adm-ico-btn" title="Générer un mot de passe temporaire (usage unique)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" onclick="ADM.issueTempPassword(this.dataset.email)">🎫</button>
-                            <button type="button" class="adm-ico-btn" title="${isSuspended ? 'Réactiver le compte' : 'Suspendre temporairement le compte'}" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-susp="${isSuspended ? '0' : '1'}" onclick="ADM.toggleSuspendMember(this.dataset.email, this.dataset.susp === '1')">${isSuspended ? '▶' : '⏸'}</button>
-                            <button type="button" class="adm-ico-btn" title="Déconnecter tous ses appareils (« rester connecté » révoqué)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" onclick="ADM.revokeMemberSessions(this.dataset.email)">📴</button>
-                            <button type="button" class="adm-ico-btn" title="Réinitialiser la progression" data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.resetMemberProgress(this.dataset.email, this.dataset.name)">${ico('refresh', 14)}</button>
-                            <button type="button" class="adm-ico-btn danger" title="Supprimer le compte" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-name="${esc(m.username)}" onclick="ADM.deleteMember(this.dataset.email, this.dataset.name)">${ico('close', 14, 'danger')}</button>
+                            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" style="padding:4px 9px; font-size:0.78rem;" title="Modifier progression, suivi, succès, boosters et inventaire (hors données personnelles)" data-email="${esc(m.email)}" data-on-click="ADM.openMemberGameData(this.dataset.email)">📊 Progression</button>
+                            <button type="button" class="adm-ico-btn" title="Offrir +100 pièces & +50 XP" data-email="${esc(m.email)}" data-on-click="ADM.bonusMember(this.dataset.email)">${ico('gift', 14, 'gold')}</button>
+                            <button type="button" class="adm-ico-btn" title="Changer le pseudo" data-email="${esc(m.email)}" data-name="${esc(m.username)}" data-on-click="ADM.renameMember(this.dataset.email, this.dataset.name)">${ico('edit', 14)}</button>
+                            <button type="button" class="adm-ico-btn" title="Réinitialiser le mot de passe" data-email="${esc(m.email)}" data-on-click="ADM.resetPass(this.dataset.email)">${ico('key', 14, 'cyan')}</button>
+                            <button type="button" class="adm-ico-btn" title="Générer un mot de passe temporaire (usage unique)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-on-click="ADM.issueTempPassword(this.dataset.email)">🎫</button>
+                            <button type="button" class="adm-ico-btn" title="${isSuspended ? 'Réactiver le compte' : 'Suspendre temporairement le compte'}" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-susp="${isSuspended ? '0' : '1'}" data-on-click="ADM.toggleSuspendMember(this.dataset.email, this.dataset.susp === '1')">${isSuspended ? '▶' : '⏸'}</button>
+                            <button type="button" class="adm-ico-btn" title="Déconnecter tous ses appareils (« rester connecté » révoqué)" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-on-click="ADM.revokeMemberSessions(this.dataset.email)">📴</button>
+                            <button type="button" class="adm-ico-btn" title="Réinitialiser la progression" data-email="${esc(m.email)}" data-name="${esc(m.username)}" data-on-click="ADM.resetMemberProgress(this.dataset.email, this.dataset.name)">${ico('refresh', 14)}</button>
+                            <button type="button" class="adm-ico-btn danger" title="Supprimer le compte" ${isMe ? 'disabled' : ''} data-email="${esc(m.email)}" data-name="${esc(m.username)}" data-on-click="ADM.deleteMember(this.dataset.email, this.dataset.name)">${ico('close', 14, 'danger')}</button>
                         </div>
                     </td>
                 </tr>`;
@@ -2550,7 +2550,7 @@
                                     <option value="admin">Administrateur</option>
                                 </select></div>
                         </div>
-                        <div><button type="button" class="adm-btn" onclick="ADM.addMember()">Créer le compte</button></div>
+                        <div><button type="button" class="adm-btn" data-on-click="ADM.addMember()">Créer le compte</button></div>
                     </div>
                 </div>
                 <div class="adm-card" style="margin-top:12px;">
@@ -2558,7 +2558,7 @@
                     <div class="adm-grid-3">
                         <select class="adm-select" id="admPromoFrom">${levels.map(l => `<option value="${esc(l.id)}">Depuis : ${esc(l.label)}</option>`).join('')}</select>
                         <select class="adm-select" id="admPromoTo">${levels.map((l, idx) => `<option value="${esc(l.id)}"${idx === 1 ? ' selected' : ''}>Vers : ${esc(l.label)}</option>`).join('')}</select>
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.promoteLevelBatch()">Promouvoir tous les élèves</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.promoteLevelBatch()">Promouvoir tous les élèves</button>
                     </div>
                 </div>
                 <div class="adm-table-wrap" style="margin-top:14px;">
@@ -2638,7 +2638,7 @@
                     <div class="adm-grid-2">
                         <div class="adm-field">
                             <label>Classe par défaut des nouveaux élèves</label>
-                            <select class="adm-select" id="admSiteDefaultNiveau" onchange="ADM.onSettingsDefaultNiveauChange(this.value)">
+                            <select class="adm-select" id="admSiteDefaultNiveau" data-on-change="ADM.onSettingsDefaultNiveauChange(this.value)">
                                 ${levels.map(l => `<option value="${esc(l.id)}"${(siteCfg.defaultNiveau || '6eme') === l.id ? ' selected' : ''}>🎓 ${esc(l.label)}</option>`).join('')}
                             </select>
                         </div>
@@ -2785,12 +2785,12 @@
                     <div class="adm-grid-2">
                         <div class="adm-field">
                             <label>Volume des effets sonores par défaut (%)</label>
-                            <input class="adm-input" type="range" id="admSiteSfxVol" min="0" max="100" value="${Math.round((siteCfg.sfxVolume ?? 0.6) * 100)}" oninput="document.getElementById('admSiteSfxVal').textContent=this.value+'%'">
+                            <input class="adm-input" type="range" id="admSiteSfxVol" min="0" max="100" value="${Math.round((siteCfg.sfxVolume ?? 0.6) * 100)}" data-on-input="EQ.setText('admSiteSfxVal', this.value + '%')">
                             <span id="admSiteSfxVal" class="adm-hint">${Math.round((siteCfg.sfxVolume ?? 0.6) * 100)}%</span>
                         </div>
                         <div class="adm-field">
                             <label>Volume de la musique d'ambiance par défaut (%)</label>
-                            <input class="adm-input" type="range" id="admSiteMusVol" min="0" max="100" value="${Math.round((siteCfg.musicVolume ?? 0.35) * 100)}" oninput="document.getElementById('admSiteMusVal').textContent=this.value+'%'">
+                            <input class="adm-input" type="range" id="admSiteMusVol" min="0" max="100" value="${Math.round((siteCfg.musicVolume ?? 0.35) * 100)}" data-on-input="EQ.setText('admSiteMusVal', this.value + '%')">
                             <span id="admSiteMusVal" class="adm-hint">${Math.round((siteCfg.musicVolume ?? 0.35) * 100)}%</span>
                         </div>
                     </div>
@@ -2871,7 +2871,7 @@
                             </div>
                             <div class="adm-field">
                                 <label>Luminosité des boutons par défaut (%)</label>
-                                <input class="adm-input" type="range" id="admSiteDefBtnBright" min="45" max="110" value="${defBright}" oninput="document.getElementById('admSiteDefBtnBrightVal').textContent=this.value+'%'">
+                                <input class="adm-input" type="range" id="admSiteDefBtnBright" min="45" max="110" value="${defBright}" data-on-input="EQ.setText('admSiteDefBtnBrightVal', this.value + '%')">
                                 <span id="admSiteDefBtnBrightVal" class="adm-hint">${defBright}%</span>
                             </div>
                         </div>
@@ -2889,8 +2889,8 @@
                     </div>
 
                     <div class="adm-toolbar" style="margin-top:14px;">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveSiteSettings()">💾 Enregistrer la configuration du site</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.resetSiteSettings()">Rétablir les valeurs de jeu par défaut</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.saveSiteSettings()">💾 Enregistrer la configuration du site</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.resetSiteSettings()">Rétablir les valeurs de jeu par défaut</button>
                     </div>
                 </div>
             </div>
@@ -2928,7 +2928,7 @@
                     <div class="adm-card" style="border-color: rgba(179,136,255,0.3); margin: 8px 0 14px;">
                         <div class="adm-toolbar" style="margin-bottom:8px;">
                             <h3 style="font-family:'Cinzel',serif; font-size:14px; color:#e0c3fc; margin:0;">🎭 Personas IA Locales (rotation aléatoire &amp; changement après erreur)</h3>
-                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.resetLocalPersonas()">↺ Rétablir les 5 personas</button>
+                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.resetLocalPersonas()">↺ Rétablir les 5 personas</button>
                         </div>
                         <div class="adm-ai-pool" id="admLocalPersonasList">
                             ${localPersonas.map((p, idx) => `
@@ -2941,8 +2941,8 @@
                                             ${p.hintPrefix ? `<span class="adm-hint">Indice : « ${esc(p.hintPrefix)} »</span>` : ''}
                                         </div>
                                         <div style="display:flex; gap:6px;">
-                                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.toggleLocalPersona(${idx})">${p.enabled === false ? '▶ Activer' : '⏸ Pause'}</button>
-                                            <button type="button" class="adm-btn adm-btn-danger" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.deleteLocalPersona(${idx})">🗑</button>
+                                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.toggleLocalPersona(${idx})">${p.enabled === false ? '▶ Activer' : '⏸ Pause'}</button>
+                                            <button type="button" class="adm-btn adm-btn-danger" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.deleteLocalPersona(${idx})">🗑</button>
                                         </div>
                                     </div>
                                 </div>
@@ -2971,7 +2971,7 @@
                                 <input class="adm-input" id="admNewPersonaHint" placeholder="Ex: Conseil d'Hypatie : ">
                             </div>
                             <div class="adm-field" style="display:flex; align-items:flex-end;">
-                                <button type="button" class="adm-btn" onclick="ADM.addLocalPersona()">➕ Ajouter cette persona locale</button>
+                                <button type="button" class="adm-btn" data-on-click="ADM.addLocalPersona()">➕ Ajouter cette persona locale</button>
                             </div>
                         </div>
                     </div>
@@ -2990,9 +2990,9 @@
                                             <span class="adm-hint">Poids : ${p.weight || 1}</span>
                                         </div>
                                         <div style="display:flex; gap:6px;">
-                                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.toggleAiProvider(${idx})">${p.enabled === false ? '▶ Activer' : '⏸ Pause'}</button>
-                                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.testSingleAiProvider(${idx})">🧪 Tester</button>
-                                            <button type="button" class="adm-btn adm-btn-danger" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.deleteAiProvider(${idx})">🗑</button>
+                                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.toggleAiProvider(${idx})">${p.enabled === false ? '▶ Activer' : '⏸ Pause'}</button>
+                                            <button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.testSingleAiProvider(${idx})">🧪 Tester</button>
+                                            <button type="button" class="adm-btn adm-btn-danger" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.deleteAiProvider(${idx})">🗑</button>
                                         </div>
                                     </div>
                                     <div class="adm-hint" style="word-break:break-all;">Endpoint : <code>${esc(p.endpoint || '(Gemini par défaut)')}</code></div>
@@ -3043,7 +3043,7 @@
                             </div>
                         </div>
                         <div style="margin-top:10px;">
-                            <button type="button" class="adm-btn" onclick="ADM.addAiProvider()">➕ Ajouter cette IA au pool</button>
+                            <button type="button" class="adm-btn" data-on-click="ADM.addAiProvider()">➕ Ajouter cette IA au pool</button>
                         </div>
                     </div>
 
@@ -3083,9 +3083,9 @@
                     </div>
 
                     <div class="adm-toolbar" style="margin-top:14px;">
-                        <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveAiSettings()">💾 Enregistrer la configuration Multi-IA</button>
-                        <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.testAiSettings()">🧪 Tester le pool IA</button>
-                        <button type="button" class="adm-btn adm-btn-ghost adm-right" onclick="ADM.resetAiSettings()">Rétablir par défaut</button>
+                        <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.saveAiSettings()">💾 Enregistrer la configuration Multi-IA</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.testAiSettings()">🧪 Tester le pool IA</button>
+                        <button type="button" class="adm-btn adm-btn-ghost adm-right" data-on-click="ADM.resetAiSettings()">Rétablir par défaut</button>
                     </div>
                     <div id="admAiTestResult" style="margin-top:10px;"></div>
                 </div>
@@ -3095,12 +3095,12 @@
                 <h2>🗄️ Sauvegarde &amp; Restauration Intégrale du Site</h2>
                 <p class="adm-hint">Exportez l'intégralité des données du site (niveaux scolaires, matières, leçons manuelles, boutique, succès, récompenses économiques, crédits, configuration du site et IA) en un seul fichier JSON universel.</p>
                 <div class="adm-toolbar">
-                    <button type="button" class="adm-btn" onclick="ADM.exportConfig()">⬇️ Exporter toute la configuration</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.downloadConfig()">💾 Télécharger (.json)</button>
+                    <button type="button" class="adm-btn" data-on-click="ADM.exportConfig()">⬇️ Exporter toute la configuration</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.downloadConfig()">💾 Télécharger (.json)</button>
                 </div>
                 <textarea class="adm-textarea" id="admExportArea" readonly placeholder="Cliquez sur « Exporter toute la configuration » pour afficher le JSON ici…" rows="5"></textarea>
                 <div style="margin-top:12px;">
-                    <button type="button" class="adm-btn" onclick="ADM.importConfig()">⬆️ Importer la configuration</button>
+                    <button type="button" class="adm-btn" data-on-click="ADM.importConfig()">⬆️ Importer la configuration</button>
                     <textarea class="adm-textarea" id="admImportArea" placeholder="Collez ici un JSON exporté puis cliquez sur « Importer la configuration »…" rows="5" style="margin-top:6px;"></textarea>
                 </div>
             </div>
@@ -3123,10 +3123,10 @@
                                 <p class="adm-hint" style="margin:0;">Verrouille automatiquement ce panneau après 1 à 240 min sans action.</p>
                                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                                     <input class="adm-input" type="number" id="admSecTimeout" min="1" max="240" value="${secCfg.inactivityMinutes}" style="width:96px;">
-                                    <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.saveAdminTimeout()">Appliquer</button>
+                                    <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.saveAdminTimeout()">Appliquer</button>
                                 </div>
                                 <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                                    ${[5, 10, 15, 30, 60, 120].map(m => `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;${secCfg.inactivityMinutes === m ? ' border-color:var(--gold); color:var(--gold-soft);' : ''}" onclick="document.getElementById('admSecTimeout').value=${m}; ADM.saveAdminTimeout();">${m} min</button>`).join('')}
+                                    ${[5, 10, 15, 30, 60, 120].map(m => `<button type="button" class="adm-btn adm-btn-ghost" style="padding:3px 8px; font-size:0.78rem;${secCfg.inactivityMinutes === m ? ' border-color:var(--gold); color:var(--gold-soft);' : ''}" data-on-click="EQ.setValue('admSecTimeout', ${m}); ADM.saveAdminTimeout()">${m} min</button>`).join('')}
                                 </div>
                             </div>
                             <div class="adm-sec-box">
@@ -3137,8 +3137,8 @@
                                 <p class="adm-hint" style="margin:0;">Code personnel (4+ car.) demandé en plus du mot de passe. Distinct de la <b>2FA par application</b> ci-dessous.</p>
                                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                                     <input class="adm-input" type="password" id="admSecPinInput" name="admin_new_pin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="${secCfg.pinEnabled ? 'Nouveau PIN (4+ car.)' : 'Choisir un PIN (4+ car.)'}" style="flex:1; min-width:140px;">
-                                    <button type="button" class="adm-btn" onclick="ADM.saveAdminPin()">🔐 ${secCfg.pinEnabled ? 'Modifier' : 'Activer'}</button>
-                                    ${secCfg.pinEnabled ? `<button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.disableAdminPin()">Désactiver</button>` : ''}
+                                    <button type="button" class="adm-btn" data-on-click="ADM.saveAdminPin()">🔐 ${secCfg.pinEnabled ? 'Modifier' : 'Activer'}</button>
+                                    ${secCfg.pinEnabled ? `<button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.disableAdminPin()">Désactiver</button>` : ''}
                                 </div>
                             </div>
                         </div>
@@ -3147,7 +3147,7 @@
                                 <span>📜 Derniers événements de sécurité (${audit.length})</span>
                                 <span class="adm-hint" style="margin:0;">Cliquer pour afficher</span>
                             </summary>
-                            ${audit.length ? `<div style="display:flex; justify-content:flex-end; margin:8px 0 6px;"><button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="ADM.clearSecurityAudit()">Vider le journal</button></div>` : ''}
+                            ${audit.length ? `<div style="display:flex; justify-content:flex-end; margin:8px 0 6px;"><button type="button" class="adm-btn adm-btn-ghost" style="padding:4px 10px; font-size:0.8rem;" data-on-click="ADM.clearSecurityAudit()">Vider le journal</button></div>` : ''}
                             <div style="max-height:180px; overflow-y:auto; margin-top:8px; font-size:12.5px;">
                                 ${audit.length ? audit.map(ev => `<div style="padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.05); display:flex; gap:8px; flex-wrap:wrap;">
                                     <span style="color:var(--muted); font-family:monospace;">${esc((ev.ts || '').replace('T', ' ').slice(0, 19))}</span>
@@ -3167,16 +3167,16 @@
                 <h2 style="color:#ffab91;">☢️ Zone sensible &amp; Réinitialisations</h2>
                 <p class="adm-hint">Réinitialisez des modules individuels ou effacez les caches locaux de cet appareil.</p>
                 <div class="adm-toolbar" style="flex-wrap:wrap; gap:8px;">
-                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.levelsReset()">Niveaux par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.filieresReset()">Filières par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.resetShopItems()">Boutique par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.resetBadgesCatalog()">Succès par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.questsReset()">Quêtes par défaut</button>
-                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" onclick="ADM.rewardsReset()">Récompenses par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-on-click="ADM.levelsReset()">Niveaux par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-on-click="ADM.filieresReset()">Filières par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-on-click="ADM.resetShopItems()">Boutique par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-on-click="ADM.resetBadgesCatalog()">Succès par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-on-click="ADM.questsReset()">Quêtes par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-on-click="ADM.rewardsReset()">Récompenses par défaut</button>
                 </div>
                 <div class="adm-toolbar" style="flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08);">
-                    <button type="button" class="adm-btn adm-btn-danger" onclick="ADM.resetAdminConfig()">Réinitialiser TOUT le panneau</button>
-                    <button type="button" class="adm-btn adm-btn-danger adm-right" onclick="ADM.resetProgress()">Effacer la progression joueur (appareil)</button>
+                    <button type="button" class="adm-btn adm-btn-danger" data-on-click="ADM.resetAdminConfig()">Réinitialiser TOUT le panneau</button>
+                    <button type="button" class="adm-btn adm-btn-danger adm-right" data-on-click="ADM.resetProgress()">Effacer la progression joueur (appareil)</button>
                 </div>
             </div>`;
     }
@@ -3197,7 +3197,7 @@
                         <div class="adm-team-card" style="background:rgba(26,37,82,0.55); border:1px solid rgba(200,168,75,0.3); border-radius:var(--radius); padding:14px; position:relative;">
                             <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
                                 <div class="adm-team-avatar-preview" id="preview-avatar-${idx}" style="width:52px; height:52px; border-radius:50%; border:2px solid var(--gold); overflow:hidden; display:flex; align-items:center; justify-content:center; background:rgba(13,19,48,0.8); flex-shrink:0;">
-                                    ${(m.avatar && isSafeImgUrl(m.avatar)) ? `<img src="${esc(m.avatar)}" alt="${esc(m.name)}" style="width:100%; height:100%; object-fit:cover;" onerror="this.onerror=null; this.parentElement.innerHTML='👤';">` : `<span style="font-size:24px;">👤</span>`}
+                                    ${(m.avatar && isSafeImgUrl(m.avatar)) ? `<img src="${esc(m.avatar)}" alt="${esc(m.name)}" style="width:100%; height:100%; object-fit:cover;" data-on-error="EQ.imgFallback(this, '👤')">` : `<span style="font-size:24px;">👤</span>`}
                                 </div>
                                 <div style="flex:1; min-width:0;">
                                     <h3 style="font-size:15px; color:var(--gold-soft); margin:0 0 2px 0;">${esc(m.name)}</h3>
@@ -3218,12 +3218,12 @@
                             <div class="adm-field" style="margin-bottom:8px;">
                                 <label style="font-size:12px;">Image / Photo (Chemin relatif, URL ou import)</label>
                                 <div style="display:flex; gap:6px; align-items:center;">
-                                    <input class="adm-input" id="admTeamAvatar_${idx}" data-idx="${idx}" value="${esc(m.avatar || '')}" placeholder="Image/team/... ou https://..." oninput="ADM.updateTeamAvatarPreview(${idx}, this.value)">
-                                    <button type="button" class="adm-btn adm-btn-ghost" style="padding:6px 10px; font-size:12px; white-space:nowrap; flex-shrink:0;" title="Importer une photo depuis votre appareil" onclick="document.getElementById('admTeamFile_${idx}').click()">
+                                    <input class="adm-input" id="admTeamAvatar_${idx}" data-idx="${idx}" value="${esc(m.avatar || '')}" placeholder="Image/team/... ou https://..." data-on-input="ADM.updateTeamAvatarPreview(${idx}, this.value)">
+                                    <button type="button" class="adm-btn adm-btn-ghost" style="padding:6px 10px; font-size:12px; white-space:nowrap; flex-shrink:0;" title="Importer une photo depuis votre appareil" data-on-click="EQ.clickId('admTeamFile_${idx}')">
                                         📁 Fichier
                                     </button>
-                                    <input type="file" id="admTeamFile_${idx}" accept="image/*" style="position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; pointer-events:none;" onchange="ADM.handleTeamImageUpload(${idx}, event)">
-                                    ${m.avatar ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:6px 8px; font-size:12px; flex-shrink:0;" title="Retirer la photo" onclick="ADM.clearTeamAvatar(${idx})">✕</button>` : ''}
+                                    <input type="file" id="admTeamFile_${idx}" accept="image/*" style="position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; pointer-events:none;" data-on-change="ADM.handleTeamImageUpload(${idx}, event)">
+                                    ${m.avatar ? `<button type="button" class="adm-btn adm-btn-ghost" style="padding:6px 8px; font-size:12px; flex-shrink:0;" title="Retirer la photo" data-on-click="ADM.clearTeamAvatar(${idx})">✕</button>` : ''}
                                 </div>
                                 <div id="admTeamAvatarStatus_${idx}" class="adm-hint" style="margin-top:4px; min-height:15px;"></div>
                             </div>
@@ -3248,8 +3248,8 @@
                 </div>
 
                 <div class="adm-toolbar">
-                    <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.creditsSave()">💾 Enregistrer l'équipe et les crédits</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.creditsReset()">Rétablir les 7 créateurs par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.creditsSave()">💾 Enregistrer l'équipe et les crédits</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.creditsReset()">Rétablir les 7 créateurs par défaut</button>
                     <a class="adm-btn adm-btn-ghost" href="credits.php" target="_blank" rel="noopener noreferrer">🌟 Ouvrir la page des crédits (credits.php)</a>
                 </div>
             </div>
@@ -3276,8 +3276,8 @@
                 </div>
 
                 <div class="adm-toolbar">
-                    <button type="button" class="adm-btn adm-btn-ok" onclick="ADM.creditsSave()">💾 Enregistrer les crédits</button>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.creditsReset()">Rétablir les valeurs par défaut</button>
+                    <button type="button" class="adm-btn adm-btn-ok" data-on-click="ADM.creditsSave()">💾 Enregistrer les crédits</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.creditsReset()">Rétablir les valeurs par défaut</button>
                 </div>
             </div>
 
@@ -3287,7 +3287,7 @@
                 <div class="adm-toolbar">
                     <a class="adm-btn adm-btn-ghost" href="credits.php" target="_blank" rel="noopener noreferrer">🌟 Voir la page des Crédits</a>
                     <a class="adm-btn adm-btn-ghost" href="legal.php" target="_blank" rel="noopener noreferrer">Ouvrir la page légale</a>
-                    <button type="button" class="adm-btn adm-btn-ghost" onclick="ADM.openCookieBanner()">${ico('cookie', 15, 'gold')} Afficher le bandeau cookies</button>
+                    <button type="button" class="adm-btn adm-btn-ghost" data-on-click="ADM.openCookieBanner()">${ico('cookie', 15, 'gold')} Afficher le bandeau cookies</button>
                 </div>
                 <p class="adm-hint" id="admCrConsent" style="margin-top:8px;">${(() => {
                 const st = window.EduCookies ? window.EduCookies.getConsent() : null;
@@ -3977,6 +3977,26 @@
         },
         setTestTextAnswer(ans) {
             S.testModalAnswer = ans;
+        },
+        /** Réponse « texte à trous » saisie en liste séparée par des virgules. */
+        setTestTextList(raw) {
+            S.testModalAnswer = String(raw || '').split(',').map(s => s.trim());
+        },
+        /**
+         * Synchronise le sélecteur de couleur et le champ hexadécimal de l'article de boutique.
+         * @param {string} value Couleur saisie
+         * @param {boolean} fromText true si la saisie vient du champ texte (#rrggbb), false du sélecteur
+         */
+        syncShopColor(value, fromText) {
+            const v = String(value || '').trim();
+            if (fromText) {
+                const picker = document.getElementById('admShopColorPicker');
+                if (picker && /^#[0-9a-f]{6}$/i.test(v)) picker.value = v;
+            } else {
+                const field = document.getElementById('admShopColor');
+                if (field) field.value = v;
+            }
+            ADM.updateShopPreview();
         },
         setTestBlankChoice(idx, val) {
             if (!Array.isArray(S.testModalAnswer)) {
@@ -5306,7 +5326,7 @@
             if (!preview) return;
             const clean = String(val || '').trim();
             if (clean && isSafeImgUrl(clean)) {
-                preview.innerHTML = `<img src="${esc(clean)}" alt="Avatar" style="width:100%; height:100%; object-fit:cover; object-position:center;" onerror="this.onerror=null; this.parentElement.innerHTML='👤';">`;
+                preview.innerHTML = `<img src="${esc(clean)}" alt="Avatar" style="width:100%; height:100%; object-fit:cover; object-position:center;" data-on-error="EQ.imgFallback(this, '👤')">`;
             } else {
                 preview.innerHTML = '<span style="font-size:24px;">👤</span>';
             }

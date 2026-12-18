@@ -213,7 +213,7 @@ function initDashboard() {
                 return `<option value="${escapeHtml(f.id)}"${selected}>${escapeHtml(f.icon || '🧭')} ${escapeHtml(f.shortLabel || f.label)}</option>`;
             }).join('');
             filiereSelectHtml = `
-                <select class="dash-grade-select dash-filiere-select" id="dashFiliereSelect" ${state.quiz ? 'disabled title="Changement de filière verrouillé pendant un exercice"' : ''} onchange="window._dashChangeFiliere(this.value)" aria-label="Choisir sa filière">
+                <select class="dash-grade-select dash-filiere-select" id="dashFiliereSelect" ${state.quiz ? 'disabled title="Changement de filière verrouillé pendant un exercice"' : ''} data-on-change="window._dashChangeFiliere(this.value)" aria-label="Choisir sa filière">
                     ${filOpts}
                 </select>`;
         }
@@ -238,14 +238,14 @@ function initDashboard() {
             window.EDUQUEST_SERVER.dbMode === 'sql'
         );
         const joinClassBtnHtml = canJoinClassDash
-            ? `<button type="button" class="dash-hud-bilan-btn" id="dashJoinClassBtn" onclick="window._dashJoinClassByCode()" title="Rejoindre une classe avec le code donné par ton enseignant">${eqIcon('school', 13, 'gold')} Code classe</button>`
+            ? `<button type="button" class="dash-hud-bilan-btn" id="dashJoinClassBtn" data-on-click="window._dashJoinClassByCode()" title="Rejoindre une classe avec le code donné par ton enseignant">${eqIcon('school', 13, 'gold')} Code classe</button>`
             : '';
 
         return `<header class="dash-header">
             <div class="dash-header-left">
                 <div class="dash-brand" title="${escapeHtml(brandTitle)}">${brandHtml}</div>
                 <div class="dash-header-controls" ${hideControlsDuringQuiz ? 'style="display:none;"' : ''}>
-                    <select class="dash-grade-select" id="dashGradeSelect" ${gradeDisabledAttr} onchange="window._dashChangeNiveau(this.value)" aria-label="Choisir sa classe">
+                    <select class="dash-grade-select" id="dashGradeSelect" ${gradeDisabledAttr} data-on-change="window._dashChangeNiveau(this.value)" aria-label="Choisir sa classe">
                         ${optionsHtml}
                     </select>
                     ${lockGradeByAdmin ? filiereSelectHtml.replace('<select ', '<select disabled title="Changement de filière verrouillé par votre établissement" ') : filiereSelectHtml}
@@ -280,7 +280,7 @@ function initDashboard() {
                 <div class="dash-hud-level">
                     <span>Niveau ${level()} <span class="mono">· ${curXpLvl}/${xpNeed} XP</span></span>
                     ${titleBadge}
-                    <button type="button" class="dash-hud-bilan-btn ${state.view === 'skills' ? 'active' : ''}" onclick="window._dashGoSkills()" title="Voir la synthèse complète de ton niveau et de tes compétences">${eqIcon('chart', 12, 'cyan')} Bilan</button>
+                    <button type="button" class="dash-hud-bilan-btn ${state.view === 'skills' ? 'active' : ''}" data-on-click="window._dashGoSkills()" title="Voir la synthèse complète de ton niveau et de tes compétences">${eqIcon('chart', 12, 'cyan')} Bilan</button>
                 </div>
                 <div class="dash-xp-track"><div class="dash-xp-fill" style="width:${pct}%"></div></div>
             </div>
@@ -315,34 +315,34 @@ function initDashboard() {
         return `
         <!-- Onglets bureau classiques -->
         <nav class="dash-tabs" aria-label="Navigation principale">
-            <button type="button" class="dash-tab ${state.view === 'dashboard' || state.view === 'map' ? 'active' : ''}" onclick="window._dashGoDashboard()">${eqIcon('island', 16, 'gold')} Matières</button>
-            <button type="button" class="dash-tab ${state.view === 'skills' ? 'active' : ''}" onclick="window._dashGoSkills()">${eqIcon('chart', 16, 'cyan')} Bilan &amp; Compétences</button>
-            ${showShop ? `<button type="button" class="dash-tab ${state.view === 'shop' ? 'active' : ''}" onclick="window._dashGoShop()">${eqIcon('shop', 16, 'gold')} Boutique</button>` : ''}
-            ${showBadges ? `<button type="button" class="dash-tab ${state.view === 'badges' ? 'active' : ''}" onclick="window._dashGoBadges()">${eqIcon('trophy', 16, 'gold')} Succès (${myUnlockedCount}/${myCatalog.length})</button>` : ''}
+            <button type="button" class="dash-tab ${state.view === 'dashboard' || state.view === 'map' ? 'active' : ''}" data-on-click="window._dashGoDashboard()">${eqIcon('island', 16, 'gold')} Matières</button>
+            <button type="button" class="dash-tab ${state.view === 'skills' ? 'active' : ''}" data-on-click="window._dashGoSkills()">${eqIcon('chart', 16, 'cyan')} Bilan &amp; Compétences</button>
+            ${showShop ? `<button type="button" class="dash-tab ${state.view === 'shop' ? 'active' : ''}" data-on-click="window._dashGoShop()">${eqIcon('shop', 16, 'gold')} Boutique</button>` : ''}
+            ${showBadges ? `<button type="button" class="dash-tab ${state.view === 'badges' ? 'active' : ''}" data-on-click="window._dashGoBadges()">${eqIcon('trophy', 16, 'gold')} Succès (${myUnlockedCount}/${myCatalog.length})</button>` : ''}
         </nav>
 
         <!-- Barre de navigation inférieure ergonomique et repliable pour mobile -->
         <nav class="dash-bottom-nav ${navHidden ? 'is-collapsed' : ''}" aria-label="Navigation mobile" ${navHidden ? 'aria-hidden="true" inert' : ''}>
-            <button type="button" class="dash-bnav-item ${state.view === 'dashboard' || state.view === 'map' ? 'active' : ''}" onclick="window._dashGoDashboard()" aria-label="Matières">
+            <button type="button" class="dash-bnav-item ${state.view === 'dashboard' || state.view === 'map' ? 'active' : ''}" data-on-click="window._dashGoDashboard()" aria-label="Matières">
                 <span class="dash-bnav-icon">${eqIcon('island', 20)}</span>
                 <span class="dash-bnav-label">Matières</span>
             </button>
-            <button type="button" class="dash-bnav-item ${state.view === 'skills' ? 'active' : ''}" onclick="window._dashGoSkills()" aria-label="Bilan et compétences">
+            <button type="button" class="dash-bnav-item ${state.view === 'skills' ? 'active' : ''}" data-on-click="window._dashGoSkills()" aria-label="Bilan et compétences">
                 <span class="dash-bnav-icon">${eqIcon('chart', 20)}</span>
                 <span class="dash-bnav-label">Bilan</span>
             </button>
-            ${showShop ? `<button type="button" class="dash-bnav-item ${state.view === 'shop' ? 'active' : ''}" onclick="window._dashGoShop()" aria-label="Boutique">
+            ${showShop ? `<button type="button" class="dash-bnav-item ${state.view === 'shop' ? 'active' : ''}" data-on-click="window._dashGoShop()" aria-label="Boutique">
                 <span class="dash-bnav-icon">${eqIcon('shop', 20)}</span>
                 <span class="dash-bnav-label">Boutique</span>
             </button>` : ''}
-            ${showBadges ? `<button type="button" class="dash-bnav-item ${state.view === 'badges' ? 'active' : ''}" onclick="window._dashGoBadges()" aria-label="Succès">
+            ${showBadges ? `<button type="button" class="dash-bnav-item ${state.view === 'badges' ? 'active' : ''}" data-on-click="window._dashGoBadges()" aria-label="Succès">
                 <span class="dash-bnav-icon">
                     ${eqIcon('trophy', 20)}
                     <span class="dash-bnav-badge">${myUnlockedCount}</span>
                 </span>
                 <span class="dash-bnav-label">Succès</span>
             </button>` : ''}
-            <button type="button" class="dash-bnav-item" onclick="window._openOptionsModal && window._openOptionsModal()" aria-label="Options">
+            <button type="button" class="dash-bnav-item" data-on-click="window._openOptionsModal && window._openOptionsModal()" aria-label="Options">
                 <span class="dash-bnav-icon">${eqIcon('settings', 20)}</span>
                 <span class="dash-bnav-label">Options</span>
             </button>
@@ -350,12 +350,12 @@ function initDashboard() {
                 <span class="dash-bnav-icon">${eqIcon('home', 20)}</span>
                 <span class="dash-bnav-label">Accueil</span>
             </a>
-            <button type="button" class="dash-bnav-item dash-bnav-close-btn" onclick="window._dashToggleBottomNav(true)" aria-label="Fermer le bandeau du bas" title="Fermer la barre du bas">
+            <button type="button" class="dash-bnav-item dash-bnav-close-btn" data-on-click="window._dashToggleBottomNav(true)" aria-label="Fermer le bandeau du bas" title="Fermer la barre du bas">
                 <span class="dash-bnav-icon">${eqIcon('close', 18)}</span>
                 <span class="dash-bnav-label">Fermer</span>
             </button>
         </nav>
-        ${navHidden ? `<button type="button" class="dash-bnav-reopen-btn" onclick="window._dashToggleBottomNav(false)" aria-label="Afficher le menu du bas">${eqIcon('menu', 16, 'gold')} Menu</button>` : ''}`;
+        ${navHidden ? `<button type="button" class="dash-bnav-reopen-btn" data-on-click="window._dashToggleBottomNav(false)" aria-label="Afficher le menu du bas">${eqIcon('menu', 16, 'gold')} Menu</button>` : ''}`;
     }
 
     /** Construit la synthèse complète du niveau et des compétences à partir des stats réelles. */
@@ -482,7 +482,7 @@ function initDashboard() {
 
         const strengthsHtml = strengths.length > 0
             ? strengths.map(s => `
-                <button type="button" class="dash-skills-mini-item is-strength" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)">
+                <button type="button" class="dash-skills-mini-item is-strength" data-subject-id="${escapeHtml(s.id)}" data-on-click="window._dashOpenMap(this.dataset.subjectId)">
                     <div class="dash-skills-mini-main">
                         <span class="dash-skills-mini-name" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
                         <span class="dash-skills-mini-sub">${s.completedLevels} niveau${s.completedLevels > 1 ? 'x' : ''} · ${s.avgStars}/3 ★ · ${escapeHtml(s.tier.label)}</span>
@@ -498,7 +498,7 @@ function initDashboard() {
                         <span class="dash-skills-mini-name" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
                         <span class="dash-skills-mini-sub">${escapeHtml(s.reason)}</span>
                     </div>
-                    <button type="button" class="dash-skills-action-btn" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)">S’entraîner</button>
+                    <button type="button" class="dash-skills-action-btn" data-subject-id="${escapeHtml(s.id)}" data-on-click="window._dashOpenMap(this.dataset.subjectId)">S’entraîner</button>
                 </div>`).join('')
             : `<div class="dash-skills-empty-hint">Bravo ! Aucune matière en difficulté détectée sur ton programme actuel.</div>`;
 
@@ -512,7 +512,7 @@ function initDashboard() {
             const accuracyTxt = s.recentAccuracyPct !== null ? ` · Précision ${s.recentAccuracyPct}%` : '';
             const starsTxt = s.completedLevels > 0 ? `${s.avgStars}/3 ★` : 'Pas encore commencé';
             return `
-                <button type="button" class="dash-skills-subject-row" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)">
+                <button type="button" class="dash-skills-subject-row" data-subject-id="${escapeHtml(s.id)}" data-on-click="window._dashOpenMap(this.dataset.subjectId)">
                     <div class="dash-skills-subj-left">
                         <div class="dash-skills-subj-thumb">${thumb}</div>
                         <div class="dash-skills-subj-info">
@@ -547,7 +547,7 @@ function initDashboard() {
                     <div class="dash-eyebrow">Synthèse de compétences · ${trackIconSvg} ${escapeHtml(trackLabel)}</div>
                     <h2 class="dash-section-title">Ton niveau et ton bilan détaillé</h2>
                 </div>
-                <button type="button" class="dash-badge-filter-btn" onclick="window._dashCopySkillsReport()" title="Copier un résumé texte de ta progression">
+                <button type="button" class="dash-badge-filter-btn" data-on-click="window._dashCopySkillsReport()" title="Copier un résumé texte de ta progression">
                     ${eqIcon('clipboard', 15, 'gold')} Copier le bilan
                 </button>
             </div>
@@ -647,10 +647,10 @@ function initDashboard() {
                 <div class="dash-skills-matrix-head">
                     <div class="dash-skills-card-title">${eqIcon('bookOpen', 16, 'gold')} Détail par matière (${filteredSubjects.length}/${subjectSkills.length})</div>
                     <div class="dash-subject-filters" role="tablist" aria-label="Filtrer les compétences par matière">
-                        <button type="button" class="dash-filter-chip ${filter === 'all' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('all')">Toutes (${subjectSkills.length})</button>
-                        ${hasSpecialties ? `<button type="button" class="dash-filter-chip ${filter === 'specialty' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('specialty')">${eqIcon('starFilled', 11, 'gold')} Spécialités</button>` : ''}
-                        <button type="button" class="dash-filter-chip ${filter === 'consolidate' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('consolidate')">À travailler</button>
-                        <button type="button" class="dash-filter-chip ${filter === 'mastered' ? 'active' : ''}" onclick="window._dashSetSkillsFilter('mastered')">Maîtrisées (${totals.masteredSubjects})</button>
+                        <button type="button" class="dash-filter-chip ${filter === 'all' ? 'active' : ''}" data-on-click="window._dashSetSkillsFilter('all')">Toutes (${subjectSkills.length})</button>
+                        ${hasSpecialties ? `<button type="button" class="dash-filter-chip ${filter === 'specialty' ? 'active' : ''}" data-on-click="window._dashSetSkillsFilter('specialty')">${eqIcon('starFilled', 11, 'gold')} Spécialités</button>` : ''}
+                        <button type="button" class="dash-filter-chip ${filter === 'consolidate' ? 'active' : ''}" data-on-click="window._dashSetSkillsFilter('consolidate')">À travailler</button>
+                        <button type="button" class="dash-filter-chip ${filter === 'mastered' ? 'active' : ''}" data-on-click="window._dashSetSkillsFilter('mastered')">Maîtrisées (${totals.masteredSubjects})</button>
                     </div>
                 </div>
                 <div class="dash-skills-subject-list">
@@ -816,22 +816,22 @@ function initDashboard() {
                         <span class="dash-badges-progress-pct">${progressPct}%</span>
                     </div>
                 </div>
-                <button type="button" class="dash-badge-filter-btn show-all-btn ${filFilter === 'all' ? 'active' : ''}" id="dashBadgesToggleAllBtn" onclick="window._dashToggleBadgesShowAll(${filFilter === 'all' ? 'false' : 'true'})">
+                <button type="button" class="dash-badge-filter-btn show-all-btn ${filFilter === 'all' ? 'active' : ''}" id="dashBadgesToggleAllBtn" data-on-click="window._dashToggleBadgesShowAll(${filFilter === 'all' ? 'false' : 'true'})">
                     ${filFilter === 'all' ? `${eqIcon('target', 15, 'cyan')} Filtrer sur ma filière (${myTrackCount})` : `${eqIcon('eye', 15, 'gold')} Tout voir (${catalog.length})`}
                 </button>
             </div>
 
             <div class="dash-badges-toolbar">
                 <div class="dash-badges-modes" role="tablist" aria-label="Filtrer par statut">
-                    <button type="button" class="dash-badge-filter-btn ${statusFilter === 'all' ? 'active' : ''}" onclick="window._dashSetBadgeStatusFilter('all')">Tous</button>
-                    <button type="button" class="dash-badge-filter-btn ${statusFilter === 'unlocked' ? 'active' : ''}" onclick="window._dashSetBadgeStatusFilter('unlocked')">${eqIcon('check', 14, 'emerald')} Débloqués</button>
-                    <button type="button" class="dash-badge-filter-btn ${statusFilter === 'locked' ? 'active' : ''}" onclick="window._dashSetBadgeStatusFilter('locked')">${eqIcon('lock', 14, 'muted')} À débloquer</button>
+                    <button type="button" class="dash-badge-filter-btn ${statusFilter === 'all' ? 'active' : ''}" data-on-click="window._dashSetBadgeStatusFilter('all')">Tous</button>
+                    <button type="button" class="dash-badge-filter-btn ${statusFilter === 'unlocked' ? 'active' : ''}" data-on-click="window._dashSetBadgeStatusFilter('unlocked')">${eqIcon('check', 14, 'emerald')} Débloqués</button>
+                    <button type="button" class="dash-badge-filter-btn ${statusFilter === 'locked' ? 'active' : ''}" data-on-click="window._dashSetBadgeStatusFilter('locked')">${eqIcon('lock', 14, 'muted')} À débloquer</button>
                 </div>
                 <div class="dash-badges-controls">
-                    <select class="dash-badge-select" id="dashBadgeFiliereSelect" aria-label="Filtrer les succès par filière" onchange="window._dashSetBadgeFiliereFilter(this.value)">
+                    <select class="dash-badge-select" id="dashBadgeFiliereSelect" aria-label="Filtrer les succès par filière" data-on-change="window._dashSetBadgeFiliereFilter(this.value)">
                         ${filiereOptionsHtml}
                     </select>
-                    <select class="dash-badge-select" id="dashBadgeSortSelect" aria-label="Trier les succès" onchange="window._dashSetBadgeSort(this.value)">
+                    <select class="dash-badge-select" id="dashBadgeSortSelect" aria-label="Trier les succès" data-on-change="window._dashSetBadgeSort(this.value)">
                         <option value="relevance"${sortMode === 'relevance' ? ' selected' : ''}>Tri : Pertinence filière</option>
                         <option value="unlocked_first"${sortMode === 'unlocked_first' ? ' selected' : ''}>Tri : Débloqués d'abord</option>
                         <option value="locked_first"${sortMode === 'locked_first' ? ' selected' : ''}>Tri : À débloquer d'abord</option>
@@ -842,7 +842,7 @@ function initDashboard() {
             </div>
 
             <div class="dash-badges-grid">
-                ${cards || `<div class="dash-badges-empty">Aucun succès ne correspond à ce filtre. <br><button type="button" class="dash-badge-filter-btn" style="margin-top:10px;" onclick="window._dashToggleBadgesShowAll(true)">${eqIcon('eye', 14, 'gold')} Afficher tous les succès</button></div>`}
+                ${cards || `<div class="dash-badges-empty">Aucun succès ne correspond à ce filtre. <br><button type="button" class="dash-badge-filter-btn" style="margin-top:10px;" data-on-click="window._dashToggleBadgesShowAll(true)">${eqIcon('eye', 14, 'gold')} Afficher tous les succès</button></div>`}
             </div>
         </section>`;
     }
@@ -896,7 +896,7 @@ function initDashboard() {
                 ? `<div class="dash-subject-seq" title="Séquence ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} : ${escapeHtml(_seqLabel(curLesson.sequenceTitle))}">Séq. ${curLesson.sequenceIndex}/${seqList.length || curLesson.sequenceIndex} · ${escapeHtml(_seqLabel(curLesson.sequenceTitle))}</div>`
                 : '';
 
-            return `<div class="dash-subject-card ${s._isSpecialty ? 'is-specialty' : ''}" data-subject-id="${escapeHtml(s.id)}" onclick="window._dashOpenMap(this.dataset.subjectId)" tabindex="0" role="button" aria-label="${escapeHtml(s.name)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._dashOpenMap(this.dataset.subjectId);}">
+            return `<div class="dash-subject-card ${s._isSpecialty ? 'is-specialty' : ''}" data-subject-id="${escapeHtml(s.id)}" data-on-click="window._dashOpenMap(this.dataset.subjectId)" tabindex="0" role="button" aria-label="${escapeHtml(s.name)}" data-on-keydown="EQ.activateKey(event) && window._dashOpenMap(this.dataset.subjectId)">
                 ${specBadge}
                 <span class="dash-pct mono">${done}/${total}</span>
                 ${iconHtml}
@@ -908,9 +908,9 @@ function initDashboard() {
 
         const filterBarHtml = (isFilUsed && specCount > 0) ? `
             <div class="dash-subject-filters" role="tablist" aria-label="Filtrer les matières">
-                <button type="button" role="tab" aria-selected="${activeFilter === 'all'}" class="dash-filter-chip ${activeFilter === 'all' ? 'active' : ''}" onclick="window._dashSetSubjectFilter('all')">Toutes (${DASH_SUBJECTS.length})</button>
-                <button type="button" role="tab" aria-selected="${activeFilter === 'specialites'}" class="dash-filter-chip ${activeFilter === 'specialites' ? 'active' : ''}" onclick="window._dashSetSubjectFilter('specialites')">${eqIcon('starFilled', 12, 'gold')} Spécialités ${escapeHtml(filShort)} (${specCount})</button>
-                <button type="button" role="tab" aria-selected="${activeFilter === 'tronc'}" class="dash-filter-chip ${activeFilter === 'tronc' ? 'active' : ''}" onclick="window._dashSetSubjectFilter('tronc')">Tronc commun (${coreCount})</button>
+                <button type="button" role="tab" aria-selected="${activeFilter === 'all'}" class="dash-filter-chip ${activeFilter === 'all' ? 'active' : ''}" data-on-click="window._dashSetSubjectFilter('all')">Toutes (${DASH_SUBJECTS.length})</button>
+                <button type="button" role="tab" aria-selected="${activeFilter === 'specialites'}" class="dash-filter-chip ${activeFilter === 'specialites' ? 'active' : ''}" data-on-click="window._dashSetSubjectFilter('specialites')">${eqIcon('starFilled', 12, 'gold')} Spécialités ${escapeHtml(filShort)} (${specCount})</button>
+                <button type="button" role="tab" aria-selected="${activeFilter === 'tronc'}" class="dash-filter-chip ${activeFilter === 'tronc' ? 'active' : ''}" data-on-click="window._dashSetSubjectFilter('tronc')">Tronc commun (${coreCount})</button>
             </div>` : '';
 
         const programSummary = filObj
@@ -958,7 +958,7 @@ function initDashboard() {
             const action = q.claimed
                 ? `<div class="quest-stamp">${eqIcon('check', 13, 'emerald')} Fait</div>`
                 : done
-                    ? `<button type="button" class="quest-claim-btn" id="quest-claim-${escapeHtml(q.id)}" data-quest-id="${escapeHtml(q.id)}" onclick="window._dashClaimQuest(this.dataset.questId, this)">Réclamer</button>`
+                    ? `<button type="button" class="quest-claim-btn" id="quest-claim-${escapeHtml(q.id)}" data-quest-id="${escapeHtml(q.id)}" data-on-click="window._dashClaimQuest(this.dataset.questId, this)">Réclamer</button>`
                     : `<div class="quest-progress-label mono">${q.progress}/${target}</div>`;
             return `<article class="quest-card is-${status}" style="--q-color:${qColor}; --q-delay:${i * 55}ms">
                 <div class="quest-ring">
@@ -983,7 +983,7 @@ function initDashboard() {
         const bonusCoins = (typeof DailyQuests.getBonusCoins === 'function') ? DailyQuests.getBonusCoins() : DailyQuests.BONUS_COINS;
         const chestState = data.bonusClaimed ? 'opened' : allClaimed ? 'ready' : 'locked';
         const chest = `<button type="button" class="quest-chest is-${chestState}" id="quest-bonus-chest"
-                ${chestState === 'ready' ? `onclick="window._dashClaimBonus(this)"` : 'disabled'}
+                ${chestState === 'ready' ? `data-on-click="window._dashClaimBonus(this)"` : 'disabled'}
                 title="${chestState === 'opened' ? 'Coffre ouvert — reviens demain !' : `Réclame toutes les quêtes pour +${bonusCoins} pièces`}">
                 <span class="quest-chest-icon">${chestState === 'locked' ? eqIcon('lock', 15, 'muted') : eqIcon('gift', 16, chestState === 'opened' ? 'emerald' : '')}</span>
                 <span class="quest-chest-text">${chestState === 'opened' ? 'Récupéré' : chestState === 'ready' ? `Ouvrir +${bonusCoins}` : `+${bonusCoins}`}</span>
@@ -1008,7 +1008,7 @@ function initDashboard() {
                         <div class="quest-overall-track"><div class="quest-overall-fill" style="width:${(claimedCount / total) * 100}%"></div></div>
                     </div>
                     ${chest}
-                    <button type="button" class="quest-toggle-btn" onclick="window._dashToggleQuests()" aria-expanded="${String(!collapsed)}" aria-label="${collapsed ? 'Afficher les missions quotidiennes' : 'Réduire les missions quotidiennes'}" title="${collapsed ? 'Afficher les missions' : 'Réduire'}">
+                    <button type="button" class="quest-toggle-btn" data-on-click="window._dashToggleQuests()" aria-expanded="${String(!collapsed)}" aria-label="${collapsed ? 'Afficher les missions quotidiennes' : 'Réduire les missions quotidiennes'}" title="${collapsed ? 'Afficher les missions' : 'Réduire'}">
                         ${collapsed ? '▸' : '▾'}
                     </button>
                 </div>
@@ -1073,7 +1073,7 @@ function initDashboard() {
             const shortNodeTitle = rawNodeTitle.length > 15 ? (rawNodeTitle.slice(0, 14).trimEnd() + '…') : rawNodeTitle;
             return `
                 ${ring}
-                <g class="dash-node-group" data-subject-id="${escapeHtml(subject.id)}" data-lesson-idx="${i}" onclick="${locked ? '' : 'window._dashOpenQuiz(this.dataset.subjectId, Number(this.dataset.lessonIdx))'}" style="${locked ? 'cursor:default;' : ''}">
+                <g class="dash-node-group" data-subject-id="${escapeHtml(subject.id)}" data-lesson-idx="${i}" data-on-click="${locked ? '' : 'window._dashOpenQuiz(this.dataset.subjectId, Number(this.dataset.lessonIdx))'}" style="${locked ? 'cursor:default;' : ''}">
                     <title>${escapeHtml(rawNodeTitle)}</title>
                     <circle cx="${p.x}" cy="${p.y}" r="16" fill="${fill}" stroke="var(--c-night)" stroke-width="2"/>
                     <text x="${p.x}" y="${p.y + 5}" text-anchor="middle" font-size="12" font-weight="700" fill="${locked ? 'rgba(255,255,255,0.35)' : 'var(--c-night)'}">${glyph}</text>
@@ -1098,7 +1098,7 @@ function initDashboard() {
                         const current = idx === done;
                         const locked = idx > done;
                         const cls = completed ? 'is-done' : (current ? 'is-current' : 'is-locked');
-                        return `<button type="button" class="dash-seq-step ${cls}" data-subject-id="${escapeHtml(subject.id)}" data-lesson-idx="${idx}" ${locked ? 'disabled' : `onclick="window._dashOpenQuiz(this.dataset.subjectId, Number(this.dataset.lessonIdx))"`} title="Niveau ${idx + 1} · ${escapeHtml((l && l.title) || '')}">${completed ? '✓ ' : ''}${idx + 1}</button>`;
+                        return `<button type="button" class="dash-seq-step ${cls}" data-subject-id="${escapeHtml(subject.id)}" data-lesson-idx="${idx}" ${locked ? 'disabled' : `data-on-click="window._dashOpenQuiz(this.dataset.subjectId, Number(this.dataset.lessonIdx))"`} title="Niveau ${idx + 1} · ${escapeHtml((l && l.title) || '')}">${completed ? '✓ ' : ''}${idx + 1}</button>`;
                     }).join('');
                     return `<details class="dash-seq-card ${isCurrentSeq ? 'is-active' : ''}"${isCurrentSeq ? ' open' : ''}>
                         <summary class="dash-seq-head">
@@ -1112,7 +1112,7 @@ function initDashboard() {
             </div>` : '';
 
         return `<section>
-            <button type="button" class="dash-back-map" onclick="window._dashGoDashboard()">${eqIcon('arrowLeft', 15)} Retour aux matières</button>
+            <button type="button" class="dash-back-map" data-on-click="window._dashGoDashboard()">${eqIcon('arrowLeft', 15)} Retour aux matières</button>
             <div class="dash-map-wrap">
                 <div class="dash-map-title">
                     <div class="dash-eyebrow" style="display:flex; align-items:center;">${eyebrowIcon} Parcours · ${seqList.length || 1} séquences liées</div>
@@ -1149,7 +1149,7 @@ function initDashboard() {
         ].map(cat => {
             const count = catCounts[cat.id] || 0;
             const active = activeCategory === cat.id ? 'active' : '';
-            return `<button type="button" class="dash-shop-filter-btn ${active}" data-cat="${cat.id}" onclick="window._dashSetShopCategory(this.dataset.cat)">${eqIcon(cat.icon, 14, active ? 'gold' : '')} ${cat.label} <span class="dash-shop-badge">${count}</span></button>`;
+            return `<button type="button" class="dash-shop-filter-btn ${active}" data-cat="${cat.id}" data-on-click="window._dashSetShopCategory(this.dataset.cat)">${eqIcon(cat.icon, 14, active ? 'gold' : '')} ${cat.label} <span class="dash-shop-badge">${count}</span></button>`;
         }).join('');
 
         const cards = filtered.map(s => {
@@ -1204,18 +1204,18 @@ function initDashboard() {
             if (isBooster) {
                 const affordable = state.coins >= s.cost;
                 btn = `<div style="font-size:12px; margin-bottom:8px; color:#ffd166; font-weight:700;">En réserve : ${boosterStock}</div>
-                       <button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" onclick="window._dashBuySkin(this.dataset.itemId)">Acheter (+1) · ${Number(s.cost) || 0} pièces</button>`;
+                       <button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" data-on-click="window._dashBuySkin(this.dataset.itemId)">Acheter (+1) · ${Number(s.cost) || 0} pièces</button>`;
             } else if (isEquipped) {
                 const canUnequip = isTitle || (isTheme && s.id !== 'default');
                 btn = canUnequip
-                    ? `<button type="button" class="dash-skin-btn equipped is-unequippable" data-item-id="${escapeHtml(s.id)}" onclick="window._dashEquipSkin(this.dataset.itemId)" title="Cliquer pour retirer">${eqIcon('check', 13, 'emerald')} Équipé · Retirer</button>`
+                    ? `<button type="button" class="dash-skin-btn equipped is-unequippable" data-item-id="${escapeHtml(s.id)}" data-on-click="window._dashEquipSkin(this.dataset.itemId)" title="Cliquer pour retirer">${eqIcon('check', 13, 'emerald')} Équipé · Retirer</button>`
                     : `<button type="button" class="dash-skin-btn equipped" disabled>${eqIcon('check', 13, 'emerald')} Équipé</button>`;
             } else if (owned) {
                 const actionLabel = isTitle ? 'Porter ce titre' : isTheme ? 'Appliquer' : isAvatar ? 'Incarner' : 'Équiper';
-                btn = `<button type="button" class="dash-skin-btn equip" data-item-id="${escapeHtml(s.id)}" onclick="window._dashEquipSkin(this.dataset.itemId)">${actionLabel}</button>`;
+                btn = `<button type="button" class="dash-skin-btn equip" data-item-id="${escapeHtml(s.id)}" data-on-click="window._dashEquipSkin(this.dataset.itemId)">${actionLabel}</button>`;
             } else {
                 const affordable = state.coins >= s.cost;
-                btn = `<button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" onclick="window._dashBuySkin(this.dataset.itemId)">${s.cost === 0 ? 'Obtenir' : `Acheter (${Number(s.cost) || 0} pièces)`}</button>`;
+                btn = `<button type="button" class="dash-skin-btn buy" ${affordable ? '' : 'disabled'} data-item-id="${escapeHtml(s.id)}" data-on-click="window._dashBuySkin(this.dataset.itemId)">${s.cost === 0 ? 'Obtenir' : `Acheter (${Number(s.cost) || 0} pièces)`}</button>`;
             }
 
             return `<div class="dash-skin-card ${owned ? 'is-owned' : ''} ${isEquipped ? 'is-equipped' : ''}">
@@ -1357,7 +1357,7 @@ function initDashboard() {
             overlay.innerHTML = `<div class="dash-modal">
                 <div class="dash-eyebrow">${subject ? escapeHtml(subject.name) : 'Quiz'} · Niveau ${lessonIndex + 1}</div>
                 <h3 role="status" aria-live="polite">Génération d'une question adaptée…</h3>
-                <div class="dash-modal-actions"><button type="button" class="dash-btn-ghost" onclick="window._dashCloseQuiz()">Annuler</button></div>
+                <div class="dash-modal-actions"><button type="button" class="dash-btn-ghost" data-on-click="window._dashCloseQuiz()">Annuler</button></div>
             </div>`;
             return;
         }
@@ -1372,7 +1372,7 @@ function initDashboard() {
         const hintText = showHints ? getLessonHint(lesson, subjectId) : '';
         const hintButtonHtml = (!answered && !checking && hintText) ? `
             <div class="dash-hint-container">
-                <button class="dash-hint-toggle-btn" type="button" onclick="window._toggleQuizHint(this)" aria-expanded="false">
+                <button class="dash-hint-toggle-btn" type="button" data-on-click="window._toggleQuizHint(this)" aria-expanded="false">
                     <span class="dash-hint-icon">${eqIcon('bulb', 15, 'gold')}</span> Besoin d'un indice ?
                 </button>
                 <div class="dash-hint-drawer" style="display: none;">
@@ -1430,10 +1430,10 @@ function initDashboard() {
 
         const starsWin = isCorrect ? GameRules.starsFor(state.quiz.attempts, state.quiz.usedShield) : 0;
         const actions = !answered
-            ? `<div class="dash-modal-actions"><button type="button" class="dash-btn-ghost" onclick="window._dashCloseQuiz()">Annuler</button></div>`
+            ? `<div class="dash-modal-actions"><button type="button" class="dash-btn-ghost" data-on-click="window._dashCloseQuiz()">Annuler</button></div>`
             : isCorrect
-                ? `<div class="dash-modal-actions"><button type="button" class="dash-btn-primary" onclick="window._dashFinishQuiz()">Continuer (${eqStars(starsWin, 3, 14)})</button></div>`
-                : `<div class="dash-modal-actions"><button type="button" class="dash-btn-ghost" onclick="window._dashCloseQuiz()">Quitter</button><button type="button" class="dash-btn-primary" onclick="window._dashRetryQuiz()">${eqIcon('refresh', 15)} Réessayer (nouvelle question)</button></div>`;
+                ? `<div class="dash-modal-actions"><button type="button" class="dash-btn-primary" data-on-click="window._dashFinishQuiz()">Continuer (${eqStars(starsWin, 3, 14)})</button></div>`
+                : `<div class="dash-modal-actions"><button type="button" class="dash-btn-ghost" data-on-click="window._dashCloseQuiz()">Quitter</button><button type="button" class="dash-btn-primary" data-on-click="window._dashRetryQuiz()">${eqIcon('refresh', 15)} Réessayer (nouvelle question)</button></div>`;
 
         const chronoHtml = (chronoEnabled && !answered && !checking && typeof QuizTimer !== 'undefined')
             ? QuizTimer.renderBarHtml('chrono-bar-container', chronoDuration)
@@ -1485,7 +1485,7 @@ function initDashboard() {
             : (lesson ? lesson.title : '');
         overlay.dataset.quizKey = quizKey || '';
         const reportBtnHtml = (lesson && lesson.q && (!siteCfg || siteCfg.allowQuestionReporting !== false))
-            ? `<button type="button" class="dash-quiz-report-btn" onclick="window._dashReportQuestion()" title="Signaler une erreur sur cette question">🚩 Signaler un problème</button>`
+            ? `<button type="button" class="dash-quiz-report-btn" data-on-click="window._dashReportQuestion()" title="Signaler une erreur sur cette question">🚩 Signaler un problème</button>`
             : '';
         overlay.innerHTML = `<div class="dash-modal">
             <div class="dash-eyebrow">${escapeHtml(subject ? subject.name : '')} · ${escapeHtml(seqEyebrow)}</div>

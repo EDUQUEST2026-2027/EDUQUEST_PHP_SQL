@@ -23,9 +23,9 @@ const fnBlock = (src, name) => {
 };
 
 
-test('V-14 : CSP effective inchangée, Report-Only stricte en plus (pages HTML seulement), réglage admin', () => {
+test("V-14 : CSP effective script-src 'self' (data-on-*), Report-Only stricte en plus (pages HTML seulement), réglage admin", () => {
     const boot = read('includes/bootstrap.php');
-    assert.ok(boot.includes(`. "script-src 'self' 'unsafe-inline'; "`), 'CSP effective conservée');
+    assert.ok(boot.includes(`. "script-src 'self'; "`), "CSP effective sans 'unsafe-inline' (gestionnaires data-on-*)");
     assert.match(boot, /header_remove\('Content-Security-Policy-Report-Only'\);/);
     assert.match(boot, /eq_csp_send_report_only_header\(\);/);
     const csp = read('includes/csp.php');
@@ -66,7 +66,7 @@ test('V-14 : plus aucun <script> inline exécuté dans les pages PHP (données e
         assert.ok(read(page).includes(`<script src="<?= eq_asset('${js}') ?>"></script>`), page);
     }
     const sw = read('service-worker.js');
-    assert.match(sw, /const CACHE_NAME = 'eduquest-cache-v3\.3\.2';/);
+    assert.match(sw, /const CACHE_NAME = 'eduquest-cache-v3\.3\.3';/);
     assert.match(sw, /'js\/core\/server-bridge\.js'/);
     const doc = read('docs/SECURITE.md');
     assert.match(doc, /Content-Security-Policy-Report-Only/);

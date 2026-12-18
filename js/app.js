@@ -1236,12 +1236,12 @@ function renderStreakAndComboPillsHtml(streakData, { compact = false } = {}) {
     const comboLit = comboCount >= 2 || multiplier > 1.0;
 
     return `<div class="dash-stats-pills ${compact ? 'is-compact' : ''}">
-        <button type="button" class="dash-streak-pill ${streakHot ? 'is-hot' : ''}" onclick="window._showStatHelp('streak')" title="Série : ${streakCount} niveau${streakCount > 1 ? 'x' : ''} réussi${streakCount > 1 ? 's' : ''} d'affilée (clic pour info)" aria-label="Série de ${streakCount} victoires">
+        <button type="button" class="dash-streak-pill ${streakHot ? 'is-hot' : ''}" data-on-click="window._showStatHelp('streak')" title="Série : ${streakCount} niveau${streakCount > 1 ? 'x' : ''} réussi${streakCount > 1 ? 's' : ''} d'affilée (clic pour info)" aria-label="Série de ${streakCount} victoires">
             <span class="dash-pill-icon" aria-hidden="true">${eqIcon('flame', 15, 'fire')}</span>
             <span class="dash-streak-count">${streakCount}</span>
             <span class="dash-pill-label">Série</span>
         </button>
-        <button type="button" class="dash-combo-pill ${comboLit ? 'is-lit' : ''}" onclick="window._showStatHelp('combo')" title="Énergie Combo : ${comboCount} bonne${comboCount > 1 ? 's' : ''} réponse${comboCount > 1 ? 's' : ''} de suite → Multiplicateur x${multiplier.toFixed(1)} XP &amp; score" aria-label="Énergie Combo multiplicateur x${multiplier.toFixed(1)}">
+        <button type="button" class="dash-combo-pill ${comboLit ? 'is-lit' : ''}" data-on-click="window._showStatHelp('combo')" title="Énergie Combo : ${comboCount} bonne${comboCount > 1 ? 's' : ''} réponse${comboCount > 1 ? 's' : ''} de suite → Multiplicateur x${multiplier.toFixed(1)} XP &amp; score" aria-label="Énergie Combo multiplicateur x${multiplier.toFixed(1)}">
             <span class="dash-pill-icon" aria-hidden="true">${eqIcon('bolt', 15, 'cyan')}</span>
             <span class="dash-combo-val">x${multiplier.toFixed(1)}</span>
             <span class="dash-pill-label">Combo</span>

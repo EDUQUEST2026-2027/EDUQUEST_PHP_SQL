@@ -83,3 +83,5 @@ if (window.AudioManager && typeof window.AudioManager.init === 'function') {
 function manageCookies() {
     window.dispatchEvent(new Event('eduquest:cookie-reopen'));
 }
+// Appelé par le bouton « Gérer mes cookies » (data-on-click, voir js/core/safe-actions.js).
+window._manageCookies = manageCookies;

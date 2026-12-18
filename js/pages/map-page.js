@@ -1136,7 +1136,7 @@ function initMap() {
             if (hintSlot) {
                 hintSlot.innerHTML = hintText ? `
                     <div class="dash-hint-container">
-                        <button class="dash-hint-toggle-btn" type="button" onclick="window._toggleQuizHint(this)" aria-expanded="false">
+                        <button class="dash-hint-toggle-btn" type="button" data-on-click="window._toggleQuizHint(this)" aria-expanded="false">
                             <span class="dash-hint-icon">${eqIcon('bulb', 15, 'gold')}</span> Besoin d'un indice ?
                         </button>
                         <div class="dash-hint-drawer" style="display: none;">
