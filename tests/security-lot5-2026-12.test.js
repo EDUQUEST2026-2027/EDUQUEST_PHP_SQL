@@ -151,7 +151,7 @@ test('V-06 : boutons « Déconnecter tous mes appareils » (profil joueur) et fi
     const admin = read('js/admin.js');
     assert.match(index, /id="logoutAllBtn"/);
     assert.match(app, /action: 'logout_everywhere'/);
-    assert.match(admin, /onclick="ADM\.revokeMemberSessions\(this\.dataset\.email\)"/);
+    assert.match(admin, /data-on-click="ADM\.revokeMemberSessions\(this\.dataset\.email\)"/);
     assert.match(admin, /async revokeMemberSessions\(email\)/);
     assert.match(admin, /action: 'revoke_sessions', email/);
     assert.match(admin, /id="admSiteSessionDays" min="1" max="365"/);

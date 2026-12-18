@@ -86,14 +86,14 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                     </svg></span><span class="menu-btn-text">JOUER</span></a>
 
             <button type="button" class="menu-button" id="openOptionsBtn"
-                onclick="window._openOptionsModal ? window._openOptionsModal() : (document.getElementById('modalOptions').hidden = false);"><span
+                data-on-click="EQ.openModal('modalOptions', '_openOptionsModal')"><span
                     class="menu-btn-icon" aria-hidden="true"><svg class="eq-icon eq-icon--gold" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.22" />
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                     </svg></span><span class="menu-btn-text">OPTIONS</span></button>
 
             <button type="button" class="menu-button secondary" id="openLoginBtn"
-                onclick="window._openLoginModal ? window._openLoginModal() : (document.getElementById('modalLogin').hidden = false);"><span
+                data-on-click="EQ.openModal('modalLogin', '_openLoginModal')"><span
                     class="menu-btn-icon" aria-hidden="true"><svg class="eq-icon eq-icon--cyan" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="8" r="4" fill="currentColor" fill-opacity="0.2" />
                         <path d="M5 20a7 7 0 0 1 14 0" fill="currentColor" fill-opacity="0.12" />
@@ -118,7 +118,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <footer>
         <div class="footer">Version <?= eq_e(EQ_VERSION) ?></div>
         <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
-                onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a></div>
+                data-on-click="EQ.cookieReopen(event)">Cookies</a></div>
     </footer>
 
     <!-- Accès sécurisé au panneau d'administration ou enseignant (uniquement si connecté en administrateur ou enseignant) -->
@@ -429,7 +429,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <div id="modalLogin" class="modal-overlay" hidden>
         <section class="login-container" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
             <button type="button" class="modal-top-close" id="closeLoginX"
-                onclick="document.getElementById('modalLogin').hidden = true;" aria-label="Fermer"
+                data-on-click="EQ.hide('modalLogin')" aria-label="Fermer"
                 title="Fermer"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6L6 18" />
                 </svg></button>
@@ -498,7 +498,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                             <path d="M5 13l4 4L19 7" />
                         </svg> CONNEXION</button>
                     <button type="button" class="option-button danger"
-                        onclick="document.getElementById('modalLogin').hidden = true;"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        data-on-click="EQ.hide('modalLogin')"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M19 12H5M11 6l-6 6 6 6" />
                         </svg> RETOUR</button>
                 </div>
@@ -537,7 +537,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                             <path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2z" fill="currentColor" fill-opacity="0.24" />
                         </svg> CRÉER UN COMPTE</button>
                     <button type="button" class="option-button danger"
-                        onclick="document.getElementById('modalLogin').hidden = true;"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        data-on-click="EQ.hide('modalLogin')"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M19 12H5M11 6l-6 6 6 6" />
                         </svg> RETOUR</button>
                 </div>

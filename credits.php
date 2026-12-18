@@ -454,7 +454,7 @@ require __DIR__ . '/includes/bootstrap.php';
             <a href="index.php" style="color:#c8a84b; text-decoration:none;">Accueil</a> ·
             <a href="dashboard.php" style="color:#c8a84b; text-decoration:none;">Tableau de bord</a> ·
             <a href="legal.php" style="color:#c8a84b; text-decoration:none;">Mentions légales</a> ·
-            <a href="legal.php#cookies" style="color:#c8a84b; text-decoration:none;" onclick="if(window.EduCookies){event.preventDefault();window.dispatchEvent(new Event('eduquest:cookie-reopen'));}">Cookies</a>
+            <a href="legal.php#cookies" style="color:#c8a84b; text-decoration:none;" data-on-click="EQ.cookieReopen(event)">Cookies</a>
         </p>
     </footer>
 

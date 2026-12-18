@@ -1670,7 +1670,7 @@ test('CSP stricte en observation : en-tête Report-Only sur les pages, rapports 
     assert.match(ro, /img-src 'self' data: blob:;/);
     assert.match(ro, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com/);
     assert.match(ro, /report-uri \/api\/csp-report\.php/);
-    assert.match(page.headers.get('content-security-policy') || '', /script-src 'self' 'unsafe-inline'/, 'CSP effective inchangée');
+    assert.match(page.headers.get('content-security-policy') || '', /script-src 'self'; /, "CSP effective : script-src 'self' sans 'unsafe-inline' (data-on-*)");
     const html = await page.text();
     assert.ok(!/<script>/.test(html), 'aucun script inline sur legal.php');
     const idx = await (await fetch(BASE + '/index.php')).text();

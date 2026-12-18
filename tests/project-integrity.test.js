@@ -192,7 +192,7 @@ test('Panneau admin : centrage automatique de la barre latérale et anti-autofil
         assert.match(tag, /data-1p-ignore="true"/, `${id} (${file}) doit bloquer 1Password`);
         assert.match(tag, /data-bwignore="true"/, `${id} (${file}) doit bloquer Bitwarden`);
         if (requireReadonly) {
-            assert.match(tag, /readonly\s+onfocus="this\.removeAttribute\('readonly'\)"/, `${id} (${file}) doit utiliser readonly levé au focus contre l'autofill agressif`);
+            assert.match(tag, /readonly\s+data-on-focus="EQ\.unlockReadonly\(this\)"/, `${id} (${file}) doit utiliser readonly levé au focus contre l'autofill agressif`);
         }
     }
 

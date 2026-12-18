@@ -26,7 +26,7 @@
 
 /* ================= 1. MANIFESTE DE PRÉCACHAGE MINIMAL ================= */
 
-const CACHE_NAME = 'eduquest-cache-v3.3.2';
+const CACHE_NAME = 'eduquest-cache-v3.3.3';
 const MEDIA_CACHE_NAME = 'eduquest-media-v3.0.2';
 const PRECACHE_CONCURRENCY = 6;
 
@@ -50,6 +50,7 @@ const CORE_PRECACHE_URLS = [
   'css/fonts.css',
   'css/quests.css',
   'js/core/server-bridge.js',
+  'js/core/safe-actions.js',
   'js/server-sync.js',
   'js/core/icons.js',
   'js/db.js',
