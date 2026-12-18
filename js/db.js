@@ -862,9 +862,10 @@ const DB = (() => {
      * @param {string} email - Adresse e-mail unique.
      * @param {string} username - Pseudo affiché dans l'application.
      * @param {string} password - Mot de passe en clair (6 caractères minimum).
+     * @param {{ageOk?: boolean}} [consent] - 15 ans ou plus, ou accord parental (exigé par le serveur, RGPD art. 8).
      * @returns {Promise<{ok: boolean, username?: string, role?: string, migratedGuest?: boolean, error?: string}>}
      */
-    async function register(email, username, password) {
+    async function register(email, username, password, consent = {}) {
         const cleanEmail = String(email || '').trim().toLowerCase();
         const cleanUser = String(username || '').trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
@@ -878,7 +879,7 @@ const DB = (() => {
         }
         const guestSnapshot = !_getSession() ? _snapshotGuestData() : null;
         if (SERVER) {
-            const res = await serverRequest('auth.php', { action: 'register', email: cleanEmail, username: cleanUser, password });
+            const res = await serverRequest('auth.php', { action: 'register', email: cleanEmail, username: cleanUser, password, ageOk: !!(consent && consent.ageOk) });
             if (!res.ok) return { ok: false, error: res.error };
             const loginRes = _applyServerLogin(res.data);
             const migratedGuest = _migrateGuestDataToCurrentUser(guestSnapshot);

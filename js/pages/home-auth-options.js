@@ -277,11 +277,17 @@ function initConnexion() {
             showNotification(`Le mot de passe doit faire au moins ${minPwLen} caractères.`, 'error');
             return;
         }
+        // RGPD (article 8, loi Informatique et Libertés art. 45) : moins de 15 ans = accord parental
+        const ageOk = !!(document.getElementById('regAgeOk') || {}).checked;
+        if (!ageOk) {
+            showNotification('Coche la case : 15 ans ou plus, ou accord d\'un parent.', 'error');
+            return;
+        }
 
         if (registerBtn) registerBtn.disabled = true;
         showNotification('Création du compte...');
         try {
-            const result = await DB.register(email, username, password);
+            const result = await DB.register(email, username, password, { ageOk });
             if (result && result.ok) {
                 showNotification(
                     result.migratedGuest

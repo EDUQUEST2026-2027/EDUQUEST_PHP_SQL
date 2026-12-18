@@ -531,12 +531,6 @@ function eq_bank_questions_public(?string $matiere = null, ?string $level = null
     return $out;
 }
 
-/** Alias de rétrocompatibilité : renvoie les versions publiques sans réponses. */
-function eq_bank_questions(): array
-{
-    return eq_bank_questions_public();
-}
-
 /* ---------------------------------------------------------------------------
    CRUD & PERSISTANCE SQL (PANNEAU ADMIN, GÉNÉRATION n8n & IMPORT JS)
    --------------------------------------------------------------------------- */

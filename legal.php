@@ -32,7 +32,7 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
-    <link rel="stylesheet" href="css/admin.css?v=<?= eq_e(EQ_VERSION) ?>">
+    <link rel="stylesheet" href="<?= eq_asset('css/admin.css') ?>">
     <style>
         /* Ajustements propres à la page légale (admin.css fournit la base) */
         .legal-main { max-width: 900px; margin: 0 auto; padding: 30px 20px 120px; }
@@ -338,11 +338,11 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
         </p>
     </main>
 
-    <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/db.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/admin-store.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
-    <script src="js/pages/legal-page.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/core/icons.js') ?>"></script>
+    <script src="<?= eq_asset('js/db.js') ?>"></script>
+    <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
+    <script src="<?= eq_asset('js/core/audio-manager.js') ?>"></script>
+    <script src="<?= eq_asset('js/cookies.js') ?>"></script>
+    <script src="<?= eq_asset('js/pages/legal-page.js') ?>"></script>
 </body>
 </html>

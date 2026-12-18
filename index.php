@@ -525,6 +525,11 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                 <input type="password" id="regConfirm" name="password_confirm" placeholder="Confirmer le mot de passe" class="login-input"
                     autocomplete="new-password" required>
 
+                <label class="login-description-text reg-age-consent" for="regAgeOk" style="display:flex;gap:.5em;align-items:flex-start;font-size:.82em;text-align:left;cursor:pointer">
+                    <input type="checkbox" id="regAgeOk" name="age_ok" value="1" required style="margin-top:.2em;flex:none">
+                    <span>J'ai 15 ans ou plus, ou un parent (ou tuteur légal) est d'accord pour que je crée ce compte.</span>
+                </label>
+
                 <p class="login-description-text" id="regPrivacyNotice" style="font-size:.82em;opacity:.85">Ton e-mail, ton pseudo et ta progression ne servent qu'au fonctionnement du jeu et du suivi de ta classe. Tu peux les exporter ou supprimer ton compte à tout moment. <a href="legal.php#confidentialite" style="color:inherit;">Politique de confidentialité</a></p>
 
                 <div class="options-buttons">
@@ -562,14 +567,14 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
         </section>
     </div>
 
-    <script src="js/core/icons.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/core/icons.js') ?>"></script>
     <script src="<?= eq_asset('js/db.js') ?>"></script>
-    <script src="js/core/curriculum.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/core/curriculum.js') ?>"></script>
     <script src="<?= eq_asset('js/admin-store.js') ?>"></script>
-    <script src="js/core/audio-manager.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/core/audio-manager.js') ?>"></script>
     <script src="<?= eq_asset('js/pages/home-auth-options.js') ?>"></script>
     <script src="<?= eq_asset('js/app.js') ?>"></script>
-    <script src="js/cookies.js?v=<?= eq_e(EQ_VERSION) ?>"></script>
+    <script src="<?= eq_asset('js/cookies.js') ?>"></script>
     <script src="<?= eq_asset('js/features/forgot-password.js') ?>"></script>
 </body>
 
