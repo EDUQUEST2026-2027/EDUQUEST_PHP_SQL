@@ -1,4 +1,4 @@
-# robots.txt — EDUQUEST v2.1.2 (PHP 8 / MySQL & PWA)
+# robots.txt — EDUQUEST
 # Règles normatives d'exploration. Manifeste complet pour agents IA : voir llms.txt.
 
 User-agent: *
@@ -7,9 +7,7 @@ Allow: /
 # refusés par le serveur et ne sont volontairement pas mentionnés ici)
 Disallow: /api/
 Disallow: /media.php
-# Ressources binaires internes
 Disallow: /Musique/
-Disallow: /fonts/
 
 # Assistants IA et robots d'indexation conversationnels : autorisés sur les pages publiques et llms.txt
 User-agent: GPTBot

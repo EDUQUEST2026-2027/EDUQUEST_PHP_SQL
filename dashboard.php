@@ -7,6 +7,7 @@
    eq_head_bridge(true) injecte aussi les questions publiques de questions_bank.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/includes/seo.php';
 $eqDashUser = eq_current_user();
 $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDashUser['niveau']))
     ? trim($eqDashUser['niveau'])
@@ -22,17 +23,10 @@ $eqDashLevel = ($eqDashUser && !empty($eqDashUser['niveau']) && is_string($eqDas
     <meta charset="UTF-8">
     <?php eq_head_bridge(true, null, $eqDashLevel, 'full'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mon tableau de bord — EDUQUEST</title>
-    <meta name="description" content="EDUQUEST — Explore les matières, réponds aux quiz et personnalise ton avatar.">
+    <?php eq_seo_head('Mon tableau de bord — EDUQUEST', 'Progression, badges et avatars : tout ton avancement EDUQUEST au même endroit.', 'dashboard.php', false); ?>
     <meta name="theme-color" content="#0d1330">
-    <meta name="robots" content="index, follow">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="EDUQUEST">
-    <meta property="og:title" content="Mon tableau de bord — EDUQUEST">
-    <meta property="og:description" content="Progression, badges et avatars : tout ton avancement EDUQUEST au même endroit.">
-    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
-    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="apple-touch-icon" href="Image/icon-180.png">
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">

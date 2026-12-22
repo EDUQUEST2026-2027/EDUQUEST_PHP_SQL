@@ -1,0 +1,40 @@
+/* MATIERES.CSS — EDUQUEST — Pages publiques de présentation des matières (matieres.php) */
+*, *::before, *::after { box-sizing: border-box; }
+body {
+    margin: 0; min-height: 100vh; color: #e2e8f0; background: #0b0f24;
+    font: 400 17px/1.6 'Rajdhani', system-ui, sans-serif;
+}
+a { color: #4cc9f0; }
+a:focus-visible { outline: 2px solid #4cc9f0; outline-offset: 3px; }
+h1, h2, h3 { font-family: 'Cinzel', serif; line-height: 1.25; color: #e9d18b; overflow-wrap: break-word; }
+h1 { font-size: clamp(1.6rem, 5vw, 2.4rem); margin: 12px 0; }
+h2 { font-size: 1.35rem; margin: 32px 0 14px; }
+h3 { font-size: 1.1rem; margin: 0 0 8px; }
+.mat-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 20px; background: #0d1330; border-bottom: 1px solid rgba(200, 168, 75, 0.3);
+}
+.mat-brand {
+    display: inline-flex; align-items: center; gap: 10px; color: #e9d18b; text-decoration: none;
+    font: 900 1.15rem 'Cinzel', serif; letter-spacing: 1px;
+}
+.mat-btn {
+    display: inline-block; padding: 10px 20px; border-radius: 10px; background: #c8a84b; color: #0b0f24;
+    font-weight: 700; text-decoration: none;
+}
+.mat-btn:hover { background: #e9d18b; }
+.mat-main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 48px; }
+.mat-crumbs { font-size: 0.95rem; color: #9fb0d4; }
+.mat-lead { font-size: 1.15rem; max-width: 70ch; }
+.mat-grid {
+    list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+}
+.mat-card { padding: 16px 18px; background: #111941; border: 1px solid rgba(154, 167, 216, 0.25); border-radius: 12px; }
+section.mat-card { margin-bottom: 14px; }
+.mat-card h2 { font-size: 1.1rem; margin: 0 0 6px; }
+.mat-card h2 a { color: inherit; }
+.mat-card p { margin: 0 0 6px; }
+.mat-card ul { margin: 0; padding-left: 20px; }
+.mat-levels { font-size: 0.92rem; color: #9fb0d4; }
+.mat-footer { padding: 20px; text-align: center; border-top: 1px solid rgba(154, 167, 216, 0.2); }

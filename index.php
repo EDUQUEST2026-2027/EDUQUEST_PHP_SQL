@@ -6,6 +6,7 @@
    Le bootstrap initialise la session sécurisée, la CSP et le pont SQL.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/includes/seo.php';
 ?>
 <?php
 $eqIndexUser = eq_current_user();
@@ -24,19 +25,27 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
     <meta charset="UTF-8">
     <?php eq_head_bridge(false, null, null, 'menu'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EDUQUEST — Le jeu de révision Collège, Lycée &amp; BTS</title>
-    <meta name="description"
-        content="Apprends en t'amusant : 47 matières du programme officiel dont l'Allemand (Collège, Lycée & BTS, 19 filières), 100 niveaux, quiz variés, XP, 79 succès et 27 avatars. 100 % gratuit, sans publicité.">
+    <?php
+    eq_seo_head(
+        'EDUQUEST — Le jeu de révision Collège, Lycée & BTS',
+        'Révise en jouant, de la 6e au BTS : 47 matières du programme officiel, 100 niveaux par matière, quiz corrigés et badges. 100 % gratuit, sans publicité.',
+        ''
+    );
+    eq_seo_json_ld(['@graph' => [
+        ['@type' => 'WebSite', 'name' => 'EDUQUEST', 'url' => eq_abs_url(''), 'inLanguage' => 'fr'],
+        [
+            '@type' => 'WebApplication', 'name' => 'EDUQUEST', 'url' => eq_abs_url(''), 'inLanguage' => 'fr',
+            'applicationCategory' => 'EducationalApplication', 'operatingSystem' => 'Web',
+            'image' => eq_abs_url('Image/og-image.png'), 'isAccessibleForFree' => true,
+            'description' => 'Jeu de révision gratuit pour le collège, le lycée et le BTS.',
+            'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'EUR'],
+            'audience' => ['@type' => 'EducationalAudience', 'educationalRole' => 'student'],
+        ],
+    ]]);
+    ?>
     <meta name="theme-color" content="#0d1330">
-    <meta name="robots" content="index, follow">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="EDUQUEST">
-    <meta property="og:title" content="EDUQUEST — Le jeu de révision Collège, Lycée & BTS">
-    <meta property="og:description"
-        content="Gravis les 47 îles du savoir (19 filières) : 100 niveaux par matière, XP, 79 succès et boutique de 98 articles. Gratuit et sans publicité.">
-    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
-    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="apple-touch-icon" href="Image/icon-180.png">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
     <?php /* Les 5 feuilles de css/pages/ restent TOUTES chargées, dans l'ordre de css/style.css :
@@ -71,9 +80,9 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
         <div id="siteAnnouncement" class="site-announcement-banner" hidden></div>
 
         <!-- Logo animé du jeu (SVG vectoriel unifié Astral & Or) -->
-        <div class="logo">
-            <img src="Image/logo.svg" alt="EDUQUEST" class="logo-image" decoding="async" fetchpriority="high">
-        </div>
+        <h1 class="logo">
+            <img src="Image/logo.svg" alt="EDUQUEST, le jeu de révision Collège, Lycée &amp; BTS" class="logo-image" decoding="async" fetchpriority="high">
+        </h1>
 
         <!-- Menu de navigation principal -->
         <nav class="menu" aria-label="Menu principal">
@@ -117,7 +126,7 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
 
     <footer>
         <div class="footer">Version <?= eq_e(EQ_VERSION) ?></div>
-        <div class="legal-links"><a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
+        <div class="legal-links"><a href="matieres.php">Matières</a> · <a href="credits.php">✨ Crédits</a> · <a href="legal.php">Mentions légales</a> · <a href="legal.php#cookies"
                 data-on-click="EQ.cookieReopen(event)">Cookies</a></div>
     </footer>
 
@@ -135,10 +144,10 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                 title="Fermer"><svg class="eq-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6L6 18" />
                 </svg></button>
-            <h1 class="options-header" id="optionsModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <h2 class="options-header" id="optionsModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.22" />
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg> OPTIONS</h1>
+                </svg> OPTIONS</h2>
 
             <!-- Option 1 : Son global (maître) -->
             <div class="option-group">
@@ -434,11 +443,11 @@ $eqStaffHref = ($eqIndexUser && eq_is_teacher($eqIndexUser)) ? 'prof.php' : 'adm
                     <path d="M6 6l12 12M18 6L6 18" />
                 </svg></button>
 
-            <h1 class="options-header" id="loginModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <h2 class="options-header" id="loginModalTitle"><svg class="eq-icon eq-icon--gold" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor" fill-opacity="0.2" />
                     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                     <circle cx="12" cy="16" r="1.2" fill="currentColor" />
-                </svg> COMPTE</h1>
+                </svg> COMPTE</h2>
 
             <div class="user-info-panel" id="userInfo" style="display:none;">
                 <div class="acct-head">

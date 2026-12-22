@@ -6,6 +6,7 @@
    eq_head_bridge(true, $eqMapSubject) charge uniquement la matière active.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/includes/seo.php';
 $eqMapRawSubject = (isset($_GET['matiere']) && is_string($_GET['matiere'])) ? trim($_GET['matiere']) : '';
 $eqMapSubject = null;
 if ($eqMapRawSubject !== '' && eq_db_ready()) {
@@ -51,19 +52,10 @@ $eqMapLevel = ($eqMapUser && !empty($eqMapUser['niveau']) && is_string($eqMapUse
     <meta charset="UTF-8">
     <?php eq_head_bridge(true, $eqMapSubject, $eqMapLevel, 'full'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Explore les îles du savoir — EDUQUEST</title>
-    <meta name="description"
-        content="Gravis les 47 îles-matières (dont Allemand) niveau par niveau : chaque victoire rapporte XP, pièces et badges.">
+    <?php eq_seo_head('Explore les îles du savoir — EDUQUEST', "100 niveaux par matière sur une carte d'aventure. Apprends en progressant !", 'map.php', false); ?>
     <meta name="theme-color" content="#0d1330">
-    <meta name="robots" content="index, follow">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="EDUQUEST">
-    <meta property="og:title" content="Explore les îles du savoir — EDUQUEST">
-    <meta property="og:description"
-        content="100 niveaux par matière sur une carte d'aventure. Apprends en progressant !">
-    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
-    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="apple-touch-icon" href="Image/icon-180.png">
     <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/global.css') ?>">
