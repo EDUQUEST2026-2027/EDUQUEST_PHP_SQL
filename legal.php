@@ -5,6 +5,7 @@
    PHP/MySQL et repli local), gestion des cookies CNIL et crédits dynamiques.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/includes/seo.php';
 // Durées de conservation réellement appliquées (réglables dans Admin → Réglages du site)
 $eqLegalLogDays = eq_log_retention_days();
 $eqLegalInactiveMonths = eq_inactive_purge_months();
@@ -21,16 +22,10 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
     <meta charset="UTF-8">
     <?php eq_head_bridge(false, null, null, 'minimal'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EDUQUEST — Mentions légales &amp; confidentialité</title>
-    <meta name="description" content="EDUQUEST — Mentions légales, politique de confidentialité et gestion des cookies.">
+    <?php eq_seo_head('Mentions légales & confidentialité — EDUQUEST', "Mentions légales d'EDUQUEST, politique de confidentialité (RGPD), données collectées, durées de conservation et gestion des cookies.", 'legal.php'); ?>
     <meta name="theme-color" content="#0d1330">
-    <meta name="robots" content="index, follow">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="EDUQUEST">
-    <meta property="og:title" content="Mentions légales & confidentialité — EDUQUEST">
-    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
-    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="apple-touch-icon" href="Image/icon-180.png">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/admin.css') ?>">
     <style>
@@ -101,8 +96,8 @@ $eqLegalIpTrunc = eq_log_ip_truncation_enabled();
         <div class="adm-brand">
             <span class="adm-logo"><svg class="eq-icon eq-icon--gold" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M6 21h12M4 7h16"/><path d="M4 7l-2 6a3 3 0 0 0 6 0L6 7M20 7l-2 6a3 3 0 0 0 6 0l-2-6" fill="currentColor" fill-opacity="0.16"/></svg></span>
             <div>
-                <h1>EDUQUEST</h1>
-                <p>Mentions légales &amp; confidentialité</p>
+                <h1>Mentions légales</h1>
+                <p>EDUQUEST : confidentialité &amp; cookies</p>
             </div>
         </div>
         <div class="adm-top-right">

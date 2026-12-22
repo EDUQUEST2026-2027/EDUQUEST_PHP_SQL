@@ -5,6 +5,7 @@
    et médias stockés en base (media.php?id=…) avec filtrage XSS strict des URLs.
    ============================================================================= */
 require __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/includes/seo.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -19,16 +20,10 @@ require __DIR__ . '/includes/bootstrap.php';
     <meta charset="UTF-8">
     <?php eq_head_bridge(false, null, null, 'minimal'); ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EDUQUEST — Les Créateurs &amp; Crédits</title>
-    <meta name="description" content="Découvrez les 7 créateurs passionnés ayant conçu et développé la plateforme éducative EDUQUEST.">
+    <?php eq_seo_head("Les créateurs d'EDUQUEST — Crédits", "Découvrez les 7 créateurs qui ont conçu et développé EDUQUEST, le jeu de révision gratuit du collège au BTS.", 'credits.php'); ?>
     <meta name="theme-color" content="#0d1330">
-    <meta name="robots" content="index, follow">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="EDUQUEST">
-    <meta property="og:title" content="Les Créateurs d'EDUQUEST — Crédits Officiels">
-    <meta property="og:image" content="<?= eq_abs_url('Image/og-image.png') ?>">
-    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/svg+xml" href="Image/logo.svg">
+    <link rel="apple-touch-icon" href="Image/icon-180.png">
     <link rel="stylesheet" href="<?= eq_asset('css/fonts.css') ?>">
     <link rel="stylesheet" href="<?= eq_asset('css/admin.css') ?>">
     <link rel="manifest" href="manifest.webmanifest">
@@ -408,7 +403,7 @@ require __DIR__ . '/includes/bootstrap.php';
                 </svg>
             </span>
             <div>
-                <h1 style="font-family:'Cinzel',serif; font-size:18px; margin:0; color:#fff;">EDUQUEST</h1>
+                <div style="font-family:'Cinzel',serif; font-size:18px; font-weight:700; letter-spacing:2px; margin:0; color:#fff;">EDUQUEST</div>
                 <p style="font-size:12px; margin:0; color:#c8a84b;">Les Créateurs &amp; Remerciements</p>
             </div>
         </div>

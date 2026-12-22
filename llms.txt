@@ -2,7 +2,14 @@
 
 > Application web éducative française gamifiée (Collège, Lycée & BTS — 9 niveaux, 19 filières, 47 matières officielles) en PHP ≥ 8.1 + MySQL/MariaDB (prioritaire) + Vanilla ES6+ PWA, pilotée sans toucher au code depuis le panneau d'administration et connectée à l'IA via **n8n** (AlwaysData).
 
-Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, identique à `package.json` et au `CHANGELOG.md`).
+Version applicative : **3.4.0** (`EQ_VERSION` dans `includes/version.php`, identique à `package.json` et au `CHANGELOG.md`).
+
+## Pages publiques
+
+- [Accueil](/) : jeu de révision gratuit et sans publicité, de la 6e au BTS.
+- [Matières](/matieres.php) : toutes les matières, avec leurs classes et leurs chapitres (une page par matière).
+- [Crédits](/credits.php) : l'équipe du projet.
+- [Mentions légales](/legal.php) : confidentialité, données et cookies.
 
 ## Principes d'architecture
 
@@ -65,4 +72,4 @@ Version applicative : **3.2.0** (`EQ_VERSION` dans `includes/bootstrap.php`, ide
 - [docs/REPRISE_ET_DEPLOIEMENT.md](docs/REPRISE_ET_DEPLOIEMENT.md) : Déploiement GitHub Actions SSH sur AlwaysData et procédures d'exploitation.
 - [docs/ANALYSE_TECHNIQUE.md](docs/ANALYSE_TECHNIQUE.md) : Métriques du dépôt, algorithmes clés et pistes d'évolution.
 - [docs/GUIDE_CONTRIBUTION.md](docs/GUIDE_CONTRIBUTION.md) : Installation locale, tests, standards et règle du numéro de version.
-- [CHANGELOG.md](CHANGELOG.md) : Historique des versions (dernière : v3.2.0).
+- [CHANGELOG.md](CHANGELOG.md) : Historique des versions (dernière : v3.4.0).

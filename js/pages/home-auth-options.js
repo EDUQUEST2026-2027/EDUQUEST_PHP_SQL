@@ -555,7 +555,7 @@ function ensureOptionsModal() {
     modal.innerHTML = `
         <section class="options-container" role="dialog" aria-modal="true" aria-labelledby="optionsModalTitle">
             <button type="button" class="modal-top-close" id="closeOptionsX" aria-label="Fermer les options" title="Fermer">${eqIcon('close', 16)}</button>
-            <h1 class="options-header" id="optionsModalTitle">${eqIcon('settings', 26, 'gold')} OPTIONS</h1>
+            <h2 class="options-header" id="optionsModalTitle">${eqIcon('settings', 26, 'gold')} OPTIONS</h2>
 
             <div class="option-group">
                 <label class="checkbox-container">

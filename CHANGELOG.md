@@ -4,6 +4,17 @@ Toutes les évolutions notables du projet EDUQUEST sont documentées ici.
 
 ---
 
+## [Non publié] — 2026-12-22
+
+### Référencement
+- **Pages publiques des matières** (`matieres.php`, `css/matieres.css`) : liste de toutes les matières et une page par matière (classes, chapitres de la banque SQL, jamais les réponses), rendues par le serveur.
+- **Balises communes** (`includes/seo.php`) : titre, description, URL canonique, Open Graph complet et données structurées schema.org (accueil, fil d'Ariane des matières).
+- **`dashboard.php` et `map.php` en `noindex, follow`** : pages personnelles sans contenu propre pour un moteur de recherche.
+- **`sitemap.xml`** : accueil canonique (`/`) et une URL par matière active ; `map.php` retirée. **`robots.txt`** : polices de nouveau accessibles aux robots (rendu des pages).
+- **Un seul `<h1>` pertinent** sur l'accueil, les crédits et les mentions légales ; icônes PNG (180, 192, 512) pour iOS et l'installation PWA.
+
+---
+
 ## [3.4.0] — 2026-12-18
 
 Version de clôture : regroupe toutes les évolutions publiées en production depuis la v3.3.0 (PR #12 à #26).
